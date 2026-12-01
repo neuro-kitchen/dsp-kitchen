@@ -1,7 +1,7 @@
-//! Kernels of [`crate::features::local_svd`].
+//! Kernels of [`crate::linalg::local_svd`].
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_ops::base::compute::element_position;
 
 /// Padding of a neighbourhood row: no channel.
 pub const NO_CHANNEL: u32 = u32::MAX;

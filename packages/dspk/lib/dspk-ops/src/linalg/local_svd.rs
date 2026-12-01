@@ -19,14 +19,15 @@
 //! indices into the given `[channels, samples]` buffer; callers leave `ms_before` / `ms_after` of
 //! margin (samples past the buffer read its edge sample).
 
+use super::{EigenOptions, MatrixView, matmul, symmetric_eigen};
+use crate::base::compute::LaunchGeometry;
+use crate::core::buffer;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::base::compute::LaunchGeometry;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{EigenOptions, MatrixView, matmul, symmetric_eigen};
 
-use super::kernels::local_svd::{NO_CHANNEL, gather_fit_waveforms_kernel, project_local_kernel};
-use crate::sorting::{SubsampleOptions, subsample_peaks};
+pub use super::kernels::local_svd::NO_CHANNEL;
+use super::kernels::local_svd::{gather_fit_waveforms_kernel, project_local_kernel};
+use crate::cluster::subsample::{SubsampleOptions, subsample_peaks};
 
 /// Settings of [`LocalSvd`] (upstream's defaults).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -216,7 +217,7 @@ impl LocalSvd {
                 g[a * width + b] = g[b * width + a];
             }
         }
-        let eig = dspk_ops::linalg::symmetric_eigen_cpu(&g, width);
+        let eig = crate::linalg::symmetric_eigen_cpu(&g, width);
         let mut components = vec![0.0f32; n_components * width];
         for c in 0..n_components {
             let col: Vec<f64> = (0..width).map(|t| eig.vectors[t * width + c]).collect();
@@ -283,7 +284,7 @@ impl LocalSvd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_ops::base::compute::ComputeTarget;
+    use crate::base::compute::ComputeTarget;
 
     const FS: f64 = 30_000.0;
 

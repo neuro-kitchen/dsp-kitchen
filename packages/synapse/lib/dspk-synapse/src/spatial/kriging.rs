@@ -1,7 +1,6 @@
-//! Spatial Gaussian-Process / Kriging Drift Interpolation (`kriging.rs`).
-//!
-//! Computes spatial covariance weights $W = K_{\text{target}, \text{source}} (K_{\text{source}, \text{source}} + \lambda I)^{-1}$
-//! to interpolate multi-channel waveforms onto drift-corrected electrode positions.
+//! Kriging drift correction: waveforms and traces interpolated onto drift-corrected electrode
+//! positions, with dspk-ops' kriging weights ([`dspk_ops::spatial::kriging`]) from the probe's
+//! sites and the drift estimate.
 
 use std::collections::HashMap;
 
@@ -9,79 +8,10 @@ use super::drift::DriftEstimate;
 use crate::extraction::SnippetBatch;
 use crate::io::probe::SensorLayout;
 use dspk_ops::base::{DspError, DspResult};
-use dspk_ops::linalg::cholesky_solve;
-
-/// Computes the $[M \times K]$ spatial Kriging weight matrix mapping observed channels
-/// at `source_xy` to drift-shifted target positions `target_xy`. Fails when the regularized kernel
-/// matrix is not positive definite (e.g. non-finite positions).
-///
-/// # Errors
-///
-/// When the regularized kernel matrix is not positive definite (e.g. non-finite positions).
-pub fn compute_kriging_weight_matrix(
-    source_xy: &[[f32; 2]],
-    target_xy: &[[f32; 2]],
-    sigma_um: f32,
-    regularization: f32,
-) -> DspResult<Vec<f32>> {
-    let k = source_xy.len();
-    let m = target_xy.len();
-    if k == 0 || m == 0 {
-        return Ok(Vec::new());
-    }
-
-    let two_sigma_sq = (2.0 * (sigma_um as f64) * (sigma_um as f64)).max(MIN_TWO_SIGMA_SQ_UM2);
-    let reg = regularization.max(MIN_REGULARIZATION) as f64;
-
-    let mut k_ss = vec![0.0f64; k * k];
-    for i in 0..k {
-        for j in 0..k {
-            let dx = (source_xy[i][0] - source_xy[j][0]) as f64;
-            let dy = (source_xy[i][1] - source_xy[j][1]) as f64;
-            let mut val = (-(dx * dx + dy * dy) / two_sigma_sq).exp();
-            if i == j {
-                val += reg;
-            }
-            k_ss[i * k + j] = val;
-        }
-    }
-
-    // Right-hand side: K_source_target of shape [k, m]
-    let mut k_st = vec![0.0f64; k * m];
-    for i in 0..k {
-        for j in 0..m {
-            let dx = (source_xy[i][0] - target_xy[j][0]) as f64;
-            let dy = (source_xy[i][1] - target_xy[j][1]) as f64;
-            k_st[i * m + j] = (-(dx * dx + dy * dy) / two_sigma_sq).exp();
-        }
-    }
-
-    // Solve K_ss * W^T = K_st -> W^T is [k, m], transpose to W of shape [m, k]
-    let wt = cholesky_solve(&k_ss, &k_st, k, m).ok_or_else(|| {
-        DspError::InvalidConfig(format!(
-            "kriging kernel of {k} sites is not positive definite (non-finite site positions?)"
-        ))
-    })?;
-    let mut w = vec![0.0f32; m * k];
-    for r in 0..m {
-        for c in 0..k {
-            w[r * k + c] = wt[c * m + r] as f32;
-        }
-    }
-    Ok(w)
-}
-
-/// Smallest `2σ²` (µm²) of the Gaussian kernel (σ below ~0.7 µm would make it singular-prone).
-const MIN_TWO_SIGMA_SQ_UM2: f64 = 1.0;
-/// Smallest ridge added to the kernel diagonal.
-const MIN_REGULARIZATION: f32 = 1e-5;
+pub use dspk_ops::spatial::kriging::{KRIGING_REGULARIZATION, compute_kriging_weight_matrix};
 
 /// Drift quantization for weight caching (µm).
 const DRIFT_QUANTUM_UM: f32 = 0.1;
-
-/// Ridge `λ` added to the kernel diagonal by the drift corrections (relative to the unit kernel
-/// peak): keeps the solve stable when sites nearly coincide.
-pub const KRIGING_REGULARIZATION: f32 = 1e-2;
 
 fn quantize(d: f32) -> i64 {
     (d / DRIFT_QUANTUM_UM).round() as i64
@@ -302,10 +232,10 @@ impl TraceKriging {
         drift: &DriftEstimate,
         sample_rate_hz: f64,
     ) -> DspResult<()> {
-        use super::kernels::kriging_runs_kernel;
         use cubecl::prelude::*;
         use dspk_ops::base::compute::LaunchGeometry;
         use dspk_ops::core::{buffer, cast_f32};
+        use dspk_ops::spatial::kernels::kriging::kriging_runs_kernel;
 
         self.check_channels(channels)?;
         if channels == 0 || samples == 0 {

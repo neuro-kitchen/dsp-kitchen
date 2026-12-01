@@ -1,6 +1,8 @@
 pub mod center;
 pub mod covariance;
 pub mod eigen;
+pub mod local_svd;
+pub mod matching_pursuit;
 pub mod matmul;
 pub mod subspace;
 pub mod view;

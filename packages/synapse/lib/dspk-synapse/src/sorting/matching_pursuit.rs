@@ -1,31 +1,12 @@
-//! Template matching by greedy matching pursuit with bounded amplitudes.
-//!
-//! Resolves colliding / overlapping action potentials by repeatedly matching unit templates
-//! against the multi-channel residual, fitting an amplitude scale $a \in [a_{\min}, a_{\max}]$ and
-//! subtracting the fitted waveform. Earlier picks are not re-fitted (not *orthogonal* matching
-//! pursuit). Implements `crate::core::SpikeMatcher`.
+//! Template matching by greedy matching pursuit with bounded amplitudes: dspk-ops' matching
+//! pursuit ([`dspk_ops::linalg::matching_pursuit`]) on a dictionary of unit templates, a match
+//! reported at its template's trough. Implements `crate::core::SpikeMatcher`.
 
 use cubecl::prelude::*;
 use dspk_ops::base::DspResult;
-use dspk_ops::base::compute::LaunchGeometry;
-use dspk_ops::core::buffer;
-use dspk_ops::peaks::{DistanceRule, Polarity, find_peak_candidates, select_by_distance};
+use dspk_ops::linalg::{Atom, MatchingPursuitOptions, matching_pursuit};
 
-use super::kernels::{mp_gather_picks_kernel, mp_score_kernel, mp_subtract_kernel};
 use crate::core::{MatchedSpike, SpikeMatcher, WaveformTemplate};
-use dspk_ops::math::parabolic_vertex_offset;
-
-/// Template energy floor (µV²) so an all-zero template divides safely.
-const MIN_TEMPLATE_ENERGY: f32 = 1e-8;
-
-/// Matching-pursuit settings.
-#[derive(Debug, Clone, Copy)]
-struct MatchingPursuitParams {
-    min_amplitude_scale: f32,
-    max_amplitude_scale: f32,
-    min_explained_energy: f32,
-    max_passes: usize,
-}
 
 /// Deconvolves multi-channel continuous data against a dictionary of `WaveformTemplate`s on
 /// `client`'s runtime.
@@ -33,13 +14,6 @@ struct MatchingPursuitParams {
 /// Each template row is compared with the recording channel it belongs to
 /// (`channel_ids`); rows on channels outside the recording are ignored. All templates must have the
 /// same length. A match starting at sample `s` is reported at its trough, `s + trough_index`.
-///
-/// Every pass scores all starts × templates on the device (best template, amplitude in
-/// `[min, max]` and energy reduction per start), finds the local maxima of the reduction above
-/// `min_explained_energy` on the device (`dspk_ops::peaks::find_peak_candidates`), keeps those
-/// with no larger one within a template length (so a pass's picks never overlap), and subtracts
-/// them from the device residual; overlapping spikes are resolved by later passes. Only the picks
-/// are downloaded.
 pub fn match_spikes_matching_pursuit(
     client: &Client,
     data: &[f32],
@@ -48,175 +22,26 @@ pub fn match_spikes_matching_pursuit(
     templates: &[WaveformTemplate],
     settings: &MatchingPursuitMatcher,
 ) -> Vec<MatchedSpike> {
-    let params = MatchingPursuitParams {
-        min_amplitude_scale: settings.min_amplitude_scale,
-        max_amplitude_scale: settings.max_amplitude_scale,
+    let Some(first) = templates.first() else { return Vec::new() };
+    let len = first.num_samples;
+    assert!(templates.iter().all(|t| t.num_samples == len), "templates must share one length");
+    let atoms: Vec<Atom<'_>> = templates.iter().map(|t| Atom { channels: &t.channel_ids, rows: &t.mean }).collect();
+    let options = MatchingPursuitOptions {
+        min_scale: settings.min_amplitude_scale,
+        max_scale: settings.max_amplitude_scale,
         min_explained_energy: settings.min_explained_energy,
         max_passes: settings.max_passes,
     };
-    matching_pursuit_on(client, data, channels, samples, templates, params)
-}
-
-fn matching_pursuit_on(
-    client: &Client,
-    data: &[f32],
-    channels: usize,
-    samples: usize,
-    templates: &[WaveformTemplate],
-    params: MatchingPursuitParams,
-) -> Vec<MatchedSpike> {
-    assert_eq!(data.len(), channels * samples);
-    if templates.is_empty() || channels == 0 || samples == 0 {
-        return Vec::new();
-    }
-
-    let t_len = templates[0].num_samples;
-    assert!(templates.iter().all(|t| t.num_samples == t_len), "templates must share one length");
-    if t_len == 0 || samples <= t_len {
-        return Vec::new();
-    }
-
-    // Template rows on channels inside the recording, flattened per unit
-    let mut row_offsets = vec![0u32];
-    let mut row_channels = Vec::new();
-    let mut row_data = Vec::new();
-    let mut energies = Vec::with_capacity(templates.len());
-    for t in templates {
-        let mut energy = 0.0f32;
-        for (r, &c) in t.channel_ids.iter().enumerate().filter(|(_, c)| **c < channels) {
-            row_channels.push(c as u32);
-            row_data.extend_from_slice(t.row(r));
-            energy += t.row(r).iter().map(|v| v * v).sum::<f32>();
-        }
-        row_offsets.push(row_channels.len() as u32);
-        energies.push(energy.max(MIN_TEMPLATE_ENERGY));
-    }
-    let max_rows = row_offsets.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0) as usize;
-    if max_rows == 0 {
-        return Vec::new();
-    }
-    let num_units = templates.len();
-    let valid_starts = samples - t_len;
-
-    let residual = buffer::upload(client, data);
-    let offsets_h = buffer::upload(client, &row_offsets);
-    let channels_h = buffer::upload(client, &row_channels);
-    let data_h = buffer::upload(client, &row_data);
-    let energies_h = buffer::upload(client, &energies);
-    let unit_h = buffer::empty::<u32>(client, valid_starts);
-    let scale_h = buffer::empty::<f32>(client, valid_starts);
-    let gain_h = buffer::empty::<f32>(client, valid_starts);
-    let min_gain_h = buffer::upload(client, &[params.min_explained_energy]);
-    let rows_len = row_channels.len();
-
-    let mut matched = Vec::new();
-    for _pass in 0..params.max_passes.max(1) {
-        let geom = LaunchGeometry::elementwise(client, valid_starts);
-        unsafe {
-            mp_score_kernel::launch(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(residual.clone(), channels * samples),
-                BufferArg::from_raw_parts(offsets_h.clone(), num_units + 1),
-                BufferArg::from_raw_parts(channels_h.clone(), rows_len),
-                BufferArg::from_raw_parts(data_h.clone(), rows_len * t_len),
-                BufferArg::from_raw_parts(energies_h.clone(), num_units),
-                BufferArg::from_raw_parts(unit_h.clone(), valid_starts),
-                BufferArg::from_raw_parts(scale_h.clone(), valid_starts),
-                BufferArg::from_raw_parts(gain_h.clone(), valid_starts),
-                samples as u32,
-                valid_starts as u32,
-                num_units as u32,
-                t_len as u32,
-                params.min_amplitude_scale,
-                params.max_amplitude_scale,
-            );
-        }
-        // Local maxima of the energy reduction above the floor, found and compacted on the device
-        let candidates = find_peak_candidates::<f32>(
-            client,
-            &gain_h,
-            &min_gain_h,
-            1,
-            valid_starts,
-            0..valid_starts,
-            Polarity::Positive,
-        );
-        let (starts, gains) = candidates.channel(0);
-        if starts.is_empty() {
-            break;
-        }
-        // A start stays unless a larger reduction lies within a template length: picks of one
-        // pass never overlap, so the subtract kernel never races
-        let positions: Vec<usize> = starts.iter().map(|&s| s as usize).collect();
-        let keep = select_by_distance(&positions, gains, t_len, DistanceRule::LocallyExclusive);
-        let kept: Vec<usize> = (0..positions.len()).filter(|&i| keep[i]).collect();
-        let pick_starts: Vec<u32> = kept.iter().map(|&i| starts[i]).collect();
-        let picks = pick_starts.len();
-
-        let starts_h = buffer::upload(client, &pick_starts);
-        let units_out = buffer::empty::<u32>(client, picks);
-        let scales_out = buffer::empty::<f32>(client, picks);
-        let prev_out = buffer::empty::<f32>(client, picks);
-        let next_out = buffer::empty::<f32>(client, picks);
-        let per_pick = LaunchGeometry::elementwise(client, picks);
-        unsafe {
-            mp_gather_picks_kernel::launch(
-                client,
-                per_pick.cube_count,
-                per_pick.cube_dim,
-                BufferArg::from_raw_parts(unit_h.clone(), valid_starts),
-                BufferArg::from_raw_parts(scale_h.clone(), valid_starts),
-                BufferArg::from_raw_parts(gain_h.clone(), valid_starts),
-                BufferArg::from_raw_parts(starts_h.clone(), picks),
-                BufferArg::from_raw_parts(units_out.clone(), picks),
-                BufferArg::from_raw_parts(scales_out.clone(), picks),
-                BufferArg::from_raw_parts(prev_out.clone(), picks),
-                BufferArg::from_raw_parts(next_out.clone(), picks),
-                picks as u32,
-            );
-        }
-        let pick_units = buffer::download::<u32>(client, units_out);
-        let pick_scales = buffer::download::<f32>(client, scales_out);
-        let gain_prev = buffer::download::<f32>(client, prev_out);
-        let gain_next = buffer::download::<f32>(client, next_out);
-        for (n, &i) in kept.iter().enumerate() {
-            let s = starts[i] as usize;
-            let g = gains[i];
-            // Sub-sample lag from the reductions around the pick
-            let sub_lag = parabolic_vertex_offset(gain_prev[n], g, gain_next[n]);
-            let u = pick_units[n] as usize;
-            matched.push(MatchedSpike {
-                unit_id: u,
-                sample_index: (s + templates[u].trough_index) as u64,
-                subsample_lag: sub_lag,
-                amplitude_scale: pick_scales[n],
-                score: g.sqrt(),
-            });
-        }
-
-        let geom = LaunchGeometry::elementwise(client, picks * max_rows * t_len);
-        unsafe {
-            mp_subtract_kernel::launch(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(residual.clone(), channels * samples),
-                BufferArg::from_raw_parts(offsets_h.clone(), num_units + 1),
-                BufferArg::from_raw_parts(channels_h.clone(), rows_len),
-                BufferArg::from_raw_parts(data_h.clone(), rows_len * t_len),
-                BufferArg::from_raw_parts(buffer::upload(client, &pick_units), picks),
-                BufferArg::from_raw_parts(starts_h, picks),
-                BufferArg::from_raw_parts(buffer::upload(client, &pick_scales), picks),
-                samples as u32,
-                picks as u32,
-                max_rows as u32,
-                t_len as u32,
-            );
-        }
-    }
-
+    let mut matched: Vec<MatchedSpike> = matching_pursuit(client, data, channels, samples, &atoms, len, &options)
+        .into_iter()
+        .map(|m| MatchedSpike {
+            unit_id: m.atom,
+            sample_index: (m.start + templates[m.atom].trough_index) as u64,
+            subsample_lag: m.subsample_lag,
+            amplitude_scale: m.scale,
+            score: m.score,
+        })
+        .collect();
     matched.sort_by_key(|m| m.sample_index);
     matched
 }

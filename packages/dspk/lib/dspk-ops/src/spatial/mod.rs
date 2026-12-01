@@ -10,6 +10,7 @@
 
 pub mod car;
 pub mod kernels;
+pub mod kriging;
 pub mod laplacian;
 pub mod sparse;
 pub mod whitening;

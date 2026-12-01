@@ -1,4 +1,5 @@
 pub mod car;
+pub mod kriging;
 pub mod sparse;
 
 pub use car::{

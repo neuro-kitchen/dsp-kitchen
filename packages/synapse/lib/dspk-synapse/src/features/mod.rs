@@ -6,11 +6,10 @@ use dspk_ops::linalg::{PcaModel, PpcaModel};
 use crate::core::{FeatureEmbedder, SnippetBatch, WaveformSnippet};
 
 pub mod conduction;
-pub(crate) mod kernels;
-
 /// A neighbourhood slot without a channel (`ChannelNeighbourhoods` tables).
-pub use kernels::NO_CHANNEL;
-pub mod local_svd;
+pub use dspk_ops::linalg::NO_CHANNEL;
+/// Local SVD of every peak on its neighbouring channels: dspk-ops' ([`dspk_ops::linalg::local_svd`]).
+pub use dspk_ops::linalg::local_svd;
 pub mod morphology;
 pub mod wavelet;
 
