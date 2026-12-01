@@ -18,7 +18,7 @@ use super::config::StreamingDetectionConfig;
 use crate::detection::{SpikeSpacing, StreamingDedup, detection_heights, execute_detect_spikes_in_vram};
 use crate::extraction::{execute_extract_sinc_in_vram, extraction_margin};
 use crate::spatial::localize_spike_center_of_mass;
-use crate::types::TemplateAccumulator;
+use crate::templates::TemplateAccumulator;
 use crate::types::{DeduplicatedSpike, SortedUnit, SortingOutput, WaveformTemplate};
 use dspk_ops::events::average::{execute_reduce_templates_in_vram, execute_snippet_peak_to_peak};
 

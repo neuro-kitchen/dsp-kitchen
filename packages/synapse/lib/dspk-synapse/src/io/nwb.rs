@@ -1,3 +1,6 @@
+//! NWB recordings stored as Zarr v3 (hdmf-zarr layout). The `/units` table and `/intervals` are
+//! neuro-io's (`neuro_io::nwb::read`).
+//!
 //! NWB acquisition series (continuous data in an NWB-zarr store), read by neuro-io and served as
 //! dspk sources: electrical series in µV, rates and start times exact.
 
@@ -5,8 +8,10 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
+use dspk::io::core::Format;
+use dspk::io::core::sources::{SourceEntry, SourceKind};
 use dspk::io::neuro::NeuroRecording;
-use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource};
+use dspk_ops::base::{DspResult, RationalTime, RecordingInfo, RecordingSource, SampleRate, SignalUnit};
 pub use neuro_io::nwb::read::acquisition::{SeriesEntry, is_nwb_zarr, list_series, list_series_in};
 use zarrs::storage::ReadableStorageTraits;
 
@@ -59,5 +64,61 @@ impl RecordingSource for NwbZarrRecording {
 
     fn chunk_samples(&self) -> Option<u64> {
         self.0.chunk_samples()
+    }
+}
+
+pub struct Nwb;
+
+/// Unit of the values read from `series`: electrical and volt series are scaled to µV.
+fn read_unit(series: &SeriesEntry) -> SignalUnit {
+    if series.neurodata_type == "ElectricalSeries" || series.unit == "volts" {
+        return SignalUnit::Microvolt;
+    }
+    match series.unit.as_str() {
+        "a.u." | "" => SignalUnit::Dimensionless,
+        other => SignalUnit::Other(other.to_string()),
+    }
+}
+
+impl Format for Nwb {
+    fn name(&self) -> &'static str {
+        "nwb"
+    }
+
+    fn detect(&self, path: &Path) -> bool {
+        is_nwb_zarr(path)
+    }
+
+    fn sources(&self, path: &Path) -> DspResult<Vec<SourceEntry>> {
+        list_series(path)
+            .into_iter()
+            .map(|s| {
+                let unit = read_unit(&s);
+                Ok(SourceEntry {
+                    name: s.path.rsplit('/').next().unwrap_or(&s.path).to_string(),
+                    kind: if s.neurodata_type == "ElectricalSeries" {
+                        SourceKind::Electrical
+                    } else {
+                        SourceKind::from_unit(&unit)
+                    },
+                    channels: s.channels,
+                    samples: s.samples,
+                    sample_rate: SampleRate::new(s.rate)?,
+                    start_time: RationalTime::from_seconds_f64(s.start_time)?,
+                    format: dspk::io::neuro::sample_format(s.format)?,
+                    unit,
+                    id: s.path,
+                })
+            })
+            .collect()
+    }
+
+    fn open(&self, path: &Path, id: &str) -> DspResult<Box<dyn RecordingSource>> {
+        Ok(Box::new(NwbZarrRecording::open_series(path, id)?))
+    }
+
+    /// The largest `ElectricalSeries`, else the largest series.
+    fn open_default(&self, path: &Path) -> DspResult<Box<dyn RecordingSource>> {
+        Ok(Box::new(NwbZarrRecording::open(path)?))
     }
 }

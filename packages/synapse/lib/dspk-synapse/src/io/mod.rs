@@ -1,4 +1,4 @@
-//! Neural recordings ([`recordings`]: NWB, SpikeGLX, mtscomp) and sortings on disk ([`sorting`]:
+//! Neural recordings ([`nwb`], [`spikeglx`], [`mtscomp`]: dspk sources on neuro-io's readers) and sortings on disk ([`sorting`]:
 //! Phy / Kilosort, NWB units, `.sorting.zarr`), on top of `dspk-io` and neuro-io (host-side: no
 //! device needed).
 //!
@@ -10,10 +10,14 @@ use std::path::Path;
 use dspk::io::{Format, SourceEntry};
 use dspk_ops::base::{DspResult, RecordingSource};
 
-pub mod recordings;
+pub mod mtscomp;
+pub mod nwb;
 pub mod sorting;
+pub mod spikeglx;
 
-pub use recordings::{MtscompRecording, NwbZarrRecording, SpikeGlxMeta, mtscomp, nwb, spikeglx};
+pub use mtscomp::MtscompRecording;
+pub use nwb::NwbZarrRecording;
+pub use spikeglx::SpikeGlxMeta;
 
 static FORMATS: &[&dyn Format] = &[
     // NWB before generic Zarr: an NWB store is also a Zarr store

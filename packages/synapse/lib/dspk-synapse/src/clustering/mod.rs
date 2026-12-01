@@ -9,9 +9,6 @@ pub use dspk_ops::cluster::emeans;
 pub use dspk_ops::cluster::gmm;
 pub use dspk_ops::cluster::hdbscan;
 pub use dspk_ops::cluster::kde_merge;
-/// Device kernels; public only for the sorter crates that launch them (`relabel_kernel`).
-#[doc(hidden)]
-pub mod kernels;
 pub use dspk_ops::cluster::kmeans;
 pub use dspk_ops::cluster::points;
 pub use dspk_ops::cluster::subsample;

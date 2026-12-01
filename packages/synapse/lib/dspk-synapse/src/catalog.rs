@@ -1,10 +1,10 @@
 //! synapse's entries for dspk-hub (feature `hub`): the files dspk's sorters and models read but do
-//! not ship (`synapse.json` next to this file is the catalog).
+//! not ship (`catalog.json` next to this file is the catalog).
 
 use dspk_hub::Catalog;
 
 /// The catalog document, compiled in.
-pub const SYNAPSE_CATALOG_JSON: &str = include_str!("synapse.json");
+pub const SYNAPSE_CATALOG_JSON: &str = include_str!("catalog.json");
 
 /// Kilosort4's predefined temporal basis and universal templates (`wTEMP.npz`: `wPCA`, `wTEMP`,
 /// 6 × 61 float32 each), used when templates are not learned from the recording.

@@ -26,7 +26,8 @@ use dspk_synapse::clustering::{SubsampleOptions, subsample_peaks};
 use dspk_synapse::features::{ChannelNeighbourhoods, LocalSvd};
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
 use dspk_synapse::probe::SensorLayout;
-use dspk_synapse::types::{SortingOutput, UnitTemplateAccumulator, WaveformTemplate};
+use dspk_synapse::templates::UnitTemplateAccumulator;
+use dspk_synapse::types::{SortingOutput, WaveformTemplate};
 
 use super::Tridesclous2Config;
 use crate::shared::PeakWaveforms;

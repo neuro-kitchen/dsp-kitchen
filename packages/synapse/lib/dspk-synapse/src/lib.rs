@@ -124,8 +124,8 @@ pub use spatial::{
     correct_snippet_batch_drift_kriging, correct_traces_drift_kriging, estimate_nonrigid_drift, estimate_rigid_drift,
     localize_spike_center_of_mass, localize_spike_dipole, localize_spike_grid_convolution, localize_spike_monopolar,
 };
+pub use templates::{TemplateAccumulator, UnitTemplateAccumulator};
 pub use templates::{compute_template_similarity_matrix, suggest_template_merges, template_similarity};
-pub use types::TemplateAccumulator;
 pub use types::{
     DeduplicatedSpike, FeatureEmbedder, MatchedSpike, NeuralBand, PeakLocalizer, RecordingMeta, SnippetBatch,
     SortedUnit, SortingOutput, SpikeDetector, SpikeEvent, SpikeMatcher, UnitQualityLabel, WaveformDenoiser,
