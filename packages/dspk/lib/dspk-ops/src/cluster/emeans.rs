@@ -31,10 +31,10 @@
 //! the masses) only when a cluster is revived. The result reads the labels, the centres and one
 //! sum (the inertia).
 
+use crate::base::compute::LaunchGeometry;
+use crate::core::buffer;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::base::compute::LaunchGeometry;
-use dspk_ops::core::buffer;
 
 use super::kernels::emeans::{
     batch_nearest_kernel, batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_rows_kernel,
@@ -557,8 +557,8 @@ pub fn execute_emeans_with_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sorting::kmeans::{KMeansOptions, cluster_kmeans};
-    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
+    use crate::base::compute::{ComputeTarget, ComputeTask};
+    use crate::cluster::kmeans::{KMeansOptions, cluster_kmeans};
 
     fn sq_dist(a: &[f32], b: &[f64]) -> f64 {
         a.iter().zip(b).map(|(x, y)| (*x as f64 - y).powi(2)).sum()
@@ -816,7 +816,7 @@ mod tests {
                 .kmeans
                 .inertia
             } else {
-                crate::sorting::kmeans::execute_kmeans(
+                crate::cluster::kmeans::execute_kmeans(
                     &client,
                     &points,
                     self.3,

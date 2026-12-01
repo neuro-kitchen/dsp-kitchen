@@ -30,10 +30,10 @@
 
 use std::time::Instant;
 
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::bench::sync;
+use crate::core::buffer;
 use cubecl::prelude::*;
-use dspk_ops::base::compute::LaunchGeometry;
-use dspk_ops::base::compute::bench::sync;
-use dspk_ops::core::buffer;
 
 use super::kernels::hdbscan::{cheapest_edge_tile_kernel, knn_candidate_kernel, knn_tile_kernel};
 use super::points::DevicePoints;
@@ -499,7 +499,7 @@ fn labels_from_spanning_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
+    use crate::base::compute::{ComputeTarget, ComputeTask};
 
     /// Relative difference under which two `f64` edge weights count as tied (the device computes
     /// them in `f32`).

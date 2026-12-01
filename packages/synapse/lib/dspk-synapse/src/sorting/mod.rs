@@ -1,18 +1,18 @@
-pub mod bipartite;
+pub use dspk_ops::cluster::bipartite;
 pub mod cbss;
-pub mod density_peaks;
-pub mod emeans;
-pub mod gmm;
-pub mod hdbscan;
-pub mod kde_merge;
+pub use dspk_ops::cluster::density_peaks;
+pub use dspk_ops::cluster::emeans;
+pub use dspk_ops::cluster::gmm;
+pub use dspk_ops::cluster::hdbscan;
+pub use dspk_ops::cluster::kde_merge;
 /// Device kernels; public only for the sorter crates that launch them (`relabel_kernel`).
 #[doc(hidden)]
 pub mod kernels;
-pub mod kmeans;
+pub use dspk_ops::cluster::kmeans;
 pub mod matching_pursuit;
-pub mod points;
+pub use dspk_ops::cluster::points;
 pub mod similarity;
-pub mod subsample;
+pub use dspk_ops::cluster::subsample;
 
 pub use bipartite::{BipartiteClustering, BipartiteOptions, execute_bipartite_clustering, execute_nearest_neighbours};
 pub use cbss::{ConvolutiveBssDecomposer, MotorUnitPulseTrain};

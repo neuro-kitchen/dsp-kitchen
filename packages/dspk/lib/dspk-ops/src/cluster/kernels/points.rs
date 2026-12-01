@@ -2,8 +2,8 @@
 //! (`x[f · n + i]`, `[d, n]`): units walking neighbouring points read neighbouring addresses, and
 //! the dspk-ops row reductions (per-feature moments, second moment) apply unchanged.
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_ops::base::compute::element_position;
 
 /// `‖x_a − x_b‖²` of points `a` and `b` of a feature-major `[d, n]` buffer.
 #[cube]

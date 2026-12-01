@@ -6,7 +6,7 @@
 //! trial-averaged responses $\mu(t) \pm \text{SE}(t)$ ($\text{SE} = \text{SD} / \sqrt{N_{\text{trials}}}$)
 //! and per-channel MEP onset latency, peak-to-peak amplitude, RMS, and rectified AUC.
 
-use dspk_ops::math::{RunningMoments, standard_error};
+use crate::math::{RunningMoments, standard_error};
 use serde::{Deserialize, Serialize};
 
 /// Peri-Stimulus Time Histogram (PSTH) across $N$ stimulus trials.

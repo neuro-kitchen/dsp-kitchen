@@ -1,11 +1,11 @@
 //! Continuous Gaussian-Smoothed Instantaneous Firing Rate & Burst Detection (`rate.rs`).
 //!
 //! Bins discrete spike trains into a fine grid $\Delta t$ and convolves with a normalized 1D
-//! Gaussian kernel ($\sigma_{\text{ms}}$, via [`dspk_ops::filter::fir::gaussian_smooth_1d`]) to produce
+//! Gaussian kernel ($\sigma_{\text{ms}}$, via [`crate::filter::fir::gaussian_smooth_1d`]) to produce
 //! a continuous firing rate estimate $r(t)$ in Hz while strictly conserving total spike count
 //! ($\int_0^T r(t)\,dt \approx N_{\text{spikes}}$).
 
-use dspk_ops::filter::gaussian_smooth_1d;
+use crate::filter::gaussian_smooth_1d;
 use serde::{Deserialize, Serialize};
 
 /// Continuous instantaneous firing rate profile $r(t)$ in Hz.

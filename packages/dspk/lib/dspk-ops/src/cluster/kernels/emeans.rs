@@ -4,8 +4,8 @@
 //! (`[d, n]`, see [`super::points`]); centres row-major (`[k, d]`). A batch is a contiguous range
 //! `[start, start + len)` of the shuffled points.
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_ops::base::compute::element_position;
 
 /// One round function of the shuffle's Feistel network: a 32-bit mix of `x` and the round key.
 #[cube]

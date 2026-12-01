@@ -5,7 +5,7 @@
 //! 1. **Graph.** Left nodes are all `n` points; right nodes are a subset (every `subset_stride`-th
 //!    point, at most `max_subset`, so the neighbourhood scale does not shrink as recordings grow).
 //!    Each left node links to its `neighbours` nearest right nodes (exact squared distances,
-//!    `‖x‖² + ‖y‖² − 2·X·Yᵀ` through [`fn@dspk_ops::linalg::matmul`], in row chunks; a point is not its
+//!    `‖x‖² + ‖y‖² − 2·X·Yᵀ` through [`fn@crate::linalg::matmul`], in row chunks; a point is not its
 //!    own neighbour). Every edge joins a left and a right node, so given the right labels every left
 //!    node can be assigned independently, and vice versa: the steps are fully parallel.
 //! 2. **Initialization.** `init_clusters` seeds by greedy k-means++ (each seed the best of
@@ -24,11 +24,11 @@
 //! downloads its seeds once; per round one `u32` (moved nodes) comes back; at the end the cluster
 //! sizes and the `[c, c]` edge counts. Labels stay on the device.
 
+use crate::base::compute::LaunchGeometry;
+use crate::core::buffer;
+use crate::linalg::{MatrixView, matmul};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::base::compute::LaunchGeometry;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{MatrixView, matmul};
 
 use super::kernels::bipartite::{
     NO_LABEL, closest_update_chosen_kernel, cluster_edges_kernel, count_values_kernel, degree_sums_kernel,
@@ -513,7 +513,7 @@ pub fn execute_bipartite_clustering(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_ops::base::compute::ComputeTarget;
+    use crate::base::compute::ComputeTarget;
 
     /// Deterministic points: `blobs` Gaussian-like clusters (sums of uniforms) of `per` points in
     /// `d` dimensions, centres `spread` apart along the first axis.

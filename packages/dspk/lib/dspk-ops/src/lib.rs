@@ -27,9 +27,11 @@ mod test_support;
 
 pub mod autotune;
 pub mod base;
+pub mod cluster;
 pub mod core;
 pub mod crossings;
 pub mod error;
+pub mod events;
 pub mod filter;
 pub mod linalg;
 pub mod math;

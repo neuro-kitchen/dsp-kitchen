@@ -1,10 +1,10 @@
 pub mod comparison;
 pub mod composite;
-pub mod correlogram;
-pub mod evoked;
+pub use dspk_ops::events::correlogram;
+pub use dspk_ops::events::evoked;
 pub mod firing;
 pub mod isolation;
-pub mod rate;
+pub use dspk_ops::events::rate;
 pub mod refractory;
 
 pub use crate::core::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
