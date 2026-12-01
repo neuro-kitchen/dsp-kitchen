@@ -1,4 +1,4 @@
-//! Sortings on disk ↔ [`SortingOutput`]. The files are read and written by `dspk-io`
+//! Sortings on disk ↔ [`SortingOutput`]. The files are read and written by neuro-io
 //! (`crate::io::{phy, nwb, sorting_zarr}`); this module converts them:
 //! - **Phy / Kilosort** folder (directory with `spike_times.npy`)
 //! - **`.sorting.zarr`**: dspk's own store

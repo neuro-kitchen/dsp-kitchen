@@ -17,7 +17,7 @@
 //! | Cluster into units | [`sorting`] | k-means, GMM, HDBSCAN, bipartite modularity |
 //! | Quality and comparison | [`metrics`] | ISI violations, presence, amplitude cutoff; sorter agreement |
 //! | Curate a sorting | [`curation`] | [`curation::SortingData`], [`curation::Curation`], [`curation::apply`] |
-//! | Results on disk | [`storage`] | [`SortingOutput`] (Phy, Zarr, NWB) |
+//! | Results on disk | [`io::sorting`] | [`SortingOutput`] (Phy, Zarr, NWB) |
 //! | Recordings, sorting files | [`io`] | [`io::open`] |
 //! | Probes: presets, wiring, neighbours | [`probe`] | [`probe::SensorLayout`], [`probe::precompute_knn_table`] |
 //!
@@ -70,7 +70,10 @@ pub mod provenance;
 pub mod sorter;
 pub mod sorting;
 pub mod spatial;
-pub mod storage;
+/// Sortings on disk: [`io::sorting`] (the paths of earlier releases).
+pub mod storage {
+    pub use crate::io::sorting::*;
+}
 /// Spike detection over a whole recording: [`detection::recording`] (the paths of earlier releases).
 pub mod streaming {
     pub use crate::core::TemplateAccumulator;
@@ -98,6 +101,10 @@ pub use features::{
     ConductionVelocityEstimate, PcaFeatureEmbedder, PpcaFeatureEmbedder, SpikeMorphology, WaveletFeatureEmbedder,
     compute_haar_dwt, compute_morphology, estimate_hdemg_conduction_velocity, extract_waveform_pca,
 };
+pub use io::sorting::{
+    fill_similarity, load_nwb_units, load_phy_folder, load_sorting, load_sorting_zarr, load_spikes, save_nwb_units,
+    save_phy_folder, save_sorting, save_sorting_zarr,
+};
 pub use metrics::{
     AmplitudeCutoffOptions, BurstEpoch, Correlogram, FiringRateCurve, IsiMetrics, MepMetrics, PairwiseTrainMatch,
     PsthResult, QualityCriteria, SortingComparison, StimulusTriggeredAverage, UnitMatchSummary, compare_sortings,
@@ -118,10 +125,6 @@ pub use spatial::{
     KRIGING_REGULARIZATION, MonopolarTriangulator, NonRigidDriftEstimate, TraceKriging, compute_kriging_weight_matrix,
     correct_snippet_batch_drift_kriging, correct_traces_drift_kriging, estimate_nonrigid_drift, estimate_rigid_drift,
     localize_spike_center_of_mass, localize_spike_dipole, localize_spike_grid_convolution, localize_spike_monopolar,
-};
-pub use storage::{
-    fill_similarity, load_nwb_units, load_phy_folder, load_sorting, load_sorting_zarr, load_spikes, save_nwb_units,
-    save_phy_folder, save_sorting, save_sorting_zarr,
 };
 pub use streaming::{
     BatchTemplateStats, SINC_RESAMPLE_MARGIN, StreamingDetectionConfig, StreamingDetectionResult, StreamingDetector,

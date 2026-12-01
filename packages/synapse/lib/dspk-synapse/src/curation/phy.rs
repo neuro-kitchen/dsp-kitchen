@@ -40,8 +40,8 @@ pub fn import_phy(folder: &Path) -> DspResult<PathBuf> {
     }
     let store = import_path(folder);
     if !store.exists() {
-        let sorting = crate::storage::load_phy_folder(folder)?;
-        crate::storage::save_sorting_zarr(&sorting, &store)?;
+        let sorting = crate::io::sorting::load_phy_folder(folder)?;
+        crate::io::sorting::save_sorting_zarr(&sorting, &store)?;
     }
     let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     std::fs::write(store.join(PHY_ORIGIN_FILE), serde_json::json!({ "phy_folder": folder }).to_string())
@@ -79,7 +79,7 @@ pub fn export_target(store: &Path, picked: Option<&Path>) -> Option<PathBuf> {
 /// a file cannot be written.
 pub fn export_phy(store: &Path, curated: &SortingData, dir: &Path) -> DspResult<usize> {
     if !PhyFolder::is_phy_folder(dir) {
-        crate::storage::save_phy_folder(&crate::storage::load_sorting_zarr(store)?, dir)?;
+        crate::io::sorting::save_phy_folder(&crate::io::sorting::load_sorting_zarr(store)?, dir)?;
     }
     let folder = PhyFolder::read(dir)?;
     if folder.spike_times.len() != curated.times.len() {

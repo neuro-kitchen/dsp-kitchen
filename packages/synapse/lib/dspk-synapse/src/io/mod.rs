@@ -15,6 +15,7 @@ pub mod nwb;
 pub mod phy;
 /// Probe geometry: dspk-synapse's [`crate::probe`] (kept here for the paths of earlier releases).
 pub use crate::probe;
+pub mod sorting;
 mod sorting_format;
 pub mod sorting_zarr;
 pub mod spikeglx;
