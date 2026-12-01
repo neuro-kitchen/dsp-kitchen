@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use dspk_ops::base::{ComputeTarget, MemoryOrder, MemoryRecording, SampleFormat};
 use dspk_ops::filter::design::DEFAULT_SETTLING_TOLERANCE;
-use dspk_ops::pipeline::PipelineWorkspace;
+use dspk_ops::stages::ChainWorkspace;
 use dspk_pipeline::{ExecutedMode, PROVENANCE_SUFFIX, PipelineError, PipelineSpec, RunReport};
 
 /// Runs a single-input spec.
@@ -83,12 +83,12 @@ fn spec(stages: &str, edges: &str, extra: &str) -> PipelineSpec {
 fn whole_recording(spec: &PipelineSpec, target: ComputeTarget, stateful: bool) -> Vec<f32> {
     let chain = spec.chain().unwrap();
     let stages = chain.stages.iter().map(|(_, n)| n.stage().unwrap().unwrap()).collect();
-    let pipeline = dspk_ops::Pipeline::with_stages(stages);
+    let pipeline = dspk_ops::StageChain::with_stages(stages);
     let client = target.client().unwrap();
     let mut ws = if stateful {
-        PipelineWorkspace::<f32>::new_stateful(client, pipeline, CHANNELS, SAMPLES, FS).unwrap()
+        ChainWorkspace::<f32>::new_stateful(client, pipeline, CHANNELS, SAMPLES, FS).unwrap()
     } else {
-        PipelineWorkspace::<f32>::new(client, pipeline, CHANNELS, SAMPLES, FS).unwrap()
+        ChainWorkspace::<f32>::new(client, pipeline, CHANNELS, SAMPLES, FS).unwrap()
     };
     let rec = recording();
     let mut out = vec![0.0f32; CHANNELS * SAMPLES];
@@ -336,10 +336,10 @@ fn zarr_output_matches_raw_and_provenance_is_written() {
 fn stream_once(spec: &PipelineSpec, target: ComputeTarget, data: &[f32], channels: usize) -> Vec<f32> {
     let chain = spec.chain().unwrap();
     let pipeline =
-        dspk_ops::Pipeline::with_stages(chain.stages.iter().map(|(_, n)| n.stage().unwrap().unwrap()).collect());
+        dspk_ops::StageChain::with_stages(chain.stages.iter().map(|(_, n)| n.stage().unwrap().unwrap()).collect());
     let samples = data.len() / channels;
     let mut ws =
-        PipelineWorkspace::<f32>::new_stateful(target.client().unwrap(), pipeline, channels, samples, FS).unwrap();
+        ChainWorkspace::<f32>::new_stateful(target.client().unwrap(), pipeline, channels, samples, FS).unwrap();
     let mut out = vec![0.0f32; data.len()];
     ws.process_chunk(data, samples, &mut out);
     out

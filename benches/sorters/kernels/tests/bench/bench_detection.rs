@@ -88,7 +88,7 @@ fn bench_universal_detection() {
 
     // Warm-up: compilation and autotuning
     detector.detect(&buffer::upload(&client, &data[0]), WINDOW).expect("detect");
-    // One persistent device buffer, written in place every window (as `PipelineWorkspace` does)
+    // One persistent device buffer, written in place every window (as `ChainWorkspace` does)
     let handle = buffer::empty::<f32>(&client, CHANNELS * WINDOW);
     let (mut host_ms, mut upload_ms, mut detect_ms, mut spikes) = (0.0f64, 0.0f64, 0.0f64, 0usize);
     for x in &data[1..] {

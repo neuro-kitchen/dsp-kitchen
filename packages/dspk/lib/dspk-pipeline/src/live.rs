@@ -28,8 +28,8 @@ use std::collections::BTreeMap;
 use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 use dspk_ops::core::buffer;
 use dspk_ops::crossings::{CrossingEvent, CrossingOptions, CrossingTracker};
-use dspk_ops::pipeline::PipelineWorkspace;
-use dspk_ops::{Pipeline, PipelineStage};
+use dspk_ops::stages::ChainWorkspace;
+use dspk_ops::{Stage, StageChain};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -71,7 +71,7 @@ pub struct LiveStep {
     pub node: String,
     pub op: String,
     /// The device stage (`None`: nothing to run, e.g. a tap on a remap folded into the read).
-    pub stage: Option<PipelineStage>,
+    pub stage: Option<Stage>,
 }
 
 /// A chain checked for a live input: what runs, in order, and what it publishes.
@@ -243,7 +243,7 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
         op: s.op.clone(),
         stage: match &s.step {
             Step::Stage(stage) => Some(stage.clone()),
-            Step::Reorder { order, .. } => Some(PipelineStage::ReorderChannels { order: order.clone() }),
+            Step::Reorder { order, .. } => Some(Stage::ReorderChannels { order: order.clone() }),
             // Refused live: never planned
             Step::Whiten(_) => None,
         },
@@ -374,11 +374,11 @@ pub enum TapOutput {
 /// carry their own state).
 enum SegmentKind {
     /// Stages that carry their own state or need none, on the device as one stateful workspace.
-    Stateful(Option<PipelineWorkspace<f32>>),
+    Stateful(Option<ChainWorkspace<f32>>),
     /// One stage that reads `before` samples before and `after` after each one: run on the carried
     /// input (`history`, channel-major `channels × (before + after)`) followed by the block; its
     /// output is `after` samples late.
-    Stencil { workspace: PipelineWorkspace<f32>, before: usize, after: usize, history: Vec<f32> },
+    Stencil { workspace: ChainWorkspace<f32>, before: usize, after: usize, history: Vec<f32> },
 }
 
 /// Stages up to a tap.
@@ -427,10 +427,10 @@ impl LiveRunner {
         let block = ((chain.block_ms / 1000.0 * sample_rate).round() as usize).max(1);
         let config = |e: dspk_ops::OpsError| DspError::InvalidConfig(e.to_string());
         let mut segments: Vec<Segment> = Vec::new();
-        let mut stages: Vec<PipelineStage> = Vec::new();
+        let mut stages: Vec<Stage> = Vec::new();
         let mut delay = 0u64;
         let mut last_node = String::new();
-        let close = |stages: &mut Vec<PipelineStage>,
+        let close = |stages: &mut Vec<Stage>,
                      tap: Option<usize>,
                      node: &str,
                      delay: u64,
@@ -439,9 +439,9 @@ impl LiveRunner {
             let workspace = if stages.is_empty() {
                 None
             } else {
-                let pipeline = Pipeline::with_stages(std::mem::take(stages));
+                let pipeline = StageChain::with_stages(std::mem::take(stages));
                 Some(
-                    PipelineWorkspace::new_stateful(client.clone(), pipeline, channels, block, sample_rate)
+                    ChainWorkspace::new_stateful(client.clone(), pipeline, channels, block, sample_rate)
                         .map_err(config)?,
                 )
             };
@@ -454,9 +454,9 @@ impl LiveRunner {
                     if !stages.is_empty() {
                         close(&mut stages, None, &last_node, delay, &mut segments)?;
                     }
-                    let pipeline = Pipeline::with_stages(vec![stage.clone()]);
+                    let pipeline = StageChain::with_stages(vec![stage.clone()]);
                     let workspace =
-                        PipelineWorkspace::new(client.clone(), pipeline, channels, block + before + after, sample_rate)
+                        ChainWorkspace::new(client.clone(), pipeline, channels, block + before + after, sample_rate)
                             .map_err(config)?;
                     delay += after as u64;
                     let history = vec![0.0; channels * (before + after)];

@@ -5,7 +5,7 @@
 //! 1. **Fit** (every `nskip`-th window, the last window excluded): high-pass Butterworth + optional
 //!    common average reference; on the device, the whitening second moment (`X Xᵀ / n` per window,
 //!    equal weight) and, for EMUsort, the channel-delay cross-correlation. Each downloads once, at
-//!    the end. Local k-NN whitening completes the preprocessing [`Pipeline`].
+//!    the end. Local k-NN whitening completes the preprocessing [`StageChain`].
 //! 2. **Universal templates** (every `nskip`-th window, the last included; more windows if too few
 //!    clips): preprocessing and delay removal on the device, clips on the host, then `wPCA` /
 //!    `wTEMP`. Or predefined templates ([`RunPlan::templates`], the hub).
@@ -24,8 +24,8 @@ use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSin
 use dspk_ops::core::buffer;
 use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
+use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
 use dspk_synapse::core::{SortingOutput, WaveformTemplate};
 use dspk_synapse::io::probe::SensorLayout;
 
@@ -178,7 +178,7 @@ pub struct FittedPreprocessing {
     /// What it was fitted with.
     pub settings: FitSettings,
     /// Filtering (each optional: CAR, band-pass, notch) then local whitening.
-    pub pipeline: Pipeline,
+    pub pipeline: StageChain,
     pub whitening: SpatialWhitening,
     pub channel_delays: Option<ChannelDelays>,
     pub schedule: ChunkSchedule,
@@ -326,7 +326,7 @@ fn fit_with_stages(
     }
 
     let mut stages = filter_stages(ks);
-    let filtering = Pipeline::with_stages(stages.clone());
+    let filtering = StageChain::with_stages(stages.clone());
     let (settle_left, settle_right) = filtering.settling(fs).map_err(filter_error)?;
     let margin = (ks.nt + plan.max_channel_delay.unwrap_or(0)) as u64;
     let halos = (settle_left as u64 + margin, settle_right as u64 + margin);
@@ -343,7 +343,7 @@ fn fit_with_stages(
     let stride = learning_stride(ks.nskip);
     let fit_windows: Vec<HaloWindow> = fit_span.iter().step_by(stride).cloned().collect();
 
-    let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering, channels, schedule.max_read_samples(), fs)
+    let workspace = ChainWorkspace::<f32>::new(client.clone(), filtering, channels, schedule.max_read_samples(), fs)
         .map_err(filter_error)?;
     let mut device = DeviceWindows::new(source, workspace, None);
     let mut second_moment = SecondMomentAccumulator::<f32>::new(client, channels);
@@ -371,7 +371,7 @@ fn fit_with_stages(
         k,
         WHITENING_EPSILON,
     );
-    stages.push(PipelineStage::SpatialWhitening(whitening.clone()));
+    stages.push(Stage::SpatialWhitening(whitening.clone()));
     let channel_delays = delays.map(|est| {
         let (delays, reference) = est.delays();
         ChannelDelays { delays, reference }
@@ -379,7 +379,7 @@ fn fit_with_stages(
     let settings = FitSettings::of(plan, info);
     Ok(FittedPreprocessing {
         settings,
-        pipeline: Pipeline::with_stages(stages),
+        pipeline: StageChain::with_stages(stages),
         whitening,
         channel_delays,
         schedule,
@@ -388,13 +388,13 @@ fn fit_with_stages(
 }
 
 /// Fits Kilosort4 preprocessing (high-pass Butterworth, optional CAR, local whitening) over the
-/// recording: the composable [`Pipeline`] and its [`SpatialWhitening`].
+/// recording: the composable [`StageChain`] and its [`SpatialWhitening`].
 pub fn fit_kilosort4_preprocessing(
     client: &Client,
     source: &dyn RecordingSource,
     probe: &SensorLayout,
     ks: &Kilosort4Config,
-) -> DspResult<(Pipeline, SpatialWhitening)> {
+) -> DspResult<(StageChain, SpatialWhitening)> {
     let fitted = fit_preprocessing(client, source, probe, &RunPlan::kilosort4(ks), &dspk_ops::base::NoProgress)?;
     Ok((fitted.pipeline, fitted.whitening))
 }
@@ -462,7 +462,7 @@ pub fn run_plan(
     };
     let schedule = &fitted.schedule;
     let max_window = schedule.max_read_samples();
-    let workspace = PipelineWorkspace::<f32>::new(client.clone(), fitted.pipeline.clone(), channels, max_window, fs)
+    let workspace = ChainWorkspace::<f32>::new(client.clone(), fitted.pipeline.clone(), channels, max_window, fs)
         .map_err(filter_error)?;
     let aligner = fitted.channel_delays.as_ref().map(|d| ChannelAligner::new(client, d.delays.clone(), max_window));
     // Preprocessed (and delay-aligned) windows, on the device
@@ -732,24 +732,24 @@ fn learn_from_windows(
 /// The filter chain of `ks`: its three switches, in this order: common average reference,
 /// band-pass (a high-pass when there is no upper edge), notch. Invalid settings (an edge at or above Nyquist) are reported when the chain is
 /// designed for the recording's rate, not dropped.
-pub fn filter_stages(ks: &Kilosort4Config) -> Vec<PipelineStage> {
+pub fn filter_stages(ks: &Kilosort4Config) -> Vec<Stage> {
     let mut stages = Vec::new();
     // `invert_sign`: before anything else, as upstream
     if ks.invert_sign {
-        stages.push(PipelineStage::Scale { alpha: -1.0, beta: 0.0 });
+        stages.push(Stage::Scale { alpha: -1.0, beta: 0.0 });
     }
     if ks.do_car {
-        stages.push(PipelineStage::CommonAverageReference);
+        stages.push(Stage::CommonAverageReference);
     }
     if ks.do_bandpass {
         let band = match ks.bandpass_high_hz {
             Some(high) => FilterBand::Bandpass(ks.bandpass_low_hz, high),
             None => FilterBand::Highpass(ks.bandpass_low_hz),
         };
-        stages.push(PipelineStage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, band)));
+        stages.push(Stage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, band)));
     }
     if ks.do_notch {
-        stages.push(PipelineStage::Filter(FilterSpec::notch(ks.notch_hz, ks.notch_q)));
+        stages.push(Stage::Filter(FilterSpec::notch(ks.notch_hz, ks.notch_q)));
     }
     stages
 }
@@ -785,28 +785,27 @@ mod tests {
     /// an error, not dropped.
     #[test]
     fn filter_switches_build_the_chain() {
-        let band =
-            |low, high| PipelineStage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Bandpass(low, high)));
+        let band = |low, high| Stage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Bandpass(low, high)));
         let open = Kilosort4Config { bandpass_high_hz: None, ..Default::default() };
         assert_eq!(
             filter_stages(&open)[1],
-            PipelineStage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Highpass(300.0))),
+            Stage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Highpass(300.0))),
             "no upper edge: a high-pass"
         );
         assert_eq!(
             filter_stages(&Kilosort4Config::default()),
-            vec![PipelineStage::CommonAverageReference, band(300.0, 6000.0)]
+            vec![Stage::CommonAverageReference, band(300.0, 6000.0)]
         );
         #[cfg(feature = "emusort")]
         {
             let emusort = crate::emusort::EmusortConfig::default().kilosort4();
             assert_eq!(filter_stages(&emusort), vec![band(300.0, 5000.0)]);
             let with_notch = Kilosort4Config { do_notch: true, ..emusort };
-            assert_eq!(filter_stages(&with_notch)[1], PipelineStage::Filter(FilterSpec::notch(60.0, 30.0)));
+            assert_eq!(filter_stages(&with_notch)[1], Stage::Filter(FilterSpec::notch(60.0, 30.0)));
         }
         let off = Kilosort4Config { do_car: false, do_bandpass: false, do_notch: false, ..Default::default() };
         assert!(filter_stages(&off).is_empty());
-        let past_nyquist = Pipeline::with_stages(filter_stages(&Kilosort4Config::default()));
+        let past_nyquist = StageChain::with_stages(filter_stages(&Kilosort4Config::default()));
         assert!(past_nyquist.validate(10_000.0).is_err(), "6 kHz is above the 5 kHz Nyquist of 10 kHz");
     }
 

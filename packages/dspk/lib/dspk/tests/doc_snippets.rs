@@ -2,7 +2,7 @@
 //! file. Compiled only: a block that stops compiling fails `cargo check --all-targets`.
 #![allow(dead_code, unused_imports, unused_variables, unused_mut)]
 
-use dspk::ops::{Pipeline, PipelineStage, SpatialWhitening, SurfaceLaplacian};
+use dspk::ops::{SpatialWhitening, Stage, StageChain, SurfaceLaplacian};
 
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
@@ -10,14 +10,14 @@ type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 fn first_filter_1() -> Result {
     use dspk::core::compute::ComputeTarget;
     use dspk::ops::core::buffer;
-    use dspk::ops::{Pipeline, PipelineStage};
+    use dspk::ops::{Stage, StageChain};
 
     let client = ComputeTarget::from_env()?.client()?;
     let (channels, samples, fs) = (4, 30_000, 30_000.0);
     let x = vec![0.0_f32; channels * samples];
 
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::highpass(300.0));
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::highpass(300.0));
     pipeline.validate(fs)?;
 
     let input = buffer::upload(&client, &x);
@@ -32,8 +32,8 @@ fn filters_1() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::bandpass(300.0, 6_000.0)); // also highpass, lowpass, bandstop
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::bandpass(300.0, 6_000.0)); // also highpass, lowpass, bandstop
     Ok(())
 }
 
@@ -43,8 +43,8 @@ fn filters_2() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::notch(60.0, 30.0));
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::notch(60.0, 30.0));
     Ok(())
 }
 
@@ -54,8 +54,8 @@ fn filters_3() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::fir(taps)); // causal
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::fir(taps)); // causal
     Ok(())
 }
 
@@ -65,8 +65,8 @@ fn filters_4() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::gaussian_smooth(30.0));
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::gaussian_smooth(30.0));
     Ok(())
 }
 
@@ -76,8 +76,8 @@ fn filters_5() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::median(31));
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::median(31));
     Ok(())
 }
 
@@ -87,8 +87,8 @@ fn filters_6() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::teager_kaiser());
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::teager_kaiser());
     Ok(())
 }
 
@@ -98,8 +98,8 @@ fn referencing_1() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::common_median_reference()); // or common_average_reference()
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::common_median_reference()); // or common_average_reference()
     Ok(())
 }
 
@@ -109,8 +109,8 @@ fn referencing_2() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(8, 8)));
+    let mut pipeline = StageChain::new();
+    pipeline.add(Stage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(8, 8)));
     Ok(())
 }
 
@@ -120,8 +120,8 @@ fn referencing_3() -> Result {
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
+    let mut pipeline = StageChain::new();
     let white = SpatialWhitening::fit_zca::<f32>(&client, &data, channels, samples, epsilon);
-    pipeline.add(PipelineStage::SpatialWhitening(white));
+    pipeline.add(Stage::SpatialWhitening(white));
     Ok(())
 }

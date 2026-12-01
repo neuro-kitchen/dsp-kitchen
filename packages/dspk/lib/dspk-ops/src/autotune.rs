@@ -14,10 +14,10 @@ use crate::core::buffer;
 use crate::core::edge::EdgeMode;
 use crate::error::OpsResult;
 use crate::peaks::{Polarity, find_peak_candidates};
-use crate::pipeline::{Pipeline, PipelineStage};
 use crate::resampler::ResampleFilter;
 use crate::resampler::poly::{execute_resample_poly, resample_poly_len};
 use crate::spatial::SpatialWhitening;
+use crate::stages::{Stage, StageChain};
 
 /// Channel counts tuned by default.
 pub const DEFAULT_CHANNELS: [usize; 4] = [32, 64, 128, 384];
@@ -58,13 +58,13 @@ pub struct AutotuneSummary {
 
 /// One operation per tuner. Matching what a run does matters: the keys include the filter order, the
 /// window width and the resampling ratio.
-fn stages(sample_rate: f64) -> Vec<PipelineStage> {
+fn stages(sample_rate: f64) -> Vec<Stage> {
     vec![
-        PipelineStage::bandpass(300.0, (sample_rate * 0.4).min(6_000.0)),
-        PipelineStage::fir(vec![1.0 / 31.0; 31]),
-        PipelineStage::median(5),
-        PipelineStage::common_average_reference(),
-        PipelineStage::common_median_reference(),
+        Stage::bandpass(300.0, (sample_rate * 0.4).min(6_000.0)),
+        Stage::fir(vec![1.0 / 31.0; 31]),
+        Stage::median(5),
+        Stage::common_average_reference(),
+        Stage::common_median_reference(),
     ]
 }
 
@@ -104,7 +104,7 @@ pub fn autotune(
         .filter(|&(c, s)| c > 0 && s > 0 && c * s <= options.max_values)
         .collect();
     let stage_list = stages(options.sample_rate);
-    // Pipeline stages, resampling ratios, peaks and whitening
+    // StageChain stages, resampling ratios, peaks and whitening
     let total = sizes.len() * (stage_list.len() + RATIOS.len() + 2);
     let mut done = 0;
     let mut advance = |progress: &mut dyn FnMut(usize, usize)| {
@@ -143,7 +143,7 @@ pub fn autotune(
         // Fitted on a short stretch: only applying it is tuned
         let fit = samples.min(4 * channels.max(256));
         let whitening = SpatialWhitening::fit_zca::<f32>(client, &recording_like(channels, fit), channels, fit, 1e-6);
-        run(client, &input, PipelineStage::SpatialWhitening(whitening), channels, samples, options.sample_rate)?;
+        run(client, &input, Stage::SpatialWhitening(whitening), channels, samples, options.sample_rate)?;
         advance(&mut progress);
     }
     Ok(AutotuneSummary { sizes: sizes.len(), seconds: start.elapsed().as_secs_f64() })
@@ -152,12 +152,12 @@ pub fn autotune(
 fn run(
     client: &Client,
     input: &cubecl::server::Handle,
-    stage: PipelineStage,
+    stage: Stage,
     channels: usize,
     samples: usize,
     sample_rate: f64,
 ) -> OpsResult<()> {
-    let mut pipeline = Pipeline::new();
+    let mut pipeline = StageChain::new();
     pipeline.add(stage);
     pipeline.validate(sample_rate)?;
     let output = pipeline.execute::<f32>(client, input, channels, samples, sample_rate)?;

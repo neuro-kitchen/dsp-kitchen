@@ -9,7 +9,7 @@ use crate::spatial::{SpatialWhitening, SurfaceLaplacian};
 
 /// Individual processing stage within an in-VRAM DSP pipeline.
 #[derive(Debug, Clone, PartialEq)]
-pub enum PipelineStage {
+pub enum Stage {
     /// Linear scaling and offset: $y = \alpha x + \beta$
     Scale { alpha: f32, beta: f32 },
     /// Constant baseline subtraction: $y = x - \text{baseline}$ (in the signal's unit)
@@ -19,7 +19,7 @@ pub enum PipelineStage {
     /// One function of each sample: rectify, square, square root, log ([`Elementwise`]).
     Elementwise(Elementwise),
     /// IIR filter (Butterworth of any order and band, notch, or explicit sections), run forward or
-    /// forward-backward. Build with [`PipelineStage::bandpass`], [`PipelineStage::highpass`], ….
+    /// forward-backward. Build with [`Stage::bandpass`], [`Stage::highpass`], ….
     Filter(FilterSpec),
     /// Common Average Referencing across all channels
     CommonAverageReference,
@@ -47,7 +47,7 @@ pub enum PipelineStage {
     ReorderChannels { order: Vec<usize> },
 }
 
-impl PipelineStage {
+impl Stage {
     /// Butterworth band-pass, default order 5, zero phase.
     pub fn bandpass(low_hz: f64, high_hz: f64) -> Self {
         Self::Filter(FilterSpec::bandpass(low_hz, high_hz))
@@ -133,14 +133,14 @@ impl PipelineStage {
     /// other stages' context is exact whatever `tol`.
     pub fn settling_with(&self, sample_rate: f64, tol: f64) -> Result<(usize, usize), OpsError> {
         Ok(match self {
-            PipelineStage::Filter(spec) => spec.settling_with(sample_rate, tol)?,
-            PipelineStage::GaussianSmooth { sigma_samples, .. } => {
+            Stage::Filter(spec) => spec.settling_with(sample_rate, tol)?,
+            Stage::GaussianSmooth { sigma_samples, .. } => {
                 let r = gaussian_radius(*sigma_samples, GAUSSIAN_TRUNCATE);
                 (r, r)
             }
             // Refused here, where a chain is checked, not where its kernel runs (an even width
             // once panicked a server's view)
-            PipelineStage::Median { width, .. } => {
+            Stage::Median { width, .. } => {
                 let most = crate::filter::non_linear::MAX_MEDIAN_WIDTH;
                 if width % 2 == 0 || *width > most {
                     return Err(DspError::InvalidConfig(format!(
@@ -152,18 +152,18 @@ impl PipelineStage {
                 (width / 2, width / 2)
             }
             // Finite memory: this much context gives the whole-signal result exactly
-            PipelineStage::Fir { taps, centered: false, .. } => (taps.len().saturating_sub(1), 0),
-            PipelineStage::Fir { taps, centered: true, .. } => (taps.len() / 2, taps.len() / 2),
-            PipelineStage::TeagerKaiser { .. } => (1, 1),
-            PipelineStage::Scale { .. }
-            | PipelineStage::SubtractBaseline { .. }
-            | PipelineStage::Clamp { .. }
-            | PipelineStage::Elementwise(_)
-            | PipelineStage::CommonAverageReference
-            | PipelineStage::CommonMedianReference
-            | PipelineStage::SpatialWhitening(_)
-            | PipelineStage::SurfaceLaplacian(_)
-            | PipelineStage::ReorderChannels { .. } => (0, 0),
+            Stage::Fir { taps, centered: false, .. } => (taps.len().saturating_sub(1), 0),
+            Stage::Fir { taps, centered: true, .. } => (taps.len() / 2, taps.len() / 2),
+            Stage::TeagerKaiser { .. } => (1, 1),
+            Stage::Scale { .. }
+            | Stage::SubtractBaseline { .. }
+            | Stage::Clamp { .. }
+            | Stage::Elementwise(_)
+            | Stage::CommonAverageReference
+            | Stage::CommonMedianReference
+            | Stage::SpatialWhitening(_)
+            | Stage::SurfaceLaplacian(_)
+            | Stage::ReorderChannels { .. } => (0, 0),
         })
     }
 }

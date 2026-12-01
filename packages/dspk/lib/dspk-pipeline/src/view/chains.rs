@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 #[cfg(not(target_family = "wasm"))]
 use dspk::view::{FILE_BASE, PyramidIdentity};
 use dspk::view::{Pyramid, SignalBackend, View};
-use dspk_ops::PipelineStage;
+use dspk_ops::Stage;
 use dspk_ops::base::RecordingSource;
 use dspk_ops::spatial::SpatialWhitening;
 use sha2::{Digest, Sha256};
@@ -57,7 +57,7 @@ pub struct FitJob {
     pub key: String,
     pub source: Arc<dyn RecordingSource>,
     pub group: Vec<usize>,
-    pub before: Vec<PipelineStage>,
+    pub before: Vec<Stage>,
     pub fit: WhitenFit,
 }
 
@@ -150,7 +150,7 @@ impl ProcessedChains {
 
     /// The processed signal of `plan` (a view's chain, [`view_plan`]) over `source` (`raw`
     /// answers what the chain does not process), `source_key` naming the source among a
-    /// recording's. Always executes as one flat [`PipelineWorkspace`] (constant GPU memory
+    /// recording's. Always executes as one flat [`ChainWorkspace`] (constant GPU memory
     /// regardless of op count); a whitening not fitted yet is a [`Made::NeedsFit`].
     pub fn signal(
         &self,
@@ -275,15 +275,15 @@ impl ProcessedChains {
         source: &Arc<dyn RecordingSource>,
         source_key: &str,
         plan: &ViewPlan,
-    ) -> Result<(Vec<String>, Vec<PipelineStage>), FitJob> {
+    ) -> Result<(Vec<String>, Vec<Stage>), FitJob> {
         let group = plan.group.clone();
-        let mut stages: Vec<PipelineStage> = plan.steps.iter().map(|(_, st)| st.clone()).collect();
+        let mut stages: Vec<Stage> = plan.steps.iter().map(|(_, st)| st.clone()).collect();
         let mut key = vec![format!("{source_key}|{group:?}")];
         key.extend(plan.steps.iter().map(|(k, _)| k.clone()));
         for (at, fit) in &plan.fits {
             let up_to = key[..at + 2].join("\n");
             match lock(&self.fitted).get(&up_to) {
-                Some(w) => stages[*at] = PipelineStage::SpatialWhitening(w.clone()),
+                Some(w) => stages[*at] = Stage::SpatialWhitening(w.clone()),
                 None => {
                     return Err(FitJob {
                         key: up_to,
@@ -304,7 +304,7 @@ impl ProcessedChains {
         source: Arc<dyn RecordingSource>,
         source_key: &str,
         group: Vec<usize>,
-        stages: Vec<PipelineStage>,
+        stages: Vec<Stage>,
         key: &[String],
         drv_file: Option<(&Path, &str)>,
     ) -> Result<Arc<ProcessedSignal>, String> {

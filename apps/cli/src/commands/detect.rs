@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use clap::{Args, ValueEnum};
 use dspk_ops::base::ComputeTarget;
-use dspk_ops::{Pipeline, PipelineStage};
+use dspk_ops::{Stage, StageChain};
 use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector};
 use dspk_synapse::{DistanceRule, SpikePolarity};
 
@@ -121,12 +121,12 @@ impl DetectArgs {
         }
     }
 
-    fn pipeline(&self) -> Pipeline {
-        let mut pipeline = Pipeline::new();
+    fn pipeline(&self) -> StageChain {
+        let mut pipeline = StageChain::new();
         if self.car {
-            pipeline.add(PipelineStage::CommonAverageReference);
+            pipeline.add(Stage::CommonAverageReference);
         }
-        pipeline.add(PipelineStage::bandpass(self.band_low_hz, self.band_high_hz));
+        pipeline.add(Stage::bandpass(self.band_low_hz, self.band_high_hz));
         pipeline
     }
 }

@@ -1,4 +1,4 @@
-//! Out-of-core streaming spike detection: `RecordingSource` → `PipelineWorkspace` filtering in
+//! Out-of-core streaming spike detection: `RecordingSource` → `ChainWorkspace` filtering in
 //! halo windows → device threshold detection → exact streaming deduplication → device snippet
 //! extraction → per-channel templates (`TemplateAccumulator`). No clustering: templates and
 //! spike lists are per primary channel.
@@ -10,7 +10,7 @@ use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use crate::io::probe::{SensorLayout, precompute_knn_table};
 use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 use dspk_ops::math::execute_channel_noise_std;
-use dspk_ops::pipeline::{Pipeline, PipelineWorkspace};
+use dspk_ops::stages::{ChainWorkspace, StageChain};
 
 use super::accumulator::TemplateAccumulator;
 use super::config::StreamingDetectionConfig;
@@ -114,13 +114,13 @@ impl StreamingDetector {
         &self,
         target: ComputeTarget,
         source: &dyn RecordingSource,
-        pipeline: &Pipeline,
+        pipeline: &StageChain,
         probe: &SensorLayout,
     ) -> DspResult<StreamingDetectionResult> {
         struct Task<'a> {
             runner: &'a StreamingDetector,
             source: &'a dyn RecordingSource,
-            pipeline: &'a Pipeline,
+            pipeline: &'a StageChain,
             probe: &'a SensorLayout,
         }
         impl ComputeTask for Task<'_> {
@@ -133,7 +133,7 @@ impl StreamingDetector {
     }
 
     /// Streams `source` out-of-core in halo-padded batches using double-buffered I/O prefetching
-    /// and a persistent `PipelineWorkspace` on `client`'s runtime, returning global spikes and
+    /// and a persistent `ChainWorkspace` on `client`'s runtime, returning global spikes and
     /// per-channel templates.
     ///
     /// # Errors
@@ -143,7 +143,7 @@ impl StreamingDetector {
         &self,
         client: Client,
         source: &dyn RecordingSource,
-        pipeline: &Pipeline,
+        pipeline: &StageChain,
         probe: &SensorLayout,
     ) -> DspResult<StreamingDetectionResult> {
         let info = source.info();
@@ -162,7 +162,7 @@ impl StreamingDetector {
         let schedule = ChunkSchedule::full_recording(total_samples, batch_samples, left_halo, right_halo);
 
         let mut workspace =
-            PipelineWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)
+            ChainWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)
                 .map_err(|e| dspk_ops::base::DspError::InvalidConfig(e.to_string()))?;
 
         // Phase 1: Calibrate fixed per-channel noise floor (sigma_n) from chunks spread over the recording
@@ -366,7 +366,7 @@ impl StreamingDetector {
 /// When reading `source` fails.
 pub fn calibrate_noise(
     source: &dyn RecordingSource,
-    workspace: &mut PipelineWorkspace,
+    workspace: &mut ChainWorkspace,
     config: &StreamingDetectionConfig,
     halos: (u64, u64),
 ) -> DspResult<Vec<f32>> {

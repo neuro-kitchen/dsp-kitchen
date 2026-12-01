@@ -6,7 +6,7 @@
 //!
 //! | Need | Module | Start with |
 //! |---|---|---|
-//! | Chain preprocessing steps | [`pipeline`] | [`Pipeline`], [`PipelineStage`] |
+//! | Chain preprocessing steps | [`stages`] | [`StageChain`], [`Stage`] |
 //! | Filters (IIR, FIR, median, templates) | [`filter`] | [`filter::FilterSpec`], [`filter::DeviceFilter`] |
 //! | Mix channels (CAR, whitening, Laplacian) | [`spatial`] | [`SpatialWhitening`], [`SurfaceLaplacian`] |
 //! | Noise, percentiles, element-wise math | [`math`] | [`math::estimate_noise_std`] |
@@ -18,7 +18,7 @@
 //!
 //! Data is a `[channels, samples]` buffer, channel-major. Functions take a cubecl `Client`, from
 //! [`crate::base::compute::ComputeTarget`]: `ComputeTarget::from_env()?.client()?` picks the runtime
-//! named by `DSPK_RUNTIME`, otherwise the first compiled in. See [`Pipeline`] for a complete
+//! named by `DSPK_RUNTIME`, otherwise the first compiled in. See [`StageChain`] for a complete
 //! example.
 
 #[cfg(test)]
@@ -36,11 +36,11 @@ pub mod filter;
 pub mod linalg;
 pub mod math;
 pub mod peaks;
-pub mod pipeline;
 pub mod resampler;
 pub mod spatial;
+pub mod stages;
 
 pub use error::{OpsError, OpsResult};
 pub use linalg::{FastIcaModel, IcaContrast, PcaModel, PpcaModel};
-pub use pipeline::{Pipeline, PipelineStage};
 pub use spatial::{SpatialWhitening, SurfaceLaplacian};
+pub use stages::{Stage, StageChain};

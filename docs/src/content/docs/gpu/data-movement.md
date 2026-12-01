@@ -26,7 +26,7 @@ fit, clip collection, detection):
   recording length).
 - At start it asks the source once whether it can return **stored** values
   (`RecordingSource::read_stored`; the NWB, raw binary, Zarr and mtscomp readers can). If so, the
-  window is uploaded as raw integer bytes and `PipelineWorkspace::process_stored_chunk_in_vram`
+  window is uploaded as raw integer bytes and `ChainWorkspace::process_stored_chunk_in_vram`
   unpacks and scales them on the device (WGSL has no 16-bit integers, so the kernel reads 32-bit
   words and sign-extends). If not, it uploads scaled `f32`.
 - The window is preprocessed in device buffers the workspace keeps (no allocation per window),

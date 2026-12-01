@@ -11,7 +11,7 @@ use dspk_ops::core::EdgeMode;
 use dspk_ops::filter::FilterMode;
 use dspk_ops::resampler::poly::RESAMPLE_POLY_HALF_LEN_PER_RATE;
 use dspk_ops::resampler::{FirWindow, ResampleFilter, resample_poly_len};
-use dspk_ops::{Pipeline, PipelineStage};
+use dspk_ops::{Stage, StageChain};
 
 use crate::PipelineError;
 use crate::spec::{ExecMode, Input, Node, OutputFormat, PipelineSpec, Upload};
@@ -79,10 +79,10 @@ impl Resample {
 /// One input, ready to run.
 pub(crate) struct Prepared {
     pub(crate) source: Box<dyn RecordingSource>,
-    pub(crate) pipeline: Pipeline,
+    pub(crate) pipeline: StageChain,
     /// The pipeline's stages with the node each comes from (branches of one spec share the
     /// nodes, and so the stages, of their common start).
-    pub(crate) stages: Vec<(String, dspk_ops::pipeline::PipelineStage)>,
+    pub(crate) stages: Vec<(String, dspk_ops::stages::Stage)>,
     pub(crate) resample: Option<Resample>,
     pub(crate) channels: Vec<usize>,
     /// The output channels' names (the input's, or a remap's).
@@ -254,11 +254,11 @@ pub(crate) fn prepare(
             crate::chain::Step::Stage(stage) => stage.clone(),
             crate::chain::Step::Whiten(fit) => {
                 fits.push((stages.len(), fit.clone()));
-                PipelineStage::SpatialWhitening(crate::unfitted_whitening(nch))
+                Stage::SpatialWhitening(crate::unfitted_whitening(nch))
             }
             crate::chain::Step::Reorder { map, order } => {
                 names = rename(&names, map, order);
-                PipelineStage::ReorderChannels { order: order.clone() }
+                Stage::ReorderChannels { order: order.clone() }
             }
         };
         stages.push((s.id.clone(), stage));
@@ -290,7 +290,7 @@ pub(crate) fn prepare(
         }
     }
     let stage_ids = stages.clone();
-    let pipeline = Pipeline::with_stages(stages.into_iter().map(|(_, s)| s).collect());
+    let pipeline = StageChain::with_stages(stages.into_iter().map(|(_, s)| s).collect());
     let range = select_range(*start, *stop, total)?;
     let unit = info.channels[channels[0]].unit.clone();
     let crossings = planned.crossings.as_ref().map(|(_, params)| params.options(sample_rate));
@@ -412,18 +412,18 @@ fn resolve_upload(requested: Upload, format: SampleFormat) -> Result<bool, Pipel
 /// for FIR, window mode with its halo is exact).
 fn resolve_mode(
     requested: ExecMode,
-    pipeline: &Pipeline,
+    pipeline: &StageChain,
     sample_rate: f64,
     tol: f64,
 ) -> Result<ExecutedMode, PipelineError> {
     let blocker = pipeline.stages().iter().find_map(|stage| match stage {
-        PipelineStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward => {
+        Stage::Filter(spec) if spec.mode == FilterMode::ForwardBackward => {
             Some("a zero-phase (forward_backward) filter")
         }
-        PipelineStage::Median { .. } => Some("a median stage"),
-        PipelineStage::Fir { .. } => Some("a fir stage"),
-        PipelineStage::GaussianSmooth { .. } => Some("a gaussian_smooth stage"),
-        PipelineStage::TeagerKaiser { .. } => Some("a teager_kaiser stage"),
+        Stage::Median { .. } => Some("a median stage"),
+        Stage::Fir { .. } => Some("a fir stage"),
+        Stage::GaussianSmooth { .. } => Some("a gaussian_smooth stage"),
+        Stage::TeagerKaiser { .. } => Some("a teager_kaiser stage"),
         _ => None,
     });
     let windows = || {
@@ -448,11 +448,11 @@ impl Prepared {
             return Ok(());
         }
         for (at, fit) in std::mem::take(&mut self.fits) {
-            let before: Vec<PipelineStage> = self.stages[..at].iter().map(|(_, s)| s.clone()).collect();
+            let before: Vec<Stage> = self.stages[..at].iter().map(|(_, s)| s.clone()).collect();
             let fitted = crate::fit_whitening(target, self.source.as_ref(), &self.channels, &before, &fit)?;
-            self.stages[at].1 = PipelineStage::SpatialWhitening(fitted);
+            self.stages[at].1 = Stage::SpatialWhitening(fitted);
         }
-        self.pipeline = Pipeline::with_stages(self.stages.iter().map(|(_, s)| s.clone()).collect());
+        self.pipeline = StageChain::with_stages(self.stages.iter().map(|(_, s)| s.clone()).collect());
         Ok(())
     }
 }

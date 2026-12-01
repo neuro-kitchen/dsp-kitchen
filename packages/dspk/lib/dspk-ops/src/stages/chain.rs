@@ -1,5 +1,5 @@
-use super::session::PipelineWorkspace;
-use super::stage::PipelineStage;
+use super::stage::Stage;
+use super::workspace::ChainWorkspace;
 use crate::core::DspFloat;
 use crate::filter::design::OpsError;
 use cubecl::prelude::*;
@@ -9,14 +9,14 @@ use cubecl::prelude::*;
 /// used in turn; nothing is read back between stages.
 ///
 /// [`execute`](Self::execute) processes one buffer as an independent chunk. For a recording read in
-/// windows, build a [`PipelineWorkspace`] once: it keeps the filter designs, weights and buffers
+/// windows, build a [`ChainWorkspace`] once: it keeps the filter designs, weights and buffers
 /// on the device, and with state carried across calls the windows join without seams.
 ///
 /// # Examples
 ///
 /// ```
 /// use dspk_ops::core::buffer;
-/// use dspk_ops::{Pipeline, PipelineStage};
+/// use dspk_ops::{StageChain, Stage};
 /// use dspk_ops::base::compute::ComputeTarget;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -27,10 +27,10 @@ use cubecl::prelude::*;
 ///     .map(|i| 50.0 + (2.0 * std::f32::consts::PI * 1_000.0 * (i % samples) as f32 / fs as f32).sin())
 ///     .collect();
 ///
-/// let mut pipeline = Pipeline::new();
+/// let mut pipeline = StageChain::new();
 /// pipeline
-///     .add(PipelineStage::CommonAverageReference) // removes what all channels share
-///     .add(PipelineStage::bandpass(300.0, 5_000.0));
+///     .add(Stage::CommonAverageReference) // removes what all channels share
+///     .add(Stage::bandpass(300.0, 5_000.0));
 /// pipeline.validate(fs)?;
 ///
 /// let input = buffer::upload(&client, &x);
@@ -43,29 +43,29 @@ use cubecl::prelude::*;
 /// # }
 /// ```
 #[derive(Debug, Clone, Default)]
-pub struct Pipeline {
-    stages: Vec<PipelineStage>,
+pub struct StageChain {
+    stages: Vec<Stage>,
 }
 
-impl Pipeline {
+impl StageChain {
     /// An empty pipeline (it returns its input unchanged).
     pub fn new() -> Self {
         Self { stages: Vec::new() }
     }
 
     /// A pipeline of `stages`, run in order.
-    pub fn with_stages(stages: Vec<PipelineStage>) -> Self {
+    pub fn with_stages(stages: Vec<Stage>) -> Self {
         Self { stages }
     }
 
     /// Appends `stage`; returns the pipeline so calls chain.
-    pub fn add(&mut self, stage: PipelineStage) -> &mut Self {
+    pub fn add(&mut self, stage: Stage) -> &mut Self {
         self.stages.push(stage);
         self
     }
 
     /// The stages, in the order they run.
-    pub fn stages(&self) -> &[PipelineStage] {
+    pub fn stages(&self) -> &[Stage] {
         &self.stages
     }
 
@@ -106,9 +106,9 @@ impl Pipeline {
     /// [`OpsError`] for the first invalid stage, e.g. a cutoff at or above Nyquist.
     ///
     /// ```
-    /// use dspk_ops::{Pipeline, PipelineStage};
+    /// use dspk_ops::{StageChain, Stage};
     ///
-    /// let pipeline = Pipeline::with_stages(vec![PipelineStage::bandpass(300.0, 5_000.0)]);
+    /// let pipeline = StageChain::with_stages(vec![Stage::bandpass(300.0, 5_000.0)]);
     /// assert!(pipeline.validate(30_000.0).is_ok());
     /// assert!(pipeline.validate(8_000.0).is_err()); // 5 kHz is above the 4 kHz Nyquist
     /// ```
@@ -120,8 +120,8 @@ impl Pipeline {
     /// and returns a handle to the result.
     ///
     /// One-off: every call designs and uploads the filters and allocates the buffers again. For more
-    /// than one chunk, create a [`PipelineWorkspace`] once and call
-    /// [`PipelineWorkspace::process_handle`]; it keeps designs, weights and buffers on its device.
+    /// than one chunk, create a [`ChainWorkspace`] once and call
+    /// [`ChainWorkspace::process_handle`]; it keeps designs, weights and buffers on its device.
     ///
     /// # Arguments
     ///
@@ -143,7 +143,7 @@ impl Pipeline {
         if self.stages.is_empty() {
             return Ok(input_handle.clone());
         }
-        let mut workspace = PipelineWorkspace::<F>::new(client.clone(), self.clone(), channels, samples, sample_rate)?;
+        let mut workspace = ChainWorkspace::<F>::new(client.clone(), self.clone(), channels, samples, sample_rate)?;
         Ok(workspace.process_handle(input_handle, samples))
     }
 }
@@ -161,11 +161,11 @@ mod tests {
         let in_handle = buffer::upload(client, &vec![100.0f32; total]);
 
         // Build a 3-stage pipeline: Scale -> CAR -> Notch
-        let mut pipeline = Pipeline::new();
+        let mut pipeline = StageChain::new();
         pipeline
-            .add(PipelineStage::Scale { alpha: 0.195, beta: 0.0 })
-            .add(PipelineStage::CommonAverageReference)
-            .add(PipelineStage::notch(60.0, 30.0));
+            .add(Stage::Scale { alpha: 0.195, beta: 0.0 })
+            .add(Stage::CommonAverageReference)
+            .add(Stage::notch(60.0, 30.0));
 
         assert_eq!(pipeline.len(), 3);
 
@@ -181,19 +181,19 @@ mod tests {
     #[test]
     fn test_settling_sums_both_sides() {
         let fs = 30_000.0;
-        let mut pipeline = Pipeline::new();
-        pipeline.add(PipelineStage::bandpass(300.0, 6000.0)).add(PipelineStage::median9());
+        let mut pipeline = StageChain::new();
+        pipeline.add(Stage::bandpass(300.0, 6000.0)).add(Stage::median9());
         let (l, r) = pipeline.settling(fs).unwrap();
-        let (bl, br) = PipelineStage::bandpass(300.0, 6000.0).settling(fs).unwrap();
+        let (bl, br) = Stage::bandpass(300.0, 6000.0).settling(fs).unwrap();
         assert_eq!((l, r), (bl + 4, br + 4));
         assert_eq!(bl, br);
     }
 
     #[test]
     fn test_invalid_cutoff_is_an_error() {
-        let pipeline = Pipeline::with_stages(vec![PipelineStage::bandpass(6000.0, 300.0)]);
+        let pipeline = StageChain::with_stages(vec![Stage::bandpass(6000.0, 300.0)]);
         assert!(pipeline.validate(30_000.0).is_err());
-        let pipeline = Pipeline::with_stages(vec![PipelineStage::lowpass(20_000.0)]);
+        let pipeline = StageChain::with_stages(vec![Stage::lowpass(20_000.0)]);
         assert!(pipeline.validate(30_000.0).is_err());
     }
 }

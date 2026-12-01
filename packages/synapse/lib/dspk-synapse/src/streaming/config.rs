@@ -2,7 +2,7 @@
 
 use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::peaks::DistanceRule;
-use dspk_ops::pipeline::Pipeline;
+use dspk_ops::stages::StageChain;
 
 use crate::detection::SpikePolarity;
 
@@ -156,7 +156,7 @@ impl StreamingDetectionConfig {
     /// # Errors
     ///
     /// [`DspError::InvalidConfig`] when a filter stage's design is invalid at `sample_rate`.
-    pub fn compute_halos(&self, sample_rate: f64, pipeline: &Pipeline) -> DspResult<(u64, u64)> {
+    pub fn compute_halos(&self, sample_rate: f64, pipeline: &StageChain) -> DspResult<(u64, u64)> {
         let (settle_left, settle_right) =
             pipeline.settling(sample_rate).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
         let pre = self.pre_samples(sample_rate);

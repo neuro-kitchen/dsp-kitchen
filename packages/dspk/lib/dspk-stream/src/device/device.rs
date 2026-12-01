@@ -309,7 +309,7 @@ impl LiveDevice {
         }
         let mut by_node: HashMap<String, Vec<session::Channel>> = HashMap::new();
         for step in &chain.steps {
-            if let Some(dspk_ops::PipelineStage::ReorderChannels { order }) = &step.stage {
+            if let Some(dspk_ops::Stage::ReorderChannels { order }) = &step.stage {
                 channels = order.iter().map(|&i| channels[i].clone()).collect();
             }
             by_node.insert(step.node.clone(), channels.clone());

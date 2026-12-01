@@ -5,8 +5,8 @@ use cubecl::prelude::*;
 use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::core::buffer;
 use dspk_ops::math::Elementwise;
-use dspk_ops::pipeline::PipelineWorkspace;
-use dspk_ops::{Pipeline, PipelineStage};
+use dspk_ops::stages::ChainWorkspace;
+use dspk_ops::{Stage, StageChain};
 
 const FS: f64 = 30_000.0;
 
@@ -21,23 +21,23 @@ fn signal(seed: usize) -> Vec<f32> {
         .collect()
 }
 
-fn chain() -> Vec<PipelineStage> {
+fn chain() -> Vec<Stage> {
     vec![
-        PipelineStage::bandpass(300.0, 6000.0),
+        Stage::bandpass(300.0, 6000.0),
         // A run of four pointwise stages: one kernel in the workspace
-        PipelineStage::Scale { alpha: 1.5, beta: 0.25 },
-        PipelineStage::Elementwise(Elementwise::Abs),
-        PipelineStage::SubtractBaseline { baseline: 2.0 },
-        PipelineStage::Elementwise(Elementwise::Sqrt),
-        PipelineStage::teager_kaiser(),
+        Stage::Scale { alpha: 1.5, beta: 0.25 },
+        Stage::Elementwise(Elementwise::Abs),
+        Stage::SubtractBaseline { baseline: 2.0 },
+        Stage::Elementwise(Elementwise::Sqrt),
+        Stage::teager_kaiser(),
         // A lone pointwise stage: runs as it is
-        PipelineStage::Scale { alpha: 0.5, beta: 0.0 },
+        Stage::Scale { alpha: 0.5, beta: 0.0 },
     ]
 }
 
-fn run(client: &Client, stages: Vec<PipelineStage>, x: &[f32]) -> Vec<f32> {
+fn run(client: &Client, stages: Vec<Stage>, x: &[f32]) -> Vec<f32> {
     let mut ws =
-        PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(stages), CHANNELS, SAMPLES, FS).unwrap();
+        ChainWorkspace::<f32>::new(client.clone(), StageChain::with_stages(stages), CHANNELS, SAMPLES, FS).unwrap();
     let out = ws.process_handle(&buffer::upload(client, x), SAMPLES);
     buffer::download_prefix(client, out, CHANNELS * SAMPLES)
 }
@@ -64,7 +64,7 @@ impl ComputeTask for FusedEqualsOneByOne {
                 client.name()
             );
         }
-        let ws = PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(chain()), CHANNELS, SAMPLES, FS)
+        let ws = ChainWorkspace::<f32>::new(client.clone(), StageChain::with_stages(chain()), CHANNELS, SAMPLES, FS)
             .unwrap();
         assert_eq!(ws.launches(), 4, "band-pass, one fused run, Teager-Kaiser, the lone scale");
     }
@@ -84,7 +84,7 @@ impl ComputeTask for ReplayEqualsRun {
     type Output = ();
     fn run(self, client: Client) {
         let mut ws =
-            PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(chain()), CHANNELS, SAMPLES, FS)
+            ChainWorkspace::<f32>::new(client.clone(), StageChain::with_stages(chain()), CHANNELS, SAMPLES, FS)
                 .unwrap();
         let input = buffer::upload(&client, &signal(1));
         let captured = match ws.capture(&input, SAMPLES) {

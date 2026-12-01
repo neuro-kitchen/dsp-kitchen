@@ -2,7 +2,7 @@
 //! the whole recording (filter → detect → deduplicate).
 
 use dspk_ops::base::{MemoryRecording, RecordingSource};
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
+use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
 use dspk_synapse::detection::{DeduplicatedSpike, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma};
 use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite};
 use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector, calibrate_noise};
@@ -103,8 +103,8 @@ fn default_target() -> dspk_ops::base::ComputeTarget {
     dspk_ops::base::ComputeTarget::for_tests().into_iter().next().expect("no CubeCL runtime compiled in")
 }
 
-fn pipeline() -> Pipeline {
-    Pipeline::with_stages(vec![PipelineStage::bandpass(300.0, 6000.0)])
+fn pipeline() -> StageChain {
+    StageChain::with_stages(vec![Stage::bandpass(300.0, 6000.0)])
 }
 
 fn config(batch_sec: f64) -> StreamingDetectionConfig {
@@ -120,7 +120,7 @@ fn key(spikes: &[DeduplicatedSpike]) -> Vec<(u64, usize, Vec<usize>)> {
 fn whole_recording(rec: &MemoryRecording, cfg: &StreamingDetectionConfig) -> Vec<DeduplicatedSpike> {
     let n = rec.info().samples as usize;
     let client = default_target().client().expect("compiled-in runtime");
-    let mut ws = PipelineWorkspace::new(client, pipeline(), CHANNELS, n, FS).unwrap();
+    let mut ws = ChainWorkspace::new(client, pipeline(), CHANNELS, n, FS).unwrap();
     let halos = cfg.compute_halos(FS, &pipeline()).unwrap();
     let sigmas = calibrate_noise(rec, &mut ws, cfg, halos).unwrap();
     let mut filtered = vec![0.0; rec.data().len()];

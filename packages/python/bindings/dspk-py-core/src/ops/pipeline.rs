@@ -11,8 +11,8 @@ use std::sync::Mutex;
 use dspk_ops::core::buffer;
 use dspk_ops::filter::non_linear::MAX_MEDIAN_WIDTH;
 use dspk_ops::filter::{FilterDesign, FilterMode, FilterSpec};
-use dspk_ops::pipeline::PipelineWorkspace;
-use dspk_ops::{Pipeline as RustPipeline, PipelineStage};
+use dspk_ops::stages::ChainWorkspace;
+use dspk_ops::{Stage as RustStage, StageChain as RustPipeline};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -27,7 +27,7 @@ use crate::runtime;
 #[pyclass(module = "dspk._native.ops", frozen, from_py_object)]
 #[derive(Clone)]
 pub struct Stage {
-    inner: PipelineStage,
+    inner: RustStage,
 }
 
 #[gen_stub_pymethods]
@@ -38,20 +38,20 @@ impl Stage {
     }
 }
 
-fn stage(inner: PipelineStage) -> Stage {
+fn stage(inner: RustStage) -> Stage {
     Stage { inner }
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_scale(alpha: f32, beta: f32) -> Stage {
-    stage(PipelineStage::Scale { alpha, beta })
+    stage(RustStage::Scale { alpha, beta })
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_subtract_baseline(baseline: f32) -> Stage {
-    stage(PipelineStage::SubtractBaseline { baseline })
+    stage(RustStage::SubtractBaseline { baseline })
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -60,7 +60,7 @@ fn stage_clamp(min: f32, max: f32) -> PyResult<Stage> {
     if min > max {
         return Err(PyValueError::new_err(format!("clamp min {min} is above max {max}")));
     }
-    Ok(stage(PipelineStage::Clamp { min, max }))
+    Ok(stage(RustStage::Clamp { min, max }))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -80,7 +80,7 @@ fn stage_iir(
         mode: self::mode(mode)?,
         start: self::start(start)?,
     };
-    Ok(stage(PipelineStage::Filter(spec)))
+    Ok(stage(RustStage::Filter(spec)))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -91,7 +91,7 @@ fn stage_notch(freq: f64, q: f64, mode: &str, start: &str) -> PyResult<Stage> {
         mode: self::mode(mode)?,
         start: self::start(start)?,
     };
-    Ok(stage(PipelineStage::Filter(spec)))
+    Ok(stage(RustStage::Filter(spec)))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -102,7 +102,7 @@ fn stage_sos(sos: PyReadonlyArray2<'_, f64>, mode: &str, start: &str) -> PyResul
         mode: self::mode(mode)?,
         start: self::start(start)?,
     };
-    Ok(stage(PipelineStage::Filter(spec)))
+    Ok(stage(RustStage::Filter(spec)))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -114,31 +114,31 @@ fn stage_fir(taps: Vec<f32>, centered: bool, edge: &str) -> PyResult<Stage> {
     if centered && taps.len().is_multiple_of(2) {
         return Err(PyValueError::new_err(format!("centered FIR needs an odd number of taps, got {}", taps.len())));
     }
-    Ok(stage(PipelineStage::Fir { taps, centered, edge: self::edge(edge)? }))
+    Ok(stage(RustStage::Fir { taps, centered, edge: self::edge(edge)? }))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_whiten(whitening: PyRef<'_, super::spatial::Whitening>) -> Stage {
-    stage(PipelineStage::SpatialWhitening(whitening.model.clone()))
+    stage(RustStage::SpatialWhitening(whitening.model.clone()))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_laplacian(laplacian: PyRef<'_, super::spatial::Laplacian>) -> Stage {
-    stage(PipelineStage::SurfaceLaplacian(laplacian.model.clone()))
+    stage(RustStage::SurfaceLaplacian(laplacian.model.clone()))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_car() -> Stage {
-    stage(PipelineStage::CommonAverageReference)
+    stage(RustStage::CommonAverageReference)
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_cmr() -> Stage {
-    stage(PipelineStage::CommonMedianReference)
+    stage(RustStage::CommonMedianReference)
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -147,7 +147,7 @@ fn stage_gaussian_smooth(sigma_samples: f32, edge: &str) -> PyResult<Stage> {
     if !(sigma_samples > 0.0) {
         return Err(PyValueError::new_err(format!("sigma_samples must be positive, got {sigma_samples}")));
     }
-    Ok(stage(PipelineStage::GaussianSmooth { sigma_samples, edge: self::edge(edge)? }))
+    Ok(stage(RustStage::GaussianSmooth { sigma_samples, edge: self::edge(edge)? }))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
@@ -158,7 +158,7 @@ fn stage_median(width: usize, edge: &str) -> PyResult<Stage> {
             "median width must be odd and at most {MAX_MEDIAN_WIDTH}, got {width}"
         )));
     }
-    Ok(stage(PipelineStage::Median { width, edge: self::edge(edge)? }))
+    Ok(stage(RustStage::Median { width, edge: self::edge(edge)? }))
 }
 
 /// The channels in `order` (every channel once: a reorder; the channel count stays).
@@ -174,13 +174,13 @@ fn stage_reorder_channels(order: Vec<usize>) -> PyResult<Stage> {
             )));
         }
     }
-    Ok(stage(PipelineStage::ReorderChannels { order }))
+    Ok(stage(RustStage::ReorderChannels { order }))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_teager_kaiser(edge: &str) -> PyResult<Stage> {
-    Ok(stage(PipelineStage::TeagerKaiser { edge: self::edge(edge)? }))
+    Ok(stage(RustStage::TeagerKaiser { edge: self::edge(edge)? }))
 }
 
 /// One function of each sample: `abs`, `square`, `sqrt` (negative values as 0) or `log10` (of
@@ -196,7 +196,7 @@ fn stage_elementwise(function: &str) -> PyResult<Stage> {
         "log10" => Elementwise::Log10,
         other => return Err(PyValueError::new_err(format!("function is abs, square, sqrt or log10, got {other:?}"))),
     };
-    Ok(stage(PipelineStage::Elementwise(f)))
+    Ok(stage(RustStage::Elementwise(f)))
 }
 
 /// Stages run on the device over `(channels, samples)` chunks.
@@ -212,7 +212,7 @@ pub struct Pipeline {
     stream: bool,
     target: dspk_ops::base::ComputeTarget,
     /// Created on the first chunk (its channel count fixes the workspace's).
-    workspace: Mutex<Option<(usize, PipelineWorkspace<f32>)>>,
+    workspace: Mutex<Option<(usize, ChainWorkspace<f32>)>>,
 }
 
 #[gen_stub_pymethods]
@@ -224,7 +224,7 @@ impl Pipeline {
         let stages = RustPipeline::with_stages(stages.into_iter().map(|s| s.inner).collect());
         stages.validate(sample_rate).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let zero_phase =
-            |s: &PipelineStage| matches!(s, PipelineStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward);
+            |s: &RustStage| matches!(s, RustStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward);
         if stream && stages.stages().iter().any(zero_phase) {
             return Err(PyValueError::new_err(
                 "stream=True needs forward filters (mode=\"forward\"): zero-phase filters need future samples",
@@ -274,8 +274,8 @@ impl Pipeline {
                 // Fitted spatial stages hold a channel count; dspk-ops asserts it
                 for stage in self.stages.stages() {
                     let fitted = match stage {
-                        PipelineStage::SpatialWhitening(w) => Some(("whitening", w.num_channels)),
-                        PipelineStage::SurfaceLaplacian(l) => Some(("laplacian", l.num_channels)),
+                        RustStage::SpatialWhitening(w) => Some(("whitening", w.num_channels)),
+                        RustStage::SurfaceLaplacian(l) => Some(("laplacian", l.num_channels)),
                         _ => None,
                     };
                     if let Some((name, n)) = fitted.filter(|(_, n)| *n != channels) {
@@ -285,9 +285,9 @@ impl Pipeline {
                 let client = runtime::open_client(self.target)?;
                 let stages = self.stages.clone();
                 let workspace = if self.stream {
-                    PipelineWorkspace::new_stateful(client, stages, channels, samples, self.sample_rate)
+                    ChainWorkspace::new_stateful(client, stages, channels, samples, self.sample_rate)
                 } else {
-                    PipelineWorkspace::new(client, stages, channels, samples, self.sample_rate)
+                    ChainWorkspace::new(client, stages, channels, samples, self.sample_rate)
                 }
                 .map_err(|e| e.to_string())?;
                 *slot = Some((channels, workspace));

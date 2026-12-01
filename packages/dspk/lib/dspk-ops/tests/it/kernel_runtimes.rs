@@ -8,8 +8,8 @@ use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::filter::non_linear::TEAGER_KAISER_DEFAULT_EDGE;
 use dspk_ops::filter::{FIR_DEFAULT_EDGE, execute_fir, execute_median_9p, execute_teager_kaiser};
 use dspk_ops::math::{execute_clamp, execute_scaling, execute_unpack_stored, upload_stored};
-use dspk_ops::pipeline::{Pipeline, PipelineStage};
 use dspk_ops::spatial::execute_direct_car;
+use dspk_ops::stages::{Stage, StageChain};
 
 const CHANNELS: usize = 37;
 const SAMPLES: usize = 5_003;
@@ -165,14 +165,14 @@ impl ComputeTask for Check {
                 .is_err()
         );
 
-        // Pipeline with filter and stencil stages.
-        let pipeline = Pipeline::with_stages(vec![
-            PipelineStage::Scale { alpha: 1.0, beta: 0.0 },
-            PipelineStage::bandpass(300.0, 6000.0),
-            PipelineStage::CommonAverageReference,
-            PipelineStage::median9(),
-            PipelineStage::teager_kaiser(),
-            PipelineStage::gaussian_smooth(2.0),
+        // StageChain with filter and stencil stages.
+        let pipeline = StageChain::with_stages(vec![
+            Stage::Scale { alpha: 1.0, beta: 0.0 },
+            Stage::bandpass(300.0, 6000.0),
+            Stage::CommonAverageReference,
+            Stage::median9(),
+            Stage::teager_kaiser(),
+            Stage::gaussian_smooth(2.0),
         ]);
         let out = pipeline.execute::<f32>(&client, &input, CHANNELS, SAMPLES, 30_000.0).unwrap();
         assert!(read(&out).iter().all(|v| v.is_finite()), "{name}: pipeline");

@@ -29,7 +29,7 @@ you pick, and return `float32` of the same shape, unless the operation changes i
   Stages take none, because the pipeline knows the sample rate.
 - **Defaults** are shown in every signature, and follow SciPy where an equivalent exists.
 - **Rust** examples below are stages for a
-  [`Pipeline`](https://docs.rs/dspk-ops/latest/dspk_ops/struct.Pipeline.html). Each family also has
+  [`StageChain`](https://docs.rs/dspk-ops/latest/dspk_ops/struct.StageChain.html). Each family also has
   `execute_*` functions on device buffers.
 
 Exact parameters: [Python](/dsp-kitchen/reference/python/) and

@@ -7,7 +7,7 @@
 //! - [`non_linear`]: median filters and the Teager–Kaiser energy operator.
 //! - [`template`]: subtracting a waveform template at known events (e.g. stimulation artefacts).
 //!
-//! Most uses go through [`Pipeline`](crate::Pipeline) and its [`PipelineStage`](crate::PipelineStage)
+//! Most uses go through [`StageChain`](crate::StageChain) and its [`Stage`](crate::Stage)
 //! constructors (`bandpass`, `notch`, …), which chain filters without leaving the device.
 
 pub mod design;

@@ -21,8 +21,8 @@ use dspk_ops::base::progress::Stages;
 use dspk_ops::base::{DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::filter::FilterSpec;
 use dspk_ops::linalg::SecondMomentAccumulator;
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
+use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
 use dspk_synapse::core::{SortingOutput, WaveformTemplate};
 use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
@@ -76,7 +76,7 @@ pub struct Mountainsort5Result {
     pub template_channels: Vec<Vec<usize>>,
     /// Phase 1 spikes (scheme 2's training stretch; all spikes for scheme 1).
     pub phase1_spikes: usize,
-    pub pipeline: Pipeline,
+    pub pipeline: StageChain,
 }
 
 impl Mountainsort5Result {
@@ -121,19 +121,19 @@ impl Mountainsort5Result {
 }
 
 /// The filter chain of `cfg` (CAR, band-pass or high-pass, notch; whitening is fitted after).
-pub fn filter_stages(cfg: &Mountainsort5Config) -> Vec<PipelineStage> {
+pub fn filter_stages(cfg: &Mountainsort5Config) -> Vec<Stage> {
     let mut stages = Vec::new();
     if cfg.do_car {
-        stages.push(PipelineStage::CommonAverageReference);
+        stages.push(Stage::CommonAverageReference);
     }
     if cfg.do_bandpass {
-        stages.push(PipelineStage::Filter(match cfg.bandpass_high_hz {
+        stages.push(Stage::Filter(match cfg.bandpass_high_hz {
             Some(high) => FilterSpec::bandpass(cfg.bandpass_low_hz, high),
             None => FilterSpec::highpass(cfg.bandpass_low_hz),
         }));
     }
     if cfg.do_notch {
-        stages.push(PipelineStage::Filter(FilterSpec::notch(cfg.notch_hz, cfg.notch_q)));
+        stages.push(Stage::Filter(FilterSpec::notch(cfg.notch_hz, cfg.notch_q)));
     }
     stages
 }
@@ -228,7 +228,7 @@ pub fn run(
 
     // 1. Preprocessing
     let mut pipeline_stages = filter_stages(cfg);
-    let filtering = Pipeline::with_stages(pipeline_stages.clone());
+    let filtering = StageChain::with_stages(pipeline_stages.clone());
     let (settle_l, settle_r) = filtering.settling(fs).map_err(filter_error)?;
     let radius = |ms: f64| (ms / 1000.0 * fs).ceil() as u64;
     let r_max = radius(cfg.detect_time_radius_ms).max(radius(cfg.phase1_detect_time_radius_ms));
@@ -252,8 +252,8 @@ pub fn run(
             })
             .collect();
         let read = windows.iter().map(HaloWindow::read_len).max().unwrap_or(1);
-        let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs)
-            .map_err(filter_error)?;
+        let workspace =
+            ChainWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs).map_err(filter_error)?;
         let mut device = DeviceWindows::new(source, workspace, None);
         let mut moment = SecondMomentAccumulator::<f32>::new(client, channels);
         let mut done = 0u64;
@@ -265,11 +265,11 @@ pub fn run(
             Ok(true)
         })?;
         let w = SpatialWhitening::zca_from_covariance::<f32>(client, &moment.finish(), channels, cfg.whitening_epsilon);
-        pipeline_stages.push(PipelineStage::SpatialWhitening(w));
+        pipeline_stages.push(Stage::SpatialWhitening(w));
     }
-    let pipeline = Pipeline::with_stages(pipeline_stages);
-    let workspace = PipelineWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs)
-        .map_err(filter_error)?;
+    let pipeline = StageChain::with_stages(pipeline_stages);
+    let workspace =
+        ChainWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs).map_err(filter_error)?;
     let mut device = DeviceWindows::new(source, workspace, None);
 
     // 2. Phase 1

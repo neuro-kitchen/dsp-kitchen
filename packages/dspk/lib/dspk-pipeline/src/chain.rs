@@ -21,7 +21,7 @@
 
 use std::path::Path;
 
-use dspk_ops::PipelineStage;
+use dspk_ops::Stage;
 use dspk_ops::base::ChannelMap;
 use dspk_ops::crossings::CrossingOptions;
 use serde::{Deserialize, Serialize};
@@ -157,12 +157,11 @@ impl CrossingParams {
 
 /// Samples before and after each one a stencil stage reads (FIR, median, Teager–Kaiser, Gaussian
 /// smoothing), when it reads any.
-pub(crate) fn stencil_halo(stage: &PipelineStage) -> Option<(usize, usize)> {
+pub(crate) fn stencil_halo(stage: &Stage) -> Option<(usize, usize)> {
     match stage {
-        PipelineStage::Fir { .. }
-        | PipelineStage::Median { .. }
-        | PipelineStage::TeagerKaiser { .. }
-        | PipelineStage::GaussianSmooth { .. } => stage.settling(1.0).ok().filter(|&(b, a)| b + a > 0),
+        Stage::Fir { .. } | Stage::Median { .. } | Stage::TeagerKaiser { .. } | Stage::GaussianSmooth { .. } => {
+            stage.settling(1.0).ok().filter(|&(b, a)| b + a > 0)
+        }
         _ => None,
     }
 }
@@ -171,7 +170,7 @@ pub(crate) fn stencil_halo(stage: &PipelineStage) -> Option<(usize, usize)> {
 #[derive(Debug, Clone)]
 pub enum Step {
     /// A stage as the node gives it.
-    Stage(PipelineStage),
+    Stage(Stage),
     /// A remap between processing steps: `order` over the channels at that point (every one kept).
     Reorder { map: ChannelMap, order: Vec<usize> },
     /// A whitening, fitted on the signal of the steps before it.
@@ -216,17 +215,14 @@ pub struct ChainPlan {
 impl ChainPlan {
     /// The device stages in order, a whitening as `whitening(fit, channels)` gives it (unfitted
     /// until it is fitted), with their keys.
-    pub fn stages(
-        &self,
-        mut whitening: impl FnMut(&WhitenFit, usize) -> PipelineStage,
-    ) -> Vec<(String, PipelineStage)> {
+    pub fn stages(&self, mut whitening: impl FnMut(&WhitenFit, usize) -> Stage) -> Vec<(String, Stage)> {
         let mut channels = self.read.len();
         self.steps
             .iter()
             .map(|s| {
                 let stage = match &s.step {
                     Step::Stage(stage) => stage.clone(),
-                    Step::Reorder { order, .. } => PipelineStage::ReorderChannels { order: order.clone() },
+                    Step::Reorder { order, .. } => Stage::ReorderChannels { order: order.clone() },
                     Step::Whiten(fit) => whitening(fit, channels),
                 };
                 channels = s.channels;
@@ -430,7 +426,7 @@ pub(crate) fn plan_chain_all(
                 match node.stage() {
                     Ok(Some(stage)) => {
                         // A grid's operator is made for its electrodes
-                        if let PipelineStage::SurfaceLaplacian(lap) = &stage
+                        if let Stage::SurfaceLaplacian(lap) = &stage
                             && lap.num_channels != current
                         {
                             refusals.push(refuse(format!(

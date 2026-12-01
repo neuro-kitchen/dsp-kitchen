@@ -23,7 +23,7 @@ y = dspk.ops.spatial.cmr(x)       # or car
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::common_median_reference());   // or common_average_reference()
+pipeline.add(Stage::common_median_reference());   // or common_average_reference()
 ```
 
 </TabItem>
@@ -59,7 +59,7 @@ y = lap.apply(x)
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(8, 8)));
+pipeline.add(Stage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(8, 8)));
 ```
 
 </TabItem>
@@ -98,7 +98,7 @@ y = w.apply(x)
 
 ```rust
 let white = SpatialWhitening::fit_zca::<f32>(&client, &data, channels, samples, epsilon);
-pipeline.add(PipelineStage::SpatialWhitening(white));
+pipeline.add(Stage::SpatialWhitening(white));
 ```
 
 </TabItem>

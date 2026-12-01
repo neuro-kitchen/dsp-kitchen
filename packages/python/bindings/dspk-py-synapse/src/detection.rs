@@ -2,7 +2,7 @@
 //! spatial de-duplication, and the streaming detector over a whole recording.
 
 use dspk_ops::peaks::DistanceRule;
-use dspk_ops::{Pipeline, PipelineStage};
+use dspk_ops::{Stage, StageChain};
 use dspk_py_core::error::to_py;
 use dspk_py_core::io::Recording;
 use dspk_synapse::detection::SpikePolarity;
@@ -226,11 +226,11 @@ pub fn detect_recording<'py>(
         apply_sinc_shift: sinc_shift,
         locate,
     };
-    let mut pipeline = Pipeline::new();
+    let mut pipeline = StageChain::new();
     if car {
-        pipeline.add(PipelineStage::CommonAverageReference);
+        pipeline.add(Stage::CommonAverageReference);
     }
-    pipeline.add(PipelineStage::bandpass(band.0, band.1));
+    pipeline.add(Stage::bandpass(band.0, band.1));
     let target = dspk_py_core::runtime::target(runtime)?;
     let source = recording.source();
     let layout = probe.inner.clone();

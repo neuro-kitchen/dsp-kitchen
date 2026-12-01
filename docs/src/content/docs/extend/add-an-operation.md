@@ -12,7 +12,7 @@ tool without the operation.
 |---|---|---|
 | 1. Kernel | `packages/dspk/lib/dspk-ops/src/<family>/kernels/` | The CubeCL `#[cube]` kernel, beside the code that launches it |
 | 2. Function | `packages/dspk/lib/dspk-ops/src/<family>/` | `execute_<name>`: data first with its shape, then `sample_rate`, then one settings struct |
-| 3. Stage | `packages/dspk/lib/dspk-ops/src/pipeline/stage.rs` | A `PipelineStage` variant, with its `settling` (context it needs) |
+| 3. Stage | `packages/dspk/lib/dspk-ops/src/pipeline/stage.rs` | A `Stage` variant, with its `settling` (context it needs) |
 | 4. Spec node | `packages/dspk/lib/dspk/src/pipeline/spec.rs` | A `Node` variant with visible defaults, mapped in `prepare.rs` |
 | 5. Python | `packages/python/` | The native function, the `dspk.ops.<family>` and `dspk.ops.stage` wrappers, a numpy-style docstring |
 | 6. App | `apps/desktop/core/src/screens/pipeline/catalog.rs` | A catalog entry, with presets |

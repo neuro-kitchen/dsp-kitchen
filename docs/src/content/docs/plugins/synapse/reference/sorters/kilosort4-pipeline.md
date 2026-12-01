@@ -28,7 +28,7 @@ One runner serves Kilosort4 and EMUsort (`run_plan` with `RunPlan::kilosort4` /
 `RunPlan::emusort`). Batches are the windows of a dspk-core `ChunkSchedule` (`batch_size`, with
 halos covering the filter's settling, `nt` and, for EMUsort, the largest channel delay), streamed
 by `dspk_core::WindowLoader` (the next window is read while the device works) through a
-`PipelineWorkspace`, so memory is bounded whatever the recording length. The passes, each a stage
+`ChainWorkspace`, so memory is bounded whatever the recording length. The passes, each a stage
 of the progress report:
 
 1. **Fit**: every `nskip`-th window except the last (upstream `range(0, n_batches − 1, nskip)`),
@@ -53,7 +53,7 @@ of the progress report:
 
 | Result (`Kilosort4Result`) | |
 |---|---|
-| `fitted` (`FittedPreprocessing`) | the preprocessing `Pipeline`, `SpatialWhitening`, `channel_delays` (EMUsort), schedule and halos, and the `FitSettings` they were fitted with |
+| `fitted` (`FittedPreprocessing`) | the preprocessing `StageChain`, `SpatialWhitening`, `channel_delays` (EMUsort), schedule and halos, and the `FitSettings` they were fitted with |
 | `templates` | the universal templates (`wPCA`, `wTEMP`) |
 | `drift` | `Option<DriftModel>` with per-batch, per-block depth shifts (µm) and block centres (`None` when `nblocks == 0`) |
 | `detected`, `first_clusters` | the universal-template spikes and their first clustering |

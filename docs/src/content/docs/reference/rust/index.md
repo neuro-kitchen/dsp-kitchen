@@ -27,7 +27,7 @@ The full Rust API is on docs.rs. This page says where to start. The stable parts
 
 | Need | Module | Start with |
 |---|---|---|
-| Chain preprocessing steps | `pipeline` | `Pipeline`, `PipelineStage` |
+| Chain preprocessing steps | `stages` | `StageChain`, `Stage` |
 | Filters | `filter` | `FilterSpec`, `execute_filter` |
 | Mix channels | `spatial` | `SpatialWhitening`, `SurfaceLaplacian` |
 | Noise, percentiles, element-wise math | `math` | `estimate_noise_std`, `execute_channel_mad` |

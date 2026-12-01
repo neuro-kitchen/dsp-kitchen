@@ -1,7 +1,7 @@
 //! `benchmark`: device timings. Every timed region is synchronised with the compute client
 //! (`dspk_ops::base::compute::bench`), so kernel time is execution time, not enqueueing.
 //!
-//! - `pipeline`: the production path, a `PipelineWorkspace` (upload, stages, download).
+//! - `pipeline`: the production path, a `ChainWorkspace` (upload, stages, download).
 //! - `sweep`: the same stages across channel counts.
 //! - `suite`: every kernel family and streaming detection, with a JSON report.
 //!
@@ -24,8 +24,8 @@ use dspk_ops::filter::{
     DeviceFilter, FIR_DEFAULT_EDGE, FilterMode, FilterSpec, execute_fir, execute_median, execute_teager_kaiser,
 };
 use dspk_ops::math::{execute_channel_noise_std, execute_clamp, execute_scaling, execute_unpack_stored, stored_words};
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::execute_direct_car;
+use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
 use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
 use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
 use dspk_synapse::{
@@ -83,7 +83,7 @@ pub struct Shape {
 
 #[derive(Subcommand, Debug)]
 enum Mode {
-    /// A PipelineWorkspace (scale → notch → TKEO): upload, stages, download
+    /// A ChainWorkspace (scale → notch → TKEO): upload, stages, download
     Pipeline {
         #[command(flatten)]
         shape: Shape,
@@ -145,11 +145,11 @@ fn synthetic(channels: usize, samples: usize, sample_rate: f64) -> anyhow::Resul
 }
 
 /// The live chain: scale stored steps to µV, remove the power line, emphasise spikes.
-fn live_chain() -> Pipeline {
-    Pipeline::with_stages(vec![
-        PipelineStage::Scale { alpha: STEP_UV, beta: 0.0 },
-        PipelineStage::notch(LINE_HZ, NOTCH_Q),
-        PipelineStage::teager_kaiser(),
+fn live_chain() -> StageChain {
+    StageChain::with_stages(vec![
+        Stage::Scale { alpha: STEP_UV, beta: 0.0 },
+        Stage::notch(LINE_HZ, NOTCH_Q),
+        Stage::teager_kaiser(),
     ])
 }
 
@@ -177,7 +177,7 @@ fn pipeline_on(client: Client, shape: &Shape, int16: bool, save: Option<&Path>) 
     let (_, values) = synthetic(channels, samples, sample_rate)?;
     let samples = values.len() / channels.max(1);
     let total = channels * samples;
-    let mut workspace = PipelineWorkspace::<f32>::new(client.clone(), live_chain(), channels, samples, sample_rate)?;
+    let mut workspace = ChainWorkspace::<f32>::new(client.clone(), live_chain(), channels, samples, sample_rate)?;
     // int16 stored steps of the same signal; the workspace scales them on the device
     let stored: Vec<u8> = values.iter().flat_map(|v| ((v / STEP_UV).round() as i16).to_le_bytes()).collect();
     if int16 {
@@ -191,7 +191,7 @@ fn pipeline_on(client: Client, shape: &Shape, int16: bool, save: Option<&Path>) 
     );
     println!("Stages: {:?}", workspace.pipeline().stages());
 
-    let run_once = |workspace: &mut PipelineWorkspace<f32>| -> anyhow::Result<Handle> {
+    let run_once = |workspace: &mut ChainWorkspace<f32>| -> anyhow::Result<Handle> {
         Ok(if int16 {
             workspace.process_stored_chunk_in_vram(&stored, SampleFormat::I16, samples)?
         } else {
@@ -244,8 +244,7 @@ fn sweep_on(client: Client, shape: &Shape) -> anyhow::Result<()> {
     for channels in SWEEP_CHANNELS {
         let total = channels * samples;
         let input = client.create_from_slice(f32::as_bytes(&vec![0.0f32; total]));
-        let mut workspace =
-            PipelineWorkspace::<f32>::new(client.clone(), live_chain(), channels, samples, sample_rate)?;
+        let mut workspace = ChainWorkspace::<f32>::new(client.clone(), live_chain(), channels, samples, sample_rate)?;
         let t = time_device(&client, iterations, || {
             workspace.process_handle(&input, samples);
         });
@@ -483,7 +482,7 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
 
     // Streaming detection end to end on the synthetic recording
     let detection_sec = (samples as f64 / fs).min(DETECTION_MAX_SEC);
-    let pipeline = Pipeline::with_stages(vec![PipelineStage::bandpass(SPIKE_BAND_HZ.0, SPIKE_BAND_HZ.1)]);
+    let pipeline = StageChain::with_stages(vec![Stage::bandpass(SPIKE_BAND_HZ.0, SPIKE_BAND_HZ.1)]);
     let detector = StreamingDetector::new(config.clone());
     let start = Instant::now();
     detector.run_on(client.clone(), &source, &pipeline, &probe)?;

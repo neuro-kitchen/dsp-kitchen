@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::budget::DeviceBudget;
 use super::preview::{InputCache, Preview, PreviewTimings};
 use dspk::view::{Envelope, OnProgress, Progress, Pyramid, SignalBackend, View};
-use dspk_ops::PipelineStage;
+use dspk_ops::Stage;
 use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
 
 /// A view's signal with its op chain applied: [`Preview`] (dspk-pipeline) for the channels the
@@ -34,7 +34,7 @@ impl ProcessedSignal {
         raw: Arc<dyn SignalBackend>,
         source: Arc<dyn RecordingSource>,
         group: Vec<usize>,
-        stages: Vec<PipelineStage>,
+        stages: Vec<Stage>,
     ) -> DspResult<Self> {
         Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?) })
     }
@@ -44,7 +44,7 @@ impl ProcessedSignal {
         raw: Arc<dyn SignalBackend>,
         source: Arc<dyn RecordingSource>,
         group: Vec<usize>,
-        stages: Vec<PipelineStage>,
+        stages: Vec<Stage>,
         cache: Arc<InputCache>,
         budget: Arc<DeviceBudget>,
     ) -> DspResult<Self> {
@@ -76,7 +76,7 @@ impl ProcessedSignal {
         raw: Arc<dyn SignalBackend>,
         source: Arc<dyn RecordingSource>,
         group: Vec<usize>,
-        stages: Vec<PipelineStage>,
+        stages: Vec<Stage>,
         cache: Arc<InputCache>,
     ) -> DspResult<Self> {
         Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?.with_input_cache(cache)) })
@@ -84,7 +84,7 @@ impl ProcessedSignal {
 
     /// A branch: `stages` run on `prefix`'s output on the device (the prefix is computed once for
     /// both, and nothing is read back in between). Its rows are the prefix's output rows.
-    pub fn after(prefix: &ProcessedSignal, stages: Vec<PipelineStage>) -> DspResult<Self> {
+    pub fn after(prefix: &ProcessedSignal, stages: Vec<Stage>) -> DspResult<Self> {
         Ok(Self { raw: prefix.raw.clone(), preview: shared(Preview::after(prefix.preview.clone(), stages)?) })
     }
 
@@ -312,7 +312,7 @@ mod tests {
     fn a_source_without_stored_reads_previews_as_one_with_them() {
         let source = recording(2, 6000);
         let scaled: Arc<dyn RecordingSource> = Arc::new(ScaledOnly(source.clone()));
-        let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 2.0, beta: 0.5 }];
+        let stages = vec![Stage::bandpass(20.0, 200.0), Stage::Scale { alpha: 2.0, beta: 0.5 }];
         let stored = ProcessedSignal::new(
             Arc::new(LocalSignal::open(source.clone(), None).unwrap()),
             source,
@@ -339,9 +339,8 @@ mod tests {
     fn test_scale_preview_matches_the_arithmetic() {
         let source = recording(3, 4000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let p =
-            ProcessedSignal::new(raw.clone(), source, vec![0, 2], vec![PipelineStage::Scale { alpha: 2.0, beta: 1.0 }])
-                .unwrap();
+        let p = ProcessedSignal::new(raw.clone(), source, vec![0, 2], vec![Stage::Scale { alpha: 2.0, beta: 1.0 }])
+            .unwrap();
         let (mut a, mut b) = (vec![0.0f32; 3 * 100], vec![0.0f32; 3 * 100]);
         p.read(&[0, 1, 2], 1000..1100, &mut a).unwrap();
         raw.read(&[0, 1, 2], 1000..1100, &mut b).unwrap();
@@ -357,21 +356,20 @@ mod tests {
         let source = recording(2, 6000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let prefix = Arc::new(
-            ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], vec![PipelineStage::bandpass(20.0, 200.0)])
-                .unwrap(),
+            ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], vec![Stage::bandpass(20.0, 200.0)]).unwrap(),
         );
         let branch = ProcessedSignal::new(
             raw.clone(),
             Arc::new(PreviewSource::new(prefix)),
             vec![0, 1],
-            vec![PipelineStage::Scale { alpha: 3.0, beta: 0.0 }],
+            vec![Stage::Scale { alpha: 3.0, beta: 0.0 }],
         )
         .unwrap();
         let whole = ProcessedSignal::new(
             raw,
             source,
             vec![0, 1],
-            vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 3.0, beta: 0.0 }],
+            vec![Stage::bandpass(20.0, 200.0), Stage::Scale { alpha: 3.0, beta: 0.0 }],
         )
         .unwrap();
         let (mut a, mut b) = (vec![0.0f32; 2 * 400], vec![0.0f32; 2 * 400]);
@@ -392,7 +390,7 @@ mod tests {
             raw,
             source,
             vec![0, 2],
-            vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 2.0, beta: 0.5 }],
+            vec![Stage::bandpass(20.0, 200.0), Stage::Scale { alpha: 2.0, beta: 0.5 }],
         )
         .unwrap();
         let view = View { channels: vec![0, 1, 2], start: 1000, end: 5000, width: 97 };
@@ -421,9 +419,9 @@ mod tests {
         let plan = |alpha: f32| ViewPlan {
             group: vec![0, 1],
             steps: vec![
-                ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
-                (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }),
-                ("tk".into(), PipelineStage::teager_kaiser()),
+                ("bandpass".into(), Stage::bandpass(20.0, 200.0)),
+                (format!("scale {alpha}"), Stage::Scale { alpha, beta: 0.0 }),
+                ("tk".into(), Stage::teager_kaiser()),
             ],
             shown: vec![0, 1],
             fits: Vec::new(),
@@ -475,9 +473,9 @@ mod tests {
         let plan = |alpha: f32| ViewPlan {
             group: vec![0, 1, 2, 3],
             steps: vec![
-                ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
-                (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }),
-                ("tk".into(), PipelineStage::teager_kaiser()),
+                ("bandpass".into(), Stage::bandpass(20.0, 200.0)),
+                (format!("scale {alpha}"), Stage::Scale { alpha, beta: 0.0 }),
+                ("tk".into(), Stage::teager_kaiser()),
             ],
             shown: vec![0, 1, 2, 3],
             fits: Vec::new(),
@@ -515,8 +513,8 @@ mod tests {
         let plan = ViewPlan {
             group: vec![0, 1, 2],
             steps: vec![
-                ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
-                ("abs".into(), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)),
+                ("bandpass".into(), Stage::bandpass(20.0, 200.0)),
+                ("abs".into(), Stage::Elementwise(dspk_ops::math::Elementwise::Abs)),
             ],
             shown: vec![0, 1, 2],
             fits: Vec::new(),
@@ -582,12 +580,8 @@ mod tests {
         let source = recording(2, 20_000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let chains = ProcessedChains::new("");
-        let plan = |steps: Vec<(String, PipelineStage)>| ViewPlan {
-            group: vec![0, 1],
-            steps,
-            shown: vec![0, 1],
-            fits: Vec::new(),
-        };
+        let plan =
+            |steps: Vec<(String, Stage)>| ViewPlan { group: vec![0, 1], steps, shown: vec![0, 1], fits: Vec::new() };
         let view = View { channels: vec![0, 1], start: 4000, end: 12_000, width: 64 };
         let timings = |p: ViewPlan| {
             let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &p).unwrap() else {
@@ -597,11 +591,11 @@ mod tests {
             s.view(&view, &mut env).unwrap();
             s.last_timings()
         };
-        let first = timings(plan(vec![("bandpass".into(), PipelineStage::bandpass(20.0, 200.0))]));
+        let first = timings(plan(vec![("bandpass".into(), Stage::bandpass(20.0, 200.0))]));
         assert!(!first.input_reused);
         let added = timings(plan(vec![
-            ("scale".into(), PipelineStage::Scale { alpha: 2.0, beta: 0.0 }),
-            ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
+            ("scale".into(), Stage::Scale { alpha: 2.0, beta: 0.0 }),
+            ("bandpass".into(), Stage::bandpass(20.0, 200.0)),
         ]));
         assert!(added.input_reused, "a chain with another first op over the same window reuses its upload: {added:?}");
         assert_eq!(added.read, 0.0, "nothing read again");
@@ -622,12 +616,12 @@ mod tests {
         let chains = ProcessedChains::new("");
         let all: Vec<usize> = (0..channels).collect();
         let view = View { channels: all.clone(), start: 0, end: (rate * 10.0) as u64, width: 1200 };
-        let mut steps: Vec<(String, PipelineStage)> = Vec::new();
+        let mut steps: Vec<(String, Stage)> = Vec::new();
         for (name, stage) in [
-            ("bandpass", PipelineStage::bandpass(300.0, 6000.0)),
-            ("scale", PipelineStage::Scale { alpha: 2.0, beta: 0.0 }),
-            ("tk", PipelineStage::teager_kaiser()),
-            ("abs", PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)),
+            ("bandpass", Stage::bandpass(300.0, 6000.0)),
+            ("scale", Stage::Scale { alpha: 2.0, beta: 0.0 }),
+            ("tk", Stage::teager_kaiser()),
+            ("abs", Stage::Elementwise(dspk_ops::math::Elementwise::Abs)),
         ] {
             steps.push((name.into(), stage));
             let plan = ViewPlan { group: all.clone(), steps: steps.clone(), shown: all.clone(), fits: Vec::new() };
@@ -661,9 +655,9 @@ mod tests {
         let chains = ProcessedChains::new("");
         let all: Vec<usize> = (0..channels).collect();
         let steps = vec![
-            ("bp".into(), PipelineStage::bandpass(300.0, 6000.0)),
-            ("tk".into(), PipelineStage::teager_kaiser()),
-            ("lp".into(), PipelineStage::lowpass(20.0)),
+            ("bp".into(), Stage::bandpass(300.0, 6000.0)),
+            ("tk".into(), Stage::teager_kaiser()),
+            ("lp".into(), Stage::lowpass(20.0)),
         ];
         let plan = ViewPlan { group: all.clone(), steps, shown: all.clone(), fits: Vec::new() };
         let Made::Ready(s) = chains.signal(raw, source, "main", &plan).unwrap() else { panic!("no whitening") };
@@ -689,7 +683,7 @@ mod tests {
             (0..3 * samples).map(|i| ((i % samples) as f32 * 0.21).sin() * 30.0 + (i / samples) as f32 * 5.0).collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("two views", data, 3, 1000.0).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::teager_kaiser()];
+        let stages = vec![Stage::bandpass(20.0, 200.0), Stage::teager_kaiser()];
         let whole = ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1, 2], stages.clone()).unwrap();
         // Blocks of 3 × 20,000 values: the 50,000-sample window takes 3 tiles (within the tiles
         // processed exactly), where a stale request stops
@@ -739,18 +733,18 @@ mod tests {
             raw.clone(),
             source.clone(),
             vec![0, 1],
-            vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)],
+            vec![Stage::bandpass(20.0, 200.0), Stage::Elementwise(dspk_ops::math::Elementwise::Abs)],
         )
         .unwrap();
-        let branch = ProcessedSignal::after(&prefix, vec![PipelineStage::Scale { alpha: 3.0, beta: 0.0 }]).unwrap();
+        let branch = ProcessedSignal::after(&prefix, vec![Stage::Scale { alpha: 3.0, beta: 0.0 }]).unwrap();
         let whole = ProcessedSignal::new(
             raw,
             source,
             vec![0, 1],
             vec![
-                PipelineStage::bandpass(20.0, 200.0),
-                PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs),
-                PipelineStage::Scale { alpha: 3.0, beta: 0.0 },
+                Stage::bandpass(20.0, 200.0),
+                Stage::Elementwise(dspk_ops::math::Elementwise::Abs),
+                Stage::Scale { alpha: 3.0, beta: 0.0 },
             ],
         )
         .unwrap();
@@ -776,7 +770,7 @@ mod tests {
             .collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("test", data, 2, 1000.0).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::CommonMedianReference];
+        let stages = vec![Stage::bandpass(20.0, 200.0), Stage::CommonMedianReference];
         let whole = ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], stages.clone()).unwrap();
         // Blocks of 2 × 12,000 values: the 30,000-sample window takes a few tiles (within the
         // tiles processed exactly, `PREVIEW_MAX_TILES`)
@@ -813,10 +807,10 @@ mod tests {
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("bench", data, channels, rate).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let stages = vec![
-            PipelineStage::bandpass(300.0, 6000.0),
-            PipelineStage::lowpass(300.0),
-            PipelineStage::teager_kaiser(),
-            PipelineStage::fir(vec![0.2; 5]),
+            Stage::bandpass(300.0, 6000.0),
+            Stage::lowpass(300.0),
+            Stage::teager_kaiser(),
+            Stage::fir(vec![0.2; 5]),
         ];
         let all: Vec<usize> = (0..channels).collect();
         let p = ProcessedSignal::new(raw, source, all.clone(), stages).unwrap();
@@ -849,7 +843,7 @@ mod tests {
             Arc::new(LocalSignal::open(source2.clone(), None).unwrap()),
             source2,
             all.clone(),
-            vec![PipelineStage::Scale { alpha: 1.0, beta: 0.0 }],
+            vec![Stage::Scale { alpha: 1.0, beta: 0.0 }],
         )
         .unwrap()
         .with_max_values(crate::view::PREVIEW_MAX_VALUES_BROWSER);
@@ -860,7 +854,7 @@ mod tests {
     fn test_window_equals_processing_the_whole_recording() {
         let source = recording(2, 6000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::CommonMedianReference];
+        let stages = vec![Stage::bandpass(20.0, 200.0), Stage::CommonMedianReference];
         let p = ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], stages.clone()).unwrap();
         let mut window = vec![0.0f32; 2 * 500];
         p.read(&[0, 1], 3000..3500, &mut window).unwrap();
@@ -896,10 +890,10 @@ mod tests {
         let make_plan = |alpha: f32| ViewPlan {
             group: vec![0, 1],
             steps: vec![
-                ("bp".into(), PipelineStage::bandpass(20.0, 200.0)),
-                ("cmr".into(), PipelineStage::CommonMedianReference),
-                ("tk".into(), PipelineStage::teager_kaiser()),
-                (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }),
+                ("bp".into(), Stage::bandpass(20.0, 200.0)),
+                ("cmr".into(), Stage::CommonMedianReference),
+                ("tk".into(), Stage::teager_kaiser()),
+                (format!("scale {alpha}"), Stage::Scale { alpha, beta: 0.0 }),
             ],
             shown: vec![0, 1],
             fits: Vec::new(),

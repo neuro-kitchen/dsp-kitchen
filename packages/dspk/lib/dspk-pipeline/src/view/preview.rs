@@ -31,8 +31,8 @@ use dspk::view::{Columns, OnProgress, PointwiseMap, Progress, Pyramid, envelope_
 use dspk_ops::base::{ComputeTarget, DspError, DspResult, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_ops::core::buffer;
 use dspk_ops::math::{PointwiseRun, pointwise_op};
-use dspk_ops::pipeline::PipelineWorkspace;
-use dspk_ops::{Pipeline, PipelineStage};
+use dspk_ops::stages::ChainWorkspace;
+use dspk_ops::{Stage, StageChain};
 use web_time::Instant;
 
 use super::budget::{DeviceBudget, Holder, next_id, size_class};
@@ -210,7 +210,7 @@ struct Block {
 }
 
 struct State {
-    workspace: Option<(PipelineWorkspace<f32>, usize)>,
+    workspace: Option<(ChainWorkspace<f32>, usize)>,
     block: Option<Block>,
     /// Recent zoomed-out column results (ring of up to [`COLUMNS_KEPT`] `(range, width, rows)`).
     columns: Vec<(Range<u64>, usize, Vec<[f32; 2]>)>,
@@ -244,7 +244,7 @@ pub struct Preview {
     /// The source channel each output row stands for: `group` through the chain's reorders.
     out_channels: Vec<usize>,
     /// The chain without its trailing pointwise ops.
-    pipeline: Pipeline,
+    pipeline: StageChain,
     /// The chain's last pointwise ops (`(code, a, b)`): folded into the reduction of a zoomed-out
     /// view (their output is never written), one fused kernel on samples read back.
     trailing: Vec<(u32, f64, f64)>,
@@ -260,7 +260,7 @@ pub struct Preview {
     budget: Arc<DeviceBudget>,
     /// How to make this chain from the recording alone (the source, the channels read, every stage
     /// from the recording on): what the background pyramid builder runs with.
-    recipe: (Arc<dyn RecordingSource>, Vec<usize>, Vec<PipelineStage>),
+    recipe: (Arc<dyn RecordingSource>, Vec<usize>, Vec<Stage>),
     /// Resumable min/max pyramid of the final op's output (`drv/<drv_uuid>_drv_<source>.minmax`
     /// on disk, or in memory when no recording path is given). Zoomed-out views (> 1 block) are
     /// served directly from it while the background GPU builder fills pages outward from `focus`.
@@ -296,7 +296,7 @@ impl Drop for Preview {
 
 impl Preview {
     /// The preview of `stages` over `group` (channels of `source`).
-    pub fn new(source: Arc<dyn RecordingSource>, group: Vec<usize>, stages: Vec<PipelineStage>) -> DspResult<Self> {
+    pub fn new(source: Arc<dyn RecordingSource>, group: Vec<usize>, stages: Vec<Stage>) -> DspResult<Self> {
         let info = source.info();
         // Stored values go to the device as they are (int16 stays int16, scaled there) when the
         // source can give them: asked once, on one sample. Float64 (wgpu has none) and sources
@@ -309,7 +309,7 @@ impl Preview {
 
     /// A branch: `stages` run on `prefix`'s output, on the device (no read back and upload in
     /// between). The branch's rows are the prefix's output rows, in its order.
-    pub fn after(prefix: Arc<Preview>, stages: Vec<PipelineStage>) -> DspResult<Self> {
+    pub fn after(prefix: Arc<Preview>, stages: Vec<Stage>) -> DspResult<Self> {
         let (source, group) = (prefix.source.clone(), prefix.out_channels.clone());
         Self::with_input(source, Input::Prefix(prefix), group, stages)
     }
@@ -318,14 +318,14 @@ impl Preview {
         source: Arc<dyn RecordingSource>,
         input: Input,
         group: Vec<usize>,
-        stages: Vec<PipelineStage>,
+        stages: Vec<Stage>,
     ) -> DspResult<Self> {
         let rate = source.info().sample_rate_hz();
-        let full = Pipeline::with_stages(stages.clone());
+        let full = StageChain::with_stages(stages.clone());
         let halo = full.settling(rate)?;
         let mut out_channels = group.clone();
         for stage in full.stages() {
-            if let PipelineStage::ReorderChannels { order } = stage {
+            if let Stage::ReorderChannels { order } = stage {
                 if order.len() != out_channels.len() || order.iter().any(|&i| i >= out_channels.len()) {
                     return Err(DspError::InvalidConfig(format!(
                         "a reorder of {} channels over {}",
@@ -339,7 +339,7 @@ impl Preview {
         // The chain's trailing pointwise ops run with the reduction or the read back
         let keep = stages.iter().rposition(|s| pointwise_op(s).is_none()).map_or(0, |i| i + 1);
         let trailing = stages[keep..].iter().filter_map(pointwise_op).collect();
-        let pipeline = Pipeline::with_stages(stages[..keep].to_vec());
+        let pipeline = StageChain::with_stages(stages[..keep].to_vec());
         let state = State {
             workspace: None,
             block: None,
@@ -824,7 +824,7 @@ impl Preview {
     }
 
     /// The workspace kept from an earlier block when it holds `n` samples, else a new one.
-    fn workspace(&self, state: &mut State, n: usize) -> DspResult<(PipelineWorkspace<f32>, usize)> {
+    fn workspace(&self, state: &mut State, n: usize) -> DspResult<(ChainWorkspace<f32>, usize)> {
         if let Some((ws, cap)) = state.workspace.take().filter(|(_, cap)| *cap >= n) {
             return Ok((ws, cap));
         }
@@ -832,7 +832,7 @@ impl Preview {
         let n = size_class(n);
         let client = Self::client()?;
         let rate = self.source.info().sample_rate_hz();
-        let mut ws = PipelineWorkspace::<f32>::new(client, self.pipeline.clone(), self.group.len(), n, rate)?;
+        let mut ws = ChainWorkspace::<f32>::new(client, self.pipeline.clone(), self.group.len(), n, rate)?;
         // Stored values are scaled on the device; values already scaled on the host pass through
         let info = self.source.info();
         let stored = matches!(self.input, Input::Recording { stored: true, .. });
@@ -911,7 +911,7 @@ impl Preview {
     /// `preread`) and uploaded now (kept in the cache when the preview has one, `keep`).
     async fn device_input(
         &self,
-        ws: &mut PipelineWorkspace<f32>,
+        ws: &mut ChainWorkspace<f32>,
         read: &Range<u64>,
         keep: bool,
         preread: Option<DspResult<(Vec<u8>, SampleFormat)>>,
@@ -954,7 +954,7 @@ impl Preview {
     /// buffer of their own (the workspace's are reused by the next block).
     async fn process(
         &self,
-        ws: &mut PipelineWorkspace<f32>,
+        ws: &mut ChainWorkspace<f32>,
         read: &Range<u64>,
         keep: bool,
         preread: Option<DspResult<(Vec<u8>, SampleFormat)>>,
@@ -1557,7 +1557,7 @@ pub struct ViewPlan {
     /// Source channels read, in order.
     pub group: Vec<usize>,
     /// Device steps and their keys (for sharing computed prefixes).
-    pub steps: Vec<(String, PipelineStage)>,
+    pub steps: Vec<(String, Stage)>,
     /// Source channels shown, in order.
     pub shown: Vec<usize>,
     /// Whitening steps (by index in `steps`, identities until fitted) and how to fit them.
@@ -1582,6 +1582,6 @@ pub fn view_plan(ops: &[&crate::Node], group: Vec<usize>, base_dir: &std::path::
         .enumerate()
         .filter_map(|(i, s)| if let Step::Whiten(fit) = &s.step { Some((i, *fit)) } else { None })
         .collect();
-    let steps = plan.stages(|_, channels| PipelineStage::SpatialWhitening(crate::unfitted_whitening(channels)));
+    let steps = plan.stages(|_, channels| Stage::SpatialWhitening(crate::unfitted_whitening(channels)));
     Ok(ViewPlan { group: plan.read.clone(), steps, shown: plan.shown(), fits })
 }

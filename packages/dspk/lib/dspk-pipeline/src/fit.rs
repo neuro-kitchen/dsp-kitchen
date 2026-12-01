@@ -2,10 +2,10 @@
 //! the stages before it produce, over chunks spread across the recording. The pipeline executor
 //! and the app's live preview fit with this one function, so a preview equals the written output.
 
-use dspk_ops::Pipeline;
+use dspk_ops::StageChain;
 use dspk_ops::base::{ComputeTarget, RecordingSource};
-use dspk_ops::pipeline::{PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
+use dspk_ops::stages::{ChainWorkspace, Stage};
 
 use crate::PipelineError;
 
@@ -41,7 +41,7 @@ pub fn fit_whitening(
     target: ComputeTarget,
     source: &dyn RecordingSource,
     channels: &[usize],
-    before: &[PipelineStage],
+    before: &[Stage],
     fit: &WhitenFit,
 ) -> Result<SpatialWhitening, PipelineError> {
     let info = source.info();
@@ -51,7 +51,7 @@ pub fn fit_whitening(
     }
     let chunks = fit.chunks.max(1) as u64;
     let len = (((fit.fit_s * fs) as u64) / chunks).clamp(1, total / chunks.max(1)).max(1);
-    let pipeline = Pipeline::with_stages(before.to_vec());
+    let pipeline = StageChain::with_stages(before.to_vec());
     let (left, right) = pipeline.settling(fs).map_err(|e| PipelineError::Invalid(e.to_string()))?;
     let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
     let mut workspace = if before.is_empty() {
@@ -59,7 +59,7 @@ pub fn fit_whitening(
     } else {
         let capacity = (len as usize + left + right).min(total as usize);
         Some(
-            PipelineWorkspace::<f32>::new(client.clone(), pipeline, nch, capacity, fs)
+            ChainWorkspace::<f32>::new(client.clone(), pipeline, nch, capacity, fs)
                 .map_err(|e| PipelineError::Invalid(e.to_string()))?,
         )
     };

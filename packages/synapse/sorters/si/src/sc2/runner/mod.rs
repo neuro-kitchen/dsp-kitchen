@@ -34,8 +34,8 @@ use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSin
 use dspk_ops::core::buffer;
 use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
+use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
 use dspk_synapse::core::{SortingOutput, WaveformTemplate};
 use dspk_synapse::features::{ChannelNeighbourhoods, LocalSvd};
 use dspk_synapse::io::probe::SensorLayout;
@@ -86,7 +86,7 @@ pub struct Spykingcircus2Result {
     pub detected: usize,
     pub selected: usize,
     pub positions: Vec<[f32; 2]>,
-    pub pipeline: Pipeline,
+    pub pipeline: StageChain,
 }
 
 impl Spykingcircus2Result {
@@ -155,17 +155,17 @@ impl Spykingcircus2Result {
 }
 
 /// The filter chain of `cfg` (Bessel band-pass, common median reference on enough channels).
-pub fn filter_stages(cfg: &Spykingcircus2Config, channels: usize) -> Vec<PipelineStage> {
+pub fn filter_stages(cfg: &Spykingcircus2Config, channels: usize) -> Vec<Stage> {
     let mut stages = Vec::new();
     if cfg.do_bandpass {
         let band = match cfg.bandpass_high_hz {
             Some(high) => FilterBand::Bandpass(cfg.bandpass_low_hz, high),
             None => FilterBand::Highpass(cfg.bandpass_low_hz),
         };
-        stages.push(PipelineStage::Filter(FilterSpec::bessel(cfg.filter_order, band)));
+        stages.push(Stage::Filter(FilterSpec::bessel(cfg.filter_order, band)));
     }
     if cfg.do_common_reference && channels >= cfg.common_reference_min_channels {
-        stages.push(PipelineStage::CommonMedianReference);
+        stages.push(Stage::CommonMedianReference);
     }
     stages
 }
@@ -226,7 +226,7 @@ pub fn run(
 
     // 1. Preprocessing
     let mut pipeline_stages = filter_stages(cfg, channels);
-    let filtering = Pipeline::with_stages(pipeline_stages.clone());
+    let filtering = StageChain::with_stages(pipeline_stages.clone());
     let (settle_l, settle_r) = filtering.settling(fs).map_err(filter_error)?;
     let chunk = ((cfg.chunk_sec * fs) as u64).max(1);
     let margin = (3 * width + sweep + 2) as u64;
@@ -242,8 +242,8 @@ pub fn run(
             (settle_l as u64, settle_r as u64),
         );
         let read = windows.iter().map(HaloWindow::read_len).max().unwrap_or(1);
-        let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs)
-            .map_err(filter_error)?;
+        let workspace =
+            ChainWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs).map_err(filter_error)?;
         let mut device = DeviceWindows::new(source, workspace, None);
         let mut moment = SecondMomentAccumulator::<f32>::new(client, channels);
         let mut done = 0u64;
@@ -260,11 +260,11 @@ pub fn run(
             }
             None => SpatialWhitening::zca_from_covariance::<f32>(client, &cov, channels, cfg.whitening_epsilon),
         };
-        pipeline_stages.push(PipelineStage::SpatialWhitening(w));
+        pipeline_stages.push(Stage::SpatialWhitening(w));
     }
-    let pipeline = Pipeline::with_stages(pipeline_stages);
-    let workspace = PipelineWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs)
-        .map_err(filter_error)?;
+    let pipeline = StageChain::with_stages(pipeline_stages);
+    let workspace =
+        ChainWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs).map_err(filter_error)?;
     let mut device = DeviceWindows::new(source, workspace, None);
 
     // Noise levels: per chunk each channel's MAD, averaged over chunks

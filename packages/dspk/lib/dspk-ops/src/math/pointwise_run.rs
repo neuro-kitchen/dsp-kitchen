@@ -12,16 +12,16 @@ use cubecl::server::Handle;
 
 use crate::core::{DspFloat, buffer, cast};
 use crate::math::{Elementwise, LOG10_FLOOR};
-use crate::pipeline::PipelineStage;
+use crate::stages::Stage;
 
 /// A pointwise stage as `(code, a, b)` (`crate::base::compute::POINTWISE_*`), or `None` for any
 /// other stage.
-pub fn pointwise_op(stage: &PipelineStage) -> Option<(u32, f64, f64)> {
+pub fn pointwise_op(stage: &Stage) -> Option<(u32, f64, f64)> {
     Some(match stage {
-        PipelineStage::Scale { alpha, beta } => (POINTWISE_AFFINE, *alpha as f64, *beta as f64),
-        PipelineStage::SubtractBaseline { baseline } => (POINTWISE_AFFINE, 1.0, -*baseline as f64),
-        PipelineStage::Clamp { min, max } => (POINTWISE_CLAMP, *min as f64, *max as f64),
-        PipelineStage::Elementwise(f) => match f {
+        Stage::Scale { alpha, beta } => (POINTWISE_AFFINE, *alpha as f64, *beta as f64),
+        Stage::SubtractBaseline { baseline } => (POINTWISE_AFFINE, 1.0, -*baseline as f64),
+        Stage::Clamp { min, max } => (POINTWISE_CLAMP, *min as f64, *max as f64),
+        Stage::Elementwise(f) => match f {
             Elementwise::Abs => (POINTWISE_ABS, 0.0, 0.0),
             Elementwise::Square => (POINTWISE_SQUARE, 0.0, 0.0),
             Elementwise::Sqrt => (POINTWISE_SQRT, 0.0, 0.0),
@@ -121,25 +121,25 @@ mod tests {
             let n = 10_007;
             let x: Vec<f32> = (0..n).map(|i| ((i * 7919) % 2003) as f32 * 0.37 - 300.0).collect();
             let stages = [
-                PipelineStage::Scale { alpha: 1.7, beta: -0.25 },
-                PipelineStage::Elementwise(Elementwise::Abs),
-                PipelineStage::SubtractBaseline { baseline: 12.5 },
-                PipelineStage::Clamp { min: -40.0, max: 400.0 },
-                PipelineStage::Elementwise(Elementwise::Square),
-                PipelineStage::Elementwise(Elementwise::Sqrt),
-                PipelineStage::Elementwise(Elementwise::Log10),
+                Stage::Scale { alpha: 1.7, beta: -0.25 },
+                Stage::Elementwise(Elementwise::Abs),
+                Stage::SubtractBaseline { baseline: 12.5 },
+                Stage::Clamp { min: -40.0, max: 400.0 },
+                Stage::Elementwise(Elementwise::Square),
+                Stage::Elementwise(Elementwise::Sqrt),
+                Stage::Elementwise(Elementwise::Log10),
             ];
             // One kernel per stage, as the pipeline ran them
             let mut a = buffer::upload(&client, &x);
             for stage in &stages {
                 let out = buffer::empty::<f32>(&client, n);
                 match stage {
-                    PipelineStage::Scale { alpha, beta } => execute_scaling::<f32>(&client, &a, &out, n, *alpha, *beta),
-                    PipelineStage::SubtractBaseline { baseline } => {
+                    Stage::Scale { alpha, beta } => execute_scaling::<f32>(&client, &a, &out, n, *alpha, *beta),
+                    Stage::SubtractBaseline { baseline } => {
                         execute_scaling::<f32>(&client, &a, &out, n, 1.0, -*baseline)
                     }
-                    PipelineStage::Clamp { min, max } => execute_clamp::<f32>(&client, &a, &out, n, *min, *max),
-                    PipelineStage::Elementwise(f) => execute_elementwise::<f32>(&client, &a, &out, n, *f),
+                    Stage::Clamp { min, max } => execute_clamp::<f32>(&client, &a, &out, n, *min, *max),
+                    Stage::Elementwise(f) => execute_elementwise::<f32>(&client, &a, &out, n, *f),
                     _ => unreachable!(),
                 }
                 a = out;

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use cubecl::server::Handle;
 use dspk_ops::base::{DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 use dspk_ops::core::buffer;
-use dspk_ops::pipeline::PipelineWorkspace;
+use dspk_ops::stages::ChainWorkspace;
 
 /// Maximum bytes of exact `f32` preprocessed windows retained on device across passes.
 const MAX_CACHE_BYTES: usize = 128 * 1024 * 1024;
@@ -42,7 +42,7 @@ impl WindowAligner for AlignerChain<'_> {
 pub struct DeviceWindows<'a> {
     loader: WindowLoader<'a>,
     stored: Option<SampleFormat>,
-    workspace: PipelineWorkspace<f32>,
+    workspace: ChainWorkspace<f32>,
     aligner: Option<Box<dyn WindowAligner + 'a>>,
     cache: HashMap<(usize, u64, u64), Handle>,
     cached_bytes: usize,
@@ -51,7 +51,7 @@ pub struct DeviceWindows<'a> {
 impl<'a> DeviceWindows<'a> {
     pub fn new(
         source: &'a dyn RecordingSource,
-        mut workspace: PipelineWorkspace<f32>,
+        mut workspace: ChainWorkspace<f32>,
         aligner: Option<Box<dyn WindowAligner + 'a>>,
     ) -> Self {
         let info = source.info();

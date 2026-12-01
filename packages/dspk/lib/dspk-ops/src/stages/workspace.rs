@@ -3,8 +3,8 @@
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
-use super::engine::Pipeline;
-use super::stage::PipelineStage;
+use super::chain::StageChain;
+use super::stage::Stage;
 use crate::base::{DspError, SampleFormat};
 use crate::core::{DspFloat, buffer, cast, cast_f32};
 use crate::filter::design::OpsError;
@@ -22,7 +22,7 @@ pub enum ChunkMode {
     /// Every chunk is processed on its own (halo windows, random access). Forward filters start per
     /// their `FilterStart` (default at rest), forward-backward filters odd-pad both edges and start from the steady state of their
     /// first sample (scipy `sosfilt` / `sosfiltfilt`). The caller supplies halos of at least
-    /// [`Pipeline::settling`].
+    /// [`StageChain::settling`].
     Independent,
     /// Chunks are consecutive pieces of one stream (live input, sequential reads). Filter section
     /// state is carried from chunk to chunk (the first chunk starts per `FilterStart`), so the output is exact
@@ -32,7 +32,7 @@ pub enum ChunkMode {
 }
 
 enum Planned<F: DspFloat> {
-    Stage(PipelineStage),
+    Stage(Stage),
     Filter {
         filter: DeviceFilter<F>,
         state: Handle,
@@ -47,12 +47,12 @@ enum Planned<F: DspFloat> {
     Pointwise(crate::math::PointwiseRun),
 }
 
-/// Pre-allocated device workspace for running a [`Pipeline`] over many chunks of `F` values.
+/// Pre-allocated device workspace for running a [`StageChain`] over many chunks of `F` values.
 ///
 /// Filter designs are made and uploaded once. Buffers only grow: a shorter tail chunk reuses them.
-pub struct PipelineWorkspace<F: DspFloat = f32> {
+pub struct ChainWorkspace<F: DspFloat = f32> {
     client: Client,
-    pipeline: Pipeline,
+    pipeline: StageChain,
     plan: Vec<Planned<F>>,
     mode: ChunkMode,
     started: bool,
@@ -71,7 +71,7 @@ pub struct PipelineWorkspace<F: DspFloat = f32> {
     stored_input: Option<(Handle, usize)>,
 }
 
-impl<F: DspFloat> PipelineWorkspace<F> {
+impl<F: DspFloat> ChainWorkspace<F> {
     /// Workspace for independent chunks (see [`ChunkMode::Independent`]).
     ///
     /// # Errors
@@ -79,7 +79,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     /// [`OpsError`] when a filter stage's design is invalid at `sample_rate`.
     pub fn new(
         client: Client,
-        pipeline: Pipeline,
+        pipeline: StageChain,
         channels: usize,
         initial_samples: usize,
         sample_rate: f64,
@@ -96,7 +96,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     /// [`OpsError::ForwardBackwardOnLiveStream`] for a zero-phase filter (it needs future samples).
     pub fn new_stateful(
         client: Client,
-        pipeline: Pipeline,
+        pipeline: StageChain,
         channels: usize,
         initial_samples: usize,
         sample_rate: f64,
@@ -106,7 +106,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
 
     fn with_mode(
         client: Client,
-        pipeline: Pipeline,
+        pipeline: StageChain,
         channels: usize,
         initial_samples: usize,
         sample_rate: f64,
@@ -115,7 +115,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
         let mut plan = Vec::with_capacity(pipeline.len());
         for stage in pipeline.stages() {
             match stage {
-                PipelineStage::Filter(spec) => {
+                Stage::Filter(spec) => {
                     let filter = DeviceFilter::<F>::new(&client, spec, sample_rate)?;
                     if mode == ChunkMode::Stateful && filter.mode() != FilterMode::Forward {
                         return Err(OpsError::ForwardBackwardOnLiveStream);
@@ -123,7 +123,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                     let state = buffer::empty::<F>(&client, channels * filter.state_len());
                     plan.push(Planned::Filter { filter, state });
                 }
-                PipelineStage::SpatialWhitening(w) => {
+                Stage::SpatialWhitening(w) => {
                     if w.num_channels != channels {
                         return Err(OpsError::SpatialChannelMismatch {
                             stage: "spatial whitening",
@@ -133,7 +133,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                     }
                     plan.push(Planned::SpatialMatrix(DeviceSpatialMatrix::upload::<F>(&client, &w.matrix, channels)));
                 }
-                PipelineStage::SurfaceLaplacian(lap) => {
+                Stage::SurfaceLaplacian(lap) => {
                     if lap.num_channels != channels {
                         return Err(OpsError::SpatialChannelMismatch {
                             stage: "the surface Laplacian",
@@ -143,7 +143,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                     }
                     plan.push(Planned::SpatialMatrix(DeviceSpatialMatrix::upload::<F>(&client, &lap.matrix, channels)));
                 }
-                PipelineStage::Fir { taps, centered, edge } => {
+                Stage::Fir { taps, centered, edge } => {
                     assert!(!taps.is_empty(), "FIR stage without taps");
                     let handle = buffer::upload(&client, &cast_f32::<F>(taps));
                     if *centered {
@@ -153,12 +153,12 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                         plan.push(Planned::Fir(PreparedFir::causal::<F>(&client, handle, taps.len(), *edge)));
                     }
                 }
-                PipelineStage::GaussianSmooth { sigma_samples, edge } => {
+                Stage::GaussianSmooth { sigma_samples, edge } => {
                     let (taps, radius) = gaussian_kernel_1d(*sigma_samples, GAUSSIAN_TRUNCATE);
                     let handle = buffer::upload(&client, &cast_f32::<F>(&taps));
                     plan.push(Planned::Fir(PreparedFir::centered::<F>(&client, handle, radius, *edge)));
                 }
-                PipelineStage::ReorderChannels { order } => {
+                Stage::ReorderChannels { order } => {
                     let mut seen = vec![false; channels];
                     for &c in order {
                         if c >= channels || std::mem::replace(&mut seen[c], true) {
@@ -182,19 +182,17 @@ impl<F: DspFloat> PipelineWorkspace<F> {
         // for the run instead of once per stage)
         let mut fused: Vec<Planned<F>> = Vec::with_capacity(plan.len());
         let mut run: Vec<(u32, f64, f64)> = Vec::new();
-        let flush = |run: &mut Vec<(u32, f64, f64)>,
-                     stages: &mut Vec<PipelineStage>,
-                     fused: &mut Vec<Planned<F>>,
-                     client: &Client| {
-            if run.len() >= 2 {
-                fused.push(Planned::Pointwise(crate::math::PointwiseRun::upload::<F>(client, run)));
-            } else {
-                fused.extend(stages.drain(..).map(Planned::Stage));
-            }
-            run.clear();
-            stages.clear();
-        };
-        let mut run_stages: Vec<PipelineStage> = Vec::new();
+        let flush =
+            |run: &mut Vec<(u32, f64, f64)>, stages: &mut Vec<Stage>, fused: &mut Vec<Planned<F>>, client: &Client| {
+                if run.len() >= 2 {
+                    fused.push(Planned::Pointwise(crate::math::PointwiseRun::upload::<F>(client, run)));
+                } else {
+                    fused.extend(stages.drain(..).map(Planned::Stage));
+                }
+                run.clear();
+                stages.clear();
+            };
+        let mut run_stages: Vec<Stage> = Vec::new();
         for planned in plan {
             match &planned {
                 Planned::Stage(stage) if crate::math::pointwise_op(stage).is_some() => {
@@ -262,9 +260,9 @@ impl<F: DspFloat> PipelineWorkspace<F> {
             + state
     }
 
-    /// Reference to the underlying [`Pipeline`].
+    /// Reference to the underlying [`StageChain`].
     #[inline]
-    pub fn pipeline(&self) -> &Pipeline {
+    pub fn pipeline(&self) -> &StageChain {
         &self.pipeline
     }
 
@@ -358,36 +356,36 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                 }
                 Planned::Pointwise(run) => run.apply::<F>(client, &current_in, &out, total),
                 Planned::Stage(stage) => match stage {
-                    PipelineStage::Scale { alpha, beta } => {
+                    Stage::Scale { alpha, beta } => {
                         execute_scaling::<F>(client, &current_in, &out, total, cast(*alpha as f64), cast(*beta as f64))
                     }
-                    PipelineStage::SubtractBaseline { baseline } => {
+                    Stage::SubtractBaseline { baseline } => {
                         execute_scaling::<F>(client, &current_in, &out, total, cast(1.0), cast(-*baseline as f64))
                     }
-                    PipelineStage::Clamp { min, max } => {
+                    Stage::Clamp { min, max } => {
                         execute_clamp::<F>(client, &current_in, &out, total, cast(*min as f64), cast(*max as f64))
                     }
-                    PipelineStage::Elementwise(f) => {
+                    Stage::Elementwise(f) => {
                         crate::math::execute_elementwise::<F>(client, &current_in, &out, total, *f)
                     }
-                    PipelineStage::CommonAverageReference => {
+                    Stage::CommonAverageReference => {
                         execute_direct_car::<F>(client, &current_in, &out, channels, samples)
                     }
-                    PipelineStage::CommonMedianReference => {
+                    Stage::CommonMedianReference => {
                         execute_common_median::<F>(client, &current_in, &out, channels, samples)
                     }
-                    PipelineStage::Median { width, edge } => {
+                    Stage::Median { width, edge } => {
                         execute_median::<F>(client, &current_in, &out, channels, samples, *width, *edge)
                     }
-                    PipelineStage::TeagerKaiser { edge } => {
+                    Stage::TeagerKaiser { edge } => {
                         execute_teager_kaiser::<F>(client, &current_in, &out, channels, samples, *edge)
                     }
-                    PipelineStage::Filter(_)
-                    | PipelineStage::SpatialWhitening(_)
-                    | PipelineStage::SurfaceLaplacian(_)
-                    | PipelineStage::GaussianSmooth { .. }
-                    | PipelineStage::ReorderChannels { .. }
-                    | PipelineStage::Fir { .. } => {
+                    Stage::Filter(_)
+                    | Stage::SpatialWhitening(_)
+                    | Stage::SurfaceLaplacian(_)
+                    | Stage::GaussianSmooth { .. }
+                    | Stage::ReorderChannels { .. }
+                    | Stage::Fir { .. } => {
                         unreachable!("pre-planned stage")
                     }
                 },
@@ -534,7 +532,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     ///
     /// When the runtime has no graph support (the CPU runtime) or the recording is refused (an
     /// allocation or a host read inside it): run [`Self::process_handle`] instead.
-    pub fn capture(&mut self, input: &Handle, samples: usize) -> Result<CapturedPipeline, String> {
+    pub fn capture(&mut self, input: &Handle, samples: usize) -> Result<CapturedChain, String> {
         if self.mode != ChunkMode::Independent {
             return Err("only independent chunks are captured".into());
         }
@@ -544,7 +542,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
         self.client.start_capture().map_err(|e| format!("graph capture: {e:?}"))?;
         let output = self.process_handle(input, samples);
         let graph = self.client.stop_capture().map_err(|e| format!("graph capture: {e:?}"))?;
-        Ok(CapturedPipeline { graph, output })
+        Ok(CapturedChain { graph, output })
     }
 
     /// Runs the pipeline on a `[channels, samples]` host chunk and writes the result to `output`.
@@ -562,14 +560,14 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     }
 }
 
-/// A pipeline recorded by [`PipelineWorkspace::capture`]: replay it after writing the next input
+/// A pipeline recorded by [`ChainWorkspace::capture`]: replay it after writing the next input
 /// into the buffer it was recorded over; the result lands in [`Self::output`].
-pub struct CapturedPipeline {
+pub struct CapturedChain {
     graph: cubecl::client::Graph,
     output: Handle,
 }
 
-impl CapturedPipeline {
+impl CapturedChain {
     /// Where every replay writes its result (a view of the workspace's buffers: read it before the
     /// next replay).
     pub fn output(&self) -> &Handle {

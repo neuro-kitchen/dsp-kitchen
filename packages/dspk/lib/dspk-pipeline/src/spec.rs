@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use dspk_ops::PipelineStage;
+use dspk_ops::Stage;
 use dspk_ops::base::{ChannelMap, ChannelPair};
 use dspk_ops::core::EdgeMode;
 use dspk_ops::filter::design::DEFAULT_BUTTERWORTH_ORDER;
@@ -864,9 +864,9 @@ impl Node {
     /// The dspk-ops stage of a processing node (`None` for `read`, `write`, `remap` and
     /// `resample`, which the executor runs itself, and `whiten`, fitted before a run:
     /// [`Node::whiten_fit`]).
-    pub fn stage(&self) -> Result<Option<PipelineStage>, PipelineError> {
+    pub fn stage(&self) -> Result<Option<Stage>, PipelineError> {
         let filter = |design: FilterDesign, mode: Mode, start: Start| {
-            Ok(Some(PipelineStage::Filter(FilterSpec { design, mode: mode.into(), start: start.into() })))
+            Ok(Some(Stage::Filter(FilterSpec { design, mode: mode.into(), start: start.into() })))
         };
         match self {
             Node::Read { .. } | Node::Write { .. } => Ok(None),
@@ -907,13 +907,13 @@ impl Node {
                 }
                 Ok(None)
             }
-            Node::Scale { alpha, beta } => Ok(Some(PipelineStage::Scale { alpha: *alpha, beta: *beta })),
-            Node::SubtractBaseline { baseline } => Ok(Some(PipelineStage::SubtractBaseline { baseline: *baseline })),
+            Node::Scale { alpha, beta } => Ok(Some(Stage::Scale { alpha: *alpha, beta: *beta })),
+            Node::SubtractBaseline { baseline } => Ok(Some(Stage::SubtractBaseline { baseline: *baseline })),
             Node::Clamp { min, max } => {
                 if min > max {
                     return Err(PipelineError::Invalid(format!("clamp: min {min} is above max {max}")));
                 }
-                Ok(Some(PipelineStage::Clamp { min: *min, max: *max }))
+                Ok(Some(Stage::Clamp { min: *min, max: *max }))
             }
             Node::Iir { band, cutoff, order, design, ripple_db, mode, start } => {
                 let band = match (band, cutoff.as_slice()) {
@@ -966,13 +966,13 @@ impl Node {
                         taps.len()
                     )));
                 }
-                Ok(Some(PipelineStage::Fir { taps: taps.clone(), centered: *centered, edge: (*edge).into() }))
+                Ok(Some(Stage::Fir { taps: taps.clone(), centered: *centered, edge: (*edge).into() }))
             }
-            Node::Car {} => Ok(Some(PipelineStage::CommonAverageReference)),
-            Node::Rectify {} => Ok(Some(PipelineStage::Elementwise(Elementwise::Abs))),
-            Node::Square {} => Ok(Some(PipelineStage::Elementwise(Elementwise::Square))),
-            Node::Sqrt {} => Ok(Some(PipelineStage::Elementwise(Elementwise::Sqrt))),
-            Node::Log10 {} => Ok(Some(PipelineStage::Elementwise(Elementwise::Log10))),
+            Node::Car {} => Ok(Some(Stage::CommonAverageReference)),
+            Node::Rectify {} => Ok(Some(Stage::Elementwise(Elementwise::Abs))),
+            Node::Square {} => Ok(Some(Stage::Elementwise(Elementwise::Square))),
+            Node::Sqrt {} => Ok(Some(Stage::Elementwise(Elementwise::Sqrt))),
+            Node::Log10 {} => Ok(Some(Stage::Elementwise(Elementwise::Log10))),
             // Fitted on the data before a run (`crate::fit_whitening`)
             Node::Whiten { epsilon, fit_s, chunks } => {
                 if !(epsilon.is_finite() && *epsilon > 0.0) || !(fit_s.is_finite() && *fit_s > 0.0) || *chunks == 0 {
@@ -988,14 +988,14 @@ impl Node {
                         "laplacian: a grid of at least two electrodes, got {rows} × {cols}"
                     )));
                 }
-                Ok(Some(PipelineStage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(*rows, *cols))))
+                Ok(Some(Stage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(*rows, *cols))))
             }
-            Node::Cmr {} => Ok(Some(PipelineStage::CommonMedianReference)),
+            Node::Cmr {} => Ok(Some(Stage::CommonMedianReference)),
             Node::GaussianSmooth { sigma_samples, edge } => {
-                Ok(Some(PipelineStage::GaussianSmooth { sigma_samples: *sigma_samples, edge: (*edge).into() }))
+                Ok(Some(Stage::GaussianSmooth { sigma_samples: *sigma_samples, edge: (*edge).into() }))
             }
-            Node::Median { width, edge } => Ok(Some(PipelineStage::Median { width: *width, edge: (*edge).into() })),
-            Node::TeagerKaiser { edge } => Ok(Some(PipelineStage::TeagerKaiser { edge: (*edge).into() })),
+            Node::Median { width, edge } => Ok(Some(Stage::Median { width: *width, edge: (*edge).into() })),
+            Node::TeagerKaiser { edge } => Ok(Some(Stage::TeagerKaiser { edge: (*edge).into() })),
         }
     }
 }

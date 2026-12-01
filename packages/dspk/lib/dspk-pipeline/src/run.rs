@@ -1,7 +1,7 @@
 //! The executor: a recording through the chain's stages on the device, window by window, into the
 //! output file.
 //!
-//! Every window crosses to the device once and back once ([`PipelineWorkspace`]: filters designed
+//! Every window crosses to the device once and back once ([`ChainWorkspace`]: filters designed
 //! and uploaded once, device buffers reused). Integer recordings cross as their stored integers and
 //! are scaled on the device. Three threads overlap: the next window is read while the current one
 //! runs ([`WindowLoader`]), and a writer thread takes downloaded windows through a bounded queue
@@ -24,8 +24,8 @@ use dspk_ops::base::{
 use dspk_ops::core::buffer;
 use dspk_ops::core::layout::execute_gather_rows;
 use dspk_ops::math::stored_word_bytes;
-use dspk_ops::pipeline::{Pipeline, PipelineWorkspace};
 use dspk_ops::resampler::{execute_resample_poly, resample_poly_len};
+use dspk_ops::stages::{ChainWorkspace, StageChain};
 
 use crate::PipelineError;
 use crate::prepare::{ExecutedMode, Prepared, default_open, prepare};
@@ -263,8 +263,8 @@ fn execute(
     let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
     let capacity = schedule.max_read_samples().max(1);
     let mut workspace = match mode {
-        ExecutedMode::Stream => PipelineWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, sample_rate),
-        ExecutedMode::Windows { .. } => PipelineWorkspace::<f32>::new(client, pipeline, nch, capacity, sample_rate),
+        ExecutedMode::Stream => ChainWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, sample_rate),
+        ExecutedMode::Windows { .. } => ChainWorkspace::<f32>::new(client, pipeline, nch, capacity, sample_rate),
     }
     .map_err(|e| PipelineError::Invalid(e.to_string()))?;
     if stored_upload {
@@ -525,12 +525,12 @@ fn execute_fanout(
     let capacity = schedule.max_read_samples().max(1);
     // A workspace for `pipeline`; `takes_input`: it receives the read windows (the stored values'
     // scaling is its job), else the device output of the shared stages
-    let make = |pipeline: Pipeline, takes_input: bool| -> Result<PipelineWorkspace<f32>, PipelineError> {
+    let make = |pipeline: StageChain, takes_input: bool| -> Result<ChainWorkspace<f32>, PipelineError> {
         let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
         let mut ws = if stream {
-            PipelineWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, first.sample_rate)
+            ChainWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, first.sample_rate)
         } else {
-            PipelineWorkspace::<f32>::new(client, pipeline, nch, capacity, first.sample_rate)
+            ChainWorkspace::<f32>::new(client, pipeline, nch, capacity, first.sample_rate)
         }
         .map_err(|e| PipelineError::Invalid(e.to_string()))?;
         if stored_upload && takes_input {
@@ -545,13 +545,13 @@ fn execute_fanout(
     let shared = shared_stages(&prepared);
     let mut prefix = match shared {
         0 => None,
-        n => Some(make(Pipeline::with_stages(first.stages[..n].iter().map(|(_, s)| s.clone()).collect()), true)?),
+        n => Some(make(StageChain::with_stages(first.stages[..n].iter().map(|(_, s)| s.clone()).collect()), true)?),
     };
     let mut workspaces = Vec::with_capacity(prepared.len());
     let mut sinks = Vec::with_capacity(prepared.len());
     for p in &prepared {
         let pipeline = if shared > 0 {
-            Pipeline::with_stages(p.stages[shared..].iter().map(|(_, s)| s.clone()).collect())
+            StageChain::with_stages(p.stages[shared..].iter().map(|(_, s)| s.clone()).collect())
         } else {
             p.pipeline.clone()
         };
@@ -866,8 +866,8 @@ fn execute_events(
     let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
     let capacity = schedule.max_read_samples().max(1);
     let mut workspace = match mode {
-        ExecutedMode::Stream => PipelineWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, sample_rate),
-        ExecutedMode::Windows { .. } => PipelineWorkspace::<f32>::new(client, pipeline, nch, capacity, sample_rate),
+        ExecutedMode::Stream => ChainWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, sample_rate),
+        ExecutedMode::Windows { .. } => ChainWorkspace::<f32>::new(client, pipeline, nch, capacity, sample_rate),
     }
     .map_err(|e| PipelineError::Invalid(e.to_string()))?;
     if stored_upload {
