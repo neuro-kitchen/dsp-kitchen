@@ -1,5 +1,6 @@
-// The page's loader (a file of its own: the page's Content-Security-Policy allows no inline
-// script).
+// dsp-kitchen's own page scripts, loaded by the shared start page (kitchen-web `web/start/`,
+// `app.json` → `scripts`) before the app: WebTransport for the app, folder picking, and files
+// dropped on the page.
 // ---- WebTransport for the app (as lucem's) ------------------------------------------------------
 // Messages are a 4-byte big-endian length, then the bytes. `open(url, hash)` connects (a
 // self-signed certificate is accepted by its SHA-256 only) and opens the control stream (who the
@@ -65,17 +66,6 @@ if ("WebTransport" in window) {
   };
 }
 
-// The loader: before the app (several MB) is downloaded, find what this browser offers and
-// pick how the app runs. Nothing here guesses from the browser's name except the one case
-// measured below.
-//
-// - Drawing: WebGPU where it is presented fast, else WebGL2; never in software (the page
-//   would crawl whatever the app does): then the page says how to turn the GPU on.
-// - Threads: the page must be cross-origin isolated (`dspk serve --web` serves it so; on
-//   GitHub Pages a service worker of this page adds the headers, after one reload).
-// - Computing: on a server (`dspk serve`), or in the engine worker the app starts when no
-//   server served it (WebGPU; views only without it).
-// - `?gpu=webgl` / `?gpu=webgpu` force the drawing backend (for measuring only).
 // A project's place (or a `.zarr`) picked with the File System Access API (Chrome, Edge): the
 // browser asks "Let site view files?", which is what happens (the files stay on the computer;
 // the page reads them). Open file… uses the plain file chooser instead: no question there.
@@ -159,89 +149,4 @@ if (window.showDirectoryPicker) {
       window.dspkDrop?.(picked);
     })().catch((err) => console.error("drop:", err));
   }, true);
-}
-const note = document.getElementById("note");
-const say = (html) => (note.firstElementChild.innerHTML = html);
-const saySub = (text) => {
-  const sub = note.querySelector(".sub");
-  if (sub) sub.textContent = text;
-  else say(`<p>${text}</p>`);
-};
-const params = new URLSearchParams(location.search);
-
-/** Hardware WebGL2: refused when the browser would draw in software. */
-function webgl() {
-  const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-  if (!gl) return null;
-  const ext = gl.getExtension("WEBGL_debug_renderer_info");
-  const renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer) ? null : renderer;
-}
-
-/** A hardware WebGPU adapter, or null. */
-async function webgpu() {
-  if (!navigator.gpu) return null;
-  try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-    if (!adapter || adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter) return null;
-    return `${adapter.info?.vendor ?? ""} ${adapter.info?.architecture ?? ""}`.trim() || "WebGPU";
-  } catch {
-    return null;
-  }
-}
-
-// Threads need the page cross-origin isolated. `dspk serve` sends the headers; a host that
-// cannot (GitHub Pages) gets them from a service worker of this page, after one reload
-if (!window.crossOriginIsolated && "serviceWorker" in navigator && location.protocol !== "file:") {
-  const tried = sessionStorage.getItem("dspk-isolate");
-  if (!tried) {
-    sessionStorage.setItem("dspk-isolate", "1");
-    await navigator.serviceWorker.register("./isolate-sw.js");
-    await navigator.serviceWorker.ready;
-    location.reload();
-    await new Promise(() => {});
-  }
-}
-
-const [gl, gpu] = [webgl(), await webgpu()];
-// Chrome on Linux presents a WebGPU canvas slowly (its WebGPU and compositor do not share
-// textures there: chrome://gpu says "WebGPU interop: Disabled"; measured 2026-11-15), so it
-// draws with WebGL2 even when it has WebGPU
-const linuxChrome = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent);
-let drawing = params.get("gpu") ?? (gpu && !linuxChrome ? "webgpu" : gl ? "webgl" : gpu ? "webgpu" : null);
-const threads = window.crossOriginIsolated === true;
-// Served by `dspk serve` (it answers this), or alone (a plain file server, GitHub Pages)
-const server = await fetch("./dspk-serve.json", { cache: "no-store" })
-  .then((r) => (r.ok ? r.json() : {}))
-  .then((j) => j.server != null)
-  .catch(() => false);
-
-if (!threads) {
-  say(`<h1>This browser cannot run dsp-kitchen here</h1>
-    <p>The app draws on several threads, which a browser allows only to a page that is
-    cross-origin isolated, and this one is not (a service worker could not make it so).</p>
-    <p>Open it from <code>dspk serve --web</code>, or in a recent Chrome, Edge or Firefox.</p>`);
-} else if (!drawing && !params.has("software")) {
-  say(`<h1>This browser draws without the graphics card</h1>
-    <p>dsp-kitchen draws every frame on the GPU; in software it would be too slow to use.</p>
-    <ul>
-      <li>Chrome / Edge: Settings → System → <em>Use graphics acceleration when available</em>, then restart; <code>chrome://gpu</code> should say “Hardware accelerated”.</li>
-      <li>Firefox: Settings → Performance → <em>Use recommended performance settings</em>; <code>about:support</code> → Graphics.</li>
-    </ul>
-    <p><a href="?software">Start anyway (slow)</a></p>`);
-} else {
-  drawing ??= "webgl";
-  // What the app reads at start (`dspk_app_web::backend`)
-  window.dspkWeb = { drawing, server, renderer: drawing === "webgpu" ? gpu : gl };
-  saySub(`Starting ${drawing === "webgpu" ? "WebGPU" : "WebGL2"} workspace…`);
-  try {
-    const app = await import("./mt/dspk_app_web.js");
-    await app.default();
-    note.remove();
-  } catch (e) {
-    // A Rust panic arrives here as "unreachable": the app's panic hook left what it was
-  const why = window.dspkLastPanic ?? String(e);
-  say(`<h1>dsp-kitchen did not start</h1><p><code>${why.replace(/</g, "&lt;")}</code></p>`);
-  }
 }

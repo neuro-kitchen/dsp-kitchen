@@ -19,8 +19,11 @@ feature (`stdarch_wasm_atomic_wait`), and threads need `-Z build-std`.
 
 | | What | When the loader picks it |
 |---|---|---|
-| `index.html` | the loader: checks hardware drawing, WebGPU / WebGL2 and threads before downloading the app |
-| `isolate-sw.js` | a service worker that makes the page cross-origin isolated where the host sends no headers (GitHub Pages) |
+| `index.html`, `start.css`, `start.js` | kitchen's start page (kitchen-web `web/start/`), branded by `app.json`: checks hardware drawing, WebGPU / WebGL2, threads and where it computes while the app downloads, with its progress |
+| `app.json` | dsp-kitchen's name, mark, colours, font and files; `build.sh` fills in the module's sizes |
+| `page.js` | dsp-kitchen's own page scripts: WebTransport, folder picking, files dropped on the page |
+| `isolate-sw.js` | kitchen's service worker that makes the page cross-origin isolated where the host sends no headers (GitHub Pages) |
+| `*.br`, `*.gz` | every `.wasm` and `.js` compressed: `dspk serve` sends the `.br`; on a plain host the page fetches the `.gz` and inflates it |
 | `mt/` | the app, threaded: drawing on web workers |
 | `engine/` | the engine (`dspk-engine-web`), `engine-worker.js`, `overview-helper.js` and `overview-fold.js` (module workers that build the overview on several cores with the browser's own gzip; the fold is checked against the engine's by `apps/desktop/engine-web/tests`): for a page no server served |
 

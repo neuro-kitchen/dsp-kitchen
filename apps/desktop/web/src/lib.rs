@@ -1,8 +1,8 @@
 //! dspk-app in a browser tab: the entry point only. Everything the app does is `dspk-app-core`,
 //! the same as the desktop's; what differs in a browser is `dspk_app_views::platform`.
 //!
-//! Built by `build.sh` (nightly: gpui's web platform needs it) into `dist/`: `index.html` (a
-//! loader that checks the browser and picks a build), `mt/` (threaded) and `st/` (single thread).
+//! Built by `build.sh` (nightly: gpui's web platform needs it) into `dist/`: kitchen's start page
+//! (it checks the browser while the app downloads), `mt/` (threaded) and `engine/`.
 //! Served by `dspk serve --web dist`, the page is a client of that server; served by anything
 //! else it opens a made-up recording.
 #![cfg(target_family = "wasm")]
@@ -62,7 +62,7 @@ fn link_parameter(name: &str) -> Option<String> {
     js_sys::decode_uri_component(value).ok().map(String::from).filter(|v| !v.is_empty())
 }
 
-/// What the page draws with, as the loader in `index.html` chose it after checking the browser
+/// What the page draws with, as the start page chose it after checking the browser
 /// (`window.dspkWeb.drawing`: "webgpu" or "webgl"); WebGPU with a WebGL2 fallback when the page
 /// was opened without the loader.
 fn backend() -> gpui_kit::web::WebBackendPreference {

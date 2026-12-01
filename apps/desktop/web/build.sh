@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # Builds the web app into apps/desktop/web/dist/ (served as it is: `dspk serve --web <dist>`):
 #
-#   index.html  the page: a loader that checks the browser (hardware drawing, WebGPU, threads)
-#               before anything large is downloaded, then starts the app
+#   index.html  kitchen's start page (kitchen-web `web/start/`, branded by app.json): it checks
+#               the browser (hardware drawing, WebGPU, threads) while the app downloads, with its
+#               progress, then starts the app; page.js is dsp-kitchen's own page scripts
 #   mt/         the app, threaded: drawing on web workers. Needs the page cross-origin isolated
 #               (`dspk serve --web` sends the headers; elsewhere isolate-sw.js adds them)
 #   engine/     the engine (dspk-engine-web) for a page that runs alone (GitHub Pages): a
 #               single-thread module in a worker of its own, which owns WebGPU, reads the files
 #               the user picked and runs a view's ops; a page `dspk serve` served does not use it
-#   isolate-sw.js  the service worker that isolates the page where the host cannot
+#   isolate-sw.js  the service worker that isolates the page where the host cannot (kitchen's)
 #
-# Each .wasm and .js is also written Brotli-compressed (.br), which `dspk serve` sends to
-# browsers that accept it (the .wasm is ~25 MB, ~7 MB compressed).
+# Each .wasm and .js is also written compressed: .br, which `dspk serve` sends to browsers that
+# accept it, and .gz, which the start page inflates itself on a host that sends files as they are
+# (GitHub Pages, a plain file server); the app's module is ~57 MB, ~11 MB compressed.
 #
 # Needs: the pinned nightly below with rust-src and the wasm32-unknown-unknown target (gpui's web
 # platform needs nightly, and threads need -Z build-std), wasm-bindgen-cli of the version in
-# Cargo.lock, wasm-opt (binaryen) and brotli.
+# Cargo.lock, wasm-opt (binaryen), brotli, gzip, python3 and jq.
 #
 #   apps/desktop/web/build.sh            the app and the engine (GitHub Pages)
 #   apps/desktop/web/build.sh mt         the app only (the container's: its server computes)
@@ -45,6 +47,11 @@ fi
 wasm_opt=$(command -v wasm-opt || ls -t ~/.cache/.wasm-pack/wasm-opt-*/bin/wasm-opt 2>/dev/null | head -1 || true)
 [ -n "$wasm_opt" ] || { echo "wasm-opt not found (binaryen)"; exit 1; }
 command -v brotli > /dev/null || { echo "brotli not found"; exit 1; }
+command -v jq > /dev/null || { echo "jq not found"; exit 1; }
+# kitchen's start page, from the kitchen checkout Cargo uses (the kitchen-ui crate's repository)
+kitchen_ui=$(cd "$root" && cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "kitchen-ui") | .manifest_path')
+start="$(dirname "$kitchen_ui")/../../runtime/kitchen-web/web/start"
+[ -x "$start/stage.sh" ] || { echo "kitchen's start page not found at $start (kitchen >= 0.0.13)"; exit 1; }
 rustup run "$TOOLCHAIN" rustc --version > /dev/null 2>&1 || rustup toolchain install "$TOOLCHAIN" --profile minimal --component rust-src --target wasm32-unknown-unknown
 
 # $1: the folder under dist/; $2: the crate's library name; the rest: the cargo command
@@ -61,12 +68,9 @@ build() {
     du -h "$dir/${lib}_bg.wasm" | sed 's/^/   /'
 }
 
-compress() {
-    find "$dist" \( -name '*.wasm' -o -name '*.js' \) | while read -r f; do brotli -f -q 11 "$f" -o "$f.br"; done
-}
-
 mkdir -p "$dist"
-cp "$here/index.html" "$here/loader.js" "$here/isolate-sw.js" "$here/montserrat-dspk.woff2" "$dist/"
+rm -f "$dist/loader.js" "$dist/loader.js.br"
+cp "$here/page.js" "$here/montserrat-dspk.woff2" "$dist/"
 # A page on its own says so; `dspk serve` answers this address with its name instead
 echo '{"server": null}' > "$dist/dspk-serve.json"
 
@@ -87,5 +91,6 @@ if [ "$WHICH" = all ] || [ "$WHICH" = engine ]; then
     build engine dspk_engine_web rustup run "$TOOLCHAIN" cargo build -p dspk-engine-web --lib --target wasm32-unknown-unknown --release
     cp "$root/apps/desktop/engine-web/engine-worker.js" "$root/apps/desktop/engine-web/overview-helper.js" "$root/apps/desktop/engine-web/overview-fold.js" "$dist/engine/"
 fi
-compress
+# The start page, the compressed copies and app.json with the module's sizes
+"$start/stage.sh" "$dist" "$here/app.json"
 echo "Built into $dist (serve it: dspk serve --web $dist)"
