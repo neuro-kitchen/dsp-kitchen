@@ -1,22 +1,18 @@
-//! The device reductions of the streaming detector are dspk-ops' event-triggered averages
-//! ([`dspk_ops::events::average`]); the tests here check the whole device path against the host.
-
-pub use dspk_ops::events::average::{
-    BatchTemplateStats, execute_reduce_templates_in_vram, execute_snippet_peak_to_peak,
-};
+//! The whole device path of [`super::StreamingDetector`] (detection, dedup, snippets, running
+//! averages: dspk-ops' and synapse's kernels) checked against the host.
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::core::TemplateAccumulator;
     use crate::detection::{
         SpikePolarity, SpikeSpacing, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma, detection_heights,
         execute_detect_spikes_in_vram,
     };
     use crate::extraction::{SnippetOptions, execute_extract_sinc_in_vram, extract_snippets};
     use crate::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
-    use crate::streaming::TemplateAccumulator;
     use cubecl::CubeElement;
     use cubecl::prelude::Client;
+    use dspk_ops::events::average::execute_reduce_templates_in_vram;
 
     fn test_clients() -> Vec<Client> {
         let targets = dspk_ops::base::ComputeTarget::for_tests();

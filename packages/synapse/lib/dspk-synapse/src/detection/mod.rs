@@ -4,6 +4,7 @@
 
 pub mod dedup;
 pub(crate) mod kernels;
+pub mod recording;
 
 pub use dedup::{
     DedupNeighbours, DeduplicatedSpike, StreamingDedup, deduplicate_spikes_spatial, deduplicate_spikes_spatial_device,

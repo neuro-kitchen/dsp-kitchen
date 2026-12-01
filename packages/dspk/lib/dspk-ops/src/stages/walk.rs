@@ -17,6 +17,7 @@
 
 use cubecl::server::Handle;
 
+use super::chain::StageChain;
 use super::workspace::ChainWorkspace;
 use crate::base::{ChunkSchedule, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 
@@ -36,6 +37,18 @@ impl<T: FnMut(&HaloWindow, Handle) -> DspResult<()>> WindowSink for T {
 /// (`(left, right)`) around each.
 pub fn schedule(total_samples: u64, batch_samples: u64, halos: (u64, u64)) -> ChunkSchedule {
     ChunkSchedule::full_recording(total_samples, batch_samples, halos.0, halos.1)
+}
+
+/// The halo `(left, right)` windows need for `chain` at `sample_rate`: the chain's settling on each
+/// side ([`StageChain::settling`]) plus what the sink reads past a window (`sink_left`,
+/// `sink_right`: a snippet's sides, an event spacing).
+///
+/// # Errors
+///
+/// [`crate::base::DspError::InvalidConfig`] when a stage's design is invalid at `sample_rate`.
+pub fn halos(chain: &StageChain, sample_rate: f64, sink_left: u64, sink_right: u64) -> DspResult<(u64, u64)> {
+    let (left, right) = chain.settling(sample_rate).map_err(|e| crate::base::DspError::InvalidConfig(e.to_string()))?;
+    Ok((left as u64 + sink_left, right as u64 + sink_right))
 }
 
 /// `count` windows of `len` own samples spread evenly over `0..total` (the first at the start, the

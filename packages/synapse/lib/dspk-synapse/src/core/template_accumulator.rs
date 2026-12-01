@@ -3,8 +3,8 @@
 use dspk_ops::math::RunningMoments;
 
 use crate::core::TEMPLATE_STD_DDOF;
-use crate::extraction::WaveformSnippet;
-use crate::metrics::WaveformTemplate;
+use crate::core::WaveformSnippet;
+use crate::core::WaveformTemplate;
 
 /// Per-channel / per-unit online accumulator of a waveform template's mean and standard deviation
 /// ([`dspk_ops::math::RunningMoments`]) across a stream of [`WaveformSnippet`]s and device-reduced

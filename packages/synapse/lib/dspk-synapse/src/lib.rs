@@ -10,7 +10,7 @@
 //! | Step | Module | Start with |
 //! |---|---|---|
 //! | Find spikes | [`detection`] | [`detect_spikes_threshold`], [`deduplicate_spikes_spatial`] |
-//! | Whole recordings, bounded memory | [`streaming`] | [`streaming::StreamingDetector`] |
+//! | Whole recordings, bounded memory | [`detection::recording`] | [`streaming::StreamingDetector`] |
 //! | Cut waveforms | [`extraction`] | [`extract_snippets`] |
 //! | Features | [`features`] | [`PcaFeatureEmbedder`] |
 //! | Positions and drift | [`spatial`] | [`PeakLocalizer`] implementations |
@@ -71,7 +71,12 @@ pub mod sorter;
 pub mod sorting;
 pub mod spatial;
 pub mod storage;
-pub mod streaming;
+/// Spike detection over a whole recording: [`detection::recording`] (the paths of earlier releases).
+pub mod streaming {
+    pub use crate::core::TemplateAccumulator;
+    pub use crate::detection::recording::*;
+    pub use dspk_ops::events::average::{BatchTemplateStats, execute_reduce_templates_in_vram};
+}
 
 pub use core::{
     DeduplicatedSpike, FeatureEmbedder, MatchedSpike, NeuralBand, PeakLocalizer, RecordingMeta, SnippetBatch,

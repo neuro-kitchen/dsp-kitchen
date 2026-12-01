@@ -1,4 +1,5 @@
-//! Out-of-core streaming spike detection: `RecordingSource` → `ChainWorkspace` filtering in
+//! Spike detection over a whole recording (out of core, not real time), as a sink of dspk-ops'
+//! window runner ([`dspk_ops::stages::walk`]): `RecordingSource` → `ChainWorkspace` filtering in
 //! halo windows → device threshold detection → exact streaming deduplication → device snippet
 //! extraction → per-channel templates (`TemplateAccumulator`). No clustering: templates and
 //! spike lists are per primary channel.
@@ -13,13 +14,13 @@ use dspk_ops::math::execute_channel_noise_std;
 use dspk_ops::stages::walk::{schedule, walk, walk_scaled};
 use dspk_ops::stages::{ChainWorkspace, StageChain};
 
-use super::accumulator::TemplateAccumulator;
 use super::config::StreamingDetectionConfig;
-use super::kernels::{execute_reduce_templates_in_vram, execute_snippet_peak_to_peak};
+use crate::core::TemplateAccumulator;
 use crate::core::{DeduplicatedSpike, SortedUnit, SortingOutput, WaveformTemplate};
 use crate::detection::{SpikeSpacing, StreamingDedup, detection_heights, execute_detect_spikes_in_vram};
 use crate::extraction::{execute_extract_sinc_in_vram, extraction_margin};
 use crate::spatial::localize_spike_center_of_mass;
+use dspk_ops::events::average::{execute_reduce_templates_in_vram, execute_snippet_peak_to_peak};
 
 /// Exponent of the peak-to-peak heights in the centre of mass that locates each spike (1: the
 /// heights themselves, as `CenterOfMassLocalizer`'s default).
@@ -348,12 +349,7 @@ pub fn calibrate_noise(
     let info = source.info();
     let (channels, total, fs) = (info.channel_count(), info.samples, info.sample_rate_hz());
     let mut per_chunk: Vec<Vec<f32>> = vec![Vec::new(); channels];
-    let windows: Vec<HaloWindow> = config
-        .calibration_chunks(fs, total)
-        .into_iter()
-        .enumerate()
-        .map(|(index, chunk)| HaloWindow::around(index, chunk, halos.0, halos.1, total))
-        .collect();
+    let windows = config.calibration_windows(fs, total, halos);
     let client = workspace.client().clone();
     walk_scaled(source, workspace, &windows, &mut |window: &HaloWindow, filt: cubecl::server::Handle| {
         // The filtered chunk stays on the device; only one σ per channel is downloaded

@@ -1,6 +1,6 @@
-//! Configuration and dynamic halo computation for out-of-core streaming detection.
+//! Settings of spike detection over a whole recording, and the halo its windows need.
 
-use dspk_ops::base::{DspError, DspResult};
+use dspk_ops::base::DspResult;
 use dspk_ops::peaks::DistanceRule;
 use dspk_ops::stages::StageChain;
 
@@ -124,24 +124,30 @@ impl StreamingDetectionConfig {
         start..end.max(start)
     }
 
-    /// Calibration chunks: `calibration_chunks` ranges totalling `calibration_duration_sec`,
-    /// spread evenly across `0..total_samples` (fewer / shorter for short recordings).
-    pub fn calibration_chunks(&self, sample_rate: f64, total_samples: u64) -> Vec<std::ops::Range<u64>> {
-        let k = self.calibration_chunks.max(1) as u64;
+    /// Calibration windows: `calibration_chunks` windows totalling `calibration_duration_sec`,
+    /// spread evenly across `0..total_samples` (fewer / shorter for short recordings), each with
+    /// `halos` ([`dspk_ops::stages::spread_windows`]).
+    pub fn calibration_windows(
+        &self,
+        sample_rate: f64,
+        total_samples: u64,
+        halos: (u64, u64),
+    ) -> Vec<dspk_ops::base::HaloWindow> {
+        let k = self.calibration_chunks.max(1);
         let total_len = ((self.calibration_duration_sec.max(MIN_CALIBRATION_SEC) * sample_rate.max(MIN_SAMPLE_RATE_HZ))
             .round() as u64)
-            .max(k);
-        let len = (total_len / k).min(total_samples);
+            .max(k as u64);
+        let len = (total_len / k as u64).min(total_samples);
         if len == 0 {
             return Vec::new();
         }
-        let span = total_samples - len;
-        (0..k)
-            .map(|i| {
-                let start = if k == 1 { 0 } else { span * i / (k - 1) };
-                start..start + len
-            })
-            .collect()
+        dspk_ops::stages::spread_windows(total_samples, k, len, halos)
+    }
+
+    /// The calibration windows' own ranges ([`Self::calibration_windows`]).
+    pub fn calibration_chunks(&self, sample_rate: f64, total_samples: u64) -> Vec<std::ops::Range<u64>> {
+        let ranges = self.calibration_windows(sample_rate, total_samples, (0, 0));
+        ranges.into_iter().map(|w| w.valid_global).collect()
     }
 
     /// Computes the required `(left_halo, right_halo)` in samples at `sample_rate` Hz
@@ -155,16 +161,17 @@ impl StreamingDetectionConfig {
     ///
     /// # Errors
     ///
-    /// [`DspError::InvalidConfig`] when a filter stage's design is invalid at `sample_rate`.
+    /// [`dspk_ops::base::DspError::InvalidConfig`] when a filter stage's design is invalid at `sample_rate`.
     pub fn compute_halos(&self, sample_rate: f64, pipeline: &StageChain) -> DspResult<(u64, u64)> {
-        let (settle_left, settle_right) =
-            pipeline.settling(sample_rate).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
         let pre = self.pre_samples(sample_rate);
         let post = self.post_samples(sample_rate);
         let refrac = self.refractory_samples(sample_rate);
-
-        let left = (settle_left + pre + refrac + SINC_RESAMPLE_MARGIN) as u64;
-        let right = (settle_right + post + refrac + SINC_RESAMPLE_MARGIN) as u64;
-        Ok((left, right))
+        // What the sink reads past a window, on top of the chain's settling (dspk-ops' walk)
+        dspk_ops::stages::walk::halos(
+            pipeline,
+            sample_rate,
+            (pre + refrac + SINC_RESAMPLE_MARGIN) as u64,
+            (post + refrac + SINC_RESAMPLE_MARGIN) as u64,
+        )
     }
 }
