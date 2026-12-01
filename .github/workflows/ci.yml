@@ -119,8 +119,10 @@ jobs:
       - name: Unit tests of the host-side crates
         if: needs.changes.outputs.full == 'true'
         run: >
-          cargo test -p dspk-core -p dspk-io -p dspk-hub -p dspk-view -p dspk-stream
-          --lib
+          cargo test -p dspk -p dspk-stream --features dspk/view,dspk/hub --lib
+      - name: Base types (dspk-ops' base, the former dspk-core)
+        if: needs.changes.outputs.full == 'true'
+        run: "cargo test -p dspk-ops --lib base::"
       - name: Neural-recording and sorting formats (dspk-synapse io)
         if: needs.changes.outputs.full == 'true'
         run: "cargo test -p dspk-synapse --lib io::"
