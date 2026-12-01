@@ -1,37 +1,12 @@
 use crate::core::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
 use crate::io::probe::{SensorLayout, find_k_nearest_neighbors};
 use dspk_ops::base::RecordingSource;
-use dspk_ops::math::parabolic_vertex_offset;
-use dspk_ops::resampler::fractional_delay;
+use dspk_ops::events::snippets::{cut_row, trough_offset, window_fits};
 
-use super::alignment::SINC_KERNEL_RADIUS;
-
-/// Samples a snippet `[center − pre, center + post)` needs beyond its window on each side: the
-/// sinc taps when realigning, else the ±1 neighbours of the parabolic trough fit.
-pub fn extraction_margin(apply_sinc_shift: bool) -> usize {
-    if apply_sinc_shift { SINC_KERNEL_RADIUS.max(1) } else { 1 }
-}
-
-/// Whether a snippet around `center` (plus [`extraction_margin`]) lies inside `0..samples`.
+/// Whether a snippet around `center` (plus [`dspk_ops::events::snippets::extraction_margin`]) lies inside `0..samples`.
 /// Extractors skip spikes that do not fit.
 pub fn snippet_fits(center: usize, samples: usize, options: &SnippetOptions) -> bool {
-    let m = extraction_margin(options.sinc_shift);
-    center >= options.pre_samples + m && center + options.post_samples + m <= samples
-}
-
-/// Parabolic sub-sample trough offset `δ` on `row` at `center` (trough at `center + δ`).
-pub(crate) fn trough_offset(row: &[f32], center: usize) -> f32 {
-    parabolic_vertex_offset(row[center - 1], row[center], row[center + 1])
-}
-
-/// Copies `[center − pre, center − pre + out.len())` of `row` into `out`, realigned by `+δ` so the
-/// trough at `center + δ` lands on `out[pre]` when `shift` is given.
-pub(crate) fn cut_row(row: &[f32], center: usize, pre: usize, shift: Option<f32>, out: &mut [f32]) {
-    let start = center - pre;
-    match shift {
-        Some(delta) => fractional_delay(row, start, delta, SINC_KERNEL_RADIUS, out),
-        None => out.copy_from_slice(&row[start..start + out.len()]),
-    }
+    window_fits(center, samples, options.pre_samples, options.post_samples, options.sinc_shift)
 }
 
 /// Default snippet window (samples): 1 ms before and 2 ms after the trough at 30 kHz.

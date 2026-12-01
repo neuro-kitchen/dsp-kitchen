@@ -1,10 +1,12 @@
 //! Event trains of any signal (from dspk-synapse, plan 52): auto- and cross-correlograms,
 //! instantaneous rate and bursts, event-triggered averages and peri-stimulus histograms.
 
+pub mod average;
 pub mod correlogram;
 pub mod detect;
 pub mod evoked;
 pub mod rate;
+pub mod snippets;
 
 pub use correlogram::{Correlogram, compute_autocorrelogram, compute_crosscorrelogram};
 pub use evoked::{
