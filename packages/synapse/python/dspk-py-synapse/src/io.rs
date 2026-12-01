@@ -7,6 +7,7 @@ use dspk_ops::base::{ChannelMap, ChannelMapFile};
 use dspk_py_core::error::to_py;
 use dspk_synapse::SortingOutput;
 use dspk_synapse::io::SortingFormat;
+use dspk_synapse::io::probe::Rewire as _;
 use dspk_synapse::io::probe::{self, Position3D, SensorLayout, SensorSite};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};

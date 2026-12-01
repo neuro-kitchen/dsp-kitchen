@@ -172,10 +172,16 @@ fn kilosort(v: Value, name: &str) -> DspResult<ProbeWiring> {
     wiring(contacts, name)
 }
 
-impl SensorLayout {
+/// Channel maps on a probe's layout (neuro-io's type): rewired by a map, or ordered by depth.
+pub trait Rewire {
+    fn remap(&self, map: &ChannelMap) -> DspResult<SensorLayout>;
+    fn depth_order(&self) -> ChannelMap;
+}
+
+impl Rewire for SensorLayout {
     /// The geometry of the channels after `map` (whose inputs are this layout's channel ids):
     /// output channel `i` sits where input `order[i]` did, renamed `i`.
-    pub fn remap(&self, map: &ChannelMap) -> DspResult<SensorLayout> {
+    fn remap(&self, map: &ChannelMap) -> DspResult<SensorLayout> {
         let order = map.resolve(self.total_channels())?;
         for &c in &order {
             self.get_site(c)?;
@@ -185,7 +191,7 @@ impl SensorLayout {
 
     /// A map that sorts the channels by shank, then depth (`y`, from the tip up), then `x`:
     /// neighbouring rows of the data become neighbouring sites.
-    pub fn depth_order(&self) -> ChannelMap {
+    fn depth_order(&self) -> ChannelMap {
         let mut sites: Vec<&SensorSite> = self.contacts.iter().collect();
         sites.sort_by(|a, b| {
             (a.shank_id, a.position.y_um, a.position.x_um)
@@ -198,6 +204,7 @@ impl SensorLayout {
 
 #[cfg(test)]
 mod tests {
+    use super::Rewire as _;
     use super::*;
 
     const PROBEINTERFACE: &str = r#"{"specification": "probeinterface", "version": "0.2.21",

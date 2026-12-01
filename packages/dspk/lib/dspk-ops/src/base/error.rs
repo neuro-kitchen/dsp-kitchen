@@ -35,6 +35,20 @@ pub enum DspError {
     UnsupportedFormat(String),
 }
 
+/// neuro-io reads the files (plan 52): its errors are I/O, unsupported formats, or bad contents.
+impl From<neuro_io::Error> for DspError {
+    fn from(e: neuro_io::Error) -> Self {
+        match e {
+            neuro_io::Error::Io { .. } => DspError::Io(e.to_string()),
+            neuro_io::Error::Unsupported(_) | neuro_io::Error::UnknownFormat(_) => {
+                DspError::UnsupportedFormat(e.to_string())
+            }
+            neuro_io::Error::Channel { channel, total } => DspError::InvalidChannel { channel, total },
+            _ => DspError::InvalidConfig(e.to_string()),
+        }
+    }
+}
+
 impl From<std::io::Error> for DspError {
     fn from(e: std::io::Error) -> Self {
         DspError::Io(e.to_string())

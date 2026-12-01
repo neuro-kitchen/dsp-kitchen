@@ -22,6 +22,8 @@ hip = ["dspk-ops/hip"]
 
 [dependencies]
 dspk-ops.workspace = true
+# Every recording and sorting file is read by neuro-io (plan 52, rule 5); these formats also in a browser
+neuro-io = { workspace = true, features = ["zarr", "nwb-read", "phy", "spikeglx"] }
 dspk = { workspace = true, features = ["zarr"] }
 cubecl.workspace = true
 flate2.workspace = true

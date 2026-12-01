@@ -36,6 +36,8 @@ table = ["dep:polars"]
 
 [dependencies]
 dspk-ops.workspace = true
+# The file layer: errors convert, recordings adapt (`io::neuro`)
+neuro-io.workspace = true
 cubecl.workspace = true
 web-time.workspace = true
 memmap2.workspace = true

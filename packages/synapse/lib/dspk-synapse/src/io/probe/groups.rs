@@ -10,9 +10,15 @@ pub struct ShankGroup {
     pub channels: Vec<usize>,
 }
 
-impl SensorLayout {
+/// What the app and the sorters ask of a probe's layout beyond its sites (neuro-io's type).
+pub trait ShankLayout {
+    fn shank_groups(&self) -> Vec<ShankGroup>;
+    fn site_labels(&self) -> Vec<Option<String>>;
+}
+
+impl ShankLayout for SensorLayout {
     /// The shanks in ascending order, each with its channels along the shank.
-    pub fn shank_groups(&self) -> Vec<ShankGroup> {
+    fn shank_groups(&self) -> Vec<ShankGroup> {
         let mut shanks: Vec<usize> = self.contacts.iter().map(|s| s.shank_id).collect();
         shanks.sort_unstable();
         shanks.dedup();
@@ -30,7 +36,7 @@ impl SensorLayout {
 
     /// A label per channel (index = channel id; `None` for a channel without a site): the site's
     /// position, `16,40 µm`, with its shank first on a probe of several, `S1 · 16,40 µm`.
-    pub fn site_labels(&self) -> Vec<Option<String>> {
+    fn site_labels(&self) -> Vec<Option<String>> {
         let channels = self.contacts.iter().map(|s| s.channel_id + 1).max().unwrap_or(0);
         let multi = self.shank_groups().len() > 1;
         (0..channels)
@@ -46,6 +52,7 @@ impl SensorLayout {
 #[cfg(test)]
 mod tests {
     use super::super::presets::neuropixels_2_0;
+    use super::ShankLayout as _;
 
     #[test]
     fn test_groups_follow_the_shanks_and_labels_name_the_sites() {

@@ -2,6 +2,7 @@
 //! written for `remap` nodes and `--channel-map`.
 
 use clap::{Args, ValueEnum};
+use dspk_synapse::io::probe::Rewire as _;
 use dspk_synapse::io::probe::{self, SensorLayout};
 
 /// Default electrode pitch of the HD-EMG grid presets (µm).

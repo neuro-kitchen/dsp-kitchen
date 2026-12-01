@@ -6,8 +6,8 @@ use std::path::Path;
 
 use crate::io::nwb::NwbUnitsTable;
 use crate::io::templates::TemplateAxisOrder;
-use dspk::io::container::npy::NpyArray;
 use dspk_ops::base::DspResult;
+use neuro_io::npy::NpyArray;
 
 use crate::core::{
     RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, pack_templates, unpack_template,
@@ -154,7 +154,7 @@ pub fn to_sorting_output(table: &NwbUnitsTable) -> SortingOutput {
 ///
 /// Fails ([`DspError::Io`](dspk_ops::base::DspError::Io)) when the path cannot be written.
 pub fn save_nwb_units(sorting: &SortingOutput, nwb_zarr_dir: &Path) -> DspResult<()> {
-    from_sorting_output(sorting).write(nwb_zarr_dir)
+    Ok(from_sorting_output(sorting).write(nwb_zarr_dir)?)
 }
 
 /// Loads the `/units` table at `nwb_zarr_dir` (an NWB root or the `units` group). The sample rate

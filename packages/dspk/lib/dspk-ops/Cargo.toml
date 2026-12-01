@@ -24,6 +24,8 @@ web-time.workspace = true
 # The device layer: backend choice, device lifetime, memory budget, the fall back to the CPU
 kitchen-compute = { workspace = true, features = ["compute"] }
 num-rational.workspace = true
+# The file layer: errors convert, recordings adapt (`io::neuro`)
+neuro-io.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 cubecl.workspace = true

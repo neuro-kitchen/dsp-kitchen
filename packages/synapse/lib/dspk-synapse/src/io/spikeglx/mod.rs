@@ -294,7 +294,7 @@ pub fn open(path: &Path) -> DspResult<Box<dyn RecordingSource>> {
             )));
         }
         let info = apply_meta(&meta, rec.info().clone(), lf)?;
-        return Ok(Box::new(rec.with_info(info)));
+        return Ok(Box::new(rec.with_info(info)?));
     }
 
     let mut params = RawParams::new(n_saved, rate, SampleFormat::I16, MemoryOrder::TimeMajor);

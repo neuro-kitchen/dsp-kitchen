@@ -240,7 +240,7 @@ pub fn to_sorting_output(folder: &PhyFolder) -> SortingOutput {
 ///
 /// Fails ([`DspError::Io`]) when the path cannot be written.
 pub fn save_phy_folder(sorting: &SortingOutput, dir: &Path) -> DspResult<()> {
-    from_sorting_output(sorting).write(dir)
+    Ok(from_sorting_output(sorting).write(dir)?)
 }
 
 /// Loads a Phy / Kilosort folder as a [`SortingOutput`].

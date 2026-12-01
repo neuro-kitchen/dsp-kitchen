@@ -46,7 +46,7 @@ impl Format for Nwb {
                     samples: s.samples,
                     sample_rate: SampleRate::new(s.rate)?,
                     start_time: RationalTime::from_seconds_f64(s.start_time)?,
-                    format: s.format,
+                    format: dspk::io::neuro::sample_format(s.format)?,
                     unit,
                     id: s.path,
                 })

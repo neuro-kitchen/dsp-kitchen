@@ -13,6 +13,7 @@ use dspk_synapse::io::SensorLayout;
 use dspk_synapse::io::SortingFormat;
 
 use super::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
+use dspk_synapse::io::probe::Rewire as _;
 
 /// A recording, the source in it, its probe and the part to process.
 #[derive(Args, Debug)]
