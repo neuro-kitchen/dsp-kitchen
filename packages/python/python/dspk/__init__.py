@@ -4,7 +4,8 @@ Modules mirror the Rust crates: ``dspk.runtime`` chooses the compute runtime, ``
 writes recordings, ``dspk.ops`` runs signal-processing operations on the device, ``dspk.pipeline``
 runs pipelines described as data (JSON / TOML), ``dspk.synapse`` adds electrophysiology (probes,
 sortings, unit metrics; ``pip install dspk[synapse]``), ``dspk.custom`` runs your own functions over
-recordings window by window, ``dspk.app`` opens the desktop app (``pip install dspk[app]``).
+recordings window by window, ``dspk.app`` opens the desktop app (``pip install dspk[app]``). ``dspk.op`` (``dspk.script``) marks your
+function as an operation the app runs in a pipeline, and runs it over a recording here.
 """
 
 import importlib
@@ -16,10 +17,30 @@ import sys
 if importlib.util.find_spec("dspk_synapse") is not None:
     sys.modules["dspk._native"] = importlib.import_module("dspk_synapse._native")
 
-from dspk import app, custom, io, ops, pipeline, remote, runtime  # noqa: E402
-from dspk._native import __version__  # noqa: E402
+from dspk import app, custom, io, ops, pipeline, remote, runtime, script
+from dspk._native import __version__
+from dspk.script import Events, Signal, Sorting, Table, input, op, output, param, port
 
-__all__ = ["__version__", "app", "custom", "io", "ops", "pipeline", "remote", "runtime"]
+__all__ = [
+    "Events",
+    "Signal",
+    "Sorting",
+    "Table",
+    "__version__",
+    "app",
+    "custom",
+    "input",
+    "io",
+    "op",
+    "ops",
+    "output",
+    "param",
+    "pipeline",
+    "port",
+    "remote",
+    "runtime",
+    "script",
+]
 if hasattr(sys.modules["dspk._native"], "synapse"):
     __all__.append("synapse")
 
