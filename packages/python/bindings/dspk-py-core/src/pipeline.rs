@@ -167,6 +167,7 @@ fn report_dict<'py>(py: Python<'py>, report: dspk_pipeline::RunReport) -> PyResu
     timings.set_item("write_wait", report.timings.write_wait)?;
     timings.set_item("encode", report.timings.encode)?;
     timings.set_item("disk", report.timings.disk)?;
+    timings.set_item("script", report.timings.script)?;
     out.set_item("timings", timings)?;
     Ok(out)
 }

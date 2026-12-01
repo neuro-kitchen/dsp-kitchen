@@ -134,6 +134,8 @@ kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versi
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
 kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+# Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # Verified downloads and their cache (dspk-hub)
 kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory

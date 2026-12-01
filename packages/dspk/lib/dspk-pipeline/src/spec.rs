@@ -241,6 +241,17 @@ pub enum Node {
         #[serde(default)]
         refractory_ms: f64,
     },
+    /// Your Python or Rust function (`@dspk.op`, or `kitchen:` header lines; kitchen-scripts) run
+    /// on the host after the device stages, window by window with the halo it declares: the last
+    /// processing node of a batch run (no remap after it). It takes the signal `(channels,
+    /// samples)` and returns the same shape. `path` is relative to the spec file; `params` are its
+    /// parameters away from their defaults. A view shows the signal before it; a live chain
+    /// refuses it.
+    Script {
+        path: PathBuf,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        params: BTreeMap<String, serde_json::Value>,
+    },
 }
 
 /// Which way a `crossings` node's signal goes past its level: `rising` (up through a level above
@@ -869,7 +880,7 @@ impl Node {
             Ok(Some(Stage::Filter(FilterSpec { design, mode: mode.into(), start: start.into() })))
         };
         match self {
-            Node::Read { .. } | Node::Write { .. } => Ok(None),
+            Node::Read { .. } | Node::Write { .. } | Node::Script { .. } => Ok(None),
             Node::Crossings { level, release, direction, min_duration_ms, refractory_ms } => {
                 if !level.is_finite() || release.is_some_and(|r| !r.is_finite()) {
                     return Err(PipelineError::Invalid("crossings: level and release must be finite".into()));

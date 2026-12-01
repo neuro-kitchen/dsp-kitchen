@@ -199,6 +199,7 @@ pub fn type_name(node: &Node) -> &'static str {
         Node::Laplacian { .. } => "Laplacian",
         Node::Whiten { .. } => "Whiten",
         Node::Crossings { .. } => "Crossings",
+        Node::Script { .. } => "Script",
         Node::Resample { .. } => "Resample",
         Node::Remap { .. } => "Remap",
         Node::Read { .. } => "Read",
@@ -284,6 +285,9 @@ pub fn flow_call(node: &Node) -> String {
         Node::Fir { taps, .. } => format!(".fir(taps = {})", taps.len()),
         Node::GaussianSmooth { sigma_samples, .. } => format!(".gaussianSmooth(sigma = {sigma_samples})"),
         Node::Crossings { level, .. } => format!(".crossings(level = {level})"),
+        Node::Script { path, .. } => {
+            format!(".script({})", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default())
+        }
         Node::Median { width, .. } => format!(".median(width = {width})"),
         Node::TeagerKaiser { .. } => ".teagerKaiser()".into(),
         Node::Rectify {} => ".map { abs(it) }".into(),

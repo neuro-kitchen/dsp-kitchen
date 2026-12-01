@@ -200,7 +200,7 @@ pub fn op_links(node: &Node) -> OpLinks {
             ("operations/per-sample/", "math/elementwise.rs", Some("math/kernels/elementwise.rs"))
         }
         Node::Remap { .. } => ("operations/channels/", "core/kernels/gather.rs", Some("core/kernels/gather.rs")),
-        Node::Read { .. } | Node::Write { .. } => ("operations/pipelines/", "", None),
+        Node::Read { .. } | Node::Write { .. } | Node::Script { .. } => ("operations/pipelines/", "", None),
     };
     let ops = |path: &str| format!("{CODE_URL}packages/dspk/lib/dspk-ops/src/{path}");
     OpLinks {

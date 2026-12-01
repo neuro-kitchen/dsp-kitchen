@@ -1005,3 +1005,67 @@ fn crossings_in_windows_equal_the_whole_recording() {
     );
     assert!(e.contains("last processing node"), "{e}");
 }
+
+/// A Python `script` node after a device stage, over uneven windows: equal to the function on the
+/// whole recording (its halo carries the context across windows, edges included). Needs the
+/// repository's `.venv` (NumPy): skipped without it.
+#[test]
+fn a_python_script_node_equals_its_function_on_the_whole_recording() {
+    let venv = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../.venv");
+    if !venv.join("bin/python").is_file() {
+        eprintln!("skipped: no .venv at the repository's root (uv sync)");
+        return;
+    }
+    let dir = scratch("script");
+    write_input(&dir);
+    // The worker's Python: the project's .venv, found next to the script
+    std::os::unix::fs::symlink(venv.canonicalize().unwrap(), dir.join(".venv")).unwrap();
+    const HALO: usize = 10;
+    std::fs::write(
+        dir.join("smooth.py"),
+        format!(
+            r#"import numpy as np
+import dspk
+
+@dspk.op(halo={HALO})
+def smooth(x: dspk.Signal, width: int = {w}) -> dspk.Signal:
+    k = np.ones(width) / width
+    return np.stack([np.convolve(c, k, mode="same") for c in x]).astype(np.float32)
+"#,
+            w = 2 * HALO + 1
+        ),
+    )
+    .unwrap();
+    let s = spec(
+        r#""x2": {"op": "scale", "alpha": 2.0, "beta": 0.0}, "smooth": {"op": "script", "path": "smooth.py"},"#,
+        r#"[["in", "x2"], ["x2", "smooth"], ["smooth", "out"]]"#,
+        &format!(r#", "execution": {{"chunk_samples": {CHUNK}}}"#),
+    );
+    let report = run(&s, &dir).unwrap();
+    assert!(report.windows > 1, "several windows");
+    let got = read_all(&dir.join("out.bin"));
+    // The same moving average of 2·x on the whole recording (zeros past the ends, as np.convolve)
+    let all = read_all(&dir.join("in.bin"));
+    let w = (2 * HALO + 1) as f64;
+    let mut worst = 0.0f64;
+    for c in 0..CHANNELS {
+        let row = &all[c * SAMPLES..(c + 1) * SAMPLES];
+        for i in 0..SAMPLES {
+            let lo = i.saturating_sub(HALO);
+            let hi = (i + HALO + 1).min(SAMPLES);
+            let expected: f64 = row[lo..hi].iter().map(|&v| 2.0 * v as f64).sum::<f64>() / w;
+            worst = worst.max((got[c * SAMPLES + i] as f64 - expected).abs() / expected.abs().max(1.0));
+        }
+    }
+    assert!(worst < 1e-5, "worst relative error {worst}");
+    assert!(report.timings.script > 0.0);
+    // A parameter it does not have is refused with the ones it has
+    let bad = spec(
+        r#""smooth": {"op": "script", "path": "smooth.py", "params": {"widht": 3}},"#,
+        r#"[["in", "smooth"], ["smooth", "out"]]"#,
+        "",
+    );
+    let err = run(&bad, &dir).unwrap_err().to_string();
+    assert!(err.contains("widht") && err.contains("width"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

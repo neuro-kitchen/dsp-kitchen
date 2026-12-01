@@ -81,6 +81,8 @@ pub struct StageTimings {
     pub encode: f64,
     /// Writer thread: handing bytes to the file system (raw writes, Zarr chunk stores).
     pub disk: f64,
+    /// Device thread: a `script` node's function on every window (out of process).
+    pub script: f64,
 }
 
 /// What a run did.
@@ -204,7 +206,7 @@ fn write_run_record(report: &RunReport, inputs: &[PathBuf], started_at: &str) ->
         "sample_rate_hz": report.sample_rate_hz,
         "windows": report.windows,
         "bytes": { "read": b.read, "uploaded": b.uploaded, "downloaded": b.downloaded, "written": b.written },
-        "timings_s": { "read_wait": t.read_wait, "device": t.device, "write_wait": t.write_wait, "encode": t.encode, "disk": t.disk },
+        "timings_s": { "read_wait": t.read_wait, "device": t.device, "write_wait": t.write_wait, "encode": t.encode, "disk": t.disk, "script": t.script },
     });
     let path = run_record_path(&report.output);
     let text = serde_json::to_string_pretty(&record).map_err(|e| PipelineError::Io(e.to_string()))?;
@@ -254,6 +256,7 @@ fn execute(
         zarr,
         names,
         keep,
+        script,
         ..
     } = p;
     let info = source.info();
@@ -289,6 +292,20 @@ fn execute(
         OutputFormat::Events => unreachable!("an events chain runs in execute_events"),
     };
 
+    // A script node: its function on every processed window, before the writer
+    #[cfg(target_family = "wasm")]
+    if script.is_some() {
+        return Err(PipelineError::Invalid("a script node runs on a computer, not in a browser".into()));
+    }
+    #[cfg(not(target_family = "wasm"))]
+    let mut script = match &script {
+        Some((path, params)) => {
+            let window = schedule.windows().iter().map(|w| (w.valid_global.end - w.valid_global.start) as usize).max();
+            Some(crate::script::ScriptStage::new(path, params, out_nch, window.unwrap_or(0))?)
+        }
+        None => None,
+    };
+
     let mut bytes = DataMovement::default();
     let mut timings = StageTimings::default();
     let loader = WindowLoader::with_channels(source.as_ref(), channels.clone());
@@ -308,6 +325,28 @@ fn execute(
             queue.send(block).map_err(|_| writer_stopped())?;
             timings.write_wait += waited.elapsed().as_secs_f64();
             Ok(())
+        };
+        // Through the script node, when there is one: it gives each window once the next one's
+        // head is known (its context), so it is one window behind
+        #[cfg(not(target_family = "wasm"))]
+        let script = &mut script;
+        let mut forward = |block: Block, timings: &mut StageTimings| -> DspResult<()> {
+            #[cfg(not(target_family = "wasm"))]
+            if let Some(s) = script.as_mut() {
+                let rows = (0..out_nch)
+                    .map(|c| {
+                        block.rows[c * block.row_len + block.cols.start..c * block.row_len + block.cols.end].to_vec()
+                    })
+                    .collect();
+                let started = Instant::now();
+                let out = s.push(rows).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
+                timings.script += started.elapsed().as_secs_f64();
+                return match out {
+                    Some(rows) => send(script_block(rows), timings),
+                    None => Ok(()),
+                };
+            }
+            send(block, timings)
         };
         // Downloads a processed window (resampled on the device first, when the chain ends with
         // one) and queues the samples it owns for the writer
@@ -361,7 +400,7 @@ fn execute(
                 let handle = workspace.process_owned_stored_chunk_in_vram(stored, stored_format, win.read_len())?;
                 let block = finish(win, handle, workspace.client(), &mut bytes);
                 timings.device += started.elapsed().as_secs_f64();
-                send(block, &mut timings)?;
+                forward(block, &mut timings)?;
                 done += 1;
                 cancelled = !observe(done, total_windows, bytes);
                 idle = Instant::now();
@@ -376,13 +415,25 @@ fn execute(
                 let handle = workspace.process_chunk_in_vram(samples, win.read_len());
                 let block = finish(win, handle, workspace.client(), &mut bytes);
                 timings.device += started.elapsed().as_secs_f64();
-                send(block, &mut timings)?;
+                forward(block, &mut timings)?;
                 done += 1;
                 cancelled = !observe(done, total_windows, bytes);
                 idle = Instant::now();
                 Ok(!cancelled)
             })
         };
+        drop(forward);
+        // The script's last window (no context after it)
+        #[cfg(not(target_family = "wasm"))]
+        let streamed = streamed.and_then(|()| match script.as_mut().filter(|_| !cancelled) {
+            Some(s) => {
+                let started = Instant::now();
+                let last = s.finish().map_err(|e| DspError::InvalidConfig(e.to_string()))?;
+                timings.script += started.elapsed().as_secs_f64();
+                last.map_or(Ok(()), |rows| send(script_block(rows), &mut timings))
+            }
+            None => Ok(()),
+        });
         drop(send);
         // The writer's own error explains a failed send; report it first
         let written = writer.join().unwrap_or_else(|_| Err(DspError::Io("the output writer panicked".into())));
@@ -487,6 +538,9 @@ fn execute_fanout(
     }
     if prepared.iter().any(|p| p.resample.is_some()) {
         return invalid("resample in a branched spec: write that branch with its own spec");
+    }
+    if prepared.iter().any(|p| p.script.is_some()) {
+        return invalid("a script in a branched spec: write that branch with its own spec");
     }
     if prepared.iter().any(|p| p.crossings.is_some()) {
         return invalid("crossings in a branched spec: write those events with their own spec");
@@ -750,6 +804,13 @@ fn execute_fanout(
 enum Input<'a> {
     Stored(Vec<u8>),
     Values(&'a [f32]),
+}
+
+/// A script's processed window (`channels` rows of its own samples) as a block for the writer.
+#[cfg(not(target_family = "wasm"))]
+fn script_block(rows: Vec<Vec<f32>>) -> Block {
+    let row_len = rows.first().map_or(0, Vec::len);
+    Block { rows: rows.concat(), row_len, cols: 0..row_len }
 }
 
 fn writer_stopped() -> DspError {

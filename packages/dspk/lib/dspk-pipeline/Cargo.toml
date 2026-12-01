@@ -39,3 +39,5 @@ kitchen-table.workspace = true
 # Zarr outputs and events: off the browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["view-gpu", "zarr"] }
+# The `script` node: Python and Rust functions run out of process (batch runs)
+kitchen-scripts.workspace = true

@@ -29,6 +29,8 @@ mod fit;
 pub mod live;
 mod prepare;
 mod run;
+#[cfg(not(target_family = "wasm"))]
+pub mod script;
 mod spec;
 
 pub use fit::{WhitenFit, fit_whitening, unfitted_whitening};

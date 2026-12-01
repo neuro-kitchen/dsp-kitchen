@@ -441,6 +441,7 @@ pub fn op_name(node: &Node) -> &'static str {
         Node::Laplacian { .. } => "laplacian",
         Node::Whiten { .. } => "whiten",
         Node::Crossings { .. } => "crossings",
+        Node::Script { .. } => "script",
     }
 }
 

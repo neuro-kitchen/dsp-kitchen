@@ -110,6 +110,9 @@ pub(crate) struct Prepared {
     pub(crate) fits: Vec<(usize, crate::WhitenFit)>,
     /// A `crossings` node ending the chain: its events are the output (`format = "events"`).
     pub(crate) crossings: Option<dspk_ops::crossings::CrossingOptions>,
+    /// A `script` node ending the chain: its file (resolved) and parameters, run on the host on
+    /// every processed window before the writer.
+    pub(crate) script: Option<(PathBuf, std::collections::BTreeMap<String, serde_json::Value>)>,
 }
 
 impl Prepared {
@@ -294,6 +297,10 @@ pub(crate) fn prepare(
     let range = select_range(*start, *stop, total)?;
     let unit = info.channels[channels[0]].unit.clone();
     let crossings = planned.crossings.as_ref().map(|(_, params)| params.options(sample_rate));
+    let script = planned.script.as_ref().map(|(_, node)| match node {
+        Node::Script { path, params } => (base_dir.join(path), params.clone()),
+        _ => unreachable!("the plan's script is a script node"),
+    });
     pipeline.validate(sample_rate).map_err(|e| PipelineError::Invalid(e.to_string()))?;
 
     // Windows settle to one count of the stored data (a batch run is exact to the data's
@@ -356,6 +363,7 @@ pub(crate) fn prepare(
         input_paths,
         fits,
         crossings,
+        script,
     })
 }
 

@@ -251,8 +251,8 @@ fn print_reports(reports: &[RunReport]) {
             paint(
                 DIM,
                 format!(
-                    "read wait {:.2} s · device {:.2} s · write wait {:.2} s · encode {:.2} s · disk {:.2} s",
-                    t.read_wait, t.device, t.write_wait, t.encode, t.disk
+                    "read wait {:.2} s · device {:.2} s · script {:.2} s · write wait {:.2} s · encode {:.2} s · disk {:.2} s",
+                    t.read_wait, t.device, t.script, t.write_wait, t.encode, t.disk
                 )
             )
         );
@@ -289,7 +289,7 @@ fn report_json(r: &RunReport) -> serde_json::Value {
         "output": r.output, "provenance": r.provenance, "seconds": r.seconds,
         "timings": {
             "read_wait": r.timings.read_wait, "device": r.timings.device, "write_wait": r.timings.write_wait,
-            "encode": r.timings.encode, "disk": r.timings.disk,
+            "encode": r.timings.encode, "disk": r.timings.disk, "script": r.timings.script,
         },
     });
     v.as_object_mut().expect("object").extend(mode_json(r.mode).as_object().expect("object").clone());

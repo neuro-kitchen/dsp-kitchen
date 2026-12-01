@@ -103,6 +103,9 @@ pub fn timing(node: &Node) -> (Timing, &'static str) {
             "Gaussian smoothing is zero-phase: it needs samples after each one",
         ),
         Node::Resample { .. } => (Timing::Delay(0), "resampling a live source is planned"),
+        Node::Script { .. } => {
+            (Timing::Offline, "a script runs on the host after a recording's windows are processed: batch runs only")
+        }
     }
 }
 
@@ -204,6 +207,8 @@ pub struct ChainPlan {
     pub resample: Option<(String, Node)>,
     /// The crossings node ending the processing (a batch run, a live chain), by id.
     pub crossings: Option<(String, CrossingParams)>,
+    /// The script node ending the processing (a batch run), by id.
+    pub script: Option<(String, Node)>,
     /// The remaps after the last processing step (they may drop), by node id.
     pub tail: Vec<(String, ChannelMap)>,
     /// The rows of the last processing step kept, in order, through `tail` (`None`: all).
@@ -290,6 +295,11 @@ pub(crate) fn plan_chain_all(
             }
         }
         if let Node::Remap { .. } = node {
+            // A script gets the channels written: they are chosen before it, not after
+            if plan.script.is_some() {
+                refusals.push(refuse("a remap after a script: choose the channels before the script".into()));
+                continue;
+            }
             // A live chain ends at crossings (its events are not channels to reorder)
             if ended && purpose == Purpose::Live {
                 refusals.push(refuse("crossings gives events: it ends the chain (only a write may follow)".into()));
@@ -375,6 +385,23 @@ pub(crate) fn plan_chain_all(
                 }
                 // Checked last above (a batch run); a view previews nothing of it
             }
+            Node::Script { .. } => {
+                if plan.resample.is_some() || plan.crossings.is_some() {
+                    refusals
+                        .push(refuse("a script after resample or crossings: run it on the signal before them".into()));
+                    continue;
+                }
+                if purpose == Purpose::Batch && last_processing != Some(i) {
+                    refusals.push(refuse(
+                        "a script must be the last processing node before write (no remap after it)".into(),
+                    ));
+                    continue;
+                }
+                // A view shows the signal the script reads: nothing to preview
+                if purpose == Purpose::Batch {
+                    plan.script = Some((id.clone(), node.clone()));
+                }
+            }
             Node::Crossings { level, release, direction, min_duration_ms, refractory_ms } => {
                 if let Err(e) = node.stage() {
                     refusals.push(refuse(e.to_string()));
@@ -382,6 +409,10 @@ pub(crate) fn plan_chain_all(
                 }
                 if plan.resample.is_some() {
                     refusals.push(refuse("crossings after resample: detect on the signal at its own rate".into()));
+                    continue;
+                }
+                if plan.script.is_some() {
+                    refusals.push(refuse("crossings after a script: a script ends the processing".into()));
                     continue;
                 }
                 if purpose == Purpose::Batch && last_processing != Some(i) {

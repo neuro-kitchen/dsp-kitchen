@@ -3660,6 +3660,7 @@ dependencies = [
  "dspk",
  "dspk-ops",
  "glob",
+ "kitchen-scripts",
  "kitchen-table",
  "rayon",
  "schemars",
