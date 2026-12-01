@@ -198,7 +198,7 @@ impl SortingWorkspace {
         let work: Task<Result<sort::Described, String>> = if dspk_app_api::platform::remote::served() {
             cx.spawn(async move |_, _| {
                 let reply = dspk_app_api::platform::remote::plugin_call(
-                    dspk_synapse::curation::service::PLUGIN,
+                    dspk_electrophysiology::curation::service::PLUGIN,
                     "sorters",
                     Vec::new(),
                 )

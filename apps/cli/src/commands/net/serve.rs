@@ -121,7 +121,7 @@ pub struct ServeArgs {
 /// wildcard (0.0.0.0, ::), then each --name, without repeats.
 /// Curation of the sortings under the data root, as a server plugin: dspk-synapse computes, the
 /// stream carries (the one place that knows both).
-struct SynapsePlugin(dspk_synapse::curation::service::Service, std::sync::Mutex<Option<ProcessedKept>>);
+struct SynapsePlugin(dspk_electrophysiology::curation::service::Service, std::sync::Mutex<Option<ProcessedKept>>);
 
 /// The processed signal a page's views were last computed from, as a recording (one object per
 /// chain, so the service's windows of it are read once).
@@ -184,12 +184,12 @@ impl SynapsePlugin {
 
 impl dspk_stream::ServerPlugin for SynapsePlugin {
     fn id(&self) -> &'static str {
-        dspk_synapse::curation::service::PLUGIN
+        dspk_electrophysiology::curation::service::PLUGIN
     }
 
     /// A curation saved: the sorting and how many edits.
     fn writes(&self, method: &str, body: &[u8]) -> Option<String> {
-        let call: dspk_synapse::curation::service::SaveCall =
+        let call: dspk_electrophysiology::curation::service::SaveCall =
             (method == "save").then(|| serde_json::from_slice(body).ok()).flatten()?;
         Some(format!("{} ({} edits)", call.path, call.ops.len()))
     }
@@ -221,7 +221,8 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
                 .ok_or_else(|| dspk_ops::base::DspError::InvalidConfig("this server serves no files".into()))?;
             resolve(path).map_err(|e| dspk_ops::base::DspError::InvalidConfig(e.to_string()))
         };
-        let caller = dspk_synapse::curation::service::Caller { name: &context.peer, may_write: context.may_write };
+        let caller =
+            dspk_electrophysiology::curation::service::Caller { name: &context.peer, may_write: context.may_write };
         // Views read the signal on the GPU once (then from memory): unless a sort holds the GPU, and
         // then on the CPU
         let gpu = dspk_ops::base::lease::interactive();
@@ -520,7 +521,10 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         runtime: if jobs.is_some() { runtime } else { String::new() },
         options,
         // Curation of the sortings under the data root, computed here for the pages it serves
-        plugins: vec![Arc::new(SynapsePlugin(dspk_synapse::curation::service::Service::default(), Default::default()))],
+        plugins: vec![Arc::new(SynapsePlugin(
+            dspk_electrophysiology::curation::service::Service::default(),
+            Default::default(),
+        ))],
     });
     println!("Listening on {} (Ctrl+C to stop)", server.local_addr()?);
     if let Some(folder) = &args.web {

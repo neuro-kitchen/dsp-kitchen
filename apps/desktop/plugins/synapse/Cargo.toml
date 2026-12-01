@@ -26,6 +26,8 @@ dspk = { workspace = true, features = ["zarr", "view"] }
 dspk-pipeline.workspace = true
 # Formats with probes, synthetic recordings, sortings (MIT OR Apache-2.0; never the GPL sorters)
 dspk-synapse.workspace = true
+# The Curation views and the unit table (synapse's domain)
+dspk-electrophysiology.workspace = true
 dspk-session.workspace = true
 kitchen-shell.workspace = true
 kitchen-ui.workspace = true

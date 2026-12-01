@@ -11,16 +11,11 @@ use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
 pub mod amplitudes;
-pub mod charts;
 pub mod phy;
-pub mod service;
 pub mod similarity;
 pub mod sorting;
 pub mod split;
-/// The unit table (a kitchen-table table: the same on the desktop and in a browser).
-pub mod table;
 pub mod unit_stats;
-pub mod views;
 pub mod waveforms;
 
 pub use similarity::{SIMILARITY_LAG, similar};

@@ -3449,6 +3449,7 @@ dependencies = [
  "async-channel",
  "dspk",
  "dspk-app-api",
+ "dspk-electrophysiology",
  "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
@@ -3559,6 +3560,7 @@ dependencies = [
  "cubecl",
  "dirs 7.0.0",
  "dspk",
+ "dspk-electrophysiology",
  "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
@@ -3588,6 +3590,17 @@ dependencies = [
  "serde_json",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "dspk-electrophysiology"
+version = "0.0.14"
+dependencies = [
+ "dspk-ops",
+ "dspk-synapse",
+ "kitchen-table",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3800,7 +3813,6 @@ dependencies = [
  "dspk",
  "dspk-ops",
  "flate2",
- "kitchen-table",
  "memmap2",
  "neuro-io",
  "rayon",

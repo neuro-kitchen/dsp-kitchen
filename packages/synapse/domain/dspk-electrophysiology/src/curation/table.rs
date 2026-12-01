@@ -6,7 +6,7 @@
 //! It is a kitchen-table [`Table`] (Arrow arrays), the same on the desktop and in a browser, sorted
 //! and filtered by kitchen-table's [`order`](kitchen_table::order) (NaN largest).
 
-use super::sorting::SortingData;
+use dspk_synapse::curation::sorting::SortingData;
 
 /// The columns, as (name, value of a unit's row): every one but `index` and `label`.
 const NUMBERS: [&str; 8] = ["unit", "spikes", "rate", "snr", "isi", "presence", "amp_cut", "score"];
@@ -111,9 +111,9 @@ impl UnitTable {
 
 #[cfg(test)]
 mod tests {
-    use super::super::sorting::{Extent, Unit};
     use super::*;
-    use crate::io::sorting_zarr::SortingZarrUnit;
+    use dspk_synapse::curation::sorting::{Extent, Unit};
+    use dspk_synapse::io::sorting_zarr::SortingZarrUnit;
 
     fn unit(id: usize, label: &str, spikes: usize) -> Unit {
         let info = SortingZarrUnit {

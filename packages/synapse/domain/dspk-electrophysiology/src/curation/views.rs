@@ -7,8 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::charts::{Chart, ChartGrid, Ink, Layer};
-use super::sorting::{SortingData, autocorrelogram, compute_isi_histogram, crosscorrelogram};
-use super::waveforms::{Snippets, Windows};
+use dspk_synapse::curation::sorting::{SortingData, autocorrelogram, compute_isi_histogram, crosscorrelogram};
+use dspk_synapse::curation::waveforms::{Snippets, Windows};
 
 /// A view of Curation (how the app shows it, title and icon, is the app's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -140,7 +140,7 @@ pub struct FeatureBasis {
     pub channel: usize,
     pub before: u64,
     pub after: u64,
-    pub basis: super::waveforms::PcaBasis,
+    pub basis: dspk_synapse::curation::waveforms::PcaBasis,
 }
 
 /// The ink of a snippet row's unit (`None`: unsorted).
@@ -370,7 +370,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                     }
                 })
                 .collect();
-            let fold = |f: fn(&super::UnitPoint) -> f32| {
+            let fold = |f: fn(&dspk_synapse::curation::UnitPoint) -> f32| {
                 points.iter().map(f).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)))
             };
             let ((a0, a1), (d0, d1)) = (fold(|p| p.amplitude), fold(|p| p.depth));
@@ -530,8 +530,8 @@ pub fn from_signal(
 
 #[cfg(test)]
 mod tests {
-    use super::super::sorting::testing::sorting_of_units;
     use super::*;
+    use dspk_synapse::curation::sorting::testing::sorting_of_units;
 
     /// From the spike trains: the views asked for, coloured by unit, and nothing for no units.
     #[test]

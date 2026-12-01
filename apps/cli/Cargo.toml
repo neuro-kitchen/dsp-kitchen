@@ -32,6 +32,7 @@ dspk-pipeline.workspace = true
 dspk-stream = { workspace = true, features = ["pipeline"] }
 dspk-session.workspace = true
 dspk-synapse.workspace = true
+dspk-electrophysiology.workspace = true
 # Never the sorter crates: Kilosort4 / EMUsort are GPL-3.0; `sort` runs the separate dspk-cli-sorter
 # program instead (installed by `sorters_program`, downloads through dspk-hub)
 # Where `sorters_program` installs dspk-cli-sorter (the user data folder)

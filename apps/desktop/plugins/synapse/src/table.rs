@@ -1,7 +1,7 @@
-//! The unit table is `dspk_synapse::curation::table::UnitTable` (a kitchen-table table). This file
+//! The unit table is `dspk_electrophysiology::curation::table::UnitTable` (a kitchen-table table). This file
 //! keeps how the Curation view shows it.
 
-pub use dspk_synapse::curation::table::UnitTable;
+pub use dspk_electrophysiology::curation::table::UnitTable;
 
 /// Columns, in display order: (key in the frame, header, width in logical px, decimals).
 pub const COLUMNS: [(&str, &str, f32, usize); 9] = [

@@ -23,10 +23,10 @@ use std::sync::{Arc, Mutex};
 use dspk_ops::base::{DspError, DspResult, RecordingSource};
 use serde::{Deserialize, Serialize};
 
-use super::sorting::SortingData;
 use super::views::{ViewsRequest, from_signal};
-use super::waveforms::Windows;
-use super::{Curation, CurationOp, apply};
+use dspk_synapse::curation::sorting::SortingData;
+use dspk_synapse::curation::waveforms::Windows;
+use dspk_synapse::curation::{Curation, CurationOp, apply};
 
 /// The plugin's id, as clients name it.
 pub const PLUGIN: &str = "synapse";
@@ -91,10 +91,10 @@ pub struct SaveCall {
     pub ops: Vec<CurationOp>,
     /// When and where each edit was made (one per edit); the server adds who (the client's name).
     #[serde(default)]
-    pub meta: Vec<super::EditMeta>,
+    pub meta: Vec<dspk_synapse::curation::EditMeta>,
     /// Edits undone and not replaced, as [`Curation::undone`] (the last undone last).
     #[serde(default)]
-    pub undone: Vec<(CurationOp, super::EditMeta)>,
+    pub undone: Vec<(CurationOp, dspk_synapse::curation::EditMeta)>,
 }
 
 /// Who calls: the client's name as the server knows it, and whether it may write (paired with
@@ -158,12 +158,12 @@ impl Service {
                         if sorting.amplitudes.is_empty() {
                             return Err(bad("this sorting stores no spike amplitudes: split it on Features"));
                         }
-                        super::split::spikes_in_polygon(&sorting, call.unit, &call.polygon)
+                        dspk_synapse::curation::split::spikes_in_polygon(&sorting, call.unit, &call.polygon)
                     }
                     Some(f) => {
                         let recording = recording.ok_or_else(|| bad("no recording is open on the server"))?;
                         let total = recording.info().samples;
-                        super::split::spikes_in_feature_polygon(
+                        dspk_synapse::curation::split::spikes_in_feature_polygon(
                             &sorting,
                             call.unit,
                             f.before,
@@ -187,12 +187,12 @@ impl Service {
                 let call: SaveCall = serde_json::from_slice(body).map_err(bad)?;
                 let path = resolve(&call.path)?;
                 // Who made each edit: the client that sends them, unless the edit says
-                let by = |mut m: super::EditMeta| {
+                let by = |mut m: dspk_synapse::curation::EditMeta| {
                     m.by.get_or_insert_with(|| caller.name.to_string());
                     m
                 };
                 let mut meta: Vec<_> = call.meta.into_iter().map(by).collect();
-                meta.resize(call.ops.len(), by(super::EditMeta::default()));
+                meta.resize(call.ops.len(), by(dspk_synapse::curation::EditMeta::default()));
                 let undone = call.undone.into_iter().map(|(op, m)| (op, by(m))).collect();
                 let mut log = Curation { ops: call.ops, meta, undone, saved: 0 };
                 log.save(&path)?;
@@ -327,7 +327,7 @@ mod tests {
             service.call("save", save, &resolve, None, Caller { name: "alice", may_write: false }).unwrap_err();
         assert!(refused.to_string().contains("alice may only read"), "{refused}");
         service.call("save", save, &resolve, None, Caller { name: "lab", may_write: true }).unwrap();
-        let saved = super::super::Curation::load(&dir).unwrap();
+        let saved = dspk_synapse::curation::Curation::load(&dir).unwrap();
         assert_eq!((saved.meta[0].by.as_deref(), saved.meta[0].via.as_deref()), (Some("lab"), Some("page")));
         let _ = std::fs::remove_dir_all(&dir);
     }

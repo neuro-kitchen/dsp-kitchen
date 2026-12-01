@@ -9,7 +9,7 @@ use dspk_app_api::ui::theme::palette::Palette;
 
 use crate::plots::polyline;
 
-pub use dspk_synapse::curation::charts::{Chart, ChartGrid, Ink, Layer};
+pub use dspk_electrophysiology::curation::charts::{Chart, ChartGrid, Ink, Layer};
 
 /// The colour of `ink` in `palette`.
 pub fn color_of(palette: &Palette, ink: Ink) -> Pixel {

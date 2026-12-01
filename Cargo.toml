@@ -13,6 +13,7 @@ members = [
     # synapse: electrophysiology, on dspk
     "packages/synapse/lib/dspk-synapse",
     "packages/synapse/lib/dspk-synapse-ml",
+    "packages/synapse/domain/dspk-electrophysiology",
     # Spike sorters, one crate per upstream project (each under its upstream's licence)
     "packages/synapse/sorters/kilosort",
     "packages/synapse/sorters/ms5",
@@ -67,6 +68,7 @@ dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "
 dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.14", default-features = false }
 dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.14", default-features = false }
 dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.14", default-features = false }
+dspk-electrophysiology = { path = "packages/synapse/domain/dspk-electrophysiology", version = "0.0.14" }
 dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.14", default-features = false }
 dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.14", default-features = false }
 dspk-app-api = { path = "apps/desktop/api", version = "0.0.14", default-features = false }

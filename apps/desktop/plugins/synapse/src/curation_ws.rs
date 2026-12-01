@@ -42,8 +42,8 @@ use crate::table::{COLUMNS, UnitTable};
 use crate::templates::TemplateGrid;
 use crate::{SynapseEvent, state};
 
-pub use dspk_synapse::curation::views::{FEATURE_GRID_CHANNELS, PlotSettings, SPIKES_PER_UNIT, ViewKind};
-use dspk_synapse::curation::views::{Views, ViewsRequest};
+pub use dspk_electrophysiology::curation::views::{FEATURE_GRID_CHANNELS, PlotSettings, SPIKES_PER_UNIT, ViewKind};
+use dspk_electrophysiology::curation::views::{Views, ViewsRequest};
 /// Plot sizes (physical pixels; shown scaled to their panels).
 #[cfg(test)]
 const PLOT_W: u32 = 720;
@@ -125,7 +125,7 @@ struct Plots {
     /// The unit scatter's points (amplitude, depth) and their units: a click picks the nearest.
     scatter: Vec<(f32, f32, usize)>,
     /// How the features view projected its spikes (a lasso on it selects by the same).
-    features: Option<dspk_synapse::curation::views::FeatureBasis>,
+    features: Option<dspk_electrophysiology::curation::views::FeatureBasis>,
 }
 
 pub struct CurationWorkspace {
@@ -523,7 +523,7 @@ impl CurationWorkspace {
         &mut self,
         path: std::path::PathBuf,
         polygon: &[(f32, f32)],
-        features: Option<dspk_synapse::curation::views::FeatureBasis>,
+        features: Option<dspk_electrophysiology::curation::views::FeatureBasis>,
         cx: &mut Context<Self>,
     ) {
         let (Some(sorting), Some(&lead)) = (self.sorting(cx), self.selected.first()) else { return };
@@ -538,7 +538,7 @@ impl CurationWorkspace {
             .map(|v| v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect())
             .unwrap_or_default();
         let by_features = features.is_some();
-        let call = dspk_synapse::curation::service::SplitCall {
+        let call = dspk_electrophysiology::curation::service::SplitCall {
             path: path.to_string_lossy().into_owned(),
             ops,
             unit: lead,
@@ -549,9 +549,12 @@ impl CurationWorkspace {
         let body = serde_json::to_vec(&call).unwrap_or_default();
         self.store.update(cx, |s, cx| s.set_status("Splitting on the server: reading the unit's spikes…", cx));
         self._work = Some(cx.spawn(async move |this, cx| {
-            let reply =
-                dspk_app_api::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "split", body)
-                    .await;
+            let reply = dspk_app_api::platform::remote::plugin_call(
+                dspk_electrophysiology::curation::service::PLUGIN,
+                "split",
+                body,
+            )
+            .await;
             let _ = this.update(cx, |w, cx| {
                 let spikes: Vec<u64> = match reply
                     .map_err(|e| format!("{e:#}"))
@@ -933,12 +936,13 @@ impl CurationWorkspace {
         // Fast: everything from the spike times alone (shown at once — works even without a recording!)
         let fast = cx.background_spawn({
             let (sorting, request, stale) = (sorting.clone(), request.clone(), stale.clone());
-            async move { dspk_synapse::curation::views::from_spikes(&sorting, &request, stale) }
+            async move { dspk_electrophysiology::curation::views::from_spikes(&sorting, &request, stale) }
         });
         // Slow: waveforms and features from the signal's windows (read once per signal); for a
         // sorting on the page's server, computed there on its recording (with this page's edits,
         // so units are numbered alike) rather than its windows sent here
-        let reads_signal = dspk_synapse::curation::views::SIGNAL_VIEWS.iter().any(|k| request.wanted.contains(k));
+        let reads_signal =
+            dspk_electrophysiology::curation::views::SIGNAL_VIEWS.iter().any(|k| request.wanted.contains(k));
         let served = self.sorting_path(cx).filter(|p| state(cx).is_some_and(|st| st.read(cx).served.contains(p)));
         let slow: Task<Views> = match (served, rec_signal) {
             (Some(path), _) => {
@@ -960,7 +964,7 @@ impl CurationWorkspace {
                         })
                         .unwrap_or_default()
                 };
-                let call = dspk_synapse::curation::service::ViewsCall {
+                let call = dspk_electrophysiology::curation::service::ViewsCall {
                     path: path.to_string_lossy().into_owned(),
                     ops,
                     request,
@@ -972,7 +976,7 @@ impl CurationWorkspace {
                         return Views::default();
                     }
                     match dspk_app_api::platform::remote::plugin_call(
-                        dspk_synapse::curation::service::PLUGIN,
+                        dspk_electrophysiology::curation::service::PLUGIN,
                         "views",
                         body,
                     )
@@ -991,7 +995,7 @@ impl CurationWorkspace {
                     return Views::default();
                 }
                 let windows = crate::sorting::windows_of(&signal, &sorting);
-                dspk_synapse::curation::views::from_signal(&sorting, &windows, &request, stale)
+                dspk_electrophysiology::curation::views::from_signal(&sorting, &windows, &request, stale)
             }),
             (None, None) => cx.spawn(async move |_, _| Views::default()),
         };
@@ -2240,7 +2244,7 @@ mod bench {
     use std::time::Instant;
 
     use dspk::view::{LocalSignal, SignalBackend};
-    use dspk_synapse::curation::views::{ACG_BIN_MS, ACG_HALF_MS};
+    use dspk_electrophysiology::curation::views::{ACG_BIN_MS, ACG_HALF_MS};
 
     use super::*;
     use crate::sorting::Snippets;

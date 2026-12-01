@@ -237,7 +237,7 @@ impl SynapseState {
     /// A page served by a server: reads the sorting at `path` (under the server's data root) in
     /// pieces, with its curation log; the server computes its signal views and saves its log.
     fn load_served(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        use dspk_synapse::curation::service::{FilesCall, PLUGIN, READ_MAX, ReadCall, SortingFiles};
+        use dspk_electrophysiology::curation::service::{FilesCall, PLUGIN, READ_MAX, ReadCall, SortingFiles};
         let remote = path.to_string_lossy().replace('\\', "/");
         self.store.update(cx, |s, cx| s.set_status(format!("Reading {remote} from the server…"), cx));
         cx.spawn(async move |this, cx| {
@@ -383,7 +383,7 @@ impl SynapseState {
             let Some(log) = self.curations.get(path) else { return };
             let meta = log.file().ops.into_iter().map(|e| e.meta).collect();
             let undone = log.undone.clone();
-            let call = dspk_synapse::curation::service::SaveCall {
+            let call = dspk_electrophysiology::curation::service::SaveCall {
                 path: path.to_string_lossy().into_owned(),
                 ops: log.ops.clone(),
                 meta,
@@ -391,9 +391,12 @@ impl SynapseState {
             };
             let (body, path) = (serde_json::to_vec(&call).unwrap_or_default(), path.clone());
             cx.spawn(async move |this, cx| {
-                let saved =
-                    dspk_app_api::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "save", body)
-                        .await;
+                let saved = dspk_app_api::platform::remote::plugin_call(
+                    dspk_electrophysiology::curation::service::PLUGIN,
+                    "save",
+                    body,
+                )
+                .await;
                 let _ = this.update(cx, |s, cx| {
                     let status = match saved {
                         Ok(_) => {

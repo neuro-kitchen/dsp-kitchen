@@ -107,7 +107,7 @@ impl SortingData {
 
 #[cfg(test)]
 mod tests {
-    use super::super::sorting::testing::sorting_of_units;
+    use crate::curation::sorting::testing::sorting_of_units;
 
     /// Units 5 and 6 on channel 0, spikes 10 samples apart at 1 kHz (so 100 spikes per second).
     #[test]
