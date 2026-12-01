@@ -2,7 +2,7 @@
 //! an operation is explained (its docs) and written (its code and GPU kernel). Plain functions
 //! of a [`Node`]: the canvas draws them.
 
-use dspk_pipeline::Node;
+use dspk::pipeline::Node;
 use kitchen_ui::Params as _;
 use serde_json::Value;
 
@@ -207,7 +207,7 @@ pub fn op_links(node: &Node) -> OpLinks {
         docs: format!("{DOCS_URL}{docs}"),
         // Reading and writing are the pipeline's own
         source: if source.is_empty() {
-            format!("{CODE_URL}packages/dspk/lib/dspk-pipeline/src/run.rs")
+            format!("{CODE_URL}packages/dspk/lib/dspk/src/pipeline/run.rs")
         } else {
             ops(source)
         },

@@ -9,16 +9,16 @@ use std::sync::atomic::AtomicBool;
 
 use anyhow::Context;
 use clap::Args;
-use dspk_ops::base::{ProgressEvent, ProgressSink, RecordingSource};
-use dspk_pipeline::view::ProcessedChains;
-use dspk_stream::files::DataRoot;
-use dspk_stream::transport::server_config_with_pairing;
-use dspk_stream::{
+use dspk::pipeline::view::ProcessedChains;
+use dspk::stream::files::DataRoot;
+use dspk::stream::transport::server_config_with_pairing;
+use dspk::stream::{
     Authority, Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, ServerIdentity, StreamError,
     StreamResult, serve_session,
 };
+use dspk::view::{MEMORY_BASE, Pyramid, PyramidBuilder};
+use dspk_ops::base::{ProgressEvent, ProgressSink, RecordingSource};
 use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
-use dspk_view::{MEMORY_BASE, Pyramid, PyramidBuilder};
 
 use crate::progress::TerminalProgress;
 
@@ -54,7 +54,7 @@ pub struct ServeArgs {
     #[arg(long, default_value_t = SYNTHETIC_SAMPLE_RATE_HZ)]
     sample_rate: f64,
     /// Seconds of signal per frame
-    #[arg(long, default_value_t = dspk_stream::transport::DEFAULT_FRAME_SEC)]
+    #[arg(long, default_value_t = dspk::stream::transport::DEFAULT_FRAME_SEC)]
     frame_sec: f64,
     /// Start over at the end of the recording
     #[arg(long)]
@@ -109,7 +109,7 @@ pub struct ServeArgs {
     #[arg(long, requires = "web", env = "DSPK_SERVE_WEB_PLAIN_HTTP")]
     web_plain_http: bool,
     /// Clients connected at once; more are refused until one leaves
-    #[arg(long, default_value_t = dspk_stream::DEFAULT_MAX_CONNECTIONS)]
+    #[arg(long, default_value_t = dspk::stream::DEFAULT_MAX_CONNECTIONS)]
     max_clients: usize,
     /// Host names or addresses clients reach the server by, for the self-signed certificate
     /// (besides localhost and the --bind address); repeat for several
@@ -126,12 +126,12 @@ struct SynapsePlugin(dspk_synapse::curation::service::Service, std::sync::Mutex<
 /// The processed signal a page's views were last computed from, as a recording (one object per
 /// chain, so the service's windows of it are read once).
 struct ProcessedKept {
-    signal: Arc<dyn dspk_view::SignalBackend>,
+    signal: Arc<dyn dspk::view::SignalBackend>,
     source: Arc<dyn RecordingSource>,
 }
 
 /// A server's processed signal read as a recording.
-struct ProcessedSource(Arc<dyn dspk_view::SignalBackend>);
+struct ProcessedSource(Arc<dyn dspk::view::SignalBackend>);
 
 impl RecordingSource for ProcessedSource {
     fn info(&self) -> &dspk_ops::base::RecordingInfo {
@@ -155,7 +155,7 @@ impl SynapsePlugin {
     fn views_source(
         &self,
         body: &[u8],
-        context: &dspk_stream::PluginContext,
+        context: &dspk::stream::PluginContext,
     ) -> StreamResult<Option<Arc<dyn RecordingSource>>> {
         #[derive(serde::Deserialize)]
         struct Processing {
@@ -182,7 +182,7 @@ impl SynapsePlugin {
     }
 }
 
-impl dspk_stream::ServerPlugin for SynapsePlugin {
+impl dspk::stream::ServerPlugin for SynapsePlugin {
     fn id(&self) -> &'static str {
         dspk_synapse::curation::service::PLUGIN
     }
@@ -194,7 +194,7 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
         Some(format!("{} ({} edits)", call.path, call.ops.len()))
     }
 
-    fn call(&self, method: &str, body: &[u8], context: &dspk_stream::PluginContext) -> StreamResult<Vec<u8>> {
+    fn call(&self, method: &str, body: &[u8], context: &dspk::stream::PluginContext) -> StreamResult<Vec<u8>> {
         // The sorters this server runs, as its dspk-cli-sorter describes them (a page lists them)
         if method == "sorters" {
             let program =
@@ -286,7 +286,7 @@ fn open_with_pyramid(path: &Path, source: Option<&str>) -> anyhow::Result<(Arc<d
     let entries = dspk_synapse::io::sources(path).with_context(|| format!("reading {}", path.display()))?;
     let id = match source {
         Some(id) => id.to_string(),
-        None => dspk_io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default(),
+        None => dspk::io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default(),
     };
     let source: Arc<dyn RecordingSource> = Arc::from(
         if id.is_empty() { dspk_synapse::io::open(path) } else { dspk_synapse::io::open_source(path, &id) }
@@ -312,16 +312,16 @@ impl RecordingOpener for FileOpener {
     }
 
     /// The file's sources as dspk-synapse lists them (an NWB store's series), the default marked.
-    fn sources(&self, path: &Path) -> StreamResult<Vec<dspk_stream::protocol::wire::SourceInfo>> {
+    fn sources(&self, path: &Path) -> StreamResult<Vec<dspk::stream::protocol::wire::SourceInfo>> {
         let entries = dspk_synapse::io::sources(path).map_err(|e| StreamError::Protocol(format!("{e:#}")))?;
-        let default = dspk_io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default();
+        let default = dspk::io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default();
         Ok(entries
             .into_iter()
-            .map(|e| dspk_stream::protocol::wire::SourceInfo {
+            .map(|e| dspk::stream::protocol::wire::SourceInfo {
                 default: e.id == default,
                 kind: match e.kind {
-                    dspk_io::SourceKind::Electrical => "electrical".into(),
-                    dspk_io::SourceKind::Other => "other".into(),
+                    dspk::io::SourceKind::Electrical => "electrical".into(),
+                    dspk::io::SourceKind::Other => "other".into(),
                 },
                 channels: e.channels as u32,
                 samples: e.samples,
@@ -370,7 +370,7 @@ fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyram
             let label = pyramid.path().map_or_else(|| "memory".to_string(), |p| p.display().to_string());
             println!("Views from a pyramid being built in {label}");
             let bar = TerminalProgress::default();
-            let on_progress: dspk_view::OnProgress = Arc::new(move |p: dspk_view::Progress| {
+            let on_progress: dspk::view::OnProgress = Arc::new(move |p: dspk::view::Progress| {
                 bar.report(&ProgressEvent {
                     stage: PYRAMID_STAGE,
                     step: 1,
@@ -393,7 +393,7 @@ fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyram
 fn build_pyramid(
     source: Arc<dyn RecordingSource>,
     pyramid: Arc<Pyramid>,
-    on_progress: dspk_view::OnProgress,
+    on_progress: dspk::view::OnProgress,
 ) -> Arc<dyn Fn(u64) + Send + Sync> {
     let builder = Arc::new(PyramidBuilder::default());
     let cancel = Arc::new(AtomicBool::new(false));
@@ -465,12 +465,12 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
     }
     if args.pair {
         let permission =
-            if args.pair_control { dspk_stream::Permission::Control } else { dspk_stream::Permission::Read };
+            if args.pair_control { dspk::stream::Permission::Control } else { dspk::stream::Permission::Read };
         let code = authority.new_pairing_code(permission)?;
         println!(
             "Pairing code: {}   ({permission}; once, {} minutes)",
             code.display(),
-            dspk_stream::transport::pairing::CODE_MINUTES
+            dspk::stream::transport::pairing::CODE_MINUTES
         );
         println!("On the other computer: dspk pair <this host>:{} {}", args.bind.port(), code.display());
     }
@@ -501,7 +501,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
                         audit.display()
                     );
                     let runner = Arc::new(super::jobs::SorterRunner { program, runtime: Some(runtime.clone()) });
-                    Some(Arc::new(dspk_stream::jobs::Jobs::new(runner, root.clone(), Some(audit))))
+                    Some(Arc::new(dspk::stream::jobs::Jobs::new(runner, root.clone(), Some(audit))))
                 }
                 None => {
                     println!("Jobs: none (dspk-cli-sorter not found: `dspk sorters install`)");
@@ -529,7 +529,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
             "{}: no index.html there (the web app's folder)",
             folder.display()
         );
-        use dspk_stream::transport::web::WebTls;
+        use dspk::stream::transport::web::WebTls;
         // A real certificate when one is given; on this computer alone, plain HTTP (a browser
         // counts loopback as secure, and a proxy with a real certificate can stand in front);
         // else the server's own authority, which a browser warns about
@@ -550,7 +550,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
                 "the certificate is this server's own, so a browser warns until its authority is trusted; give --certificate for a real one",
             ),
         };
-        let web = dspk_stream::transport::web::WebServer::bind(
+        let web = dspk::stream::transport::web::WebServer::bind(
             args.web_bind,
             authority.clone(),
             device.clone(),
@@ -570,7 +570,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
             // No job outlives the server: a running sort is stopped (its program killed, its
             // partial output removed)
             if let Some(jobs) = &jobs
-                && jobs.state() == dspk_stream::protocol::wire::DeviceState::Running
+                && jobs.state() == dspk::stream::protocol::wire::DeviceState::Running
             {
                 println!("Stopping the running job");
                 let jobs = jobs.clone();

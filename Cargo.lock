@@ -3343,13 +3343,53 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 name = "dspk"
 version = "0.0.13"
 dependencies = [
- "dspk-device",
- "dspk-hub",
- "dspk-io",
+ "anyhow",
+ "cubecl",
+ "dirs 7.0.0",
  "dspk-ops",
- "dspk-stream",
- "dspk-synapse",
- "dspk-view",
+ "flate2",
+ "futures-channel",
+ "futures-util",
+ "getrandom 0.2.17",
+ "getrandom 0.4.3",
+ "glob",
+ "half",
+ "hex",
+ "hmac 0.13.0",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "js-sys",
+ "kitchen-downloads",
+ "memmap2",
+ "polars",
+ "prost",
+ "prost-build",
+ "protox",
+ "quinn",
+ "rayon",
+ "rcgen",
+ "reqwest 0.13.5",
+ "rustls",
+ "rustls-pki-types",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "spake2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm_thread",
+ "web-sys",
+ "web-time",
+ "wtransport",
+ "zarrs",
 ]
 
 [[package]]
@@ -3371,8 +3411,8 @@ dependencies = [
 name = "dspk-app-api"
 version = "0.0.13"
 dependencies = [
+ "dspk",
  "dspk-app-viewmodels",
- "dspk-pipeline",
  "dspk-session",
  "gpui-kit",
  "image",
@@ -3385,13 +3425,10 @@ name = "dspk-app-runtime"
 version = "0.0.13"
 dependencies = [
  "anyhow",
- "dspk-io",
+ "dspk",
  "dspk-ops",
- "dspk-pipeline",
  "dspk-session",
- "dspk-stream",
  "dspk-synapse",
- "dspk-view",
  "futures-channel",
  "futures-util",
  "js-sys",
@@ -3413,15 +3450,11 @@ version = "0.0.13"
 dependencies = [
  "anyhow",
  "async-channel",
+ "dspk",
  "dspk-app-api",
- "dspk-hub",
- "dspk-io",
  "dspk-ops",
- "dspk-pipeline",
  "dspk-session",
  "dspk-synapse",
- "dspk-table",
- "dspk-view",
  "gpui-kit",
  "image",
  "kitchen-shell",
@@ -3437,12 +3470,10 @@ version = "0.0.13"
 dependencies = [
  "bytemuck",
  "dirs 7.0.0",
+ "dspk",
  "dspk-app-runtime",
- "dspk-io",
  "dspk-ops",
- "dspk-pipeline",
  "dspk-session",
- "dspk-view",
  "gpui-kit",
  "image",
  "js-sys",
@@ -3461,15 +3492,12 @@ name = "dspk-app-views"
 version = "0.0.13"
 dependencies = [
  "anyhow",
+ "dspk",
  "dspk-app-api",
  "dspk-app-runtime",
- "dspk-io",
  "dspk-ops",
- "dspk-pipeline",
  "dspk-session",
- "dspk-stream",
  "dspk-synapse",
- "dspk-view",
  "futures-util",
  "gpui-kit",
  "image",
@@ -3529,15 +3557,10 @@ dependencies = [
  "clap",
  "cubecl",
  "dirs 7.0.0",
- "dspk-device",
- "dspk-hub",
- "dspk-io",
+ "dspk",
  "dspk-ops",
- "dspk-pipeline",
  "dspk-session",
- "dspk-stream",
  "dspk-synapse",
- "dspk-view",
  "serde",
  "serde_json",
  "tokio",
@@ -3565,37 +3588,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dspk-device"
-version = "0.0.13"
-dependencies = [
- "anyhow",
- "clap",
- "dspk-io",
- "dspk-ops",
- "dspk-pipeline",
- "dspk-stream",
- "dspk-view",
- "futures-util",
- "prost",
- "serde",
- "serde_json",
- "tokio",
- "tokio-tungstenite",
- "toml 1.2.3+spec-1.1.0",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "dspk-engine-web"
 version = "0.0.13"
 dependencies = [
- "dspk-io",
+ "dspk",
  "dspk-ops",
- "dspk-pipeline",
- "dspk-stream",
  "dspk-synapse",
- "dspk-view",
  "js-sys",
  "prost",
  "serde_json",
@@ -3606,39 +3604,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "dspk-hub"
+name = "dspk-live"
 version = "0.0.13"
 dependencies = [
  "anyhow",
- "dirs 7.0.0",
- "hex",
- "kitchen-downloads",
- "reqwest 0.13.5",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.3",
-]
-
-[[package]]
-name = "dspk-io"
-version = "0.0.13"
-dependencies = [
- "dspk-ops",
- "flate2",
- "half",
- "memmap2",
- "rayon",
- "serde",
- "serde_json",
- "toml 1.2.3+spec-1.1.0",
+ "clap",
+ "dspk",
+ "tokio",
  "tracing",
- "zarrs",
+ "tracing-subscriber",
 ]
-
-[[package]]
-name = "dspk-live"
-version = "0.0.13"
 
 [[package]]
 name = "dspk-ops"
@@ -3661,27 +3636,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dspk-pipeline"
-version = "0.0.13"
-dependencies = [
- "cubecl",
- "dspk-io",
- "dspk-ops",
- "dspk-table",
- "dspk-view",
- "glob",
- "rayon",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "thiserror 2.0.21",
- "toml 1.2.3+spec-1.1.0",
- "tracing",
- "web-time",
-]
-
-[[package]]
 name = "dspk-py"
 version = "0.0.13"
 dependencies = [
@@ -3696,10 +3650,8 @@ name = "dspk-py-core"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-io",
+ "dspk",
  "dspk-ops",
- "dspk-pipeline",
- "dspk-stream",
  "numpy",
  "pyo3",
  "pyo3-stub-gen",
@@ -3712,7 +3664,7 @@ name = "dspk-py-synapse"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-io",
+ "dspk",
  "dspk-ops",
  "dspk-py-core",
  "dspk-synapse",
@@ -3726,9 +3678,8 @@ dependencies = [
 name = "dspk-session"
 version = "0.0.13"
 dependencies = [
- "dspk-io",
+ "dspk",
  "dspk-ops",
- "dspk-pipeline",
  "getrandom 0.4.3",
  "schemars",
  "serde",
@@ -3742,8 +3693,7 @@ name = "dspk-sorter-kilosort"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-hub",
- "dspk-io",
+ "dspk",
  "dspk-ops",
  "dspk-synapse",
  "tracing",
@@ -3771,52 +3721,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dspk-stream"
-version = "0.0.13"
-dependencies = [
- "dspk-ops",
- "dspk-pipeline",
- "dspk-view",
- "futures-channel",
- "futures-util",
- "getrandom 0.2.17",
- "getrandom 0.4.3",
- "hmac 0.13.0",
- "http-body-util",
- "hyper",
- "hyper-util",
- "js-sys",
- "prost",
- "prost-build",
- "protox",
- "quinn",
- "rcgen",
- "rustls",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "spake2",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tracing",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "wasm_thread",
- "web-sys",
- "wtransport",
-]
-
-[[package]]
 name = "dspk-synapse"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-io",
+ "dspk",
  "dspk-ops",
- "dspk-table",
  "flate2",
  "memmap2",
  "rayon",
@@ -3834,8 +3744,7 @@ dependencies = [
  "burn-tensor",
  "bytemuck",
  "cubecl",
- "dspk-hub",
- "dspk-io",
+ "dspk",
  "dspk-ops",
  "dspk-synapse",
  "onnx-ir",
@@ -3844,28 +3753,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
-]
-
-[[package]]
-name = "dspk-table"
-version = "0.0.13"
-dependencies = [
- "polars",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "dspk-view"
-version = "0.0.13"
-dependencies = [
- "cubecl",
- "dspk-ops",
- "getrandom 0.4.3",
- "memmap2",
- "rayon",
- "serde_json",
- "tracing",
- "wasm_thread",
 ]
 
 [[package]]

@@ -17,8 +17,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::io::probe::SensorLayout;
-use dspk_io::container::npy::NpyArray;
-use dspk_io::container::zarr::{
+use dspk::io::container::npy::NpyArray;
+use dspk::io::container::zarr::{
     has_array, open_rw_store, read_array, read_array_in, read_node_json, read_node_json_in, read_optional_array,
     read_optional_array_in, write_array_f32, write_array_i32, write_array_u64, write_group,
 };
@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(SortingZarr::read(&dir).unwrap(), store);
         // Through a store (as a browser page reads the files it picked): the same
         let through: std::sync::Arc<dyn zarrs::storage::ReadableStorageTraits> =
-            dspk_io::container::zarr::open_store(&dir).unwrap();
+            dspk::io::container::zarr::open_store(&dir).unwrap();
         assert_eq!(SortingZarr::read_store(&through, "x.sorting.zarr").unwrap(), store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

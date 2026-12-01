@@ -7,12 +7,12 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-use dspk_io::{SourceEntry, SourceKind};
-use dspk_ops::base::SignalUnit;
-use dspk_stream::RemoteSignal;
+use dspk::io::{SourceEntry, SourceKind};
+use dspk::stream::RemoteSignal;
 /// The protocol's messages (a remote job is a `wire::Configure`), for the app's plugins.
-pub use dspk_stream::protocol::wire;
-use dspk_view::SignalBackend;
+pub use dspk::stream::protocol::wire;
+use dspk::view::SignalBackend;
+use dspk_ops::base::SignalUnit;
 use serde::{Deserialize, Serialize};
 
 /// Connecting, listing, opening, fetching and remote jobs: the desktop's QUIC sessions, or the
@@ -109,9 +109,9 @@ fn opened() -> &'static Mutex<Vec<Arc<RemoteSignal>>> {
 
 /// The sources (signals) the server's file at `path` holds, asked through `signal`'s connection
 /// (the file opened there): an NWB store's series. Empty from a server that does not list them.
-pub fn sources_uri(signal: &dspk_stream::RemoteSignal, path: &Path) -> anyhow::Result<Vec<SourceEntry>> {
+pub fn sources_uri(signal: &dspk::stream::RemoteSignal, path: &Path) -> anyhow::Result<Vec<SourceEntry>> {
     let (_, remote) = parse_uri(path).ok_or_else(|| anyhow::anyhow!("{} is not a dspk:// path", path.display()))?;
-    let listed = dspk_stream::sources_over(signal.link().as_ref(), &remote)?;
+    let listed = dspk::stream::sources_over(signal.link().as_ref(), &remote)?;
     listed.into_iter().map(entry_of).collect()
 }
 
@@ -164,19 +164,19 @@ pub fn processed(
 mod tests {
     use super::*;
     use crate::data::jobs::JobMessage;
-    use dspk_ops::base::{MemoryRecording, RecordingSource};
-    use dspk_stream::files::DataRoot;
-    use dspk_stream::{
+    use dspk::stream::files::DataRoot;
+    use dspk::stream::{
         Authority, Device, OpenRecording, Permission, RecordingOpener, ServeOptions, Server, ServerIdentity,
         serve_session, server_config_with_clients,
     };
-    use dspk_view::{Envelope, SignalBackend, View};
+    use dspk::view::{Envelope, SignalBackend, View};
+    use dspk_ops::base::{MemoryRecording, RecordingSource};
     use std::time::Duration;
 
     /// Opens every recording as a 3-channel test signal.
     struct TestOpener;
     impl RecordingOpener for TestOpener {
-        fn open(&self, _: &Path, _: Option<&str>) -> dspk_stream::StreamResult<OpenRecording> {
+        fn open(&self, _: &Path, _: Option<&str>) -> dspk::stream::StreamResult<OpenRecording> {
             let data: Vec<f32> = (0..3 * 4_000).map(|i| (i % 50) as f32).collect();
             Ok(OpenRecording::new(
                 Arc::new(MemoryRecording::new("t", data, 3, 1000.0).unwrap()) as Arc<dyn RecordingSource>,
@@ -264,7 +264,7 @@ mod tests {
 
     /// Writes a small sorting folder after reporting progress (stands in for dspk-cli-sorter).
     struct FakeSorter;
-    impl dspk_stream::jobs::JobRunner for FakeSorter {
+    impl dspk::stream::jobs::JobRunner for FakeSorter {
         fn uses_gpu(&self) -> bool {
             false
         }
@@ -274,12 +274,12 @@ mod tests {
         }
         fn run(
             &self,
-            job: &dspk_stream::jobs::JobSpec,
-            report: &dyn dspk_stream::jobs::JobReport,
+            job: &dspk::stream::jobs::JobSpec,
+            report: &dyn dspk::stream::jobs::JobReport,
             _: &std::sync::atomic::AtomicBool,
         ) -> Result<String, String> {
             for done in 0..3 {
-                report.progress(dspk_stream::jobs::JobProgress {
+                report.progress(dspk::stream::jobs::JobProgress {
                     stage: "Sorting".into(),
                     step: 1,
                     steps: 1,
@@ -312,7 +312,7 @@ mod tests {
         )
         .unwrap();
         let data_root = DataRoot::new(&root).unwrap();
-        let jobs = Arc::new(dspk_stream::jobs::Jobs::new(Arc::new(FakeSorter), data_root.clone(), None));
+        let jobs = Arc::new(dspk::stream::jobs::Jobs::new(Arc::new(FakeSorter), data_root.clone(), None));
         let device = Arc::new(Device {
             name: "t".into(),
             version: "0".into(),

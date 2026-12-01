@@ -5,8 +5,8 @@ use std::path::Path;
 use dspk_ops::base::{DspResult, RationalTime, RecordingSource, SampleRate, SignalUnit};
 
 use super::acquisition::{NwbZarrRecording, SeriesEntry, is_nwb_zarr, list_series};
-use dspk_io::core::Format;
-use dspk_io::core::sources::{SourceEntry, SourceKind};
+use dspk::io::core::Format;
+use dspk::io::core::sources::{SourceEntry, SourceKind};
 
 pub struct Nwb;
 

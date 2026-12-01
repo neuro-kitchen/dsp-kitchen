@@ -64,6 +64,5 @@ forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 # Dependencies against the rules that exist today, each with why and the step that drops it; the
 # check fails if one is added without being listed here, or if one listed no longer happens.
 exceptions = [
-  { crate = "dspk", depends_on = "dspk-synapse", why = "the facade re-exports synapse: B3 folds dspk into one crate and the Python app composes the two" },
   { crate = "dspk-cli-sorter", depends_on = "dspk-cli", why = "the sorter program reuses the command line: one program per sorter on the sorter protocol (phase D)" },
 ]

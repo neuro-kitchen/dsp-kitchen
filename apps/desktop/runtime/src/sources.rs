@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use dspk_io::SourceEntry;
+use dspk::io::SourceEntry;
 use dspk_ops::base::{DspResult, RecordingSource};
 
 /// Channels in groups (e.g. the shanks of a probe) and a label per channel (e.g. its site).
@@ -94,7 +94,7 @@ pub fn recording_epochs(path: &Path, start_sec: f64) -> Vec<dspk_session::epoch:
 pub fn sources(path: &Path) -> DspResult<Vec<SourceEntry>> {
     match opener_of(path) {
         Some(o) => o.sources(path),
-        None => dspk_io::sources(path),
+        None => dspk::io::sources(path),
     }
 }
 
@@ -107,7 +107,7 @@ fn opener_of(path: &Path) -> Option<&'static dyn SourceOpener> {
 pub fn open_source(path: &Path, id: &str) -> DspResult<Box<dyn RecordingSource>> {
     match opener_of(path) {
         Some(o) => o.open(path, id),
-        None => dspk_io::open_source(path, id),
+        None => dspk::io::open_source(path, id),
     }
 }
 
@@ -117,7 +117,7 @@ pub fn open(path: &Path, id: Option<&str>) -> DspResult<Box<dyn RecordingSource>
         Some(id) => open_source(path, id),
         None => {
             let list = sources(path)?;
-            let id = dspk_io::default_source(&list).map(|e| e.id.clone()).unwrap_or_default();
+            let id = dspk::io::default_source(&list).map(|e| e.id.clone()).unwrap_or_default();
             open_source(path, &id)
         }
     }

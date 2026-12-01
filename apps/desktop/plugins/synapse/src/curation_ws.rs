@@ -349,7 +349,7 @@ impl CurationWorkspace {
     fn curation_signal(
         &self,
         cx: &App,
-    ) -> Option<(Arc<dyn dspk_view::SignalBackend>, Arc<dspk_app_api::data::recording::Dataset>, String, bool)> {
+    ) -> Option<(Arc<dyn dspk::view::SignalBackend>, Arc<dspk_app_api::data::recording::Dataset>, String, bool)> {
         let store = self.store.read(cx);
         let sources = store.sources()?;
         let source = self
@@ -2239,8 +2239,8 @@ impl Panel for CurationPanel {
 mod bench {
     use std::time::Instant;
 
+    use dspk::view::{LocalSignal, SignalBackend};
     use dspk_synapse::curation::views::{ACG_BIN_MS, ACG_HALF_MS};
-    use dspk_view::{LocalSignal, SignalBackend};
 
     use super::*;
     use crate::sorting::Snippets;
@@ -2255,7 +2255,7 @@ mod bench {
         let sorting = SortingData::load(&store).unwrap();
         println!("load sorting: {:.0} ms ({})", t.elapsed().as_secs_f64() * 1e3, sorting.summary());
         let list = dspk_synapse::io::sources(&rec).unwrap();
-        let id = dspk_io::default_source(&list).unwrap().id.clone();
+        let id = dspk::io::default_source(&list).unwrap().id.clone();
         let source: Arc<dyn dspk_ops::base::RecordingSource> =
             Arc::from(dspk_synapse::io::open_source(&rec, &id).unwrap());
         let signal: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source, None).unwrap());

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use anyhow::Context;
 use clap::Args;
-use dspk_stream::transport::pairing;
+use dspk::stream::transport::pairing;
 
 #[derive(Args, Debug)]
 pub struct PairArgs {

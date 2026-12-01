@@ -67,7 +67,7 @@ pub fn run(args: &ProbeArgs) -> anyhow::Result<()> {
             anyhow::bail!("{} exists: choose another path (it is never overwritten)", out.display());
         }
         let text = match out.extension().and_then(|e| e.to_str()) {
-            Some("toml") => dspk_io::channel_map_toml(&map),
+            Some("toml") => dspk::io::channel_map_toml(&map),
             Some("json") => {
                 serde_json::to_string_pretty(&dspk_ops::base::ChannelMapFile { remap: map.clone() })? + "\n"
             }

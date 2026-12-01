@@ -1,7 +1,7 @@
 //! Open from server (File menu): pick a server, walk its data root, open a recording in Explore
 //! (read on the server) or fetch a file or folder (a sorting) into the results folder.
 
-use dspk_stream::protocol::wire;
+use dspk::stream::protocol::wire;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{

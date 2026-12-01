@@ -2,7 +2,7 @@
 //! it (Photoshop style: one menu per kind of operation), and how a node reads on the canvas:
 //! its title and its call in Kotlin Flow terms (`.bandpass(300.0, 6000.0, order = 3)`).
 
-use dspk_pipeline::{Band, Mode, Node};
+use dspk::pipeline::{Band, Mode, Node};
 use gpui_kit::assets::IconName;
 use serde_json::{Value, json};
 
@@ -372,7 +372,7 @@ pub fn op_summary(node: &Node) -> String {
                 (Band::Lowpass, [f]) => format!("Low-pass {}", hz(*f)),
                 (b, _) => format!("{b:?}"),
             };
-            let phase = if *mode == dspk_pipeline::Mode::ForwardBackward { "zero phase" } else { "causal" };
+            let phase = if *mode == dspk::pipeline::Mode::ForwardBackward { "zero phase" } else { "causal" };
             format!("{what} · order {order} · {phase}")
         }
         Node::Notch { freq, q, .. } => format!("Notch {} (Q {q})", hz(*freq)),

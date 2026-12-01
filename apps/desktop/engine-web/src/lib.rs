@@ -8,7 +8,7 @@
 //!   whole into memory.
 //! - **Requests.** The page sends the same protobuf `Request`s it sends a server (views, list,
 //!   open) and gets the same `Response`s: [`Engine::answer`]. The page's side is
-//!   `dspk_stream::worker_client`.
+//!   `dspk::stream::worker_client`.
 //! - **Processing.** A view that carries ops is processed on WebGPU with the code of the app's
 //!   preview (dspk-pipeline); the device's result is read back asynchronously
 //!   (`ProcessedSignal::warm_view_async`), which is the only way a browser gives it.
@@ -18,13 +18,13 @@ mod overview;
 
 use std::sync::Arc;
 
-use dspk_io::{ByteSource, ByteSourceStore, RawParams, RawRecording, ZarrRecording};
+use dspk::io::{ByteSource, ByteSourceStore, RawParams, RawRecording, ZarrRecording};
+use dspk::pipeline::view::ProcessedChains;
+use dspk::stream::engine::{OpenRecording, answer_view};
+use dspk::stream::protocol::{convert, wire};
+use dspk::stream::{StreamError, StreamResult};
+use dspk::view::{MEMORY_BASE, Pyramid, RAW_BLOCK_VALUES};
 use dspk_ops::base::RecordingSource;
-use dspk_pipeline::view::ProcessedChains;
-use dspk_stream::engine::{OpenRecording, answer_view};
-use dspk_stream::protocol::{convert, wire};
-use dspk_stream::{StreamError, StreamResult};
-use dspk_view::{MEMORY_BASE, Pyramid, RAW_BLOCK_VALUES};
 use prost::Message as _;
 use wasm_bindgen::prelude::*;
 
@@ -307,7 +307,7 @@ impl Inner {
                             "the browser took its GPU back ({why}): reload the page to process again; the recording itself still shows"
                         )));
                     }
-                    dspk_stream::engine::warm_view(&recording, &view).await?;
+                    dspk::stream::engine::warm_view(&recording, &view).await?;
                 }
                 Ok(Resp::Envelope(convert::frame_from_envelope(answer_view(&recording, &view))))
             }
@@ -354,7 +354,7 @@ impl Inner {
                     let lower = rest.to_ascii_lowercase();
                     let recording = (lower.ends_with(".bin")
                         && self.file(&format!("{}.meta", &path[..path.len() - 4])).is_some())
-                        || dspk_io::generic::wav::is_wav_name(&lower);
+                        || dspk::io::generic::wav::is_wav_name(&lower);
                     let kind = if recording { wire::FileKind::Recording } else { wire::FileKind::Other };
                     entries.push(wire::FileEntry {
                         name: rest.to_string(),
@@ -441,7 +441,7 @@ impl Inner {
         let lower = name.trim_end_matches('/').to_ascii_lowercase();
         let source = if lower.ends_with(".zarr") {
             self.open_zarr(name)?
-        } else if dspk_io::generic::wav::is_wav_name(&lower) {
+        } else if dspk::io::generic::wav::is_wav_name(&lower) {
             self.open_wav(name)?
         } else {
             self.open_raw(name)?
@@ -496,7 +496,7 @@ impl Inner {
         let fail = |e: String| StreamError::Server(e);
         let data = self.file(name).ok_or_else(|| fail(format!("{name} was not among the files picked")))?;
         Ok(Arc::new(
-            dspk_io::wav_from_source(name, Arc::new(FileBytes(data.clone()))).map_err(|e| fail(e.to_string()))?,
+            dspk::io::wav_from_source(name, Arc::new(FileBytes(data.clone()))).map_err(|e| fail(e.to_string()))?,
         ))
     }
 

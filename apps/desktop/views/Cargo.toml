@@ -13,27 +13,24 @@ categories = ["science", "gui", "visualization"]
 [features]
 # Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-app-api/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu", "dep:wgpu"]
-cpu = ["dspk-app-api/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
-cuda = ["dspk-app-api/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
-hip = ["dspk-app-api/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+wgpu = ["dspk-app-api/wgpu", "dspk-ops/wgpu", "dspk/wgpu", "dspk-session/wgpu", "dep:wgpu"]
+cpu = ["dspk-app-api/cpu", "dspk-ops/cpu", "dspk/cpu", "dspk-session/cpu"]
+cuda = ["dspk-app-api/cuda", "dspk-ops/cuda", "dspk/cuda", "dspk-session/cuda"]
+hip = ["dspk-app-api/hip", "dspk-ops/hip", "dspk/hip", "dspk-session/hip"]
 # Real time: connect to a dspk device, follow it, direct it, live views
-device = ["dspk-app-api/device", "dspk-stream/live", "dspk-pipeline/live"]
+device = ["dspk-app-api/device", "dspk/live", "dspk/live-source"]
 
 [dependencies]
 dspk-app-api.workspace = true
 web-time.workspace = true
 dspk-ops.workspace = true
 # Generic formats (raw + .meta, Zarr); domain formats come from plugins
-dspk-io.workspace = true
+dspk = { workspace = true, features = ["view", "pipeline", "stream"] }
 # Envelopes, pyramids and the signal backend; host only (the app draws on the CPU)
-dspk-view = { workspace = true, default-features = false }
 # Views' op chains are dspk-pipeline nodes; writing a view runs its pipeline
-dspk-pipeline = { workspace = true, features = ["view"] }
 # The session document, its commands and graph
 dspk-session.workspace = true
 # Servers (`dspk serve`): remote recordings (RemoteSignal), jobs, fetching results
-dspk-stream.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # The session document (JSON) and its JSON Schema for agents
@@ -52,7 +49,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # Files on disk, the network runtime: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-dspk-io = { workspace = true, features = ["zarr"] }
+dspk = { workspace = true, features = ["zarr"] }
 tokio.workspace = true
 
 

@@ -40,7 +40,7 @@ impl SpikeEventStore {
     /// reading whole channels. Test fixture only: the app
     /// never detects on its own; user-run extraction replaces it.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn detect(source: &dyn dspk_view::SignalBackend) -> Self {
+    pub fn detect(source: &dyn dspk::view::SignalBackend) -> Self {
         use dspk_synapse::{SpikePolarity, ThresholdSpikeDetector, detect_spikes_threshold};
         const THRESHOLD_FACTOR: f32 = 4.5;
         const REFRACTORY_SEC: f64 = 0.002;

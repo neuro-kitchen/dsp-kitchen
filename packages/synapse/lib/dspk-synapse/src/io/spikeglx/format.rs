@@ -7,8 +7,8 @@ use dspk_ops::base::{DspError, DspResult, RationalTime, RecordingSource, SampleF
 
 use super::{SpikeGlxMeta, probe_layout};
 use crate::io::probe::{ProbeSource, SensorLayout};
-use dspk_io::core::Format;
-use dspk_io::core::sources::{SourceEntry, SourceKind};
+use dspk::io::core::Format;
+use dspk::io::core::sources::{SourceEntry, SourceKind};
 
 pub struct SpikeGlx;
 
@@ -108,7 +108,7 @@ fn stream_name(file: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_io::core::default_source;
+    use dspk::io::core::default_source;
 
     #[test]
     fn test_spikeglx_run_streams() {

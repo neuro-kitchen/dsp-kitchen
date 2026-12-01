@@ -21,12 +21,11 @@ cuda = ["dspk-ops/cuda", "dspk-synapse/cuda"]
 hip = ["dspk-ops/hip", "dspk-synapse/hip"]
 # Kilosort4's predefined universal templates (`wTEMP.npz`) downloaded from upstream through the
 # dspk-hub catalog, checked by SHA-256 (network access)
-hub = ["dep:dspk-hub", "dspk-hub/synapse"]
+hub = ["dspk/hub", "dspk/hub-synapse"]
 
 [dependencies]
 dspk-ops.workspace = true
-dspk-io = { workspace = true, features = ["zarr"] }
+dspk = { workspace = true, features = ["zarr"] }
 dspk-synapse.workspace = true
-dspk-hub = { workspace = true, optional = true }
 cubecl.workspace = true
 tracing.workspace = true

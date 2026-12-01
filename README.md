@@ -25,22 +25,14 @@ crosses disk → RAM → device memory as few times as possible.
 </picture>
 
 *`dspk-app` (desktop workbench, `cargo install dspk-app`): a Neuropixels recording (385 channels, 30 kHz)
-drawn from min/max pyramids built by `dspk-view`.*
+drawn from min/max pyramids built by `dspk`'s `view`.*
 
 ## Crates and folders
 
 | Folder | Package | What it is | Published |
 |---|---|---|---|
-| `packages/dspk/lib/` | `dspk` | Entry crate: re-exports the crates below, features choose what is included | crates.io |
-| | `dspk-core` | Recordings, buffers, exact time and sample rates, windows, compute targets | crates.io |
-| | `dspk-io` | Raw binary and Zarr recordings, format detection, chunk cache | crates.io |
-| | `dspk-ops` | Filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
-| | `dspk-pipeline` | Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance | crates.io |
-| | `dspk-view` | Min/max envelopes and pyramids for viewing, local or remote | crates.io |
-| | `dspk-table` | Tables (Polars data frames) | crates.io |
-| | `dspk-hub` | Verified downloads of published artifacts, with data catalogs per domain (feature `synapse`) | crates.io |
-| | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf) | crates.io |
-| | `dspk-device` | A device next to a sensor: live sources, a causal chain, taps, recordings | crates.io |
+| `packages/dspk/lib/` | `dspk` | Signal processing, one crate with a feature per part: `io` (raw binary, Zarr, format detection, chunk cache), `view` (min/max envelopes and pyramids), `pipeline` (pipelines as data: plan, many inputs, merges, provenance), `stream` (network sessions: QUIC + TLS, WebTransport), `live` (a device next to a sensor), `hub` (verified downloads), `table` | crates.io |
+| | `dspk-ops` | The base types (recordings, buffers, exact time and sample rates, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
 | `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | crates.io |
 | `packages/dspk/python/` | `dspk-py-core` | dspk's Python bindings | |
 | `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology: NWB, SpikeGLX, mtscomp, Phy formats, probes, detection, clustering, matching, metrics, sorter building blocks, provenance | crates.io |
@@ -56,7 +48,7 @@ drawn from min/max pyramids built by `dspk-view`.*
 | | `dspk-app-runtime` | The platform, servers and jobs, work pool, the sources plugins register | crates.io |
 | | `dspk-app-web`, `dspk-engine-web` | The app in a browser tab and its engine worker (WebAssembly) | GitHub Pages |
 | `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | crates.io |
-| `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers | |
+| `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers; the `dspk-device` program | GitHub release |
 | `apps/cli/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
 | `apps/python/` | `dspk` | The Python package | PyPI |
 | `tools/` | `dspk-cli-sorter` | Every sorter in one program (GPL-3.0), run by `dspk sort` | GitHub release |

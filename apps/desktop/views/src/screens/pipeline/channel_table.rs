@@ -1,12 +1,12 @@
 //! The channel table of a Remap node (Pipeline inspector): one row per output channel, in output
 //! order, reading one input channel. Rows move up and down, leave (their input is dropped) and come
 //! back; the whole map resets, reverses, imports from and exports to a map file (TOML or JSON, the
-//! schema of `dspk_io::read_channel_map`). Every edit is one `SetNode` (undo works as for any op).
+//! schema of `dspk::io::read_channel_map`). Every edit is one `SetNode` (undo works as for any op).
 
 use std::path::PathBuf;
 
+use dspk::pipeline::Node;
 use dspk_ops::base::{ChannelMap, ChannelMapFile, ChannelPair};
-use dspk_pipeline::Node;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -85,7 +85,7 @@ pub fn map_text(map: &ChannelMap, path: &std::path::Path) -> String {
     if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("json")) {
         serde_json::to_string_pretty(&ChannelMapFile { remap: map.clone() }).expect("a channel map serialises") + "\n"
     } else {
-        dspk_io::channel_map_toml(map)
+        dspk::io::channel_map_toml(map)
     }
 }
 
@@ -210,7 +210,7 @@ pub fn editor(
                     let Ok(Ok(Some(paths))) = rx.await else { return };
                     let Some(path) = paths.into_iter().next() else { return };
                     let _ = cx.update(|cx| {
-                        match dspk_io::read_channel_map(&path).map_err(|e| e.to_string()).and_then(|m| Rows::of(&m)) {
+                        match dspk::io::read_channel_map(&path).map_err(|e| e.to_string()).and_then(|m| Rows::of(&m)) {
                             Ok(rows) => set(rows, cx),
                             Err(e) => store.update(cx, |s, cx| {
                                 s.set_status(format!("{}: {e}", dspk_session::paths::short_path(&path)), cx)
@@ -313,7 +313,7 @@ mod tests {
         let map = Rows::identity(2).map();
         for name in ["m.toml", "m.json"] {
             let path = std::path::Path::new(name);
-            let parsed = dspk_io::parse_channel_map(&map_text(&map, path), name.ends_with(".toml")).unwrap();
+            let parsed = dspk::io::parse_channel_map(&map_text(&map, path), name.ends_with(".toml")).unwrap();
             assert_eq!(parsed, map, "{name}");
         }
     }

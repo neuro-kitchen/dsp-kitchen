@@ -10,10 +10,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
 use clap::Args;
-use dspk_io::RawParams;
+use dspk::io::RawParams;
+use dspk::stream::protocol::wire::SignalFrame;
+use dspk::stream::{ClientIdentity, ServerTrust, Session, client_config_with};
 use dspk_ops::base::{MemoryOrder, RecordingInfo, SampleFormat};
-use dspk_stream::protocol::wire::SignalFrame;
-use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
 
 const DEFAULT_ADDR: &str = "127.0.0.1:50051";
 const DEFAULT_SERVER_NAME: &str = "localhost";
@@ -129,7 +129,7 @@ impl Saver {
                 }
             }
         } else {
-            let values = dspk_stream::protocol::decode_signal(frame, info)?;
+            let values = dspk::stream::protocol::decode_signal(frame, info)?;
             for t in 0..n {
                 for c in 0..channels {
                     self.out.write_all(&values[c * n + t].to_le_bytes())?;

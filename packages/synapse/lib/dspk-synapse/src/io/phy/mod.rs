@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use dspk_ops::base::{DspError, DspResult, SampleFormat};
 
 use crate::io::templates::DenseTemplates;
-use dspk_io::container::npy::{NpyArray, NpyElement, read_npy, write_npy};
+use dspk::io::container::npy::{NpyArray, NpyElement, read_npy, write_npy};
 
 /// Cluster (and template) ids as phy stores them.
 pub type ClusterId = u32;

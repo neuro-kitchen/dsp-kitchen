@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use dspk_view::SignalBackend;
+use dspk::view::SignalBackend;
 use serde::{Deserialize, Serialize};
 
 use crate::data::recording::{Dataset, SpikeEventStore};

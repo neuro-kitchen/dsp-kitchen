@@ -17,8 +17,8 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use dspk::view::Pyramid;
 use dspk_ops::base::RecordingSource;
-use dspk_view::Pyramid;
 use serde_json::{Value, json};
 
 /// Pages per unit a helper builds: units span several chunks, so the chunks at a unit's edges

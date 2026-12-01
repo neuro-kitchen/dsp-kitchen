@@ -9,6 +9,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use dspk::view::SignalBackend;
 use dspk_app_api::data::recording::Dataset;
 use dspk_app_api::data::store::{AppEvent, Store, duration};
 use dspk_app_api::navigation::route::Workspace;
@@ -18,7 +19,6 @@ use dspk_app_api::screens::explore::trace::trace_panel::{TracePanel, color};
 use dspk_app_api::ui::panel_edge::{Side, panel_edge};
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_api::ui::widgets::icon_button;
-use dspk_view::SignalBackend;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, IconName, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{

@@ -159,14 +159,14 @@ pub fn run(a: &GenerateArgs) -> anyhow::Result<()> {
     };
     let chunk = ((a.sample_rate * CHUNK_SEC) as usize).max(1);
     match a.format {
-        Container::Zarr => dspk_io::write_zarr(
+        Container::Zarr => dspk::io::write_zarr(
             &source,
             &path,
-            &dspk_io::ZarrOptions { chunk_samples: chunk, ..Default::default() },
+            &dspk::io::ZarrOptions { chunk_samples: chunk, ..Default::default() },
             progress,
         )?,
         Container::Bin => {
-            dspk_io::write_raw(&source, &path, format, order, step, chunk, progress)?;
+            dspk::io::write_raw(&source, &path, format, order, step, chunk, progress)?;
         }
     }
     println!("Written in {:.1} s", started.elapsed().as_secs_f64());

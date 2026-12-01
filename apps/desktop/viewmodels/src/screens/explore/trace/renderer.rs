@@ -7,9 +7,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use dspk::view::{Envelope, SignalBackend, View, min_max_decimate_into};
 use dspk_ops::base::SignalUnit;
 use dspk_ops::math::percentile;
-use dspk_view::{Envelope, SignalBackend, View, min_max_decimate_into};
 
 use crate::data::recording::SpikeEventStore;
 use crate::ui::plot::canvas::{Canvas, Frame};
@@ -732,7 +732,7 @@ mod tests {
         let src = Chunked { inner, chunk: 300, reads: reads.clone() };
         let ds = Dataset::local(Arc::new(src), None).unwrap();
         let (start, end) = (1_234usize, 9_876usize);
-        assert!(((end - start) / width) < dspk_view::MEMORY_BASE as usize, "a raw window");
+        assert!(((end - start) / width) < dspk::view::MEMORY_BASE as usize, "a raw window");
 
         let mut r = WaveformRenderer::default();
         let rows = [2usize, 0];

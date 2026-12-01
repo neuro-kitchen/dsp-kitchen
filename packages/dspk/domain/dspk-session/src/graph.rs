@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use dspk_pipeline::Node;
+use dspk::pipeline::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -191,7 +191,7 @@ pub fn probe_of(path: PathBuf, source: Option<String>) -> PyResult<Option<Probe>
         Some(s) => s,
         None => {
             let list = dspk_synapse::io::sources(&path).map_err(to_py)?;
-            dspk_io::default_source(&list)
+            dspk::io::default_source(&list)
                 .ok_or_else(|| invalid(format!("{} has no sources", path.display())))?
                 .id
                 .clone()

@@ -227,7 +227,7 @@ fn pipeline_on(client: Client, shape: &Shape, int16: bool, save: Option<&Path>) 
         let output = f32::from_bytes(&last).to_vec();
         let recording = MemoryRecording::new("benchmark output", output, channels, sample_rate)?;
         let t = Instant::now();
-        dspk_io::write_raw(&recording, path, SampleFormat::F32, MemoryOrder::ChannelMajor, 1.0, samples, |_, _| {})?;
+        dspk::io::write_raw(&recording, path, SampleFormat::F32, MemoryOrder::ChannelMajor, 1.0, samples, |_, _| {})?;
         println!("  save             {:>9.3} ms → {} (+ sidecar)", ms(t.elapsed()), path.display());
     }
     Ok(())

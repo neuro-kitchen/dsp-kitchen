@@ -1116,7 +1116,7 @@ impl Inspector {
                     })
                     .into_any_element()
             }
-            NodeKind::Op { enabled, node: op @ dspk_pipeline::Node::Remap { path: map_path, .. } } => {
+            NodeKind::Op { enabled, node: op @ dspk::pipeline::Node::Remap { path: map_path, .. } } => {
                 // The input's channels: of the node's recording, when it is loaded
                 let input = path.as_ref().and_then(|p| match g.node(&p[0]).map(|n| &n.kind) {
                     Some(NodeKind::Source { recording }) => {
@@ -1164,7 +1164,7 @@ impl Inspector {
                                     .small()
                                     .label("Edit here (copy the file's map into the node)")
                                     .on_click(move |_, _, cx| {
-                                        match dspk_io::read_channel_map(&file)
+                                        match dspk::io::read_channel_map(&file)
                                             .map_err(|e| e.to_string())
                                             .and_then(|m| super::channel_table::Rows::of(&m))
                                         {
@@ -1255,7 +1255,7 @@ impl Inspector {
                 let preset = (!preset_list.is_empty()).then(|| {
                     let names: Vec<SharedString> = preset_list.iter().map(|(l, _)| SharedString::from(*l)).collect();
                     let current = preset_list.iter().position(|(_, v)| {
-                        serde_json::from_value::<dspk_pipeline::Node>(v.clone()).ok().as_ref() == Some(op)
+                        serde_json::from_value::<dspk::pipeline::Node>(v.clone()).ok().as_ref() == Some(op)
                     });
                     let (store, id) = (self.store.clone(), id.clone());
                     row(

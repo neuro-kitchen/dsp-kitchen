@@ -11,12 +11,12 @@ sidebar:
 | Filter designs equal SciPy | Coefficients to `1e-9`, filtering to SciPy's `sosfilt` and `sosfiltfilt` | `packages/dspk/lib/dspk-ops/tests/it/filter_scipy.rs` |
 | float32 holds across designs | Orders 1–16, cutoff ratios 1e-4–0.45, against float64; every section stable rounded to float32 | `packages/dspk/lib/dspk-ops/tests/it/accuracy.rs` |
 | The maths' own properties | Linearity, time invariance, zero phase, Parseval | `packages/dspk/lib/dspk-ops/tests/it/properties.rs` |
-| Windows don't change the answer | Chunked runs against the whole recording, in stream and window mode | `packages/dspk/lib/dspk-ops/tests/it/filter_chunks.rs`, `packages/dspk/lib/dspk-pipeline/tests/run.rs` |
-| Views equal the whole | A processed view, as one block or in tiles, against the window processed whole; an edited chain against one made fresh; a branch against its whole chain | `packages/dspk/lib/dspk-pipeline/src/view/processed.rs` |
-| A low-pass at a lower rate is the same low-pass | The chain at the lower rate against the full rate, zoomed out and in | `packages/dspk/lib/dspk-pipeline/src/view/processed.rs` |
-| Overviews hold what views show | The processed overview against the view processed directly; `[min, max]` merges associative and commutative | `packages/dspk/lib/dspk-pipeline/src/view/processed.rs`, `packages/dspk/lib/dspk-view/src/envelope/fold.rs` |
-| Memory stays within its limits | GPU memory kept within the device budget over wide windows and many chains; the RAM cache within its limit over any number of recordings | `packages/dspk/lib/dspk-pipeline/src/view/budget.rs`, `packages/dspk/lib/dspk-core/src/memory.rs` |
-| Stored integers change nothing | int16 recordings uploaded as integers give the same result as float | `packages/dspk/lib/dspk-pipeline/tests/run.rs` |
+| Windows don't change the answer | Chunked runs against the whole recording, in stream and window mode | `packages/dspk/lib/dspk-ops/tests/it/filter_chunks.rs`, `packages/dspk/lib/dspk/tests/pipeline_run.rs` |
+| Views equal the whole | A processed view, as one block or in tiles, against the window processed whole; an edited chain against one made fresh; a branch against its whole chain | `packages/dspk/lib/dspk/src/pipeline/view/processed.rs` |
+| A low-pass at a lower rate is the same low-pass | The chain at the lower rate against the full rate, zoomed out and in | `packages/dspk/lib/dspk/src/pipeline/view/processed.rs` |
+| Overviews hold what views show | The processed overview against the view processed directly; `[min, max]` merges associative and commutative | `packages/dspk/lib/dspk/src/pipeline/view/processed.rs`, `packages/dspk/lib/dspk/src/view/envelope/fold.rs` |
+| Memory stays within its limits | GPU memory kept within the device budget over wide windows and many chains; the RAM cache within its limit over any number of recordings | `packages/dspk/lib/dspk/src/pipeline/view/budget.rs`, `packages/dspk/lib/dspk-core/src/memory.rs` |
+| Stored integers change nothing | int16 recordings uploaded as integers give the same result as float | `packages/dspk/lib/dspk/tests/pipeline_run.rs` |
 | Vector kernels are exact | Each vector width against the scalar version | `packages/dspk/lib/dspk-ops` kernel tests |
 | Detection doesn't depend on batch size | The same spikes and locations at any batch size | `packages/synapse/lib/dspk-synapse/tests/it/streaming_invariance.rs` |
 | Python matches SciPy | The Python test suite, with SciPy as reference | `apps/python/tests` |

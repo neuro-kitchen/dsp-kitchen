@@ -63,7 +63,10 @@ impl RecordingArgs {
             Some(id) => id.clone(),
             None => {
                 let list = dspk_synapse::io::sources(path)?;
-                dspk_io::default_source(&list).with_context(|| format!("{} has no sources", path.display()))?.id.clone()
+                dspk::io::default_source(&list)
+                    .with_context(|| format!("{} has no sources", path.display()))?
+                    .id
+                    .clone()
             }
         };
         let full: Arc<dyn RecordingSource> = Arc::from(dspk_synapse::io::open_source(path, &id)?);
@@ -126,7 +129,7 @@ impl RecordingArgs {
         let opened = match &self.channel_map {
             None => opened,
             Some(file) => {
-                let map = dspk_io::read_channel_map(file)?;
+                let map = dspk::io::read_channel_map(file)?;
                 let probe = opened.probe.remap(&map).with_context(|| format!("{}: the probe", file.display()))?;
                 let source: Arc<dyn RecordingSource> = Arc::new(
                     RemappedSource::new(opened.source, &map)
@@ -230,7 +233,7 @@ mod tests {
         let data: Vec<f32> = (0..4).flat_map(|c| (0..100).map(move |s| (c * 1000 + s) as f32)).collect();
         let rec = MemoryRecording::new("r", data, 4, 1000.0).unwrap();
         let path = dir.join("r.bin");
-        dspk_io::write_raw(&rec, &path, SampleFormat::F32, MemoryOrder::ChannelMajor, 1.0, 100, |_, _| {}).unwrap();
+        dspk::io::write_raw(&rec, &path, SampleFormat::F32, MemoryOrder::ChannelMajor, 1.0, 100, |_, _| {}).unwrap();
         path
     }
 

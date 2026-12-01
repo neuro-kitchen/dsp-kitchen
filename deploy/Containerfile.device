@@ -26,7 +26,7 @@ COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     --mount=type=cache,target=/root/.local/share/tracel \
-    cargo build --release --locked -p dspk-device --no-default-features --features "${FEATURES}" \
+    cargo build --release --locked -p dspk-live --bin dspk-device --no-default-features --features "${FEATURES}" \
     && install -D -m 0755 target/release/dspk-device /out/dspk-device
 
 FROM docker.io/library/debian:${DEBIAN}-slim@${DEBIAN_DIGEST}

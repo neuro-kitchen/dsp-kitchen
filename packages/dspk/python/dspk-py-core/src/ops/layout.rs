@@ -44,7 +44,7 @@ pub fn gather_channels<'py>(
 #[pyfunction]
 #[pyo3(signature = (text, toml=false))]
 pub fn parse_map(text: &str, toml: bool) -> PyResult<String> {
-    let map = dspk_io::parse_channel_map(text, toml).map_err(invalid)?;
+    let map = dspk::io::parse_channel_map(text, toml).map_err(invalid)?;
     Ok(serde_json::to_string(&map).expect("a channel map serialises"))
 }
 
@@ -54,7 +54,7 @@ pub fn parse_map(text: &str, toml: bool) -> PyResult<String> {
 pub fn map_toml(map: &str) -> PyResult<String> {
     let map: ChannelMap = serde_json::from_str(map).map_err(invalid)?;
     map.order().map_err(invalid)?;
-    Ok(dspk_io::channel_map_toml(&map))
+    Ok(dspk::io::channel_map_toml(&map))
 }
 
 /// The input channel (0-based) of every output channel and the names the map gives

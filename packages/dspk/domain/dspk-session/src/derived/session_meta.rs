@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use dspk_io::container::zarr::{open_rw_store, open_store, read_all, read_node_json, write_array_str, write_group};
+use dspk::io::container::zarr::{open_rw_store, open_store, read_all, read_node_json, write_array_str, write_group};
 use dspk_ops::base::{DspError, DspResult};
 use serde_json::{Map, json};
 

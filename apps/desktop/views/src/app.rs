@@ -1295,7 +1295,7 @@ mod tests {
             |cx: &mut TestAppContext, cmd: SessionCommand| cx.update(|cx| store.update(cx, |s, cx| s.execute(cmd, cx)));
         run(cx, SessionCommand::SelectView { view: view.clone() }).unwrap();
         let scale = |a: f32| {
-            serde_json::from_value::<dspk_pipeline::Node>(serde_json::json!({"op": "scale", "alpha": a, "beta": 0.0}))
+            serde_json::from_value::<dspk::pipeline::Node>(serde_json::json!({"op": "scale", "alpha": a, "beta": 0.0}))
                 .unwrap()
         };
         let reverse = Rows { base: 0, inputs: (0..8).rev().collect(), names: vec![None; 8] }.node();
@@ -1354,7 +1354,7 @@ mod tests {
         let source = cx.update(|cx| store.read(cx).sources().unwrap().default_entry().id.clone());
         let view = cx.update(|cx| store.update(cx, |s, cx| s.view_for_source(&source, cx))).expect("a view");
         let add = |cx: &mut TestAppContext, op: serde_json::Value| {
-            let node: dspk_pipeline::Node = serde_json::from_value(op).unwrap();
+            let node: dspk::pipeline::Node = serde_json::from_value(op).unwrap();
             cx.update(|cx| {
                 store.update(cx, |s, cx| {
                     s.execute(SessionCommand::AddOp { view: view.clone(), node, index: None, id: None }, cx)
@@ -1739,12 +1739,12 @@ mod tests {
         fn reads(&self, path: &std::path::Path) -> bool {
             path.extension().is_some_and(|e| e == "twosource") || dspk_synapse::io::detect(path).is_ok()
         }
-        fn sources(&self, path: &std::path::Path) -> dspk_ops::base::DspResult<Vec<dspk_io::SourceEntry>> {
+        fn sources(&self, path: &std::path::Path) -> dspk_ops::base::DspResult<Vec<dspk::io::SourceEntry>> {
             if path.extension().is_some_and(|e| e == "twosource") {
                 return Ok(["array", "emg"]
                     .iter()
                     .map(|id| {
-                        let mut e = dspk_io::core::single_source(&Self::memory(id));
+                        let mut e = dspk::io::core::single_source(&Self::memory(id));
                         e.id = id.to_string();
                         e.name = id.to_uppercase();
                         e
@@ -1843,7 +1843,7 @@ mod tests {
         cx.update(|cx| vm.update(cx, |vm, cx| vm.set_source("emg", cx)));
         wait_long(cx, window, |cx| cx.update(|cx| !vm.read(cx).view.doc_view.is_empty()));
         let doc_view = cx.update(|cx| vm.read(cx).view.doc_view.clone());
-        let node: dspk_pipeline::Node = serde_json::from_value(serde_json::json!({"op": "rectify"})).unwrap();
+        let node: dspk::pipeline::Node = serde_json::from_value(serde_json::json!({"op": "rectify"})).unwrap();
         cx.update(|cx| {
             store.update(cx, |s, cx| {
                 s.execute(SessionCommand::AddOp { view: doc_view, node, index: None, id: None }, cx)
@@ -1862,7 +1862,7 @@ mod tests {
     }
 
     /// The ops of the bug report: a band-pass, CMR, Teager–Kaiser energy, a 20 Hz low-pass.
-    fn report_chain() -> Vec<dspk_pipeline::Node> {
+    fn report_chain() -> Vec<dspk::pipeline::Node> {
         serde_json::from_str(
             r#"[
             {"op": "iir", "band": "bandpass", "cutoff": [300.0, 3000.0], "order": 5, "design": "butterworth", "mode": "forward_backward", "start": "rest"},
@@ -1920,8 +1920,8 @@ mod tests {
             let preview = preview.unwrap_or_else(|| panic!("no preview after {name}; status: {status}"));
             let rate = preview.info().sample_rate_hz();
             let n = ((window_s * rate) as u64).min(preview.info().samples);
-            let v = dspk_view::View { channels: vec![0, 1], start: 0, end: n, width: 2000 };
-            let (mut a, mut b) = (dspk_view::Envelope::Samples(Vec::new()), dspk_view::Envelope::Samples(Vec::new()));
+            let v = dspk::view::View { channels: vec![0, 1], start: 0, end: n, width: 2000 };
+            let (mut a, mut b) = (dspk::view::Envelope::Samples(Vec::new()), dspk::view::Envelope::Samples(Vec::new()));
             let t0 = web_time::Instant::now();
             preview.view(&v, &mut a).unwrap();
             let took = t0.elapsed().as_secs_f64();
@@ -1972,7 +1972,7 @@ mod tests {
         // The canvas: a node after the view's recording, then wired into the view
         let source =
             cx.update(|cx| store.read(cx).doc.graph.input(&view).map(str::to_string)).expect("the view's input");
-        let node: dspk_pipeline::Node =
+        let node: dspk::pipeline::Node =
             serde_json::from_value(serde_json::json!({"op": "scale", "alpha": 3.0, "beta": 0.0})).unwrap();
         cx.update(|cx| {
             store.update(cx, |s, cx| {
@@ -2028,7 +2028,7 @@ mod tests {
         let recording = cx.update(|cx| store.read(cx).doc.view(&first).unwrap().recording.clone());
         cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx)));
         // As the canvas: the open recording, a node after it, a view after that
-        let node: dspk_pipeline::Node =
+        let node: dspk::pipeline::Node =
             serde_json::from_value(serde_json::json!({"op": "scale", "alpha": 3.0, "beta": 0.0})).unwrap();
         cx.update(|cx| {
             store.update(cx, |s, cx| {
@@ -2124,7 +2124,7 @@ mod tests {
         eprintln!("start: {}", state(cx));
         assert_eq!(view, "v1", "Explore draws the document's view of the file");
         let first = cx.update(|cx| store.read(cx).preview_of(&view)).expect("a preview of the chain at start");
-        let read = |p: &std::sync::Arc<dyn dspk_view::SignalBackend>| {
+        let read = |p: &std::sync::Arc<dyn dspk::view::SignalBackend>| {
             let mut x = vec![0.0f32; 2 * 3000];
             p.read(&[0, 1], 30_000..33_000, &mut x).unwrap();
             x
@@ -2132,7 +2132,7 @@ mod tests {
         let a = read(&first);
         cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx)));
         cx.run_until_parked();
-        let node: dspk_pipeline::Node =
+        let node: dspk::pipeline::Node =
             serde_json::from_value(serde_json::json!({"op": "scale", "alpha": 3.0, "beta": 0.0})).unwrap();
         cx.update(|cx| {
             store.update(cx, |s, cx| {

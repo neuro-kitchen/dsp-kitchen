@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::io::sorting_zarr::{SORTING_ZARR_FORMAT, SortingZarr, SortingZarrManifest, SortingZarrUnit};
 use crate::io::templates::TemplateAxisOrder;
-use dspk_io::container::npy::NpyArray;
+use dspk::io::container::npy::NpyArray;
 use dspk_ops::base::DspResult;
 use serde_json::Value;
 

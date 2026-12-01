@@ -326,7 +326,7 @@ mod tests {
                     .flat_map(|&c| data[c][range.start as usize..range.end as usize].iter().map(|&v| v as f32))
                     .collect();
                 assert_eq!(out, expect, "{range:?} spatial diff {spatial}");
-                dspk_io::test_support::assert_stored_matches(&rec, &chans, range.clone());
+                dspk::io::test_support::assert_stored_matches(&rec, &chans, range.clone());
             }
             assert_eq!(
                 rec.cache.lock().unwrap().iter().map(|(i, _)| *i).collect::<Vec<_>>(),

@@ -11,3 +11,24 @@ publish = false
 [[bin]]
 name = "dspk-live"
 path = "src/main.rs"
+
+# The program a device runs next to its sensor: live sources, a causal chain, taps, recording, one
+# director and many viewers (the library is dspk's `live` feature)
+[[bin]]
+name = "dspk-device"
+path = "src/bin/dspk-device.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu"]
+cpu = ["dspk/cpu"]
+cuda = ["dspk/cuda"]
+hip = ["dspk/hip"]
+
+[dependencies]
+dspk = { workspace = true, features = ["live"] }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+anyhow.workspace = true

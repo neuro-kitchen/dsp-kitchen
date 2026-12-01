@@ -2,7 +2,7 @@
 // DecompressionStream) and folded into level-0 [min, max] buckets of `base` samples, as the
 // engine's pyramid folds them (dspk-view `fold_row`, `Pyramid::build_page_from_buckets`).
 // `overview-helper.js` runs it in a worker; `tests/overview-fold.test.mjs` checks it against the
-// fixture the Rust fold writes (`view/dspk-view/tests/fixtures/overview-fold.json`), so the two
+// fixture the Rust fold writes (`view/dspk/tests/fixtures/overview-fold.json`), so the two
 // stay one fold.
 //
 // meta: from Engine.overview_helper_meta (data type, compression, fill, gain, offset, channels,

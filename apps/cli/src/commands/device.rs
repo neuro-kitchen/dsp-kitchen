@@ -18,11 +18,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
-use dspk_device::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
-use dspk_io::live::GeneratorParams;
-use dspk_stream::live::quic::DeviceClient;
-use dspk_stream::live::wire;
-use dspk_stream::transport::{ClientIdentity, ServerTrust, live_client_config};
+use dspk::io::live::GeneratorParams;
+use dspk::live::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
+use dspk::stream::live::quic::DeviceClient;
+use dspk::stream::live::wire;
+use dspk::stream::transport::{ClientIdentity, ServerTrust, live_client_config};
 
 #[derive(Args, Debug)]
 pub struct DeviceArgs {
@@ -310,7 +310,7 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
                 last_seq = Some(f.sequence);
                 frames += 1;
                 values += if events { f.count as u64 } else { f.count as u64 * channels };
-                latencies.push(dspk_stream::live::unix_now_ns().saturating_sub(f.sent_unix_ns) / 1000);
+                latencies.push(dspk::stream::live::unix_now_ns().saturating_sub(f.sent_unix_ns) / 1000);
             }
             latencies.sort_unstable();
             let p = |q: f64| latencies.get(((latencies.len() as f64 - 1.0) * q).round().max(0.0) as usize).copied().unwrap_or(0);

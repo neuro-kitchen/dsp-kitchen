@@ -76,8 +76,8 @@ pub use plain::UnitTable;
 
 #[cfg(feature = "table")]
 mod frame {
-    use dspk_table::prelude::*;
-    use dspk_table::{Only, TableResult};
+    use dspk::table::prelude::*;
+    use dspk::table::{Only, TableResult};
 
     use super::{SortingData, labels_of, rows_of};
 
@@ -110,7 +110,13 @@ mod frame {
 
         /// Unit indices sorted by `column` (`descending`), only `label` when given.
         pub fn order(&self, column: &str, descending: bool, label: Option<&str>) -> TableResult<Vec<usize>> {
-            dspk_table::order(&self.df, "index", column, descending, label.map(|value| Only { column: "label", value }))
+            dspk::table::order(
+                &self.df,
+                "index",
+                column,
+                descending,
+                label.map(|value| Only { column: "label", value }),
+            )
         }
 
         /// The frame itself, for any other table operation.

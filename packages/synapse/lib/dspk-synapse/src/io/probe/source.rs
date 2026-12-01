@@ -5,7 +5,7 @@ use std::path::Path;
 use dspk_ops::base::DspResult;
 
 use super::SensorLayout;
-use dspk_io::core::Format;
+use dspk::io::core::Format;
 
 /// A [`Format`] whose files can describe the probe a source was recorded with.
 pub trait ProbeSource: Format {

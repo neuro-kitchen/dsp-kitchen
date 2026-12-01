@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
-use dspk_stream::{Authority, Permission};
+use dspk::stream::{Authority, Permission};
 
 /// Environment variable naming the authority folder (shared by `serve` and `clients`).
 pub const AUTH_DIR_ENV: &str = "DSPK_SERVE_AUTH_DIR";
@@ -110,8 +110,8 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
             println!(
                 "Pairing code: {}   ({permission}; once, {} minutes, {} tries)",
                 code.display(),
-                dspk_stream::transport::pairing::CODE_MINUTES,
-                dspk_stream::transport::pairing::CODE_TRIES
+                dspk::stream::transport::pairing::CODE_MINUTES,
+                dspk::stream::transport::pairing::CODE_TRIES
             );
             println!("On the other computer: dspk pair <host:port> {}", code.display());
         }

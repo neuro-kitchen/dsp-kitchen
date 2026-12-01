@@ -16,7 +16,7 @@ use dspk_ops::base::{
 };
 
 use crate::io::mtscomp::MtscompRecording;
-use dspk_io::generic::raw::{RawParams, RawRecording};
+use dspk::io::generic::raw::{RawParams, RawRecording};
 
 mod format;
 pub use format::SpikeGlx;

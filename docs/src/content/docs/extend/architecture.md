@@ -6,34 +6,33 @@ sidebar:
 ---
 
 ```text
-dspk-core        recordings, buffers, time, windows, compute targets
-   ├─ dspk-io        files: raw binary, Zarr, detection, chunk cache
-   ├─ dspk-ops       filters, resampling, spatial, linalg, statistics, peaks, device pipelines
-   │     └─ dspk-pipeline   pipelines as data: specs, plans, many inputs, provenance
-   ├─ dspk-view      min/max envelopes and pyramids
-   │     └─ dspk-stream     QUIC + TLS sessions, the server's protocol
-   └─ dspk-hub       verified downloads
+dspk-ops         the base types (recordings, buffers, time, windows, compute targets: `base`) and the
+                 CubeCL operations (filters, resampling, spatial, linalg, statistics, peaks)
+   └─ dspk       one crate, a feature per part: io (raw binary, Zarr), view (envelopes, pyramids),
+                 pipeline (pipelines as data), stream (QUIC + TLS sessions), live (devices), hub
+                 (verified downloads), table
 
-dspk-synapse     electrophysiology on top: formats, probes, detection, clustering, metrics
+dspk-synapse     electrophysiology on dspk: formats, probes, detection, clustering, metrics
    ├─ dspk-synapse-ml         pretrained models
    └─ dspk-sorter-{kilosort, ms5, si}     one crate per upstream project
 
-dspk-cli, dspk-app (+ dspk-app-views, -api, -viewmodels, -runtime, dspk-app-synapse), the Python package
+apps: dspk-cli, dspk-app (+ dspk-app-views, -api, -viewmodels, -runtime, dspk-app-synapse), dspk-live,
+the Python package; tools: the sorter program
 ```
 
 ## Folders
 
 | Folder | Holds |
 |---|---|
-| `crates/` | The core: `dspk`, `dspk-core`, `dspk-io`, `dspk-ops` |
-| `engine/` | What computes: `dspk-pipeline` (chains planned once for views, batch runs and live devices; processed views), `dspk-session`, `dspk-engine-web` (the engine in a browser worker) |
-| `view/` | `dspk-view`: min/max envelopes and pyramids |
-| `serve/` | What transports: `dspk-stream` (QUIC, WebTransport, WebSocket) |
-| `devices/` | `dspk-device`: a device next to a sensor |
-| `synapse/`, `hub/` | The electrophysiology plugin and downloads |
-| `app/`, `plugins/` | Command line, app, and their plugins |
-| `apps/python/` | The Python package |
+| `packages/dspk/` | `lib/` (dspk-ops, dspk), `domain/` (dspk-session), `python/` (dspk's bindings) |
+| `packages/synapse/` | `lib/` (dspk-synapse, -ml), `sorters/`, `python/` (synapse's bindings) |
+| `apps/desktop/` | The workbench: runtime, view-models, the plugin API, views, the binaries, the browser build, `plugins/synapse` |
+| `apps/live/`, `apps/cli/`, `apps/python/` | The live app (and the `dspk-device` program), the command line, the Python package |
+| `tools/` | Programs the apps run: the sorters (GPL-3.0, never linked) |
 | `playground/`, `benches/`, `plating/` | The course, the measurements, and their shared plots |
+
+`cargo xtask check-layers` holds every crate to the rules of its folder: packages see packages,
+apps see packages, a plugin sees its app's `api/` only, tools see packages only.
 
 ## Rules that keep it together
 
@@ -41,7 +40,7 @@ dspk-cli, dspk-app (+ dspk-app-views, -api, -viewmodels, -runtime, dspk-app-syna
   only as test references.
 - **A window crosses each way at most once.** Stages stay on the device between upload and download.
 - **Stored type to the device.** Recordings aren't converted on the host.
-- **Viewing lives in one crate.** `dspk-view` holds it, whether for the app or a remote viewer.
+- **Viewing lives in one place.** `dspk`'s `view` holds it, whether for the app or a remote viewer.
 - **The app only draws.** Analysis comes from `dspk-synapse` and `dspk-ops`.
 - **Plugins are compiled in.** The core handles any multi-channel signal; plugins bring a domain.
 - **Licences stay separated.** Nothing MIT or Apache-licensed links `dspk-sorter-kilosort`: it reaches

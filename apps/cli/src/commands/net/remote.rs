@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
-use dspk_stream::protocol::wire;
-use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
+use dspk::stream::protocol::wire;
+use dspk::stream::{ClientIdentity, ServerTrust, Session, client_config_with};
 
 /// How often `sort --wait` and `status --follow` ask for the status.
 const FOLLOW_EVERY: Duration = Duration::from_secs(2);

@@ -9,7 +9,7 @@
 //! Running work (preview, write, sort) is not a document change: the data layer does it and
 //! records its result with a command (e.g. a sort: [`SessionCommand::SetPluginData`]).
 
-use dspk_pipeline::Node;
+use dspk::pipeline::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -814,7 +814,7 @@ mod tests {
     use super::*;
     use crate::graph::NodeKind;
     use crate::session::Show;
-    use dspk_pipeline::{Band, Design, Mode, Start};
+    use dspk::pipeline::{Band, Design, Mode, Start};
 
     fn bandpass(lo: f64, hi: f64) -> Node {
         Node::Iir {
@@ -867,8 +867,11 @@ mod tests {
         };
         apply(&mut d, SessionCommand::OpenView { recording: emg.clone(), name: None }).unwrap();
         assert_eq!(d.active().unwrap().name, "EMG");
-        let main =
-            RecordingRef { path: "/data/rec.zarr".into(), source: Some(dspk_io::sources::MAIN.into()), channels: None };
+        let main = RecordingRef {
+            path: "/data/rec.zarr".into(),
+            source: Some(dspk::io::sources::MAIN.into()),
+            channels: None,
+        };
         assert_eq!(crate::session::view_name(&main), "rec.zarr");
         let view = d.active_view.clone().unwrap();
         apply(&mut d, SessionCommand::RenameView { view, name: "meps.nwb.zarr · /acquisition/EMG".into() }).unwrap();

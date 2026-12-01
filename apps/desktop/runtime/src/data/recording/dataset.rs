@@ -8,9 +8,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Result;
+use dspk::view::envelope::mean_range;
+use dspk::view::{Envelope, LocalSignal, SignalBackend, View};
 use dspk_ops::base::{DspResult, RecordingSource};
-use dspk_view::envelope::mean_range;
-use dspk_view::{Envelope, LocalSignal, SignalBackend, View};
 
 use crate::sources::ChannelLayout;
 
@@ -196,7 +196,7 @@ mod tests {
         std::fs::write(&path, bytes).unwrap();
         std::fs::write(path.with_extension("meta"), r#"{"channels": 3, "sample_rate_hz": 1000.0}"#).unwrap();
 
-        let source: Arc<dyn RecordingSource> = Arc::from(dspk_io::open(&path).unwrap());
+        let source: Arc<dyn RecordingSource> = Arc::from(dspk::io::open(&path).unwrap());
         let ds = Dataset::local(source, None).unwrap();
         assert_eq!(ds.total_samples, 4);
         assert_eq!(ds.sample(1, 2), 6.0);
@@ -223,7 +223,7 @@ mod tests {
         let sources = crate::data::recording::SourceSet::open(Path::new(&path)).unwrap();
         let ds = sources.default_dataset();
         let (tx, rx) = std::sync::mpsc::channel();
-        ds.signal().watch(Arc::new(move |p: dspk_view::Progress| {
+        ds.signal().watch(Arc::new(move |p: dspk::view::Progress| {
             if p.done >= p.total {
                 let _ = tx.send(());
             }

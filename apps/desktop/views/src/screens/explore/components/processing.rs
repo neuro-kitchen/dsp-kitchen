@@ -7,7 +7,7 @@
 
 use std::rc::Rc;
 
-use dspk_pipeline::{Band, Node};
+use dspk::pipeline::{Band, Node};
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -208,7 +208,7 @@ impl ProcessingPanel {
                 order: 3,
                 design: Default::default(),
                 ripple_db: None,
-                mode: dspk_pipeline::Mode::ForwardBackward,
+                mode: dspk::pipeline::Mode::ForwardBackward,
                 start: Default::default(),
             };
             let lp = Node::Iir {
@@ -217,7 +217,7 @@ impl ProcessingPanel {
                 order: 3,
                 design: Default::default(),
                 ripple_db: None,
-                mode: dspk_pipeline::Mode::ForwardBackward,
+                mode: dspk::pipeline::Mode::ForwardBackward,
                 start: Default::default(),
             };
             v_flex()
@@ -264,7 +264,7 @@ impl ProcessingPanel {
                     gpui_kit::assets::IconName::Activity,
                     "Envelope (BP → TKEO → LP 20 Hz)",
                     "Band-pass, Teager–Kaiser energy, 20 Hz low-pass",
-                    vec![bp, Node::TeagerKaiser { edge: dspk_pipeline::Edge::Zeros }, lp],
+                    vec![bp, Node::TeagerKaiser { edge: dspk::pipeline::Edge::Zeros }, lp],
                 ))
                 .child(div().text_xs().text_color(muted).child("Or press Ctrl+Shift+O to search GPU ops."))
         });
@@ -537,7 +537,7 @@ fn live_variant(value: &Value, live: bool) -> Result<Value, String> {
     #[cfg(feature = "device")]
     {
         let check = |v: &Value| {
-            dspk_pipeline::live::chain_of_ops(&[v.to_string()], 1, 10.0)
+            dspk::pipeline::live::chain_of_ops(&[v.to_string()], 1, 10.0)
                 .map(|_| ())
                 .map_err(|r| r.first().map(|r| r.reason.clone()).unwrap_or_default())
         };

@@ -150,7 +150,7 @@ impl TraceVm {
 
     /// Finds the window's events again when the view's chain ends with Crossings and the window,
     /// the channels shown or the chain changed (in the background; the ticks follow).
-    fn update_live(&mut self, signal: &Arc<dyn dspk_view::SignalBackend>, window: (f64, f64), cx: &mut Context<Self>) {
+    fn update_live(&mut self, signal: &Arc<dyn dspk::view::SignalBackend>, window: (f64, f64), cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let node = if self.view.kind == TimeViewKind::Traces {
             self.shown_view(store).and_then(|v| crate::data::live::crossings_of(v).map(|n| (v.clone(), n.clone())))

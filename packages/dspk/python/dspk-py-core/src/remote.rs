@@ -9,8 +9,8 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use dspk_stream::protocol::wire;
-use dspk_stream::{ClientIdentity, ServerTrust, client_config_with};
+use dspk::stream::protocol::wire;
+use dspk::stream::{ClientIdentity, ServerTrust, client_config_with};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -98,7 +98,7 @@ fn status_dict<'py>(py: Python<'py>, s: &wire::Status) -> PyResult<Bound<'py, Py
 pub struct Session {
     /// `None` once closed. The recording a session opens takes the connection (a server opens
     /// one recording per session), so `open` uses a session of its own.
-    inner: Mutex<Option<Arc<dspk_stream::Session>>>,
+    inner: Mutex<Option<Arc<dspk::stream::Session>>>,
     address: SocketAddr,
     server_name: String,
     identity: PathBuf,
@@ -109,15 +109,15 @@ impl Session {
         address: SocketAddr,
         server_name: &str,
         identity: &std::path::Path,
-    ) -> Result<dspk_stream::Session, String> {
+    ) -> Result<dspk::stream::Session, String> {
         let id = ClientIdentity::from_file(identity).map_err(|e| format!("reading {}: {e}", identity.display()))?;
         let config = client_config_with(&ServerTrust::from_identity(&id), Some(&id)).map_err(|e| e.to_string())?;
-        dspk_stream::Session::connect(address, server_name, config)
+        dspk::stream::Session::connect(address, server_name, config)
             .await
             .map_err(|e| format!("connecting to {address}: {e}"))
     }
 
-    fn session(&self) -> PyResult<Arc<dspk_stream::Session>> {
+    fn session(&self) -> PyResult<Arc<dspk::stream::Session>> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| failed("the session is closed"))
     }
 
@@ -125,8 +125,8 @@ impl Session {
     fn call<T, F, Fut>(&self, py: Python<'_>, f: F) -> PyResult<T>
     where
         T: Send,
-        F: FnOnce(Arc<dspk_stream::Session>) -> Fut + Send,
-        Fut: std::future::Future<Output = dspk_stream::StreamResult<T>>,
+        F: FnOnce(Arc<dspk::stream::Session>) -> Fut + Send,
+        Fut: std::future::Future<Output = dspk::stream::StreamResult<T>>,
     {
         let session = self.session()?;
         py.detach(|| runtime().block_on(f(session))).map_err(failed)
@@ -237,7 +237,7 @@ impl Session {
         let session = session.map_err(failed)?;
         // The recording the session opened, read through it (sample reads in pieces)
         let source =
-            dspk_stream::RemoteSignal::new(Arc::new(session), runtime().handle().clone()).map_err(failed)?.source();
+            dspk::stream::RemoteSignal::new(Arc::new(session), runtime().handle().clone()).map_err(failed)?.source();
         Ok(Recording::from_source(source))
     }
 

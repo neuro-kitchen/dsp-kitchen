@@ -14,7 +14,7 @@ cuda = ["dspk-synapse/cuda", "dspk-py-core/cuda"]
 hip = ["dspk-synapse/hip", "dspk-py-core/hip"]
 
 [dependencies]
-dspk-io = { workspace = true, features = ["zarr"] }
+dspk = { workspace = true, features = ["zarr"] }
 dspk-synapse.workspace = true
 dspk-ops.workspace = true
 dspk-py-core.workspace = true

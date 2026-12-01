@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use dspk_stream::jobs::{JobProgress, JobReport, JobRunner, JobSpec};
+use dspk::stream::jobs::{JobProgress, JobReport, JobRunner, JobSpec};
 
 /// The sorters `dspk-cli-sorter` runs.
 pub const SORTERS: [&str; 5] = ["kilosort4", "emusort", "mountainsort5", "spykingcircus2", "tridesclous2"];

@@ -110,8 +110,8 @@ impl SortingData {
     pub fn load_files(name: &str, files: Vec<(String, Vec<u8>)>) -> DspResult<Self> {
         let sources = files
             .into_iter()
-            .map(|(path, bytes)| (path, Arc::new(dspk_io::MemoryBytes(bytes)) as Arc<dyn dspk_io::ByteSource>));
-        let store: Arc<dyn zarrs::storage::ReadableStorageTraits> = Arc::new(dspk_io::ByteSourceStore::new(sources));
+            .map(|(path, bytes)| (path, Arc::new(dspk::io::MemoryBytes(bytes)) as Arc<dyn dspk::io::ByteSource>));
+        let store: Arc<dyn zarrs::storage::ReadableStorageTraits> = Arc::new(dspk::io::ByteSourceStore::new(sources));
         Self::load_store(&store, name)
     }
 

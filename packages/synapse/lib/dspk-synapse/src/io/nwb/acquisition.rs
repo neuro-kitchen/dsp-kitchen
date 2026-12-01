@@ -22,8 +22,8 @@ use zarrs::array::{Array, ArrayBytes, CodecOptions};
 /// Bytes of decoded chunks an NWB series keeps (a few dozen chunks of a typical series).
 const CHUNK_CACHE_BYTES: u64 = 96 << 20;
 
-use dspk_io::container::binary::codec::{native_to_le, scale_frames, select_stored};
-use dspk_io::container::zarr::{read_all, read_node_json, read_node_json_in};
+use dspk::io::container::binary::codec::{native_to_le, scale_frames, select_stored};
+use dspk::io::container::zarr::{read_all, read_node_json, read_node_json_in};
 use zarrs::storage::ReadableStorageTraits;
 
 type Storage = dyn ReadableStorageTraits;
@@ -58,7 +58,7 @@ pub struct SeriesEntry {
 pub fn list_series(store: &Path) -> Vec<SeriesEntry> {
     let Ok(entries) = std::fs::read_dir(store.join("acquisition")) else { return Vec::new() };
     let names: Vec<String> = entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-    let Ok(fs) = dspk_io::container::zarr::open_store(store) else { return Vec::new() };
+    let Ok(fs) = dspk::io::container::zarr::open_store(store) else { return Vec::new() };
     let fs: Arc<Storage> = fs;
     list_series_in(&fs, &names)
 }
@@ -119,7 +119,7 @@ unsafe impl Sync for NwbZarrRecording {}
 impl NwbZarrRecording {
     /// Opens the largest `ElectricalSeries`, or the largest continuous series if there is none.
     pub fn open(path: &Path) -> DspResult<Self> {
-        let store: Arc<Storage> = dspk_io::container::zarr::open_store(path)?;
+        let store: Arc<Storage> = dspk::io::container::zarr::open_store(path)?;
         let names: Vec<String> = std::fs::read_dir(path.join("acquisition"))
             .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
             .unwrap_or_default();
@@ -128,7 +128,7 @@ impl NwbZarrRecording {
 
     /// Opens the series at `series` (e.g. `/acquisition/HDEMG`).
     pub fn open_series(path: &Path, series: &str) -> DspResult<Self> {
-        let store: Arc<Storage> = dspk_io::container::zarr::open_store(path)?;
+        let store: Arc<Storage> = dspk::io::container::zarr::open_store(path)?;
         let others: Vec<String> = list_series(path).into_iter().map(|s| s.path).filter(|p| p != series).collect();
         Self::open_series_in(store, &path.to_string_lossy(), series, others)
     }
@@ -408,8 +408,8 @@ mod tests {
         let mut out = vec![0.0; 2 * 3];
         rec.read(&[2, 0], 1..4, &mut out).unwrap();
         assert_eq!(out, vec![12.0, 22.0, 32.0, 10.0, 20.0, 30.0]);
-        dspk_io::test_support::assert_stored_matches(rec.as_ref(), &[2, 0], 1..4);
-        dspk_io::test_support::assert_native_matches(rec.as_ref(), 1..4);
+        dspk::io::test_support::assert_stored_matches(rec.as_ref(), &[2, 0], 1..4);
+        dspk::io::test_support::assert_native_matches(rec.as_ref(), 1..4);
 
         let listed: Vec<(String, dspk_ops::base::SignalUnit, f64, f64)> = crate::io::sources(&path)
             .unwrap()
@@ -471,7 +471,7 @@ mod tests {
             let mut out = vec![0.0; 2 * 3];
             rec.read(&[2, 0], 1..4, &mut out).unwrap();
             assert_eq!(out, vec![8.0, 18.0, 28.0, 10.0, 20.0, 30.0], "{name}");
-            dspk_io::test_support::assert_stored_matches(&rec, &[2, 0], 1..4);
+            dspk::io::test_support::assert_stored_matches(&rec, &[2, 0], 1..4);
         }
         std::fs::remove_dir_all(&path).unwrap();
     }

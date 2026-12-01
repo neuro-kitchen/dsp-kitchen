@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use dspk_pipeline::{DataMovement, ExecutedMode, PipelineError, PipelineSpec, Plan, Progress};
+use dspk::pipeline::{DataMovement, ExecutedMode, PipelineError, PipelineSpec, Plan, Progress};
 use pyo3::exceptions::{PyKeyboardInterrupt, PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -53,7 +53,7 @@ pub fn canonical(text: &str, toml: bool) -> PyResult<String> {
 #[pyo3(signature = (text, base_dir, toml=false))]
 pub fn plan<'py>(py: Python<'py>, text: &str, base_dir: PathBuf, toml: bool) -> PyResult<Vec<Bound<'py, PyDict>>> {
     let spec = parse(text, toml)?;
-    let plans = py.detach(|| dspk_pipeline::plan(&spec, &base_dir)).map_err(to_py)?;
+    let plans = py.detach(|| dspk::pipeline::plan(&spec, &base_dir)).map_err(to_py)?;
     plans.into_iter().map(|plan| plan_dict(py, plan)).collect()
 }
 
@@ -99,7 +99,7 @@ pub fn run<'py>(
             })
         })
     };
-    let reports = py.detach(|| dspk_pipeline::run_with(&spec, &base_dir, dspk_pipeline::default_open, observe));
+    let reports = py.detach(|| dspk::pipeline::run_with(&spec, &base_dir, dspk::pipeline::default_open, observe));
     let reports = match (reports, raised) {
         (Err(PipelineError::Cancelled), Some(e)) => return Err(e),
         (reports, _) => reports.map_err(to_py)?,
@@ -146,7 +146,7 @@ fn plan_dict<'py>(py: Python<'py>, plan: Plan) -> PyResult<Bound<'py, PyDict>> {
     Ok(out)
 }
 
-fn report_dict<'py>(py: Python<'py>, report: dspk_pipeline::RunReport) -> PyResult<Bound<'py, PyDict>> {
+fn report_dict<'py>(py: Python<'py>, report: dspk::pipeline::RunReport) -> PyResult<Bound<'py, PyDict>> {
     let out = PyDict::new(py);
     let (mode, halo) = mode_parts(report.mode);
     out.set_item("mode", mode)?;
@@ -178,12 +178,12 @@ pub fn schema() -> String {
     PipelineSpec::json_schema()
 }
 
-pyo3_stub_gen::module_variable!("dspk._native.pipeline", "SPEC_VERSION", u32, dspk_pipeline::SPEC_VERSION);
+pyo3_stub_gen::module_variable!("dspk._native.pipeline", "SPEC_VERSION", u32, dspk::pipeline::SPEC_VERSION);
 pyo3_stub_gen::module_variable!(
     "dspk._native.pipeline",
     "DEFAULT_CHUNK_SAMPLES",
     usize,
-    dspk_pipeline::DEFAULT_CHUNK_SAMPLES
+    dspk::pipeline::DEFAULT_CHUNK_SAMPLES
 );
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -191,7 +191,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(plan, m)?)?;
     m.add_function(wrap_pyfunction!(run, m)?)?;
     m.add_function(wrap_pyfunction!(schema, m)?)?;
-    m.add("SPEC_VERSION", dspk_pipeline::SPEC_VERSION)?;
-    m.add("DEFAULT_CHUNK_SAMPLES", dspk_pipeline::DEFAULT_CHUNK_SAMPLES)?;
+    m.add("SPEC_VERSION", dspk::pipeline::SPEC_VERSION)?;
+    m.add("DEFAULT_CHUNK_SAMPLES", dspk::pipeline::DEFAULT_CHUNK_SAMPLES)?;
     Ok(())
 }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use dspk_io::{CachedRecording, SourceEntry, SourceKind};
+use dspk::io::{CachedRecording, SourceEntry, SourceKind};
 use dspk_ops::base::SignalUnit;
 
 use super::dataset::Dataset;
@@ -43,7 +43,7 @@ impl SourceSet {
                 return Ok(set);
             }
             let default =
-                dspk_io::default_source(&listed).and_then(|d| listed.iter().position(|e| e.id == d.id)).unwrap_or(0);
+                dspk::io::default_source(&listed).and_then(|d| listed.iter().position(|e| e.id == d.id)).unwrap_or(0);
             let mut opened = vec![None; listed.len()];
             opened[default] = Some(first);
             // The others opened now, here (a worker: opening waits on the server), not when a view
@@ -65,7 +65,7 @@ impl SourceSet {
         }
         let entries = crate::sources::sources(path)
             .with_context(|| format!("Failed to open {}", dspk_session::paths::short_path(&path)))?;
-        let default_id = dspk_io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default();
+        let default_id = dspk::io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default();
         let default = entries.iter().position(|e| e.id == default_id).unwrap_or(0);
         let set =
             Self { path: Some(path.to_path_buf()), opened: Mutex::new(vec![None; entries.len()]), entries, default };
@@ -77,7 +77,7 @@ impl SourceSet {
     pub fn single(dataset: Dataset) -> Self {
         let info = dataset.signal().info();
         let entry = SourceEntry {
-            id: dspk_io::sources::MAIN.into(),
+            id: dspk::io::sources::MAIN.into(),
             name: dataset.name.clone(),
             kind: SourceKind::Electrical,
             channels: dataset.total_channels,
@@ -141,7 +141,7 @@ impl SourceSet {
         let rec = crate::sources::open_source(path, &entry.id)
             .with_context(|| format!("Failed to open source {}", entry.name))?;
         let source: Arc<dyn dspk_ops::base::RecordingSource> = Arc::from(CachedRecording::wrap(rec, CHUNK_CACHE_BYTES));
-        let signal = dspk_view::LocalSignal::open(source.clone(), Some((path, &entry.id)))
+        let signal = dspk::view::LocalSignal::open(source.clone(), Some((path, &entry.id)))
             .with_context(|| format!("Failed to prepare {} for viewing", entry.name))?;
         let layout = crate::sources::layout(path, &entry.id);
         let ds = Arc::new(Dataset::new(Arc::new(signal), layout).with_source(source));

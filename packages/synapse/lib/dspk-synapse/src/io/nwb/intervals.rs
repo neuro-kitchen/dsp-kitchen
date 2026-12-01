@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use dspk_io::container::zarr::{has_array, read_array};
+use dspk::io::container::zarr::{has_array, read_array};
 use dspk_ops::base::DspResult;
 
 /// One row of an intervals table.
@@ -52,7 +52,7 @@ pub fn read_intervals(nwb: &Path) -> DspResult<Vec<NwbInterval>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_io::container::zarr::{open_rw_store, write_array_f64, write_group};
+    use dspk::io::container::zarr::{open_rw_store, write_array_f64, write_group};
     use serde_json::{Map, json};
 
     #[test]

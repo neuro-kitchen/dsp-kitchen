@@ -23,7 +23,7 @@ pub fn pull_model(model_id: &str) -> DspResult<(ModelManifest, PathBuf)> {
     let manifest = catalog.get(model_id).cloned().ok_or_else(|| {
         DspError::InvalidConfig(format!("unknown model id '{model_id}' in the dspk-synapse-ml catalog"))
     })?;
-    let path = dspk_hub::pull(model_id).map_err(|e| DspError::Io(e.to_string()))?;
+    let path = dspk::hub::pull(model_id).map_err(|e| DspError::Io(e.to_string()))?;
     Ok((manifest, path))
 }
 

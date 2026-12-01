@@ -3,11 +3,11 @@
 //! (host-side: no device needed).
 //!
 //! [`open`], [`detect`], [`sources`] and [`open_source`] know every format of `dspk-io` plus the
-//! neural ones ([`formats`]); `dspk_io::open` knows only the generic ones.
+//! neural ones ([`formats`]); `dspk::io::open` knows only the generic ones.
 
 use std::path::Path;
 
-use dspk_io::{Format, SourceEntry};
+use dspk::io::{Format, SourceEntry};
 use dspk_ops::base::{DspResult, RecordingSource};
 
 pub mod mtscomp;
@@ -32,12 +32,12 @@ static FORMATS: &[&dyn Format] = &[
     // NWB before generic Zarr: an NWB store is also a Zarr store
     &nwb::Nwb,
     #[cfg(not(target_family = "wasm"))]
-    &dspk_io::generic::zarr_traces::ZarrTraces,
+    &dspk::io::generic::zarr_traces::ZarrTraces,
     // SpikeGLX before mtscomp: a SpikeGLX `.cbin` is read with its `.meta`
     &spikeglx::SpikeGlx,
     &mtscomp::Mtscomp,
-    &dspk_io::generic::wav::Wav,
-    &dspk_io::generic::raw::Raw,
+    &dspk::io::generic::wav::Wav,
+    &dspk::io::generic::raw::Raw,
 ];
 
 /// Every compiled-in format, neural and generic, in detection order.
@@ -47,7 +47,7 @@ pub fn formats() -> &'static [&'static dyn Format] {
 
 /// The format of `path` among [`formats`].
 pub fn detect(path: &Path) -> DspResult<&'static dyn Format> {
-    dspk_io::core::detect_in(formats(), path)
+    dspk::io::core::detect_in(formats(), path)
 }
 
 /// Opens the default source of `path` (see [`Format::open_default`]).

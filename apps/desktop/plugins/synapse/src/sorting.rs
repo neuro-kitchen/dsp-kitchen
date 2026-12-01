@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use dspk_view::SignalBackend;
+use dspk::view::SignalBackend;
 
 pub use dspk_synapse::curation::sorting::*;
 pub use dspk_synapse::curation::waveforms::*;

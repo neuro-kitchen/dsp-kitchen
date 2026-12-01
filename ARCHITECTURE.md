@@ -8,7 +8,7 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 
 | Place | Folder | Crates | May use |
 |---|---|---|---|
-| dspk | `packages/dspk/{lib,domain,python}/` | dspk, dspk-core, -io, -ops, -table, -pipeline, -view, -hub, -stream, -device · dspk-session · dspk-py-core | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
+| dspk | `packages/dspk/{lib,domain,python}/` | dspk-ops (base types + kernels), dspk (io, view, pipeline, stream, live, hub, table: features) · dspk-session · dspk-py-core | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
 | synapse | `packages/synapse/{lib,sorters,domain,python}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-py-synapse | dspk, its own earlier parts |
 | desktop | `apps/desktop/{runtime,viewmodels,api,views}` | dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views; dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
 | desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |
@@ -26,7 +26,7 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 
 Compute is the bottom layer and is kitchen-compute's: the backend choice (`DSPK_BACKEND`, the older
 `DSPK_RUNTIME` still read), device lifetime, the device-memory budget, the GPU's real memory size
-and the fall back to the CPU when the GPU is lost. `dspk-core` re-exports it and keeps only dspk's
+and the fall back to the CPU when the GPU is lost. `dspk-ops::base` re-exports it and keeps only dspk's
 kernel helpers (launch positions named for channels and samples, pointwise op codes).
 
 ## The app
@@ -40,8 +40,7 @@ its result crosses to it.
 
 The plan is `.tasks/next/52_projects-layout.md`:
 
-- The dspk crates fold into `dspk` (features `io`, `pipeline`, `view`, `live`) and `dspk-ops`;
-  synapse's into `dspk-synapse`, `dspk-synapse-ops` and `dspk-synapse-ml`.
+- synapse's crates fold into `dspk-synapse`, `dspk-synapse-ops` and `dspk-synapse-ml`.
 - Formats move to neuro-io, tables to kitchen-table, generic event and clustering ops to `dspk-ops`.
-- dspk-stream gives way to kitchen's runtime and `dspk`'s `live` feature; one program per sorter
+- `dspk`'s `stream` gives way to kitchen's runtime; one program per sorter
   in `tools/`, on the sorter protocol.

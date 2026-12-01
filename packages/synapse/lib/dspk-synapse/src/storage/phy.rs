@@ -279,7 +279,7 @@ pub fn load_spikes(path: &Path) -> DspResult<PhyFolder> {
 mod tests {
     use super::*;
     use crate::io::probe::{Position3D, SensorSite};
-    use dspk_io::container::npy::write_npy;
+    use dspk::io::container::npy::write_npy;
     use std::path::PathBuf;
 
     fn scratch(name: &str) -> PathBuf {

@@ -407,7 +407,7 @@ fn predefined_templates(plan: &RunPlan) -> DspResult<UniversalTemplates> {
     {
         // Downloaded from upstream's location and checked by SHA-256 (dspk-hub catalog)
         let path =
-            dspk_hub::pull(dspk_hub::catalog::synapse::KILOSORT4_WTEMP).map_err(|e| DspError::Io(e.to_string()))?;
+            dspk::hub::pull(dspk::hub::catalog::synapse::KILOSORT4_WTEMP).map_err(|e| DspError::Io(e.to_string()))?;
         UniversalTemplates::from_npz(&path)
     }
     #[cfg(not(feature = "hub"))]

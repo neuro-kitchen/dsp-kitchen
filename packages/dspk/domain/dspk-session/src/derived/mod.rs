@@ -20,7 +20,7 @@ pub mod session_meta;
 
 use std::path::{Path, PathBuf};
 
-use dspk_io::container::zarr::{open_rw_store, read_node_json, write_group};
+use dspk::io::container::zarr::{open_rw_store, read_node_json, write_group};
 use dspk_ops::base::DspResult;
 use serde_json::{Map, json};
 

@@ -3,7 +3,7 @@
 //! Requests that arrive while a read is running are collapsed to the newest. Each request carries
 //! its `reply`, so the readout goes back to the view that asked. Reading one sample of a chunked,
 //! compressed source decodes its chunk once: opened sources keep decoded chunks in their chunk
-//! cache (`dspk_io::CachedRecording`), so moving along a trace does not decode a chunk again.
+//! cache (`dspk::io::CachedRecording`), so moving along a trace does not decode a chunk again.
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};

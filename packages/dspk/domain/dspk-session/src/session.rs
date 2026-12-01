@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use dspk_pipeline::{Node, OutputFormat, PipelineSpec, SPEC_VERSION};
+use dspk::pipeline::{Node, OutputFormat, PipelineSpec, SPEC_VERSION};
 
 use crate::epoch::{EpochDoc, EventSetDoc, Placement};
 use crate::graph::{GraphDoc, Recipes};
@@ -451,7 +451,7 @@ fn fresh_id(prefix: &str, taken: impl Fn(&str) -> bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_pipeline::{Band, Design, Mode, Start};
+    use dspk::pipeline::{Band, Design, Mode, Start};
 
     fn bandpass(lo: f64, hi: f64) -> Node {
         Node::Iir {
@@ -534,7 +534,7 @@ mod tests {
 /// The name of a view of `r`: its source's name (the last part of the source's path: `EMG` for
 /// `/acquisition/EMG`), or the file's name for a file of one source.
 pub fn view_name(r: &RecordingRef) -> String {
-    match r.source.as_deref().filter(|s| !s.is_empty() && *s != dspk_io::sources::MAIN) {
+    match r.source.as_deref().filter(|s| !s.is_empty() && *s != dspk::io::sources::MAIN) {
         Some(s) => source_name(s),
         None => file_name(&r.path),
     }

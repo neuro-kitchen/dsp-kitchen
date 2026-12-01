@@ -18,10 +18,10 @@ use crate::data::recording::{Dataset, SourceSet, SpikeEventStore};
 use crate::navigation::route::Workspace;
 use crate::screens::explore::trace::view::parse_channel_ranges;
 use crate::ui::theme::palette::Palette;
+use dspk::view::{Progress, SignalBackend};
 use dspk_session::command::{Changed, CommandError, SessionCommand, apply};
 use dspk_session::session::{RecordingRef, SessionDoc, Show, ViewDoc};
 use dspk_session::timeline::TimelineState;
-use dspk_view::{Progress, SignalBackend};
 
 /// Previews kept by chain.
 /// Changes of the session that can be undone.
@@ -154,7 +154,7 @@ impl Recording {
     }
 }
 
-pub use dspk_pipeline::view::ViewPlan;
+pub use dspk::pipeline::view::ViewPlan;
 
 pub struct Store {
     /// The active recording (what Explore draws and Processing edits).
@@ -812,7 +812,7 @@ impl Store {
                 .channels
                 .as_ref()
                 .map_or_else(|| self.sources().map_or(0, |s| s.entry(source).channels), Vec::len);
-            use dspk_pipeline::view::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES_BROWSER, PREVIEW_MAX_VALUES_DEVICE};
+            use dspk::pipeline::view::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES_BROWSER, PREVIEW_MAX_VALUES_DEVICE};
             let max = if crate::platform::remote::runs_alone() {
                 PREVIEW_MAX_VALUES_BROWSER
             } else {
@@ -922,8 +922,8 @@ impl Store {
     pub fn view_plan(&self, v: &ViewDoc, total: usize) -> Result<ViewPlan, String> {
         let group: Vec<usize> = v.recording.channels.clone().unwrap_or_else(|| (0..total).collect());
         let base_dir = self.doc_path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-        let ops: Vec<&dspk_pipeline::Node> = v.ops.iter().filter(|o| o.enabled).map(|o| &o.node).collect();
-        dspk_pipeline::view::view_plan(&ops, group, &base_dir)
+        let ops: Vec<&dspk::pipeline::Node> = v.ops.iter().filter(|o| o.enabled).map(|o| &o.node).collect();
+        dspk::pipeline::view::view_plan(&ops, group, &base_dir)
     }
 
     /// The channels view `v` shows, in order (see [`Self::view_plan`]).
@@ -1682,7 +1682,7 @@ impl Store {
                         // so reopening restores views, ops, and linked curation automatically.
                         #[cfg(not(target_family = "wasm"))]
                         if store.doc_path.is_none() && path.exists() {
-                            let cache = dspk_view::cache_dir(&path);
+                            let cache = dspk::view::cache_dir(&path);
                             if std::fs::create_dir_all(&cache).is_ok() {
                                 store.attach_document(cache.join("session.json"), cx);
                             }

@@ -980,7 +980,7 @@ fn slice_of(selection: &[usize], total: usize) -> (usize, usize, usize, bool) {
 }
 
 /// What a source is: channels, rate, length, how it is stored.
-pub fn source_facts(e: &dspk_io::SourceEntry, muted: gpui_kit::Hsla) -> gpui_kit::Div {
+pub fn source_facts(e: &dspk::io::SourceEntry, muted: gpui_kit::Hsla) -> gpui_kit::Div {
     let fact = |k: &'static str, v: String| {
         h_flex()
             .gap_2()

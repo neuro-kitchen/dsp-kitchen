@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use dspk_pipeline::PipelineSpec;
+use dspk::pipeline::PipelineSpec;
 
 use crate::style::{DIM, OK, VALUE, paint};
 

@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use dspk_io::{Format, SourceEntry};
+use dspk::io::{Format, SourceEntry};
 use dspk_ops::base::recording::{check_read, check_read_stored};
 use dspk_ops::base::{DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit};
 use numpy::ndarray::Array2;
@@ -37,10 +37,10 @@ pub fn use_formats(set: FormatSet) {
 
 fn format_set() -> &'static FormatSet {
     FORMAT_SET.get_or_init(|| FormatSet {
-        open: dspk_io::open,
-        open_source: dspk_io::open_source,
-        sources: dspk_io::sources,
-        all: dspk_io::formats,
+        open: dspk::io::open,
+        open_source: dspk::io::open_source,
+        sources: dspk::io::sources,
+        all: dspk::io::formats,
     })
 }
 
@@ -48,7 +48,7 @@ fn format_set() -> &'static FormatSet {
 pub const WRITE_CHUNK_SAMPLES: usize = 65_536;
 
 /// Samples per Zarr chunk of [`write_zarr`] (dspk-io's default).
-pub const ZARR_CHUNK_SAMPLES: usize = dspk_io::generic::zarr_traces::DEFAULT_CHUNK_SAMPLES;
+pub const ZARR_CHUNK_SAMPLES: usize = dspk::io::generic::zarr_traces::DEFAULT_CHUNK_SAMPLES;
 
 /// A recording opened from a file, read in pieces.
 ///
@@ -450,7 +450,7 @@ pub fn write_raw(
         None => source.info.format,
     };
     let order = parse_order(order)?;
-    py.detach(|| dspk_io::write_raw(&source, &path, format, order, gain, chunk_samples, |_, _| {})).map_err(to_py)?;
+    py.detach(|| dspk::io::write_raw(&source, &path, format, order, gain, chunk_samples, |_, _| {})).map_err(to_py)?;
     Ok(())
 }
 
@@ -475,7 +475,7 @@ pub fn write_zarr(
 ) -> PyResult<()> {
     let options = zarr_options(chunk_samples, compression, level, parallel)?;
     let source = ArrayRecording::new(data, sample_rate, 1.0, unit)?;
-    py.detach(|| dspk_io::write_zarr(&source, &path, &options, |_, _| {})).map_err(to_py)
+    py.detach(|| dspk::io::write_zarr(&source, &path, &options, |_, _| {})).map_err(to_py)
 }
 
 /// The Zarr options of `write_zarr` and `ZarrWriter`.
@@ -484,16 +484,16 @@ fn zarr_options(
     compression: &str,
     level: Option<i32>,
     parallel: bool,
-) -> PyResult<dspk_io::ZarrOptions> {
+) -> PyResult<dspk::io::ZarrOptions> {
     let compression = match (compression, level) {
-        ("zstd", level) => dspk_io::ZarrCompression::Zstd { level: level.unwrap_or(DEFAULT_ZSTD_LEVEL) },
+        ("zstd", level) => dspk::io::ZarrCompression::Zstd { level: level.unwrap_or(DEFAULT_ZSTD_LEVEL) },
         ("blosc_lz4", level) => {
             let level = level.unwrap_or(DEFAULT_BLOSC_LEVEL);
             let level = u8::try_from(level)
                 .map_err(|_| PyValueError::new_err(format!("blosc level {level} is not in 0..=9")))?;
-            dspk_io::ZarrCompression::BloscLz4 { level }
+            dspk::io::ZarrCompression::BloscLz4 { level }
         }
-        ("none", None) => dspk_io::ZarrCompression::None,
+        ("none", None) => dspk::io::ZarrCompression::None,
         ("none", Some(_)) => return Err(PyValueError::new_err("compression \"none\" takes no level")),
         (other, _) => {
             return Err(PyValueError::new_err(format!("unknown compression {other:?} (zstd, blosc_lz4, none)")));
@@ -502,7 +502,7 @@ fn zarr_options(
     if chunk_samples == 0 {
         return Err(PyValueError::new_err("chunk_samples must be at least 1"));
     }
-    Ok(dspk_io::ZarrOptions { chunk_samples, compression, parallel })
+    Ok(dspk::io::ZarrOptions { chunk_samples, compression, parallel })
 }
 
 /// A Zarr store (`/traces`, float32) written block by block.
@@ -522,7 +522,7 @@ fn zarr_options(
 #[gen_stub_pyclass]
 #[pyclass(module = "dspk._native.io")]
 pub struct ZarrWriter {
-    inner: Option<dspk_io::ZarrWriter>,
+    inner: Option<dspk::io::ZarrWriter>,
     channels: usize,
 }
 
@@ -581,7 +581,7 @@ impl ZarrWriter {
             )));
         }
         let options = zarr_options(chunk_samples, compression, level, parallel)?;
-        let mut w = dspk_io::ZarrWriter::create(&path, channels, samples, sample_rate, &parse_unit(unit), &options)
+        let mut w = dspk::io::ZarrWriter::create(&path, channels, samples, sample_rate, &parse_unit(unit), &options)
             .map_err(to_py)?;
         if let Some(names) = channel_names {
             w.set_channel_names(&names).map_err(to_py)?;

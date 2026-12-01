@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dspk_io::container::zarr::{
+use dspk::io::container::zarr::{
     has_array, open_rw_store, read_array, read_node_attributes, read_node_json, write_array_f64, write_array_u64,
     write_group,
 };
