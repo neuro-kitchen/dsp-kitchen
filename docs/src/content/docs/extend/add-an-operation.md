@@ -10,10 +10,10 @@ tool without the operation.
 
 | Step | Where | What |
 |---|---|---|
-| 1. Kernel | `crates/dspk-ops/src/<family>/kernels/` | The CubeCL `#[cube]` kernel, beside the code that launches it |
-| 2. Function | `crates/dspk-ops/src/<family>/` | `execute_<name>`: data first with its shape, then `sample_rate`, then one settings struct |
-| 3. Stage | `crates/dspk-ops/src/pipeline/stage.rs` | A `PipelineStage` variant, with its `settling` (context it needs) |
-| 4. Spec node | `engine/dspk-pipeline/src/spec.rs` | A `Node` variant with visible defaults, mapped in `prepare.rs` |
+| 1. Kernel | `lib/dspk-ops/src/<family>/kernels/` | The CubeCL `#[cube]` kernel, beside the code that launches it |
+| 2. Function | `lib/dspk-ops/src/<family>/` | `execute_<name>`: data first with its shape, then `sample_rate`, then one settings struct |
+| 3. Stage | `lib/dspk-ops/src/pipeline/stage.rs` | A `PipelineStage` variant, with its `settling` (context it needs) |
+| 4. Spec node | `lib/dspk-pipeline/src/spec.rs` | A `Node` variant with visible defaults, mapped in `prepare.rs` |
 | 5. Python | `bindings/python/` | The native function, the `dspk.ops.<family>` and `dspk.ops.stage` wrappers, a numpy-style docstring |
 | 6. App | `app/dspk-app-core/src/screens/pipeline/catalog.rs` | A catalog entry, with presets |
 | 7. Docs | `docs/` | Regenerate the references; add it to [Operations](/dsp-kitchen/operations/) |

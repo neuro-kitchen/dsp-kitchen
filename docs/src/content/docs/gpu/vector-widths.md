@@ -24,7 +24,7 @@ release benchmark showed it: 0.4× real time on Neuropixels with a zero-phase fi
 **Store lane by lane at the end of a row.** The unaligned kernel keeps the same arithmetic on
 `Vector<F, N>`, but gathers its inputs and scatters its outputs lane by lane. The last vector of a row
 runs partly past the end, and only its valid lanes are stored. Inputs past the end repeat the last valid
-lane, so every read stays in bounds. See `crates/dspk-ops/src/core/kernels/lanes.rs`.
+lane, so every read stays in bounds. See `lib/dspk-ops/src/core/kernels/lanes.rs`.
 
 **Pad for lockstep.** The IIR kernel advances `N` channels in lockstep, along time. There the channel
 count is padded up to a multiple of `N` with zero channels, and the extra lanes are never read back.

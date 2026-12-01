@@ -6,9 +6,9 @@
 
 Run from the repository root:
 
-    uv run crates/dspk-ops/tests/scipy_reference.py
+    uv run lib/dspk-ops/tests/scipy_reference.py
 
-Writes crates/dspk-ops/tests/fixtures/filters.json. The test signal is rebuilt in Rust from the
+Writes lib/dspk-ops/tests/fixtures/filters.json. The test signal is rebuilt in Rust from the
 same formula (see `test_signal` in tests/common/mod.rs), so only outputs are stored.
 """
 

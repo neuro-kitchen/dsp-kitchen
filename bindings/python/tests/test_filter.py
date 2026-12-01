@@ -1,6 +1,6 @@
 """`dspk.ops.filter` against `scipy.signal`: designs (float64) and device filtering (float32).
 
-Limits as in the Rust tests (`crates/dspk-ops/tests/filter_scipy.rs`): device results within
+Limits as in the Rust tests (`lib/dspk-ops/tests/filter_scipy.rs`): device results within
 2e-5 of the signal peak for mid-band cutoffs.
 """
 

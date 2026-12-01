@@ -141,7 +141,7 @@ pub const CODE_URL: &str = "https://github.com/neuro-kitchen/dsp-kitchen/blob/ma
 
 /// Where `node` is explained and written.
 pub fn op_links(node: &Node) -> OpLinks {
-    // (docs page and section, source under crates/dspk-ops/src, kernel under the same)
+    // (docs page and section, source under lib/dspk-ops/src, kernel under the same)
     let (docs, source, kernel): (&str, &str, Option<&str>) = match node {
         Node::Iir { .. } | Node::Sos { .. } => ("operations/filters/#iir", "filter/iir/sos.rs", Some("filter/iir/kernels/sos.rs")),
         Node::Notch { .. } => ("operations/filters/#notch", "filter/design/notch.rs", Some("filter/iir/kernels/sos.rs")),
@@ -160,11 +160,11 @@ pub fn op_links(node: &Node) -> OpLinks {
         Node::Remap { .. } => ("operations/channels/", "core/kernels/gather.rs", Some("core/kernels/gather.rs")),
         Node::Read { .. } | Node::Write { .. } => ("operations/pipelines/", "", None),
     };
-    let ops = |path: &str| format!("{CODE_URL}crates/dspk-ops/src/{path}");
+    let ops = |path: &str| format!("{CODE_URL}lib/dspk-ops/src/{path}");
     OpLinks {
         docs: format!("{DOCS_URL}{docs}"),
         // Reading and writing are the pipeline's own
-        source: if source.is_empty() { format!("{CODE_URL}engine/dspk-pipeline/src/run.rs") } else { ops(source) },
+        source: if source.is_empty() { format!("{CODE_URL}lib/dspk-pipeline/src/run.rs") } else { ops(source) },
         kernel: kernel.map(ops),
     }
 }
