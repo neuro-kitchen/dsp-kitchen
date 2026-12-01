@@ -19,7 +19,7 @@ target/
 **/.venv/
 **/__pycache__/
 **/*.so
-apps/python/dist/
+packages/python/dist/
 playground/datasets/
 benches/results/
 node_modules/

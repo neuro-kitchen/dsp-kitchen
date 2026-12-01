@@ -14,7 +14,7 @@ tool without the operation.
 | 2. Function | `packages/dspk/lib/dspk-ops/src/<family>/` | `execute_<name>`: data first with its shape, then `sample_rate`, then one settings struct |
 | 3. Stage | `packages/dspk/lib/dspk-ops/src/pipeline/stage.rs` | A `PipelineStage` variant, with its `settling` (context it needs) |
 | 4. Spec node | `packages/dspk/lib/dspk/src/pipeline/spec.rs` | A `Node` variant with visible defaults, mapped in `prepare.rs` |
-| 5. Python | `apps/python/` | The native function, the `dspk.ops.<family>` and `dspk.ops.stage` wrappers, a numpy-style docstring |
+| 5. Python | `packages/python/` | The native function, the `dspk.ops.<family>` and `dspk.ops.stage` wrappers, a numpy-style docstring |
 | 6. App | `apps/desktop/core/src/screens/pipeline/catalog.rs` | A catalog entry, with presets |
 | 7. Docs | `docs/` | Regenerate the references; add it to [Operations](/dsp-kitchen/operations/) |
 
@@ -32,7 +32,7 @@ After changing bindings, regenerate the stubs:
 ```sh
 PY=$(realpath .venv/bin/python)
 LIB=$($PY -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
-cd apps/python && LD_LIBRARY_PATH=$LIB PYO3_PYTHON=$PY cargo run --profile validate --bin stub_gen
+cd packages/python && LD_LIBRARY_PATH=$LIB PYO3_PYTHON=$PY cargo run --profile validate --bin stub_gen
 ```
 
 Then the generated pages:

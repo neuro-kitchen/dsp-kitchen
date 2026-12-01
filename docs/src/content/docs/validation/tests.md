@@ -19,9 +19,9 @@ sidebar:
 | Stored integers change nothing | int16 recordings uploaded as integers give the same result as float | `packages/dspk/lib/dspk/tests/pipeline_run.rs` |
 | Vector kernels are exact | Each vector width against the scalar version | `packages/dspk/lib/dspk-ops` kernel tests |
 | Detection doesn't depend on batch size | The same spikes and locations at any batch size | `packages/synapse/lib/dspk-synapse/tests/it/streaming_invariance.rs` |
-| Python matches SciPy | The Python test suite, with SciPy as reference | `apps/python/tests` |
-| The documented examples work | Every docstring example runs as a doctest | `apps/python/python/dspk` |
-| Stubs match the extension | A test fails when they disagree | `apps/python/tests/test_stubs.py` |
+| Python matches SciPy | The Python test suite, with SciPy as reference | `packages/python/tests` |
+| The documented examples work | Every docstring example runs as a doctest | `packages/python/python/dspk` |
+| Stubs match the extension | A test fails when they disagree | `packages/python/tests/test_stubs.py` |
 
 ## Rules for writing tests
 

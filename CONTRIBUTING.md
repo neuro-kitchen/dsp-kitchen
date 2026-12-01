@@ -10,7 +10,7 @@ features (the forms ask for what we need to reproduce). For a security problem, 
 git clone https://github.com/neuro-kitchen/dsp-kitchen && cd dsp-kitchen
 uv sync                                                        # Python development environment
 cargo build --workspace --profile validate                     # every crate, wgpu + CUDA + CPU runtime
-cd apps/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd packages/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 ```
 
 CUDA and HIP are loaded at run time, so no toolkit is needed to build. The CPU runtime downloads

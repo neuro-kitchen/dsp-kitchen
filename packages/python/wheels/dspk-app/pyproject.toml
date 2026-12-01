@@ -3,21 +3,18 @@ requires = ["maturin>=1.16,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "dspk-synapse"
+name = "dspk-app"
 dynamic = ["version"]
-description = "The compiled part of dspk.synapse: install with pip install dspk[synapse]"
+description = "The dspk desktop app: install with pip install dspk[app]"
 readme = "README.md"
 authors = [{ name = "jesusdpa1" }]
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 requires-python = ">=3.10"
-dependencies = ["numpy>=2.2"]
 
 [project.urls]
 Repository = "https://github.com/neuro-kitchen/dsp-kitchen"
 
 [tool.maturin]
-manifest-path = "../../dspk-py/Cargo.toml"
-module-name = "dspk_synapse._native"
-python-source = "python"
-features = ["extension-module", "synapse"]
+manifest-path = "../../../../apps/desktop/app/Cargo.toml"
+bindings = "bin"

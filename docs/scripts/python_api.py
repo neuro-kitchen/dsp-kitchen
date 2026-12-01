@@ -23,7 +23,7 @@ from pathlib import Path
 import griffe
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE_DIR = ROOT / "bindings" / "python" / "python"
+PACKAGE_DIR = ROOT / "packages" / "python" / "python"
 DOCS = ROOT / "docs" / "src" / "content" / "docs"
 
 #: Signatures longer than this go one parameter per line.

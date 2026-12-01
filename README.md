@@ -36,13 +36,13 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 | | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf); with `live`, a device next to a sensor | crates.io |
 | | `dspk-ops` | The base types (recordings, buffers, exact time and sample rates, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
 | `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | with the app |
-| `packages/dspk/python/` | `dspk-py-core` | dspk's Python bindings | |
 | `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology: NWB, SpikeGLX, mtscomp, Phy formats, probes, detection, clustering, matching, metrics, sorter building blocks, provenance | crates.io |
 | | `dspk-synapse-ml` | Pretrained models (DARTsort, SpikeNet2, UnitRefine) and their runtime | crates.io |
 | `packages/synapse/sorters/` | `dspk-sorter-kilosort` | Kilosort4 and EMUsort (features `ks4`, `emusort`; GPL-3.0) | crates.io |
 | | `dspk-sorter-ms5` | MountainSort 5, with isosplit6 (Apache-2.0) | crates.io |
 | | `dspk-sorter-si` | SpikeInterface's SpyKING CIRCUS 2 and Tridesclous 2 (features `sc2`, `tdc2`) | crates.io |
-| `packages/synapse/python/` | `dspk-py-synapse` | synapse's Python bindings | |
+| `packages/python/` | `dspk-py` | The Python package `dspk` (and the dspk-synapse, dspk-app wheels) | PyPI |
+| | `dspk-py-core`, `dspk-py-synapse` | dspk's and synapse's Python bindings, in `bindings/` | |
 | `apps/desktop/` | `dspk-app` | Desktop workbench: Explore, Pipeline, Sorting, Curation ([README](apps/desktop/app/README.md)) | with the app |
 | | `dspk-app-views` | The app's frame, screens and commands | with the app |
 | | `dspk-app-api` | What a plugin of the app may use: the plugin contract, the store, the UI kit | with the app |
@@ -52,7 +52,6 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 | `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | with the app |
 | `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers; the `dspk-device` program | GitHub release |
 | `apps/cli/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
-| `apps/python/` | `dspk` | The Python package | PyPI |
 | `tools/` | `dspk-cli-sorter` | Every sorter in one program (GPL-3.0), run by `dspk sort` | GitHub release |
 | `playground/` | | Worked examples as `# %%` cells and pipeline specs ([README](playground/README.md)) | |
 | `benches/` | | Timings and validations against scipy and other sorters ([README](benches/README.md)) | |
@@ -165,7 +164,7 @@ out = pipe.process(chunk)                     # (channels, samples) in, same sha
 ```
 
 Wheels for Linux x86_64 and Windows x64 (wgpu, CUDA, CPU runtime) and macOS arm64 (wgpu, CPU);
-CPython ≥ 3.10. See [apps/python](apps/python/README.md).
+CPython ≥ 3.10. See [packages/python](packages/python/README.md).
 
 **Device size limit.** Kernels index with 32-bit integers (WebGPU has no 64-bit integers, and one
 kernel source serves every runtime): one window or batch on the device holds at most 2³² − 1

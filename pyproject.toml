@@ -1,7 +1,7 @@
 [project]
 name = "dspk-dev"
 version = "0.1.0"
-description = "Development environment of the dspk repository (playground scripts, maturin); the Python package is apps/python"
+description = "Development environment of the dspk repository (playground scripts, maturin); the Python package is packages/python"
 readme = "README.md"
 authors = [{ name = "jesusdpa1" }]
 requires-python = ">=3.12"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [tool.uv]
-# Not a package: `maturin develop` (apps/python) installs dspk into this environment
+# Not a package: `maturin develop` (packages/python) installs dspk into this environment
 package = false
 
 [tool.uv.sources]
@@ -22,7 +22,7 @@ package = false
 plating = { path = "plating", editable = true }
 
 [tool.ruff]
-src = ["apps/python/python"]
+src = ["packages/python/python"]
 
 
 [dependency-groups]

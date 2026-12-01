@@ -67,7 +67,7 @@ sdist/
 var/
 wheels/
 # Source of the dspk-synapse and dspk-app wheels
-!/bindings/python/wheels/
+!/packages/python/wheels/
 share/python-wheels/
 *.egg-info/
 .installed.cfg

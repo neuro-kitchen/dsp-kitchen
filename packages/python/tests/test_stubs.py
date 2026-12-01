@@ -2,7 +2,7 @@
 
 mypy's stubtest does not support nested native submodules, so this compares names: every public
 function, class, constant and class member at run time against the stubs, both ways. On failure,
-regenerate: `cargo run --bin stub_gen` (see apps/python/README.md).
+regenerate: `cargo run --bin stub_gen` (see packages/python/README.md).
 """
 
 import ast

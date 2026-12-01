@@ -1,4 +1,4 @@
-//! Writes the `.pyi` stubs of `dspk._native` into `apps/python/python/dspk/_native/` from the
+//! Writes the `.pyi` stubs of `dspk._native` into `packages/python/python/dspk/_native/` from the
 //! annotated bindings. Run after changing a binding (the test `tests/test_stubs.py` fails when the
 //! stubs and the extension disagree):
 //!

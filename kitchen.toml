@@ -39,8 +39,8 @@ features = ["dspk-cli/device", "dspk-app-views/device"]
 # 4. tools → packages only.
 # Outside crates each part may not reach are refused by name prefix (`forbid`, unless `allow`).
 [layout]
-packages = ["dspk", "synapse"]
-parts = ["lib", "sorters", "domain", "python"]
+packages = ["dspk", "synapse", "python"]
+parts = ["lib", "sorters", "domain", "bindings"]
 
 # packages/*/lib: published crates only (kitchen-compute, kitchen-contract, kitchen-table, neuro-io)
 [places.lib]
@@ -54,7 +54,7 @@ allow = ["kitchen-compute"]
 [places.domain]
 forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
 
-[places.python]
+[places.bindings]
 forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 
 [places.tools]

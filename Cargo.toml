@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     # packages/: what things do. Libraries only, never a screen or a main(). A package sees the
-    # packages before it (synapse sees dspk); inside one, lib → domain → python, pointing down.
+    # packages before it (synapse sees dspk, python sees both); inside one, lib → domain, pointing down.
     # dspk: signal processing on the GPU
     "packages/dspk/lib/dspk",
     # What changes often builds alone: pipelines; network sessions and devices
@@ -10,7 +10,6 @@ members = [
     "packages/dspk/lib/dspk-stream",
     "packages/dspk/lib/dspk-ops",
     "packages/dspk/domain/dspk-session",
-    "packages/dspk/python/dspk-py-core",
     # synapse: electrophysiology, on dspk
     "packages/synapse/lib/dspk-synapse",
     "packages/synapse/lib/dspk-synapse-ml",
@@ -18,7 +17,10 @@ members = [
     "packages/synapse/sorters/kilosort",
     "packages/synapse/sorters/ms5",
     "packages/synapse/sorters/si",
-    "packages/synapse/python/dspk-py-synapse",
+    # python: the `dspk` Python package; each package's bindings and the wheel's crate (maturin)
+    "packages/python/bindings/dspk-py-core",
+    "packages/python/bindings/dspk-py-synapse",
+    "packages/python/bindings/dspk-py",
     # apps/: how people use the packages, one folder per app; an app never sees another
     # desktop: the workbench (also built for the browser): runtime → viewmodels → api → views,
     # the plugins on api/ only, the binaries
@@ -32,8 +34,6 @@ members = [
     "apps/desktop/plugins/synapse",
     "apps/live",
     "apps/cli",
-    # The `dspk` Python wheel (built by maturin)
-    "apps/python/dspk-py",
     # tools/: programs the apps run (own licence, own release; the sorters: GPL-3.0, never linked)
     "tools/sorter",
     # Never published: kernel timings (the sorter's under its licence), the layer check and the build
@@ -72,8 +72,8 @@ dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.14", de
 dspk-app-api = { path = "apps/desktop/api", version = "0.0.14", default-features = false }
 dspk-app-views = { path = "apps/desktop/views", version = "0.0.14", default-features = false }
 dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.14", default-features = false }
-dspk-py-core = { path = "packages/dspk/python/dspk-py-core", default-features = false }
-dspk-py-synapse = { path = "packages/synapse/python/dspk-py-synapse", default-features = false }
+dspk-py-core = { path = "packages/python/bindings/dspk-py-core", default-features = false }
+dspk-py-synapse = { path = "packages/python/bindings/dspk-py-synapse", default-features = false }
 
 # Compute & Tensors
 # `persistence`: autotune decisions and compiled kernels survive the process (dspk-core

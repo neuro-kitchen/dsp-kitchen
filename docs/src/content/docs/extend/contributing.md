@@ -15,7 +15,7 @@ what's needed to reproduce a problem. For a security problem, see the
 git clone https://github.com/neuro-kitchen/dsp-kitchen && cd dsp-kitchen
 uv sync
 cargo build --workspace --profile validate
-cd apps/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd packages/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 ```
 
 ## One build

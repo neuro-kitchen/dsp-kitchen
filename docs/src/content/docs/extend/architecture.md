@@ -25,10 +25,11 @@ the Python package; tools: the sorter program
 
 | Folder | Holds |
 |---|---|
-| `packages/dspk/` | `lib/` (dspk-ops, dspk, dspk-pipeline, dspk-stream), `domain/` (dspk-session), `python/` (dspk's bindings) |
-| `packages/synapse/` | `lib/` (dspk-synapse, -ml), `sorters/`, `python/` (synapse's bindings) |
+| `packages/dspk/` | `lib/` (dspk-ops, dspk, dspk-pipeline, dspk-stream), `domain/` (dspk-session) |
+| `packages/synapse/` | `lib/` (dspk-synapse, -ml), `sorters/` |
+| `packages/python/` | The Python package `dspk`: `bindings/` (dspk-py-core, dspk-py-synapse, the wheel's crate dspk-py), `python/dspk` (the Python code), `tests/`, and the dspk-synapse and dspk-app wheels |
 | `apps/desktop/` | The workbench: runtime, view-models, the plugin API, views, the binaries, the browser build, `plugins/synapse` |
-| `apps/live/`, `apps/cli/`, `apps/python/` | The live app (and the `dspk-device` program), the command line, the Python package |
+| `apps/live/`, `apps/cli/` | The live app (and the `dspk-device` program), the command line |
 | `tools/` | Programs the apps run: the sorters (GPL-3.0, never linked) |
 | `playground/`, `benches/`, `plating/` | The course, the measurements, and their shared plots |
 

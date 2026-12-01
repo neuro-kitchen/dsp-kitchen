@@ -27,7 +27,7 @@ dspk = "dspk._cli:main"
 Repository = "https://github.com/neuro-kitchen/dsp-kitchen"
 
 [tool.maturin]
-manifest-path = "dspk-py/Cargo.toml"
+manifest-path = "bindings/dspk-py/Cargo.toml"
 module-name = "dspk._native"
 python-source = "python"
 features = ["extension-module"]
