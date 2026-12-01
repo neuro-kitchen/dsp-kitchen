@@ -45,7 +45,7 @@ members = [
 
 
 [workspace.package]
-version = "0.0.13"
+version = "0.0.14"
 edition = "2024"
 authors = ["jesusdpa1 <17010046+jesusdpa1@users.noreply.github.com>"]
 license = "MIT OR Apache-2.0"
@@ -57,21 +57,21 @@ categories = ["science", "algorithms", "concurrency"]
 [workspace.dependencies]
 # Recording and sorting files: every vendor format is read by neuro-io (plan 52, rule 5)
 neuro-io = { version = "0.0.2", default-features = false }
-dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.13", default-features = false }
-dspk = { path = "packages/dspk/lib/dspk", version = "0.0.13", default-features = false }
-dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.13", default-features = false }
-dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.13", default-features = false }
-dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.13", default-features = false }
-dspk-synapse-ml = { path = "packages/synapse/lib/dspk-synapse-ml", version = "0.0.13", default-features = false }
-dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.13", default-features = false }
-dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.13", default-features = false }
-dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.13", default-features = false }
-dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.13", default-features = false }
-dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.13", default-features = false }
-dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.13", default-features = false }
-dspk-app-api = { path = "apps/desktop/api", version = "0.0.13", default-features = false }
-dspk-app-views = { path = "apps/desktop/views", version = "0.0.13", default-features = false }
-dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.13", default-features = false }
+dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.14", default-features = false }
+dspk = { path = "packages/dspk/lib/dspk", version = "0.0.14", default-features = false }
+dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.14", default-features = false }
+dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.14", default-features = false }
+dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.14", default-features = false }
+dspk-synapse-ml = { path = "packages/synapse/lib/dspk-synapse-ml", version = "0.0.14", default-features = false }
+dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.14", default-features = false }
+dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.14", default-features = false }
+dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.14", default-features = false }
+dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.14", default-features = false }
+dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.14", default-features = false }
+dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.14", default-features = false }
+dspk-app-api = { path = "apps/desktop/api", version = "0.0.14", default-features = false }
+dspk-app-views = { path = "apps/desktop/views", version = "0.0.14", default-features = false }
+dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.14", default-features = false }
 dspk-py-core = { path = "packages/dspk/python/dspk-py-core", default-features = false }
 dspk-py-synapse = { path = "packages/synapse/python/dspk-py-synapse", default-features = false }
 

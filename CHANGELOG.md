@@ -4,6 +4,63 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## 0.0.14 — 2026-12-01
+
+The repository is cut by what each crate is for (plan 52), on kitchen's shared core: packages
+(libraries), apps (how people use them), tools (programs the apps run). Fewer crates on crates.io;
+every vendor file read by neuro-io; one table (kitchen-table) on every target.
+
+### Changed
+
+- **Layout.** `packages/dspk/` and `packages/synapse/` (`lib/`, `sorters/`, `domain/`, `python/`),
+  `apps/` (`desktop/`, `live/`, `cli/`, `python/`), `tools/` (the sorter program), `benches/`.
+  `cargo xtask check-layers` reads each crate's place from its folder: packages see packages
+  (synapse sees dspk, never the other way), apps see packages, a plugin sees its app's `api/` only,
+  tools see packages only (`kitchen.toml`).
+- **The dspk crates.** `dspk-ops` holds the base types (the former `dspk-core`, now
+  `dspk_ops::base`; `dspk::core` still names it) and the CubeCL operations; `dspk` the stable parts
+  as features (`io`, `zarr`, `view`, `view-gpu`, `hub`, `hub-synapse`, `live-source`);
+  `dspk-pipeline` and `dspk-stream` (with the device library behind `live`,
+  `dspk_stream::device`) stay crates of their own, so an edit there rebuilds as much as before
+  (measured: 75 s against 76 s; 110 s with everything in `dspk`). `dspk-core`, `dspk-io`,
+  `dspk-view`, `dspk-hub`, `dspk-device` and `dspk-table` are not released any more.
+- **The desktop app** is cut into `dspk-app-runtime` (platform, servers and jobs, work pool, the
+  sources plugins register) → `dspk-app-viewmodels` (the store, one view-model per screen, the
+  `AppPlugin` contract; no drawing) → `dspk-app-api` (what a plugin may use) →
+  `dspk-app-views` (the screens and commands). `dspk-app-core` is gone; the synapse plugin depends
+  on the API only. A plugin's openers and synthetic recordings are its `Sources`.
+- **The `dspk-device` program** is built from `apps/live` (`cargo build -p dspk-live --bin
+  dspk-device`); its library is `dspk-stream`'s `live` feature.
+- **Files are read by neuro-io** (0.0.2): Phy folders, `.sorting.zarr`, templates, NWB `/units`,
+  `/intervals` and acquisition series, mtscomp `.cbin`, probe types; `dspk::io::neuro` serves any
+  neuro-io recording as a dspk source (µV, exact rates). SpikeGLX gains and site positions are still
+  dspk-synapse's until neuro-io's are checked against them on real data.
+- **Tables are kitchen-table's** (Arrow): the curation unit table is the same on the desktop and
+  in a browser (the `table` features are gone), pipeline event tables are written as Parquet
+  through it. Polars is no longer built.
+- **Clustering and event trains are dspk-ops'** (`dspk_ops::cluster`: k-means, e-means, GMM,
+  HDBSCAN, density peaks, bipartite, KDE merging, subsampling; `dspk_ops::events`: correlograms,
+  rates and bursts, STA and PSTH); dspk-synapse re-exports them where they were.
+- **Only libraries are published:** the apps, the tools, the Python bindings and `dspk-session`
+  ship as binaries, wheels and releases (`publish = false`).
+- **Pipeline** sits in the shared corner of the title bar and left Explore; Analytics is named
+  Analysis (sessions that say Analytics still load).
+- On kitchen 0.0.12 (gpui-kit 0.11, kitchen-table) and kitchen-compute 0.0.2: the backend choice
+  (`DSPK_BACKEND`; `DSPK_RUNTIME` still read), the device-memory budget and the lost-GPU fallback
+  are kitchen-compute's; downloads and their cache are kitchen-downloads'.
+- `rustfmt.toml` (120 wide); the workspace is formatted and CI checks it.
+
+### Performance
+
+- Session and settings reads, watches and writes, and the channel-map export, run off the UI
+  thread; writes are debounced and flushed when the app quits.
+
+### Fixed
+
+- App tests open their recordings in emptied folders of their own (they shared one, and a run
+  could open the previous run's graph).
+- `url` 2.5.9 (RUSTSEC-2026-0592); `zstd-safe` 7.4.2.
+
 ## 0.0.13 — 2026-11-21
 
 ### Added

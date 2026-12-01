@@ -9,6 +9,8 @@ repository.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
 
 [features]
 default = ["wgpu", "cuda", "cpu"]

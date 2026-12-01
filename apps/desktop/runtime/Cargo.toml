@@ -1,5 +1,7 @@
 [package]
 name = "dspk-app-runtime"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
 description = "DSP App runtime: where the desktop app's data comes from and where its work runs (platform, servers and jobs, work pool, writes, devices, the sources plugins register)"
 version.workspace = true
 edition.workspace = true

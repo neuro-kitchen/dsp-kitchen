@@ -1,5 +1,7 @@
 [package]
 name = "dspk-app-api"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
 description = "DSP App plugin API: what a plugin of the desktop app may use (the plugin contract, the store, navigation, servers, the UI kit, the time view's panel)"
 version.workspace = true
 edition.workspace = true

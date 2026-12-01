@@ -3359,7 +3359,7 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 
 [[package]]
 name = "dspk"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "cubecl",
@@ -3388,7 +3388,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "clap",
@@ -3403,7 +3403,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-api"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "dspk",
  "dspk-app-viewmodels",
@@ -3417,7 +3417,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-runtime"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "dspk",
@@ -3443,7 +3443,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-synapse"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3464,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-viewmodels"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "bytemuck",
  "dirs 7.0.0",
@@ -3488,7 +3488,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-views"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "dspk",
@@ -3515,7 +3515,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-web"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "dspk-app-synapse",
  "dspk-app-views",
@@ -3529,7 +3529,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-benchmarks"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3539,7 +3539,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-benchmarks-sorters"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk-benchmarks",
@@ -3550,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-cli"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3573,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-cli-sorter"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anstream",
  "anyhow",
@@ -3592,7 +3592,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-engine-web"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "dspk",
  "dspk-ops",
@@ -3610,7 +3610,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-live"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "clap",
@@ -3624,7 +3624,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-ops"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "cubek-fft",
@@ -3645,7 +3645,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-pipeline"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3665,7 +3665,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-py"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "dspk-py-core",
  "dspk-py-synapse",
@@ -3675,7 +3675,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-py-core"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3691,7 +3691,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-py-synapse"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3706,7 +3706,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-session"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "dspk",
  "dspk-ops",
@@ -3721,7 +3721,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-kilosort"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3732,7 +3732,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-ms5"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-si"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3753,7 +3753,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-stream"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "anyhow",
  "dspk",
@@ -3794,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-synapse"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3813,7 +3813,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-synapse-ml"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "burn-tensor",
  "bytemuck",

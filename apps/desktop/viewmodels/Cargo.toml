@@ -1,5 +1,7 @@
 [package]
 name = "dspk-app-viewmodels"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
 description = "DSP App view-models: the desktop app's shared store, one view-model per screen, navigation and the plugin contract; no drawing, tested headless"
 version.workspace = true
 edition.workspace = true

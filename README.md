@@ -35,7 +35,7 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 | | `dspk-pipeline` | Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance | crates.io |
 | | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf); with `live`, a device next to a sensor | crates.io |
 | | `dspk-ops` | The base types (recordings, buffers, exact time and sample rates, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
-| `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | crates.io |
+| `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | with the app |
 | `packages/dspk/python/` | `dspk-py-core` | dspk's Python bindings | |
 | `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology: NWB, SpikeGLX, mtscomp, Phy formats, probes, detection, clustering, matching, metrics, sorter building blocks, provenance | crates.io |
 | | `dspk-synapse-ml` | Pretrained models (DARTsort, SpikeNet2, UnitRefine) and their runtime | crates.io |
@@ -43,13 +43,13 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 | | `dspk-sorter-ms5` | MountainSort 5, with isosplit6 (Apache-2.0) | crates.io |
 | | `dspk-sorter-si` | SpikeInterface's SpyKING CIRCUS 2 and Tridesclous 2 (features `sc2`, `tdc2`) | crates.io |
 | `packages/synapse/python/` | `dspk-py-synapse` | synapse's Python bindings | |
-| `apps/desktop/` | `dspk-app` | Desktop workbench: Explore, Pipeline, Sorting, Curation ([README](apps/desktop/app/README.md)) | crates.io |
-| | `dspk-app-views` | The app's frame, screens and commands | crates.io |
-| | `dspk-app-api` | What a plugin of the app may use: the plugin contract, the store, the UI kit | crates.io |
-| | `dspk-app-viewmodels` | The store and one view-model per screen; no drawing | crates.io |
-| | `dspk-app-runtime` | The platform, servers and jobs, work pool, the sources plugins register | crates.io |
+| `apps/desktop/` | `dspk-app` | Desktop workbench: Explore, Pipeline, Sorting, Curation ([README](apps/desktop/app/README.md)) | with the app |
+| | `dspk-app-views` | The app's frame, screens and commands | with the app |
+| | `dspk-app-api` | What a plugin of the app may use: the plugin contract, the store, the UI kit | with the app |
+| | `dspk-app-viewmodels` | The store and one view-model per screen; no drawing | with the app |
+| | `dspk-app-runtime` | The platform, servers and jobs, work pool, the sources plugins register | with the app |
 | | `dspk-app-web`, `dspk-engine-web` | The app in a browser tab and its engine worker (WebAssembly) | GitHub Pages |
-| `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | crates.io |
+| `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | with the app |
 | `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers; the `dspk-device` program | GitHub release |
 | `apps/cli/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
 | `apps/python/` | `dspk` | The Python package | PyPI |
@@ -75,8 +75,8 @@ Runtimes are crate features; the device is picked at run time with `dspk::core::
 
 ```toml
 [dependencies]
-dspk = "0.0.13"                                                                  # wgpu, cuda and cpu (default)
-# dspk = { version = "0.0.13", default-features = false, features = ["wgpu", "zarr"] }  # wgpu only
+dspk = "0.0.14"                                                                  # wgpu, cuda and cpu (default)
+# dspk = { version = "0.0.14", default-features = false, features = ["wgpu", "zarr"] }  # wgpu only
 ```
 
 | Feature | Runtime | Tested |

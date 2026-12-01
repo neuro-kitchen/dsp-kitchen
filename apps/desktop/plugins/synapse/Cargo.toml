@@ -1,5 +1,7 @@
 [package]
 name = "dspk-app-synapse"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
 description = "DSP App plugin for electrophysiology: SpikeGLX / NWB with probe geometry, shank grouping, sortings (.sorting.zarr), spike highlight, the Sorting workspace; sorts through dspk-cli-sorter (a separate program)"
 version.workspace = true
 edition.workspace = true

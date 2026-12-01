@@ -1,5 +1,7 @@
 [package]
 name = "dspk-app-views"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
 description = "DSP App views: the desktop app's frame and screens (Explore, Pipeline, Analysis, Settings, devices, servers) and its commands, drawing its view-models"
 version.workspace = true
 edition.workspace = true
