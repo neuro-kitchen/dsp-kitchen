@@ -24,6 +24,10 @@ AddDevice=nvidia.com/gpu=all
 SecurityLabelDisable=true
 ContainerName=dspk-serve
 PublishPort=50051:50051/udp
+# The web app, to this computer only (plain HTTP is safe there; for others put `tailscale serve`
+# or a reverse proxy with a certificate in front)
+PublishPort=127.0.0.1:50052:50052/tcp
+PublishPort=127.0.0.1:50052:50052/udp
 # You on the host = the container's dspk user (uid 10001), so it can write to ~/dspk-data
 UserNS=keep-id:uid=10001,gid=10001
 # Recordings, their pyramids, and the authority (.dspk-auth: CA, enrolled clients); :Z labels it
@@ -38,8 +42,10 @@ DropCapability=all
 NoNewPrivileges=true
 PodmanArgs=--pids-limit=1024
 # Clients open the recordings under ~/dspk-data (/data); %H: this machine's name, for the
-# certificate. Add a path (e.g. /data/recording.ap.bin --loop) to open one for every client
-Exec=serve --bind 0.0.0.0:50051 --name %H --max-clients 8
+# certificate. Add a path (e.g. /data/recording.ap.bin --loop) to open one for every client.
+# The image's own command plus these: the web app and pairing stay on (a browser signs in with the
+# code in the log: journalctl --user -u dspk-serve | grep -i pairing)
+Exec=serve --bind 0.0.0.0:50051 --name %H --max-clients 8 --pair --web /usr/share/dspk/web --web-bind 0.0.0.0:50052 --web-plain-http
 
 [Service]
 Restart=on-failure

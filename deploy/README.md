@@ -89,6 +89,15 @@ deploy/smoke-test.sh --target cpu --no-build
 Each step prints PASS or FAIL; the script stops at the first failure (keeping its working
 folder for a look) and always removes its container.
 
+## On this computer, over your recordings
+
+`deploy/serve-local.sh` runs the image you built over a folder of recordings (the repository's
+`.datasets` unless `--data <folder>`), with the web app and pairing on, both ports published to
+`127.0.0.1` only. The folder is the data root: the page lists it, sortings and pyramids are written
+next to the recordings. It is mounted as you and without SELinux relabelling (a large folder is not
+relabelled file by file); the authority and compiled kernels stay in the `dspk-local` volume. Open
+http://127.0.0.1:50052 and sign in with the pairing code in the log.
+
 ## Run
 
 A synthetic recording (384 channels at 30 kHz, one hour):
