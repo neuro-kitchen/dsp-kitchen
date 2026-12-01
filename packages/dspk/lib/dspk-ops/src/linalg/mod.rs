@@ -31,6 +31,6 @@ pub use omp::{CircusOmp, OmpOptions, OmpSpike};
 pub use pca::PcaModel;
 pub use ppca::PpcaModel;
 pub use projection::DeviceProjection;
-pub use similarity::{lagged_cosine, pairs_above, similarity_matrix};
+pub use similarity::{l1_distance, l1_similarity, pairs_above, similarity_matrix};
 pub use subspace::{DeviceRows, HostRows, IndexedRows, RowSource, TopComponents, TopComponentsOptions};
 pub use tridiagonal::symmetric_eigen_cpu;

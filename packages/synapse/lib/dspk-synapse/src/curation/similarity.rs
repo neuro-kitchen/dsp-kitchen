@@ -30,15 +30,15 @@ fn waveform_template(sorting: &SortingData, u: usize) -> Option<crate::WaveformT
     ))
 }
 
-/// Units most like `lead` by template: dspk-synapse's lag-maximised cosine similarity (rows
-/// paired by channel, best shift within ±[`SIMILARITY_LAG`] samples), best first, at most `max`.
+/// Units most like `lead` by template: the template similarity every sorter uses (L1 over the
+/// channels either has, best shift within ±[`SIMILARITY_LAG`] samples), best first, at most `max`.
 pub fn similar(sorting: &SortingData, lead: usize, max: usize) -> Vec<(usize, f32)> {
     let Some(a) = waveform_template(sorting, lead) else { return Vec::new() };
     let mut out: Vec<(usize, f32)> = (0..sorting.units.len())
         .filter(|&u| u != lead && sorting.units[u].merged_into.is_none())
         .filter_map(|u| {
             let b = waveform_template(sorting, u)?;
-            let (sim, _) = crate::sorting::similarity::template_max_cosine_similarity(&a, &b, SIMILARITY_LAG);
+            let (sim, _) = crate::sorting::similarity::template_similarity(&a, &b, SIMILARITY_LAG);
             (sim != 0.0).then_some((u, sim))
         })
         .collect();

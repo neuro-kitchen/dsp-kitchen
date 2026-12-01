@@ -35,8 +35,9 @@ def suggest_merges(templates: numpy.typing.NDArray[numpy.float32], *, max_lag_sa
 
 def template_similarity(templates: numpy.typing.NDArray[numpy.float32], *, max_lag_samples: builtins.int, channels: typing.Optional[numpy.typing.NDArray[numpy.int64]] = None) -> numpy.typing.NDArray[numpy.float32]:
     r"""
-    Lag-maximised cosine similarity of every pair of `templates` `(units, rows, samples)` (rows
-    paired by recording channel, `channels` `(units, rows)`; default: rows are channels), lags up
-    to `max_lag_samples`: a `(units, units)` matrix.
+    Template similarity of every pair of `templates` `(units, rows, samples)` (rows
+    paired by recording channel, `channels` `(units, rows)`; default: rows are channels): SpikeInterface's
+    L1 similarity over the channels either template has, best shift within `max_lag_samples`: a
+    `(units, units)` matrix.
     """
 

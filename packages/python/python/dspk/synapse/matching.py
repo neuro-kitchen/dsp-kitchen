@@ -1,4 +1,4 @@
-"""Templates and matching: lag-maximised cosine similarity of templates, merge suggestions, and
+"""Templates and matching: the L1 template similarity of every sorter, merge suggestions, and
 matching pursuit of a recording against templates (on the runtime's device).
 
 Templates are ``(units, rows, samples)``; row ``r`` of unit ``u`` is recording channel

@@ -27,6 +27,7 @@
 //! over the integers around `n` (upstream's `binom_sf`): the regularised incomplete beta function
 //! (continued fraction) and a degree-2 interpolating B-spline with SciPy's knots.
 
+use dspk_ops::linalg::l1_similarity;
 use std::collections::BTreeMap;
 
 use crate::sorter::components::templates::Templates;
@@ -284,23 +285,8 @@ fn similarity_full(t: &Templates, a: usize, b: usize, num_shifts: usize) -> f64 
         return 0.0;
     }
     let chans: Vec<usize> = (0..m).filter(|&c| sa[c] || sb[c]).collect();
-    let span = w - 2 * num_shifts;
     let (ta, tb) = (&t.data[a * w * m..(a + 1) * w * m], &t.data[b * w * m..(b + 1) * w * m]);
-    let mut best = f64::INFINITY;
-    for shift in -(num_shifts as i64)..=num_shifts as i64 {
-        let (mut diff, mut na, mut nb) = (0.0f64, 0.0f64, 0.0f64);
-        for s in 0..span {
-            let (ia, ib) = (s + num_shifts, (s as i64 + num_shifts as i64 + shift) as usize);
-            for &c in &chans {
-                let (x, y) = (ta[ia * m + c] as f64, tb[ib * m + c] as f64);
-                diff += (x - y).abs();
-                na += x.abs();
-                nb += y.abs();
-            }
-        }
-        best = best.min(diff / (na + nb));
-    }
-    1.0 - best
+    l1_similarity(&chans, w, num_shifts, &|s: usize, c: usize| ta[s * m + c], &|s: usize, c: usize| tb[s * m + c]).0
 }
 
 /// Peak-to-peak centre of mass of unit `u`'s template over its channels.

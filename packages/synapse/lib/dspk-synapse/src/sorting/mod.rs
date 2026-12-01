@@ -34,5 +34,5 @@ pub use kmeans::{
 };
 pub use matching_pursuit::{MatchingPursuitMatcher, match_spikes_matching_pursuit};
 pub use points::DevicePoints;
-pub use similarity::{compute_template_similarity_matrix, suggest_template_merges, template_max_cosine_similarity};
+pub use similarity::{compute_template_similarity_matrix, suggest_template_merges, template_similarity};
 pub use subsample::{SubsampleOptions, subsample_peaks};

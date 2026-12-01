@@ -28,6 +28,7 @@ pub mod prototype;
 
 pub use prototype::prototype;
 
+use dspk_ops::linalg::l1_distance;
 use std::collections::BTreeMap;
 
 use crate::features::ChannelNeighbourhoods;
@@ -247,7 +248,8 @@ pub fn clean_templates(
     (t.select(&keep), keep)
 }
 
-/// `(similarity, lags)`, both `[units, units]` (module docs; `support="union"`, method l1).
+/// `(similarity, lags)`, both `[units, units]` (module docs; `support="union"`, method l1: dspk-ops'
+/// [`l1_distance`]).
 ///
 /// As upstream compares an array of templates with itself: only the pairs `i ≤ j` at shifts
 /// `−num_shifts..=0` are computed (`D(i, j, s)`: unit `i` on `[n, w − n)` against unit `j` shifted by
@@ -255,7 +257,6 @@ pub fn clean_templates(
 /// max, −s)`), so the lag (the first smallest distance) is never positive.
 pub fn template_similarity(t: &Templates, num_shifts: usize) -> (Vec<f64>, Vec<i32>) {
     let (k, w, m) = (t.len(), t.width, t.channels);
-    let span = w - 2 * num_shifts;
     let ns = num_shifts as i64;
     // D(i, j, s) for i ≤ j, s = −ns..=0 (index s + ns); 1 when the pair shares no channel
     let mut d = vec![1.0f64; k * k * (num_shifts + 1)];
@@ -268,18 +269,10 @@ pub fn template_similarity(t: &Templates, num_shifts: usize) -> (Vec<f64>, Vec<i
             }
             let chans: Vec<usize> = (0..m).filter(|&c| si[c] || sj[c]).collect();
             let (a, b) = (t.unit(i), t.unit(j));
+            let (va, vb) = (|s: usize, c: usize| a[s * m + c], |s: usize, c: usize| b[s * m + c]);
             for shift in -ns..=0 {
-                let (mut diff, mut na, mut nb) = (0.0f64, 0.0f64, 0.0f64);
-                for s in 0..span {
-                    let (sa, sb) = (s + num_shifts, (s as i64 + ns + shift) as usize);
-                    for &c in &chans {
-                        let (x, y) = (a[sa * m + c] as f64, b[sb * m + c] as f64);
-                        diff += (x - y).abs();
-                        na += x.abs();
-                        nb += y.abs();
-                    }
-                }
-                d[(i * k + j) * (num_shifts + 1) + (shift + ns) as usize] = diff / (na + nb);
+                d[(i * k + j) * (num_shifts + 1) + (shift + ns) as usize] =
+                    l1_distance(&chans, w, num_shifts, shift, &va, &vb);
             }
         }
     }

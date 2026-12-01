@@ -104,7 +104,7 @@ pub use sorting::{
     ConvolutiveBssDecomposer, DensityPeaksOptions, DensityPeaksResult, GmmClusterer, GmmCovarianceKind, GmmResult,
     KdeMergeOptions, KdeMergeResult, MatchingPursuitMatcher, MotorUnitPulseTrain, cluster_density_peaks,
     cluster_gmm_bic, cluster_kde_merge, compute_template_similarity_matrix, match_spikes_matching_pursuit,
-    suggest_template_merges, template_max_cosine_similarity,
+    suggest_template_merges, template_similarity,
 };
 pub use spatial::{
     CenterOfMassLocalizer, DipoleEstimate, DipoleLocalizer, DriftEstimate, GridConvolutionLocalizer,

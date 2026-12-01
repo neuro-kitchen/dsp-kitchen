@@ -1,29 +1,56 @@
-//! Similarity of multi-row signals: the cosine similarity at the best lag of rows paired one to
-//! one (template merging in spike sorting, matching waveforms of any kind), a symmetric matrix of a
-//! pairwise similarity, and the pairs above a threshold.
+//! Similarity of multi-channel templates: SpikeInterface's `template_similarity` with method
+//! `l1` and support `union` (`postprocessing/template_similarity.py`, MIT; the reference of dspk,
+//! ported with SpyKING CIRCUS 2): `1 − Σ|a − b| / (Σ|a| + Σ|b|)` over the channels either template
+//! has, `b` shifted against the window `[n, width − n)` of `a`, at the best of `±n` shifts. Also a
+//! symmetric matrix of a pairwise similarity, and the pairs above a threshold.
+//!
+//! Templates are read through accessors `value(sample, channel)`, so every layout uses the same
+//! arithmetic in the same order (samples outer, channels inner): time-major arrays, rows per
+//! channel, a channel a template does not have (0).
 
-use crate::math::{cross_correlation, peak_lag};
-
-/// The cosine similarity in `[-1, 1]` at the best lag within `±max_lag` (at most `len / 2`) of
-/// paired rows, and that lag: the cross-correlations of every pair (first `len` samples of each
-/// row) summed, over `norm_a · norm_b` (the norms of the whole signals, so a row present in only
-/// one of them lowers the similarity). `(0, 0)` without pairs.
-pub fn lagged_cosine(pairs: &[(&[f32], &[f32])], len: usize, norm_a: f32, norm_b: f32, max_lag: usize) -> (f32, isize) {
-    if pairs.is_empty() || len == 0 {
-        return (0.0, 0);
-    }
-    let denom = norm_a.max(1e-8) * norm_b.max(1e-8);
-    let max_lag = max_lag.min(len / 2);
-    let mut corr = vec![0.0f32; 2 * max_lag + 1];
-    for (ra, rb) in pairs {
-        for (c, v) in corr.iter_mut().zip(cross_correlation(&ra[..len], &rb[..len], max_lag)) {
-            *c += v;
+/// The L1 distance `Σ|a − b| / (Σ|a| + Σ|b|)` of `a` on samples `[n, width − n)` and `b` shifted by
+/// `shift` (`−n ≤ shift ≤ n`), over `channels`.
+pub fn l1_distance(
+    channels: &[usize],
+    width: usize,
+    num_shifts: usize,
+    shift: i64,
+    a: &impl Fn(usize, usize) -> f32,
+    b: &impl Fn(usize, usize) -> f32,
+) -> f64 {
+    let span = width - 2 * num_shifts;
+    let (mut diff, mut na, mut nb) = (0.0f64, 0.0f64, 0.0f64);
+    for s in 0..span {
+        let (sa, sb) = (s + num_shifts, (s as i64 + num_shifts as i64 + shift) as usize);
+        for &c in channels {
+            let (x, y) = (a(sa, c) as f64, b(sb, c) as f64);
+            diff += (x - y).abs();
+            na += x.abs();
+            nb += y.abs();
         }
     }
-    match peak_lag(&corr, max_lag) {
-        Some(p) => ((p.value / denom).clamp(-1.0, 1.0), p.lag),
-        None => (0.0, 0),
+    diff / (na + nb)
+}
+
+/// The similarity `1 − distance` at the shift of smallest [`l1_distance`] among `−n..=n` (the first
+/// of equal distances), and that shift.
+pub fn l1_similarity(
+    channels: &[usize],
+    width: usize,
+    num_shifts: usize,
+    a: &impl Fn(usize, usize) -> f32,
+    b: &impl Fn(usize, usize) -> f32,
+) -> (f64, i64) {
+    let n = num_shifts as i64;
+    let (mut best, mut lag) = (f64::INFINITY, 0i64);
+    for shift in -n..=n {
+        let d = l1_distance(channels, width, num_shifts, shift, a, b);
+        if d < best {
+            best = d;
+            lag = shift;
+        }
     }
+    (1.0 - best, lag)
 }
 
 /// The symmetric `[n, n]` matrix of `similarity(i, j)` (computed for `i < j`), 1 on the diagonal.
@@ -59,12 +86,11 @@ mod tests {
 
     #[test]
     fn a_shifted_copy_is_found_at_its_lag() {
-        let a: Vec<f32> = (0..40).map(|i| (-((i as f32 - 20.0) / 3.0).powi(2)).exp()).collect();
-        let b: Vec<f32> = (0..40).map(|i| (-((i as f32 - 23.0) / 3.0).powi(2)).exp()).collect();
-        let norm = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>().sqrt();
-        let (s, lag) = lagged_cosine(&[(&a, &b)], 40, norm(&a), norm(&b), 5);
-        assert!(s > 0.99, "{s}");
-        assert_eq!(lag.abs(), 3);
+        let wave = |c: f32| move |s: usize, _ch: usize| (-((s as f32 - c) / 2.0).powi(2)).exp();
+        let (a, b) = (wave(20.0), wave(22.0));
+        let (sim, lag) = l1_similarity(&[0], 40, 4, &a, &b);
+        assert!(sim > 0.99, "{sim}");
+        assert_eq!(lag, 2);
         let mat = similarity_matrix(3, |i, j| if (i, j) == (0, 2) { 0.95 } else { 0.1 });
         assert_eq!(pairs_above(&mat, 3, 0.9), vec![(0, 2, 0.95)]);
     }
