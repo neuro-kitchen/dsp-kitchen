@@ -775,6 +775,16 @@ mod tests {
         })
     }
 
+    /// A test's own folder under `target/dspk-app-core-tests/`, emptied first: the app keeps a
+    /// session next to each recording it opens (`cache/<recording>.cache/session.json`), so a
+    /// shared or reused folder hands one run's (or test's) graph to the next.
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/dspk-app-core-tests")).join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     /// Waits (real time) for work on the render threads to come back to the UI.
     fn wait_until(cx: &mut TestAppContext, window: AnyWindowHandle, mut done: impl FnMut(&mut TestAppContext) -> bool) {
         cx.executor().allow_parking();
@@ -1523,8 +1533,7 @@ mod tests {
     fn closed_views_leave_no_trace_unless_they_hold_work(cx: &mut TestAppContext) {
         use dspk_session::command::SessionCommand;
         test_formats();
-        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/dspk-app-core-tests"));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir("release");
         let path = dir.join("release.twosource");
         std::fs::write(&path, b"").unwrap();
         let (window, store, app) = open(cx);
@@ -1625,8 +1634,7 @@ mod tests {
     #[gpui_kit::test]
     fn ops_preview_on_a_second_source(cx: &mut TestAppContext) {
         // The sources are in memory; the file only has to exist (the views' caches key on it)
-        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/dspk-app-core-tests"));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir("two");
         let path = dir.join("two.twosource");
         std::fs::write(&path, b"").unwrap();
         ops_on_a_second_source(cx, path, "emg", 30.0, 60.0);
@@ -1639,8 +1647,7 @@ mod tests {
         use dspk_session::command::SessionCommand;
         use dspk_session::graph::NodeKind;
         test_formats();
-        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/dspk-app-core-tests"));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir("canvas");
         let path = dir.join("canvas.twosource");
         std::fs::write(&path, b"").unwrap();
         let (window, store, app) = open(cx);
@@ -1676,8 +1683,7 @@ mod tests {
         use dspk_session::command::{view_kind, SessionCommand};
         use dspk_session::graph::NodeKind;
         test_formats();
-        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/dspk-app-core-tests"));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir("built");
         let path = dir.join("built.twosource");
         std::fs::write(&path, b"").unwrap();
         let (window, store, app) = open(cx);
@@ -1714,8 +1720,7 @@ mod tests {
         use dspk_session::graph::NodeKind;
         let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
         let path = std::fs::canonicalize(root.join(".datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin")).unwrap();
-        let dir = root.join("target/dspk-app-core-tests");
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir("kilosort-sample");
         let doc = dir.join("start-session.json");
         let chain = serde_json::json!({"dspk_session": dspk_session::session::SESSION_VERSION, "graph": {"nodes": [
             {"id": "s3", "kind": {"type": "source", "recording": {"path": path, "source": "main"}}},
