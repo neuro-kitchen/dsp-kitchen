@@ -16,6 +16,7 @@ yanked = "deny"
 # (fonts, D-Bus) and Burn stacks it is the upstream's to replace, and CI would fail on every one
 unmaintained = "workspace"
 ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via kitchen-network's SPAKE2: the AVX-512 backend is nightly-only in 4.x and needs an AVX-512 CPU; native builds are on stable and the nightly page build is WebAssembly. Fixed in 5.1, which spake2 0.4 does not take yet" },
     # quick-xml 0.39 (quadratic time on duplicate attribute names; unbounded namespace allocation) is reached only through polars'
     # cloud storage (object_store), which polars 0.55 compiles in with `parquet` (parquet → its
     # streaming engine → file_cache → cloud) and dspk never calls: nothing parses XML from it.
