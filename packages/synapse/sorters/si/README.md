@@ -9,7 +9,7 @@ SpikeInterface's internal spike sorters for dspk, ported to GPU kernels through 
 | `tdc2` | **Tridesclous 2** (locally exclusive detection, iterative isosplit splits, the tdc peeler) | SpikeInterface `sorters/internal/tridesclous2.py` |
 
 Both are on by default. `shared/` holds what they share beyond `dspk-synapse` (whose
-`sorter::components` are SpikeInterface's `sortingcomponents`): SpikeInterface's isosplit
+stages hold SpikeInterface's `sortingcomponents` ports): SpikeInterface's isosplit
 (`shared/isosplit.rs`) and waveform cutting (`shared/waveforms.rs`).
 
 - **Licence: MIT OR Apache-2.0**; ported from SpikeInterface (MIT), whose licence text is in

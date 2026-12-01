@@ -12,8 +12,8 @@ podman pull ghcr.io/neuro-kitchen/dspk:latest      # or a version: ghcr.io/neuro
 podman run --rm ghcr.io/neuro-kitchen/dspk doctor   # which runtimes work here
 ```
 
-It holds the `dspk` command line, the server (`dspk serve`) and every sorter (`dspk-cli-sorter`,
-GPL-3.0), on Debian slim, run as a non-root user, and the app for the browser. It has no desktop
+It holds the `dspk` command line, the server (`dspk serve`) and every sorter program
+(`dspk-sort-kilosort`, GPL-3.0; `dspk-sort-ms5`; `dspk-sort-si`), on Debian slim, run as a non-root user, and the app for the browser. It has no desktop
 app and no recording. The runtimes in it are wgpu, on any vendor's GPU through Vulkan, and the CPU.
 
 ## The app in your browser

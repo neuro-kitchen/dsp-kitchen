@@ -66,8 +66,8 @@ estimation, per window:
 cargo test -p dspk-benchmarks-sorters --profile validate --test bench -- --ignored --nocapture bench_detection::
 ```
 
-The Python scripts below run the sorter program `dspk-cli-sorter` (found through
-`DSPK_CLI_SORTER_BIN`, `dspk sorters install`'s folder, else `target/validate`; see
+The Python scripts below run the sorter's program (`dspk-sort-kilosort`, `-ms5`, `-si`, found
+through `DSPK_SORT_<FAMILY>_BIN`, `dspk sorters install`'s folder, else `target/validate`; see
 `sorter_cli.py`) and write a JSON summary in `results/`. Timings mean something only with a release
 build of the program.
 

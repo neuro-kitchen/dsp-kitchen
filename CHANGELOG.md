@@ -12,18 +12,53 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
 
 ### Changed
 
-- **Layout.** `packages/dspk/` and `packages/synapse/` (`lib/`, `sorters/`, `domain/`, `python/`),
-  `apps/` (`desktop/`, `live/`, `cli/`, `python/`), `tools/` (the sorter program), `benches/`.
+- **Layout.** `packages/hub/`, `packages/dspk/`, `packages/synapse/` (`lib/`, `sorters/`,
+  `domain/`) and `packages/python/` (the bindings in `bindings/`, the Python code, tests, wheels),
+  `apps/` (`desktop/`, `live/`, `cli/`), `tools/` (the sorter programs), `benches/`.
   `cargo xtask check-layers` reads each crate's place from its folder: packages see packages
   (synapse sees dspk, never the other way), apps see packages, a plugin sees its app's `api/` only,
   tools see packages only (`kitchen.toml`).
 - **The dspk crates.** `dspk-ops` holds the base types (the former `dspk-core`, now
   `dspk_ops::base`; `dspk::core` still names it) and the CubeCL operations; `dspk` the stable parts
-  as features (`io`, `zarr`, `view`, `view-gpu`, `hub`, `hub-synapse`, `live-source`);
+  as features (`io`, `zarr`, `view`, `view-gpu`, `live-source`);
   `dspk-pipeline` and `dspk-stream` (with the device library behind `live`,
   `dspk_stream::device`) stay crates of their own, so an edit there rebuilds as much as before
   (measured: 75 s against 76 s; 110 s with everything in `dspk`). `dspk-core`, `dspk-io`,
-  `dspk-view`, `dspk-hub`, `dspk-device` and `dspk-table` are not released any more.
+  `dspk-view`, `dspk-device` and `dspk-table` are not released any more.
+- **`dspk-hub`** is its own package (`packages/hub`), knowing no domain: the catalog
+  (`Catalog::load_with`), the cache, verified downloads, and released programs (`programs`:
+  install, locate, a manifest per program). dspk's `hub` features are gone; synapse's catalog and
+  pulls are `dspk_synapse::catalog` (feature `hub`).
+- **The sorter programs.** `dspk-cli-sorter` is replaced by one program per sorter family, each
+  under its upstream's licence: `dspk-sort-kilosort` (Kilosort4, EMUsort; GPL-3.0-only),
+  `dspk-sort-ms5` (MountainSort 5; Apache-2.0), `dspk-sort-si` (SpyKING CIRCUS 2, Tridesclous 2;
+  MIT OR Apache-2.0), each with its own release manifest. `dspk sort`, `dspk sorters install`,
+  `serve` and the app run the program of the sorter asked for. Environment:
+  `DSPK_SORT_KILOSORT_BIN`, `DSPK_SORT_MS5_BIN`, `DSPK_SORT_SI_BIN` (was `DSPK_CLI_SORTER_BIN`),
+  `DSPK_SORTERS_RELEASE_URL`. Their shared `main` is `dspk-sorter-cli`.
+- **The sorter contract.** Every sorter implements `dspk_synapse::sorter::Sorter` (`info`: name,
+  licence, its parameters' JSON Schema and defaults; `run` with JSON parameters). A program's flags
+  are made from the schema: nested groups are joined (`--drift-nblocks`), `none` empties an option,
+  lists are comma-separated, so **Kilosort4's and EMUsort's nested flags change name**.
+  `describe` (interface 1) adds `title`, `license`, `schema` and `defaults`.
+- **dspk-synapse has one module per stage:** `types` (was `core`), `detection`, `extraction`,
+  `features`, `spatial`, `clustering` (was `sorting`), `matching`, `templates`, `metrics`,
+  `curation`, `io` (`nwb`, `spikeglx`, `mtscomp`, `sorting`), `probe`, `emg` (cBSS, conduction
+  velocity), `sorter` (the contract). SpyKING CIRCUS 2's components (`sorter::components`) joined
+  their stages; whole-recording detection is `detection::recording` (was `streaming`), sortings
+  on disk are `io::sorting` (was `storage`). Removed paths: `storage`, `streaming`, `io::probe`,
+  `io::synthetic` (`dspk_ops::base::recording::synthetic`), `sorter::windows`
+  (`dspk_ops::stages::windows`), and the `io` re-exports of neuro-io's files (use `neuro_io`).
+  `PeakSign` is `SpikePolarity`, `Peak` is `SpikeEvent`. The Curation views and the unit table are
+  `dspk-electrophysiology` (`packages/synapse/domain`).
+- **Generic methods are dspk-ops'** (synapse keeps what needs a probe, a unit or a sorting):
+  detection (`events::detect`), snippets and averages (`events::snippets`, `events::average`, one
+  Welford kernel), FFT and wavelets (`transform::{fft, wavelet}`), matching pursuit, circus-omp,
+  local SVD, L1 similarity, truncated SVD (`linalg`), kriging (`spatial`), locally exclusive peaks
+  (`peaks::exclusive`), the binomial tail (`math::binomial`), Llobet contamination (`metrics`), the
+  window runner and device windows (`stages::{walk, windows}`). Device pipelines are
+  `dspk_ops::stages` (`StageChain`, `Stage`, `ChainWorkspace`; Python keeps `dspk.ops.Pipeline`).
+  dspk-ops carries SpikeInterface's MIT notice for its ports.
 - **The desktop app** is cut into `dspk-app-runtime` (platform, servers and jobs, work pool, the
   sources plugins register) → `dspk-app-viewmodels` (the store, one view-model per screen, the
   `AppPlugin` contract; no drawing) → `dspk-app-api` (what a plugin may use) →
@@ -33,8 +68,8 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
   dspk-device`); its library is `dspk-stream`'s `live` feature.
 - **Files are read by neuro-io** (0.0.2): Phy folders, `.sorting.zarr`, templates, NWB `/units`,
   `/intervals` and acquisition series, mtscomp `.cbin`, probe types; `dspk::io::neuro` serves any
-  neuro-io recording as a dspk source (µV, exact rates). SpikeGLX gains and site positions are still
-  dspk-synapse's until neuro-io's are checked against them on real data.
+  neuro-io recording as a dspk source (µV, exact rates). SpikeGLX gains and site positions are
+  neuro-io's too.
 - **Tables are kitchen-table's** (Arrow): the curation unit table is the same on the desktop and
   in a browser (the `table` features are gone), pipeline event tables are written as Parquet
   through it. Polars is no longer built.
@@ -54,6 +89,13 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
 
 - Session and settings reads, watches and writes, and the channel-map export, run off the UI
   thread; writes are debounced and flushed when the app quits.
+
+### Behaviour changes
+
+- **Template similarity is L1 everywhere** (SpikeInterface's, support union): curation, the Phy
+  export's `similar_templates` and Python's `template_similarity` (was the largest lagged cosine).
+- **Neuropixels 1.0 site positions follow SpikeGLX** (x 27 / 59 / 11 / 43 µm); NP 2.0 type 2013
+  has gain 100. Positions and gains are read through neuro-io.
 
 ### Fixed
 

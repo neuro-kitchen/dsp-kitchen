@@ -18,7 +18,7 @@ Each carries a comment naming its generator. Run these from the repository root:
 | Pages | Generator | Source |
 |---|---|---|
 | Python API | `uv run --no-project --with griffe==2.4.1 python -I docs/scripts/python_api.py` | Package source and stubs |
-| CLI, sorter settings, pipeline spec | `python3 docs/scripts/cli_reference.py` (needs `dspk` and `dspk-cli-sorter` built with `--profile validate`) | The programs' `--help` and `spec schema` |
+| CLI, sorter settings, pipeline spec | `python3 docs/scripts/cli_reference.py` (needs `dspk` and the sorter programs built with `--profile validate`) | The programs' `--help` and `spec schema` |
 | Course | `python3 docs/scripts/course.py` | `playground/*/*.py` and their figures |
 | Validation: against SciPy | `python3 docs/scripts/benchmarks.py` | `benches/signal-operations/results/` |
 

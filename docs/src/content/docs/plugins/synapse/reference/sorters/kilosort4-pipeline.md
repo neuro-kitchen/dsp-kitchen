@@ -138,7 +138,7 @@ with id `kilosort4/wtemp-v1`).
 1. **Sections.** Spikes are binned by vertical position (`section_um = 40`), per shank, and embedded
    on the union of their centres' channels (`[slots · n_pcs]` features, 0 elsewhere), built on the
    device from the compact features.
-2. **Bipartite k-NN graph** ([`dspk_synapse::sorting::bipartite`](/dsp-kitchen/gpu/clustering/)): each spike
+2. **Bipartite k-NN graph** ([`dspk_synapse::clustering::bipartite`](/dsp-kitchen/gpu/clustering/)): each spike
    links to its 10 nearest neighbours among a subset (every `cluster_downsampling = 20`-th spike, at
    most 25 000), so neighbourhood scales do not shrink as recordings grow.
 3. **Assignment.** From 200 k-means++ seeds, right nodes then left nodes take the cluster maximizing

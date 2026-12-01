@@ -21,7 +21,7 @@ podman run --rm ghcr.io/neuro-kitchen/dspk doctor       # which runtimes work he
 ```
 
 It is the `gpu` target below: the `dspk` command line, the server and every sorter
-(`dspk-cli-sorter`, GPL-3.0), with wgpu on any vendor's GPU and the CPU runtime. Pass the GPU in
+program (`dspk-sort-kilosort`, GPL-3.0; `dspk-sort-ms5`; `dspk-sort-si`), with wgpu on any vendor's GPU and the CPU runtime. Pass the GPU in
 as for the other targets ([GPU](#gpu)):
 
 ```bash
@@ -51,7 +51,7 @@ EULA; installing it is your choice, which is why the published image leaves it o
 
 ## Build
 
-One `Containerfile`, four targets. They hold the same `dspk` and `dspk-cli-sorter` (CUDA, wgpu
+One `Containerfile`, four targets. They hold the same `dspk` and sorter programs (CUDA, wgpu
 and CPU compiled in) and differ only in the system libraries each GPU needs:
 
 | Target | For | Adds | Run with |

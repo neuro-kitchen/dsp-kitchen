@@ -4,7 +4,7 @@ The plugin of [`dspk-app`](https://crates.io/crates/dspk-app) for neural recordi
 
 - SpikeGLX and NWB with probe geometry and shanks;
 - sortings (`.sorting.zarr`, phy / Kilosort folders) with spike highlight;
-- the Sorting workspace: runs sorters through the separate `dspk-cli-sorter` program;
+- the Sorting workspace: runs sorters through their separate programs (`dspk-sort-kilosort`, `-ms5`, `-si`);
 - the Curation workspace: correlograms, ISI, templates, amplitudes, waveforms, features, probe;
   merge, split, label, undo and save.
 

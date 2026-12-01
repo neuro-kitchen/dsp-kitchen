@@ -68,7 +68,6 @@ dspk = { path = "packages/dspk/lib/dspk", version = "0.0.14", default-features =
 dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.14", default-features = false }
 dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.14", default-features = false }
 dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.14", default-features = false }
-dspk-synapse-ml = { path = "packages/synapse/lib/dspk-synapse-ml", version = "0.0.14", default-features = false }
 dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.14", default-features = false }
 dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.14", default-features = false }
 dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.14", default-features = false }
@@ -106,14 +105,12 @@ anstream = "1.0.0"
 anstyle = "1.0.14"
 
 # IPC & Transport
-shared_memory = "0.12.4"
 memmap2 = "0.9.12"
 flate2 = "1.1.11"
 # Without its filesystem store: a browser reads Zarr through stores of its own (dspk-io
 # `zarr-read`); crates that read and write folders on disk add `filesystem`
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd"] }
 quinn = "0.11.12"
-tonic = "0.14.9"
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
@@ -145,7 +142,6 @@ wgpu = "30.0.1"
 # The status bar's CPU and memory meters
 sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-rfd = "0.18.0"
 
 # Python Interop
 pyo3 = { version = "0.30.1" }

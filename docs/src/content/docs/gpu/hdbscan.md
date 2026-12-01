@@ -6,7 +6,7 @@ sidebar:
 ---
 
 EMUsort removes outlier waveforms with HDBSCAN before it clusters the universal templates
-(`dspk_synapse::sorting::hdbscan`). Upstream runs scikit-learn's HDBSCAN on the raw clips (61
+(`dspk_synapse::clustering::hdbscan`). Upstream runs scikit-learn's HDBSCAN on the raw clips (61
 samples each), all of them, up to 500 000. That is the one quadratic step of the sorter: scikit-
 learn builds the spanning tree with Prim's algorithm over every pair of clips, on one CPU thread.
 

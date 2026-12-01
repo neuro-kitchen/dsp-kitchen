@@ -12,7 +12,7 @@ Four workspaces share one timeline:
 - **Pipeline**: an infinite canvas of the session's graph (sources, ops, views, writes), with
   layers, reusable recipes and a live device preview of each op.
 - **Sorting**: runs a spike sorter (Kilosort4, MountainSort 5, SpyKING CIRCUS 2, …) through the
-  separate `dspk-cli-sorter` program, then shows its units, templates and channels.
+  sorter's own program (`dspk-sort-kilosort`, `-ms5`, `-si`), then shows its units, templates and channels.
 - **Curation**: correlograms, ISI, templates, amplitudes, waveforms, features and the probe, as
   zoomable charts. Merge, split (lasso), label, undo and save to `.sorting.zarr`.
 
@@ -34,11 +34,12 @@ sudo apt-get install libfontconfig-dev libfreetype-dev libwayland-dev libxkbcomm
 Processing runs on the GPU through CubeCL (wgpu, CUDA) or on the CPU. All three runtimes are
 compiled in by default (features `wgpu`, `cuda`, `cpu`).
 
-Sorting needs the sorter program `dspk-cli-sorter`, of the same version as the app. Download it
-from the [GitHub release](https://github.com/neuro-kitchen/dsp-kitchen/releases): the file
-`dspk-cli-sorter-<target>`. Rename it `dspk-cli-sorter` and put it next to `dspk-app`
-(`~/.cargo/bin`), or point `DSPK_CLI_SORTER_BIN` at it. `dspk sorters install` from the
-command line does the same.
+Sorting needs the sorter programs, of the same version as the app: `dspk-sort-kilosort`
+(Kilosort4, EMUsort), `dspk-sort-ms5` (MountainSort 5), `dspk-sort-si` (SpyKING CIRCUS 2,
+Tridesclous 2). **Install sorters** in the Sorting workspace, or `dspk sorters install`, downloads
+them from the [GitHub release](https://github.com/neuro-kitchen/dsp-kitchen/releases)
+(`<program>-<target>`, SHA-256 checked). A build of your own goes next to `dspk-app`
+(`~/.cargo/bin`), or `DSPK_SORT_KILOSORT_BIN` (`_MS5_`, `_SI_`) points at it.
 
 ## Run
 
@@ -54,5 +55,5 @@ with undo and redo.
 
 ## Licence
 
-MIT OR Apache-2.0. The GPL-3.0 sorters are never linked: the app runs `dspk-cli-sorter` as a
-separate program.
+MIT OR Apache-2.0. The sorters are never linked: the app runs each sorter's program as a separate
+process (`dspk-sort-kilosort` is GPL-3.0).

@@ -8,13 +8,14 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 
 | Place | Folder | Crates | May use |
 |---|---|---|---|
-| dspk | `packages/dspk/{lib,domain}/` | dspk-ops (base types + kernels), dspk (io, view, hub, table: features), dspk-pipeline, dspk-stream (+ the device library) · dspk-session | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
-| synapse | `packages/synapse/{lib,sorters}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si | dspk, its own earlier parts |
+| hub | `packages/hub/lib/` | dspk-hub (verified downloads: catalog, cache, released programs) | nothing of the other packages |
+| dspk | `packages/dspk/{lib,domain}/` | dspk-ops (base types + kernels), dspk (io, view, table: features), dspk-pipeline, dspk-stream (+ the device library) · dspk-session | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
+| synapse | `packages/synapse/{lib,sorters,domain}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-electrophysiology (Curation views), dspk-sorter-cli (the sorter programs' shared main) | hub, dspk, its own earlier parts |
 | python | `packages/python/bindings/` (crates), `python/dspk/` (Python code), `tests/`, `wheels/` | dspk-py-core, dspk-py-synapse, dspk-py (the `dspk` wheel; also the dspk-synapse and dspk-app wheels' sources) | dspk, synapse |
 | desktop | `apps/desktop/{runtime,viewmodels,api,views}` | dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views; dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
 | desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |
 | live, cli | `apps/live/`, `apps/cli/` | dspk-live, dspk-cli | the packages, their own crates |
-| tools | `tools/` | dspk-cli-sorter (GPL-3.0-only, run as a process) | the packages only |
+| tools | `tools/` | dspk-sort-kilosort (GPL-3.0-only), dspk-sort-ms5 (Apache-2.0), dspk-sort-si: one program per sorter family, run as a process | the packages only |
 | never published | `benches/`, `xtask/` | dspk-benchmarks, dspk-benchmarks-sorters, xtask | anything |
 
 1. packages → packages: synapse sees dspk, python sees both, never the other way; inside a package
@@ -37,11 +38,18 @@ sits in the shared corner at the right of the title bar (Ctrl/⌘+Alt+P); Code j
 kitchen-editor's workspace is adopted. Work that reads or writes files runs off the UI thread; only
 its result crosses to it.
 
+## Synapse
+
+`dspk-synapse` has one module per stage of spike sorting: `types` (spikes, snippets, templates,
+sortings, the stage traits), `detection`, `extraction`, `features`, `spatial`, `clustering`,
+`matching`, `templates`, `metrics`, `curation`; then `io` (recordings and sortings on disk),
+`probe`, `emg` and `sorter` (the contract every sorter crate implements: `Sorter`, with its
+parameters' JSON Schema). A method that needs no probe, unit or sorting is dspk-ops' and synapse
+re-exports it. The sorter crates hold only their own algorithms; their programs (`tools/sorter-*`)
+are `dspk-sorter-cli`'s `main` over their `Sorter`s.
+
 ## What changes next
 
-The plan is `.tasks/next/52_projects-layout.md`:
-
-- synapse's crates fold into `dspk-synapse`, `dspk-synapse-ops` and `dspk-synapse-ml`.
-- Formats move to neuro-io, tables to kitchen-table, generic event and clustering ops to `dspk-ops`.
-- `dspk`'s `stream` gives way to kitchen's runtime; one program per sorter
-  in `tools/`, on the sorter protocol.
+The plan is `.tasks/next/52_projects-layout.md` (done in v0.0.14: the package split, dspk-hub,
+neuro-io formats, one program per sorter family). Next: the live app on kitchen's runtime
+(`dspk`'s `stream` gives way to it), then lucem, garnish and the neuro-convert app.

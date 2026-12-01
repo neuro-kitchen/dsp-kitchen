@@ -31,13 +31,16 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 
 | Folder | Package | What it is | Published |
 |---|---|---|---|
-| `packages/dspk/lib/` | `dspk` | The stable parts, a feature each: `io` (raw binary, Zarr, format detection, chunk cache), `view` (min/max envelopes and pyramids), `hub` (verified downloads), `table` | crates.io |
+| `packages/hub/lib/` | `dspk-hub` | Verified downloads: the model and data catalog, the cache, released programs (the sorter programs' installer) | crates.io |
+| `packages/dspk/lib/` | `dspk` | The stable parts, a feature each: `io` (raw binary, Zarr, format detection, chunk cache), `view` (min/max envelopes and pyramids), `table` | crates.io |
 | | `dspk-pipeline` | Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance | crates.io |
 | | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf); with `live`, a device next to a sensor | crates.io |
 | | `dspk-ops` | The base types (recordings, buffers, exact time and sample rates, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
 | `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | with the app |
-| `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology: NWB, SpikeGLX, mtscomp, Phy formats, probes, detection, clustering, matching, metrics, sorter building blocks, provenance | crates.io |
-| | `dspk-synapse-ml` | Pretrained models (DARTsort, SpikeNet2, UnitRefine) and their runtime | crates.io |
+| `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology, one module per stage: detection, extraction, features, spatial, clustering, matching, templates, metrics, curation; NWB, SpikeGLX, mtscomp and sorting files; probes; HD-EMG; the sorter contract | crates.io |
+| `packages/synapse/domain/` | `dspk-electrophysiology` | The Curation views and the unit table, for the app | with the app |
+| | `dspk-sorter-cli` | What every sorter program shares: the sorter protocol, flags from each sorter's JSON Schema | with the programs |
+| `packages/synapse/lib/` | `dspk-synapse-ml` | Pretrained models (DARTsort, SpikeNet2, UnitRefine) and their runtime | crates.io |
 | `packages/synapse/sorters/` | `dspk-sorter-kilosort` | Kilosort4 and EMUsort (features `ks4`, `emusort`; GPL-3.0) | crates.io |
 | | `dspk-sorter-ms5` | MountainSort 5, with isosplit6 (Apache-2.0) | crates.io |
 | | `dspk-sorter-si` | SpikeInterface's SpyKING CIRCUS 2 and Tridesclous 2 (features `sc2`, `tdc2`) | crates.io |
@@ -52,7 +55,7 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 | `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | with the app |
 | `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers; the `dspk-device` program | GitHub release |
 | `apps/cli/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
-| `tools/` | `dspk-cli-sorter` | Every sorter in one program (GPL-3.0), run by `dspk sort` | GitHub release |
+| `tools/` | `dspk-sort-kilosort`, `dspk-sort-ms5`, `dspk-sort-si` | One program per sorter family, each under its upstream's licence, run by `dspk sort` | GitHub release |
 | `playground/` | | Worked examples as `# %%` cells and pipeline specs ([README](playground/README.md)) | |
 | `benches/` | | Timings and validations against scipy and other sorters ([README](benches/README.md)) | |
 
@@ -173,20 +176,32 @@ values (e.g. 384 channels × 11.1 million samples). Larger requests are refused 
 ## Spike sorting
 
 Kilosort4, EMUsort, MountainSort 5, SpyKING CIRCUS 2 and Tridesclous 2 run on the GPU (or the CPU)
-in one separate program, `dspk-cli-sorter`, released with each version. The `dspk` command line runs
-it as its own process:
+in three separate programs, one per sorter family, released with each version:
+
+| Program | Sorters | Licence |
+|---|---|---|
+| `dspk-sort-kilosort` | Kilosort4, EMUsort | GPL-3.0-only |
+| `dspk-sort-ms5` | MountainSort 5 | Apache-2.0 |
+| `dspk-sort-si` | SpyKING CIRCUS 2, Tridesclous 2 | MIT OR Apache-2.0 |
+
+The `dspk` command line runs the program of the sorter asked for, as its own process:
 
 ```bash
-dspk sorters install                                   # this version's build, SHA-256 checked
+dspk sorters install                                   # this version's programs, SHA-256 checked
 dspk sort kilosort4 recording.bin -o sorted --format phy
 dspk sort kilosort4 --help                             # every setting and its default
-dspk-cli-sorter licenses                                  # each sorter's licence and source
+dspk-sort-kilosort licenses                            # the licences that travel with a program
 ```
 
-It is installed in the user data folder (`~/.local/share/dspk/sorters/<version>/` on Linux,
-`~/Library/Application Support/dspk/…` on macOS, `%LOCALAPPDATA%\dspk\…` on Windows;
-`DSPK_DATA_DIR` moves it, `DSPK_CLI_SORTER_BIN` names another build). A source build finds the
-`dspk-cli-sorter` built next to `dspk` (`cargo build -p dspk-cli-sorter`).
+A sorter's settings are flags made from its parameters (nested groups joined:
+`--drift-nblocks`; `none` empties an option; lists are comma-separated); `<program> describe`
+prints them as JSON, with the sorter's JSON Schema and defaults.
+
+The programs are installed in the user data folder (`~/.local/share/dspk/sorters/<version>/` on
+Linux, `~/Library/Application Support/dspk/…` on macOS, `%LOCALAPPDATA%\dspk\…` on Windows;
+`DSPK_DATA_DIR` moves it; `DSPK_SORT_KILOSORT_BIN`, `DSPK_SORT_MS5_BIN`, `DSPK_SORT_SI_BIN` name
+another build; `DSPK_SORTERS_RELEASE_URL` another release). A source build finds the programs built
+next to `dspk` (`cargo build -p dspk-sort-kilosort -p dspk-sort-ms5 -p dspk-sort-si`).
 
 ## License
 
@@ -201,8 +216,9 @@ The sorters follow their upstreams' licences:
 | `dspk-sorter-ms5` (MountainSort 5) | Apache-2.0 | MountainSort 5 and isosplit6 are Apache-2.0 |
 | `dspk-sorter-si` (SpyKING CIRCUS 2, Tridesclous 2) | MIT OR Apache-2.0 (+ SpikeInterface's MIT notice) | ported from SpikeInterface (MIT) |
 | `dspk-synapse` | MIT OR Apache-2.0 (+ SpikeInterface's MIT notice) | SpikeInterface components |
-| `dspk-cli-sorter` (the program) | GPL-3.0-only | contains `dspk-sorter-kilosort` |
+| `dspk-sort-kilosort` (the program) | GPL-3.0-only | contains `dspk-sorter-kilosort` |
+| `dspk-sort-ms5`, `dspk-sort-si` | Apache-2.0; MIT OR Apache-2.0 | their sorter crates' |
 
 Each sorter crate carries its upstream licence and a `NOTICE.md`. Nothing MIT / Apache-licensed
-links `dspk-sorter-kilosort`: `dspk sort` runs `dspk-cli-sorter` as a separate program, whose source is this
-repository at the version's tag.
+links `dspk-sorter-kilosort`: `dspk sort` runs `dspk-sort-kilosort` as a separate program, whose
+source is this repository at the version's tag.

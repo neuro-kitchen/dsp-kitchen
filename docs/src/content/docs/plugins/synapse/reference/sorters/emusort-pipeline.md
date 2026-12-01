@@ -70,7 +70,7 @@ As Kilosort4, with:
 let templates = learn_universal_templates(&client, &clips, cfg.nt, &cfg.learn_options())?;
 ```
 
-`dspk_synapse::sorting::execute_hdbscan_points` is exact and runs on the device on the clips already
+`dspk_synapse::clustering::execute_hdbscan` is exact and runs on the device on the clips already
 uploaded for `wPCA`: `O(n²·d)` per Borůvka round (~`log₂ n` rounds), so tens of thousands of clips
 take seconds while the 500 000-clip cap is still slow. Inliers are gathered on the device for
 k-means.

@@ -39,5 +39,5 @@ Then the generated pages:
 
 ```sh
 uv run --no-project --with griffe==2.4.1 python -I docs/scripts/python_api.py
-python3 docs/scripts/cli_reference.py    # needs dspk and dspk-cli-sorter built
+python3 docs/scripts/cli_reference.py    # needs dspk and the sorter programs built
 ```

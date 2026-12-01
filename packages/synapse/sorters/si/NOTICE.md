@@ -11,8 +11,8 @@ SpikeInterface ships internally, to Rust and GPU kernels (CubeCL).
   `LICENSE-SPIKEINTERFACE` (an exact copy of upstream's `LICENSE`).
 - SpyKING CIRCUS 2 follows the design of SpyKING CIRCUS (Yger et al., eLife 2018); Tridesclous 2
   that of Tridesclous (Garcia & Pouzat).
-- Shared components (detection, peelers, splits, merges, templates) live in `dspk-synapse`
-  (`sorter::components`, same notice).
+- Shared components (detection, peelers, splits, merges, templates) live in `dspk-synapse`'s
+  stages (`detection`, `matching`, `clustering`, `templates`; same notice).
 
 The stages follow upstream's; the computation is rewritten for the GPU. This crate is
 distributed under MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`).
