@@ -3,9 +3,9 @@
 //!
 //! - [`Artifact`]: what to fetch — id, family, file name, URI (`hf://`, `gh://`, `zenodo://`,
 //!   `https://`, `file://`, see [`providers`]), expected SHA-256 and size.
-//! - [`Hub`]: [`Hub::pull`] downloads into the [`HubCache`] and verifies hash and size before the
-//!   file is committed (an artifact without a hash is refused); [`Hub::status`] reads the cache
-//!   index; [`Hub::verify`] re-hashes.
+//! - [`Hub`]: [`Hub::pull`] downloads into the [`HubCache`] (kitchen-downloads underneath) and
+//!   verifies hash and size before the file is committed (an artifact without a hash is refused);
+//!   [`Hub::status`] reads the cache index; [`Hub::verify`] re-hashes.
 //! - [`catalog`]: which artifacts exist, where they come from and whom to credit, as data only.
 //!   Each domain is a feature (`synapse`: electrophysiology artifacts such as Kilosort4's
 //!   universal templates); [`pull`] fetches a catalog entry by id.
@@ -24,9 +24,9 @@ use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 
-pub use cache::{ArtifactStatus, CachedArtifactRecord, HubCache, HubCacheIndex, compute_file_sha256};
+pub use cache::{ArtifactStatus, HubCache, compute_file_sha256};
 pub use catalog::{Catalog, CatalogEntry, Credit, CreditCode, CreditPaper};
-pub use download::{DownloadOutcome, RemoteLinkCheck, check_remote_link, download_and_verify};
+pub use download::{RemoteLinkCheck, check_remote_link};
 pub use providers::{ProviderKind, resolve_gh_uri, resolve_hf_uri, resolve_weights_uri, resolve_zenodo_uri};
 
 /// A published file to fetch and verify.
@@ -94,13 +94,10 @@ impl Hub {
     /// Downloads and verifies `artifact` unless it is already installed (or `force`), returning
     /// its local path.
     pub fn pull(&self, artifact: &Artifact, force: bool) -> Result<PathBuf> {
-        let dest = self.cache.path(artifact);
-        if !force && self.cache.status(artifact) == ArtifactStatus::Installed {
-            return Ok(dest);
+        if force {
+            self.cache.remove(artifact)?;
         }
-        let outcome = download_and_verify(&artifact.url, &dest, &artifact.sha256, artifact.size_bytes)?;
-        self.cache.record_installed(artifact, &outcome.sha256, outcome.bytes_written)?;
-        Ok(dest)
+        self.cache.pull(artifact)
     }
 
     /// Re-hashes the cached file (and, with `check_link`, probes the remote URL). A corrupted

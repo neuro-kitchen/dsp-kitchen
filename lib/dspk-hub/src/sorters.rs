@@ -14,7 +14,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::download::{build_http_client, download_and_verify};
+use crate::download::build_http_client;
 
 /// The program's name (plus [`std::env::consts::EXE_SUFFIX`]).
 pub const SORTERS_PROGRAM: &str = "dspk-cli-sorter";
@@ -142,7 +142,8 @@ pub fn install(version: &str) -> Result<PathBuf> {
     };
     let dest = install_dir(version).join(program_file_name());
     let url = format!("{}/{}", release_url(version), asset.file);
-    download_and_verify(&url, &dest, &asset.sha256, asset.size)?;
+    // kitchen-downloads: committed only when its SHA-256 and size match
+    kitchen_downloads::fetch(&url, &dest, &asset.sha256, asset.size, &mut |_, _| {}, None).map_err(anyhow::Error::msg)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
