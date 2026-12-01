@@ -26,13 +26,13 @@
 //! Upstream runs the loop on chunks with a margin of `2·width` each side and keeps the spikes inside;
 //! the chunks are independent, so they can run in parallel.
 
+use super::{MatrixView, matmul, symmetric_eigen_cpu};
+use crate::base::compute::LaunchGeometry;
+use crate::core::buffer;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::base::compute::LaunchGeometry;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{MatrixView, matmul, symmetric_eigen_cpu};
 
-use super::kernels::omp_scalar_products_kernel;
+use super::kernels::omp::omp_scalar_products_kernel;
 
 /// Settings of [`CircusOmp`] (upstream defaults in [`Default`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -437,7 +437,7 @@ fn backward_substitute(mm: &[f32], cap: usize, idx: &[usize], b: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_ops::base::compute::ComputeTarget;
+    use crate::base::compute::ComputeTarget;
 
     #[test]
     fn maximum_filter_matches_scipy_windows() {
