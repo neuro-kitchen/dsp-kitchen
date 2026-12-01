@@ -11,10 +11,7 @@ keywords = ["electrophysiology", "spike-sorting", "neuroscience", "gpu", "dspk"]
 categories = ["science"]
 
 [features]
-default = ["wgpu", "cuda", "cpu", "table"]
-# Tables as Polars data frames (the unit table of a sorting): programs that never show a table
-# (the sorters) leave it out
-table = ["dspk/table"]
+default = ["wgpu", "cuda", "cpu"]
 wgpu = ["dspk-ops/wgpu"]
 cpu = ["dspk-ops/cpu"]
 cuda = ["dspk-ops/cuda"]
@@ -24,6 +21,8 @@ hip = ["dspk-ops/hip"]
 dspk-ops.workspace = true
 # Every recording and sorting file is read by neuro-io (plan 52, rule 5); these formats also in a browser
 neuro-io = { workspace = true, features = ["zarr", "nwb-read", "phy", "spikeglx"] }
+# The unit table of a sorting (Arrow; the same in a browser)
+kitchen-table.workspace = true
 dspk = { workspace = true, features = ["zarr"] }
 cubecl.workspace = true
 flate2.workspace = true

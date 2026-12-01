@@ -1,4 +1,4 @@
-//! The unit table is `dspk_synapse::curation::table::UnitTable` (a Polars data frame). This file
+//! The unit table is `dspk_synapse::curation::table::UnitTable` (a kitchen-table table). This file
 //! keeps how the Curation view shows it.
 
 pub use dspk_synapse::curation::table::UnitTable;

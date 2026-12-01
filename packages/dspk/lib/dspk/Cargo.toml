@@ -31,8 +31,6 @@ view-gpu = ["view"]
 # Verified downloads of published artifacts; `hub-synapse`: electrophysiology's data catalog
 hub = ["dep:kitchen-downloads", "dep:anyhow", "dep:dirs", "dep:hex", "dep:reqwest", "dep:rustls", "dep:sha2"]
 hub-synapse = ["hub"]
-# Tables (Polars data frames); not in a browser (Polars does not build for wasm32)
-table = ["dep:polars"]
 
 [dependencies]
 dspk-ops.workspace = true
@@ -62,7 +60,6 @@ reqwest = { workspace = true, optional = true }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 rustls = { workspace = true, optional = true }
 zarrs = { workspace = true, optional = true, features = ["filesystem"] }
-polars = { workspace = true, optional = true }
 
 # A browser tab: web workers
 [target.'cfg(target_family = "wasm")'.dependencies]

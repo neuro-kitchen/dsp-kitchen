@@ -1,7 +1,7 @@
 //! The Curation workspace (Phy style): the active view's sorting in views the user arranges, its
 //! units judged and edited. Every view is a dock panel (drag a tab to snap it beside, under or
 //! into another; close it), the Views menu toggles each one, the Layout menu applies a grid.
-//! Views: the unit table (a Polars frame: sort by any column, filter by label), the selected
+//! Views: the unit table (kitchen-table: sort by any column, filter by label), the selected
 //! units' waveforms, their features (PC1 vs PC2), autocorrelogram, ISI, amplitude over time, the
 //! lead unit's template, and the units most similar to it (template similarity: merge
 //! candidates). Under them the bottom strip: the lead unit's channels over the shared timeline

@@ -3,16 +3,12 @@
 //! Sorting and filtering give a view the unit order; how it shows the columns (headers, widths)
 //! is the view's.
 //!
-//! With the `table` feature (desktop, server) it is a Polars data frame (through `dspk-table`),
-//! for any other frame operation. Without it (a browser page: Polars 0.54+ does not build for
-//! wasm32-unknown-unknown, pola-rs/polars#28423) the same rows are sorted and filtered as plain
-//! values ([`plain_order`]), in the order Polars gives (NaN largest).
+//! It is a kitchen-table [`Table`] (Arrow arrays), the same on the desktop and in a browser, sorted
+//! and filtered by kitchen-table's [`order`](kitchen_table::order) (NaN largest).
 
 use super::sorting::SortingData;
 
 /// The columns, as (name, value of a unit's row): every one but `index` and `label`.
-// With Polars (desktop) the plain order is the test's reference only
-#[cfg_attr(feature = "table", allow(dead_code))]
 const NUMBERS: [&str; 8] = ["unit", "spikes", "rate", "snr", "isi", "presence", "amp_cut", "score"];
 
 /// One unit's row: its index, label and [`NUMBERS`].
@@ -53,12 +49,12 @@ fn labels_of(rows: &[Row]) -> Vec<String> {
     labels
 }
 
-/// Unit indices of `rows` sorted by `column` (`descending`; NaN is the largest value, as in
-/// Polars), only those labelled `label` when given; `None` for a column the table does not have.
-#[cfg_attr(feature = "table", allow(dead_code))]
+/// Unit indices of `rows` sorted by `column` (`descending`; NaN is the largest value), only those
+/// labelled `label` when given; `None` for a column the table does not have. The tests' reference.
+#[cfg(test)]
 fn plain_order(rows: &[Row], column: &str, descending: bool, label: Option<&str>) -> Option<Vec<usize>> {
     let mut kept: Vec<&Row> = rows.iter().filter(|r| label.is_none_or(|l| r.label == l)).collect();
-    // A stable sort either way: equal values keep the units' order, as Polars does
+    // A stable sort either way: equal values keep the units' order, as kitchen-table does
     let flip = |o: std::cmp::Ordering| if descending { o.reverse() } else { o };
     if column == "label" {
         kept.sort_by(|a, b| flip(a.label.cmp(&b.label)));
@@ -69,84 +65,47 @@ fn plain_order(rows: &[Row], column: &str, descending: bool, label: Option<&str>
     Some(kept.into_iter().map(|r| r.index).collect())
 }
 
-#[cfg(feature = "table")]
-pub use frame::UnitTable;
-#[cfg(not(feature = "table"))]
-pub use plain::UnitTable;
+use kitchen_table::{ColumnData, Only, Table, TableResult};
 
-#[cfg(feature = "table")]
-mod frame {
-    use dspk::table::prelude::*;
-    use dspk::table::{Only, TableResult};
-
-    use super::{SortingData, labels_of, rows_of};
-
-    pub struct UnitTable {
-        df: DataFrame,
-        /// Distinct labels (filter choices), sorted.
-        pub labels: Vec<String>,
-    }
-
-    impl UnitTable {
-        /// The units not merged away.
-        pub fn new(sorting: &SortingData) -> PolarsResult<Self> {
-            let rows = rows_of(sorting);
-            let col = |c: usize| rows.iter().map(|r| r.numbers[c]).collect::<Vec<f64>>();
-            let int = |c: usize| rows.iter().map(|r| r.numbers[c] as u32).collect::<Vec<u32>>();
-            let df = df!(
-                "index" => rows.iter().map(|r| r.index as u32).collect::<Vec<u32>>(),
-                "unit" => int(0),
-                "label" => rows.iter().map(|r| r.label.clone()).collect::<Vec<String>>(),
-                "spikes" => int(1),
-                "rate" => col(2),
-                "snr" => col(3),
-                "isi" => col(4),
-                "presence" => col(5),
-                "amp_cut" => col(6),
-                "score" => col(7),
-            )?;
-            Ok(Self { df, labels: labels_of(&rows) })
-        }
-
-        /// Unit indices sorted by `column` (`descending`), only `label` when given.
-        pub fn order(&self, column: &str, descending: bool, label: Option<&str>) -> TableResult<Vec<usize>> {
-            dspk::table::order(
-                &self.df,
-                "index",
-                column,
-                descending,
-                label.map(|value| Only { column: "label", value }),
-            )
-        }
-
-        /// The frame itself, for any other table operation.
-        pub fn frame(&self) -> &DataFrame {
-            &self.df
-        }
-    }
+/// The unit table (see the module).
+pub struct UnitTable {
+    table: Table,
+    /// Distinct labels (filter choices), sorted.
+    pub labels: Vec<String>,
 }
 
-#[cfg(not(feature = "table"))]
-mod plain {
-    use super::{Row, SortingData, labels_of, plain_order, rows_of};
-
-    pub struct UnitTable {
-        rows: Vec<Row>,
-        /// Distinct labels (filter choices), sorted.
-        pub labels: Vec<String>,
+impl UnitTable {
+    /// The units not merged away.
+    pub fn new(sorting: &SortingData) -> TableResult<Self> {
+        let rows = rows_of(sorting);
+        let col = |c: usize| ColumnData::F64(rows.iter().map(|r| r.numbers[c]).collect());
+        let int = |c: usize| ColumnData::U32(rows.iter().map(|r| r.numbers[c] as u32).collect());
+        let mut columns = vec![
+            ("index", ColumnData::U32(rows.iter().map(|r| r.index as u32).collect())),
+            ("unit", int(0)),
+            ("label", ColumnData::Text(rows.iter().map(|r| r.label.clone()).collect())),
+            ("spikes", int(1)),
+        ];
+        for (c, name) in NUMBERS.iter().enumerate().skip(2) {
+            columns.push((name, col(c)));
+        }
+        Ok(Self { table: Table::from_columns(columns)?, labels: labels_of(&rows) })
     }
 
-    impl UnitTable {
-        /// The units not merged away.
-        pub fn new(sorting: &SortingData) -> Result<Self, std::convert::Infallible> {
-            let rows = rows_of(sorting);
-            Ok(Self { labels: labels_of(&rows), rows })
-        }
+    /// Unit indices sorted by `column` (`descending`), only `label` when given.
+    pub fn order(&self, column: &str, descending: bool, label: Option<&str>) -> TableResult<Vec<usize>> {
+        kitchen_table::order(
+            &self.table,
+            "index",
+            column,
+            descending,
+            label.map(|value| Only { column: "label", value }),
+        )
+    }
 
-        /// Unit indices sorted by `column` (`descending`), only `label` when given.
-        pub fn order(&self, column: &str, descending: bool, label: Option<&str>) -> Result<Vec<usize>, String> {
-            plain_order(&self.rows, column, descending, label).ok_or_else(|| format!("no column {column}"))
-        }
+    /// The table itself, for any other table operation.
+    pub fn table(&self) -> &Table {
+        &self.table
     }
 }
 
@@ -198,7 +157,7 @@ mod tests {
         assert_eq!(t.labels, ["good", "mua"]);
         assert_eq!(t.order("spikes", true, None).unwrap(), [1, 2, 0]);
         assert_eq!(t.order("spikes", false, Some("good")).unwrap(), [0, 2]);
-        // The browser's table (no Polars) orders as the frame does, NaN as the largest value
+        // The table orders as the plain reference does, NaN as the largest value
         let rows = rows_of(&sorting);
         for (column, descending, label) in [
             ("spikes", true, None),

@@ -12,7 +12,6 @@
 //! | `view` | `view` (`view-gpu`: pyramids on the device) | min/max envelopes and pyramids |
 //! | `io::live` | `live-source` | the minimal sensor format and live sources |
 //! | `hub` | `hub` (`hub-synapse`: its data catalogs) | verified downloads of published artifacts |
-//! | `table` | `table` (not in a browser) | tables (Polars data frames) |
 //!
 //! What changes often has its own crate, so an edit rebuilds less: `dspk-pipeline` (pipelines as
 //! data: plan, many inputs, merges, provenance) and `dspk-stream` (network sessions for continuous
@@ -33,7 +32,5 @@ pub use dspk_ops::base as core;
 #[cfg(feature = "hub")]
 pub mod hub;
 pub mod io;
-#[cfg(all(feature = "table", not(target_family = "wasm")))]
-pub mod table;
 #[cfg(feature = "view")]
 pub mod view;

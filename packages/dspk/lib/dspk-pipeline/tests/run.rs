@@ -951,13 +951,16 @@ fn crossings_in_windows_equal_the_whole_recording() {
         let names: Vec<String> = (0..CHANNELS).map(|c| recording().info().channels[c].name.clone()).collect();
         assert_eq!(got, dspk_pipeline::events_csv(&events, &names, FS), "{}", target.name());
 
-        // The same as Parquet (any other extension), read back as a data frame
+        // The same as Parquet (any other extension), read back as a table
         let mut spec = spec;
         spec.set_output(dir.join("events.parquet")).unwrap();
         run(&spec, &dir).unwrap();
-        let table = dspk::table::read_parquet(&dir.join("events.parquet")).unwrap();
+        let table = kitchen_table::parquet::read_parquet_file(&dir.join("events.parquet")).unwrap();
         let expected = dspk_pipeline::events_frame(&events, &names, FS).unwrap();
-        assert!(table.equals_missing(&expected), "{}: {table} vs {expected}", target.name());
+        assert_eq!(table.names(), expected.names(), "{}", target.name());
+        for column in expected.names() {
+            assert_eq!(table.column(&column).unwrap().as_ref(), expected.column(&column).unwrap().as_ref(), "{column}");
+        }
 
         // As a Zarr group: the same events, rate and names back
         spec.set_output(dir.join("events.zarr")).unwrap();

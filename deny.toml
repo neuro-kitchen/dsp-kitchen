@@ -17,13 +17,6 @@ yanked = "deny"
 unmaintained = "workspace"
 ignore = [
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via kitchen-network's SPAKE2: the AVX-512 backend is nightly-only in 4.x and needs an AVX-512 CPU; native builds are on stable and the nightly page build is WebAssembly. Fixed in 5.1, which spake2 0.4 does not take yet" },
-    # quick-xml 0.39 (quadratic time on duplicate attribute names; unbounded namespace allocation) is reached only through polars'
-    # cloud storage (object_store), which polars 0.55 compiles in with `parquet` (parquet → its
-    # streaming engine → file_cache → cloud) and dspk never calls: nothing parses XML from it.
-    # Drop this when polars moves to an object_store on quick-xml ≥ 0.40.
-    { id = "RUSTSEC-2026-0194", reason = "only via polars' cloud storage, compiled in by `parquet` and never used" },
-    # The same crate and path: namespace declarations allocated without bound in `NsReader`
-    { id = "RUSTSEC-2026-0195", reason = "only via polars' cloud storage, compiled in by `parquet` and never used" },
 ]
 
 [licenses]
@@ -44,6 +37,11 @@ allow = [
     "CDLA-Permissive-2.0",
     "0BSD",
     "Unicode-DFS-2016",
+    # bzip2 (libbz2-rs-sys, through zarrs: numcodecs.bz2 in NWB / Zarr stores): BSD-style, keep the
+    # notice (decided 2026-12-01)
+    "bzip2-1.0.6",
+    # NCSA (University of Illinois): BSD-style (libfuzzer-sys, through rav1e in image)
+    "NCSA",
 ]
 # The sorters keep their upstream licence (Kilosort4 / EMUsort: GPL-3.0); they are never linked
 # into the MIT OR Apache-2.0 crates, only run as the separate dspk-cli-sorter program
@@ -67,5 +65,6 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = []
+# neuro-kitchen's own repositories, taken from their release tags
+allow-git = ["https://github.com/neuro-kitchen/kitchen", "https://github.com/neuro-kitchen/kitchen-compute"]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

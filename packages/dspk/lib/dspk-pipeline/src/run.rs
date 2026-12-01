@@ -968,25 +968,32 @@ fn execute_events(
 /// `channel` (u32), `channel_name`, `onset_sample` / `offset_sample` / `peak_sample` (u64; offset
 /// null when the range ended inside the event), `peak_value` (f32), `onset_s` / `offset_s` /
 /// `duration_s` (f64).
-#[cfg(not(target_family = "wasm"))]
 pub fn events_frame(
     events: &[dspk_ops::crossings::CrossingEvent],
     names: &[String],
     sample_rate: f64,
-) -> dspk::table::prelude::PolarsResult<dspk::table::prelude::DataFrame> {
-    use dspk::table::prelude::*;
+) -> kitchen_table::TableResult<kitchen_table::Table> {
+    use std::sync::Arc;
+
+    use kitchen_table::arrow::array::{ArrayRef, Float32Array, Float64Array, StringArray, UInt32Array, UInt64Array};
     let secs = |s: u64| s as f64 / sample_rate;
-    df!(
-        "channel" => events.iter().map(|e| e.channel as u32).collect::<Vec<u32>>(),
-        "channel_name" => events.iter().map(|e| names.get(e.channel).cloned().unwrap_or_default()).collect::<Vec<String>>(),
-        "onset_sample" => events.iter().map(|e| e.onset).collect::<Vec<u64>>(),
-        "offset_sample" => events.iter().map(|e| e.offset).collect::<Vec<Option<u64>>>(),
-        "peak_sample" => events.iter().map(|e| e.peak_sample).collect::<Vec<u64>>(),
-        "peak_value" => events.iter().map(|e| e.peak_value).collect::<Vec<f32>>(),
-        "onset_s" => events.iter().map(|e| secs(e.onset)).collect::<Vec<f64>>(),
-        "offset_s" => events.iter().map(|e| e.offset.map(secs)).collect::<Vec<Option<f64>>>(),
-        "duration_s" => events.iter().map(|e| e.offset.map(|o| secs(o - e.onset))).collect::<Vec<Option<f64>>>(),
-    )
+    let columns: Vec<(&str, ArrayRef)> = vec![
+        ("channel", Arc::new(UInt32Array::from_iter_values(events.iter().map(|e| e.channel as u32)))),
+        (
+            "channel_name",
+            Arc::new(StringArray::from_iter_values(
+                events.iter().map(|e| names.get(e.channel).cloned().unwrap_or_default()),
+            )),
+        ),
+        ("onset_sample", Arc::new(UInt64Array::from_iter_values(events.iter().map(|e| e.onset)))),
+        ("offset_sample", Arc::new(UInt64Array::from_iter(events.iter().map(|e| e.offset)))),
+        ("peak_sample", Arc::new(UInt64Array::from_iter_values(events.iter().map(|e| e.peak_sample)))),
+        ("peak_value", Arc::new(Float32Array::from_iter_values(events.iter().map(|e| e.peak_value)))),
+        ("onset_s", Arc::new(Float64Array::from_iter_values(events.iter().map(|e| secs(e.onset))))),
+        ("offset_s", Arc::new(Float64Array::from_iter(events.iter().map(|e| e.offset.map(secs))))),
+        ("duration_s", Arc::new(Float64Array::from_iter(events.iter().map(|e| e.offset.map(|o| secs(o - e.onset)))))),
+    ];
+    kitchen_table::Table::from_arrays(columns)
 }
 
 /// Format version of an events Zarr group (`dspk_events` attribute).
@@ -1012,14 +1019,15 @@ pub fn write_events(
         std::fs::write(path, &csv).map_err(io)?;
         return Ok(csv.len() as u64);
     }
-    // Parquet (Polars) and Zarr stores need a file system and threads: not in a browser
+    // Parquet and Zarr stores need a file system: not in a browser
     #[cfg(target_family = "wasm")]
     return Err(PipelineError::Io(format!("{}: only CSV event tables can be written in a browser", path.display())));
     #[cfg(not(target_family = "wasm"))]
     {
-        let mut df =
+        let table =
             events_frame(events, names, sample_rate).map_err(|e| PipelineError::Io(format!("events table: {e}")))?;
-        dspk::table::write_parquet(path, &mut df).map_err(|e| PipelineError::Io(e.to_string()))
+        kitchen_table::parquet::write_parquet_file(&table, path, kitchen_table::Compression::Zstd)
+            .map_err(|e| PipelineError::Io(format!("{}: {e}", path.display())))
     }
 }
 

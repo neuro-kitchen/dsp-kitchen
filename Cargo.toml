@@ -119,17 +119,17 @@ gpui-kit = "=0.11.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
-# kitchen's `versions/v0.0.11` branch until its tag is cut. Working on kitchen too: a git-ignored
+# kitchen's release tag (with its version, for crates.io). Working on kitchen too: a git-ignored
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.11" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.11" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12", version = "0.0.12" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12", version = "0.0.12" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.11" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12", version = "0.0.12" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU. Its `versions/v0.0.2` branch until v0.0.2 is tagged.
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", default-features = false }
+kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"
@@ -161,8 +161,8 @@ schemars = "1.2.3"
 thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
-# Tables: only dspk-table depends on Polars; the other crates use its re-export
-polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "parquet", "dtype-slim"] }
+# Tables: kitchen-table (Arrow; the same in a browser), from crates.io
+kitchen-table = { version = "0.0.12", default-features = false }
 anyhow = "1.0.104"
 num-traits = "0.2.19"
 num-complex = "0.4.6"

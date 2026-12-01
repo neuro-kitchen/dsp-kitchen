@@ -33,7 +33,6 @@ mod spec;
 
 pub use fit::{WhitenFit, fit_whitening, unfitted_whitening};
 pub use prepare::{ExecutedMode, Plan, default_open, plan, plan_with};
-#[cfg(not(target_family = "wasm"))]
 pub use run::events_frame;
 pub use run::{
     DataMovement, EVENTS_VERSION, PROVENANCE_SUFFIX, Progress, RUN_RECORD_VERSION, RUN_SUFFIX, RunReport, StageTimings,
