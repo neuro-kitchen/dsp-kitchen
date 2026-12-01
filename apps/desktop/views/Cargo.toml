@@ -53,6 +53,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # Files on disk, the network runtime: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+# kitchen's Code workspace (scripts run as processes: on a computer)
+kitchen-editor.workspace = true
 dspk = { workspace = true, features = ["zarr"] }
 tokio.workspace = true
 

@@ -198,6 +198,12 @@ impl Session {
         Some(Self::config_dir()?.join("dspk-app").join("recipes"))
     }
 
+    /// The user's scripts (the Code workspace's folder, Python and Rust ops):
+    /// `<config>/dspk-app/scripts/`.
+    pub fn scripts_dir() -> Option<PathBuf> {
+        Some(Self::config_dir()?.join("dspk-app").join("scripts"))
+    }
+
     fn config_dir() -> Option<PathBuf> {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)

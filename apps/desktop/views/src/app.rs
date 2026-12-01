@@ -623,6 +623,34 @@ impl DspApp {
                 spec.hint(w.hint()).menus(menus)
             })
             .collect();
+        // kitchen's Code workspace at the right, beside Pipeline (Ctrl/⌘+Alt+C): the user's scripts,
+        // dsp-kitchen's port types, and the open recording as the script's context
+        #[cfg(not(target_family = "wasm"))]
+        let workspaces = {
+            let mut workspaces = workspaces;
+            kitchen_editor::keys::bind_keys(cx);
+            let dir = crate::data::preferences::Session::scripts_dir().unwrap_or_else(|| std::env::temp_dir().join("dspk-scripts"));
+            let types = ["signal", "events", "table", "sorting"].map(String::from).to_vec();
+            let st = store.clone();
+            let code = cx.new(|cx| {
+                kitchen_editor::CodeWorkspace::new(
+                    dir,
+                    types,
+                    move |cx| {
+                        let s = st.read(cx);
+                        let rec = s.recording.as_ref();
+                        serde_json::json!({
+                            "recording": rec.and_then(|r| r.path.as_ref()).map(|p| p.display().to_string()),
+                            "name": rec.map(|r| r.name.clone()),
+                        })
+                    },
+                    window,
+                    cx,
+                )
+            });
+            workspaces.push(WorkspaceSpec::code(code));
+            workspaces
+        };
         let settings_view = cx.new(|cx| SettingsScreen::new(store.clone(), window, cx));
         let sections = Section::ALL
             .into_iter()
