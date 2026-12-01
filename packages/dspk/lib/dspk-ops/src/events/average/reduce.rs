@@ -1,47 +1,6 @@
+use super::welford::grouped_welford_kernel;
 use crate::base::compute::LaunchGeometry;
-use crate::base::compute::element_position;
 use cubecl::prelude::*;
-
-/// CubeCL kernel reducing extracted `[num_spikes, k_neighbors, snippet_len]` snippets in VRAM into
-/// per-channel `[channels, k_neighbors, snippet_len]` mean and second central moment ($M_2$).
-///
-/// Spikes arrive segmented by primary channel: `spike_order[segment_offsets[ch]..segment_offsets[ch + 1]]`
-/// lists the spikes of channel `ch`. One unit per `(channel, k_idx, sample_idx)` slot walks only its
-/// channel's segment (total work O(N·K·L)) with Welford updates, so no large sums cancel in f32.
-#[cube(launch)]
-pub fn reduce_channel_templates_kernel(
-    snippets: &[f32],
-    spike_order: &[u32],
-    segment_offsets: &[u32],
-    out_mean: &mut [f32],
-    out_m2: &mut [f32],
-    num_channels: u32,
-    elems_per_spike: u32,
-) {
-    let tid = element_position() as u32;
-    if tid < num_channels * elems_per_spike {
-        let ch = tid / elems_per_spike;
-        let rem = tid - ch * elems_per_spike;
-        let start = segment_offsets[ch as usize];
-        let end = segment_offsets[(ch + 1u32) as usize];
-
-        let mut mean = 0.0f32;
-        let mut m2 = 0.0f32;
-        let mut j = start;
-        while j < end {
-            let spike = spike_order[j as usize];
-            let val = snippets[(spike * elems_per_spike + rem) as usize];
-            let n = (j - start + 1u32) as f32;
-            let delta = val - mean;
-            mean += delta / n;
-            m2 += delta * (val - mean);
-            j += 1u32;
-        }
-
-        out_mean[tid as usize] = mean;
-        out_m2[tid as usize] = m2;
-    }
-}
 
 /// Per-channel batch moments downloaded from VRAM: `counts[channels]`, and `mean` / `m2` of
 /// shape `[channels, k_neighbors, snippet_len]`.
@@ -51,7 +10,8 @@ pub struct BatchTemplateStats {
     pub m2: Vec<f32>,
 }
 
-/// Host-side dispatcher executing [`fn@reduce_channel_templates_kernel`] on in-VRAM extracted snippets.
+/// The per-channel moments of extracted snippets ([`super::welford::grouped_welford_kernel`] on
+/// windows already cut), downloaded.
 /// `primary_channels[i]` is the primary channel of snippet `i`; snippets on channels
 /// `>= channels` are ignored.
 pub fn execute_reduce_templates_in_vram(
@@ -92,22 +52,30 @@ pub fn execute_reduce_templates_in_vram(
 
     let order_handle = client.create_from_slice(u32::as_bytes(&order));
     let offsets_handle = client.create_from_slice(u32::as_bytes(&offsets));
-    let out_mean_handle = client.empty(total_slots * std::mem::size_of::<f32>());
-    let out_m2_handle = client.empty(total_slots * std::mem::size_of::<f32>());
+    let out_mean_handle = crate::core::buffer::zeros::<f32>(client, total_slots);
+    let out_m2_handle = crate::core::buffer::zeros::<f32>(client, total_slots);
+    let prev = crate::core::buffer::zeros::<u32>(client, channels);
 
     let geom = LaunchGeometry::elementwise(client, total_slots);
+    // SAFETY: every array is passed with the length it was created with (`peak_samples` unused)
     unsafe {
-        reduce_channel_templates_kernel::launch(
+        grouped_welford_kernel::launch::<f32>(
             client,
             geom.cube_count,
             geom.cube_dim,
             BufferArg::from_raw_parts(snippets_handle.clone(), num_spikes * elems_per_spike),
+            BufferArg::from_raw_parts(order_handle.clone(), order.len()),
             BufferArg::from_raw_parts(order_handle, order.len()),
             BufferArg::from_raw_parts(offsets_handle, channels + 1),
+            BufferArg::from_raw_parts(prev, channels),
             BufferArg::from_raw_parts(out_mean_handle.clone(), total_slots),
             BufferArg::from_raw_parts(out_m2_handle.clone(), total_slots),
             channels as u32,
-            elems_per_spike as u32,
+            k_neighbors as u32,
+            0,
+            0,
+            snippet_len as u32,
+            false,
         );
     }
 

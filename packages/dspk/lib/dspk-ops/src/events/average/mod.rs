@@ -6,6 +6,8 @@
 
 pub mod peak_to_peak;
 pub mod reduce;
+pub mod welford;
 
 pub use peak_to_peak::{execute_snippet_peak_to_peak, snippet_peak_to_peak_kernel};
-pub use reduce::{BatchTemplateStats, execute_reduce_templates_in_vram, reduce_channel_templates_kernel};
+pub use reduce::{BatchTemplateStats, execute_reduce_templates_in_vram};
+pub use welford::grouped_welford_kernel;

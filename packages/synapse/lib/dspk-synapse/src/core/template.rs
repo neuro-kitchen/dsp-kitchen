@@ -339,7 +339,7 @@ impl UnitTemplateAccumulator {
         let geom = dspk_ops::base::compute::LaunchGeometry::elementwise(client, total);
         // SAFETY: every array is passed with the length it was created with
         unsafe {
-            super::kernels::accumulate_unit_templates_kernel::launch::<f32>(
+            dspk_ops::events::average::grouped_welford_kernel::launch::<f32>(
                 client,
                 geom.cube_count,
                 geom.cube_dim,
@@ -355,6 +355,7 @@ impl UnitTemplateAccumulator {
                 samples as u32,
                 self.n_before as u32,
                 self.width as u32,
+                true,
             );
         }
         for u in 0..units {
