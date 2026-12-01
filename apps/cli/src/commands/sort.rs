@@ -1,7 +1,7 @@
-//! `sort`: runs the `dspk-cli-sorter` program (every spike sorter; GPL-3.0 as a whole, since it
-//! contains Kilosort4 and EMUsort) as a separate process with the arguments given here, so this
-//! command line stays MIT OR Apache-2.0. `dspk sorters install` downloads the program; a source
-//! build finds the one built next to `dspk`.
+//! `sort`: runs the sorter program of the sorter named (`dspk-sort-kilosort` for Kilosort4 and
+//! EMUsort, GPL-3.0; `dspk-sort-ms5`; `dspk-sort-si`) as a separate process with the arguments
+//! given here, so this command line stays MIT OR Apache-2.0. `dspk sorters install` downloads the
+//! programs; a source build finds them next to `dspk`.
 
 use std::ffi::OsString;
 use std::process::Command;
@@ -13,7 +13,7 @@ use clap::Args;
 #[derive(Args, Debug)]
 pub struct SortArgs {
     /// The sorter (kilosort4, emusort, mountainsort5, spykingcircus2, tridesclous2) and its
-    /// arguments, passed to dspk-cli-sorter (`dspk sort kilosort4 --help` lists them)
+    /// arguments, passed to its program (`dspk sort kilosort4 --help` lists them)
     #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true, value_name = "SORTER ARGS")]
     args: Vec<OsString>,
 }
@@ -21,11 +21,17 @@ pub struct SortArgs {
 pub fn run(runtime: Option<&str>, verbose: bool, args: &SortArgs) -> anyhow::Result<()> {
     let version = env!("CARGO_PKG_VERSION");
     let caller = std::env::current_exe().ok();
-    let Some(program) = sorters::locate(version, caller.as_deref()) else {
+    let sorter = args.args.first().and_then(|a| a.to_str()).unwrap_or_default();
+    let Some(entry) = sorters::program_of(sorter) else {
+        bail!("`{sorter}` is no sorter: {}", sorters::all_sorters().collect::<Vec<_>>().join(", "));
+    };
+    let Some((_, program)) = sorters::locate_for(sorter, version, caller.as_deref()) else {
         bail!(
-            "the sorters are a separate program, dspk-cli-sorter {version} (GPL-3.0), not installed here: \
+            "{sorter} runs in a separate program, {} {version} ({}), not installed here: \
              run `dspk sorters install` to download it, or set {} to an executable",
-            sorters::SORTERS_BIN_ENV
+            entry.release.name,
+            entry.license,
+            entry.release.bin_env
         );
     };
     let mut command = Command::new(&program);

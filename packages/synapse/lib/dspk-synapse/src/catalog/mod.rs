@@ -1,9 +1,7 @@
 //! synapse's entries for dspk-hub (feature `hub`): the files dspk's sorters and models read but do
-//! not ship (`synapse.json` next to this file is the catalog), and the sorter program released
-//! with each version.
+//! not ship (`synapse.json` next to this file is the catalog).
 
 use dspk_hub::Catalog;
-use dspk_hub::programs::ReleasedProgram;
 
 /// The catalog document, compiled in.
 pub const SYNAPSE_CATALOG_JSON: &str = include_str!("synapse.json");
@@ -29,16 +27,6 @@ pub fn load() -> anyhow::Result<Catalog> {
 pub fn pull(id: &str) -> anyhow::Result<std::path::PathBuf> {
     dspk_hub::pull(&load()?, id)
 }
-
-/// The sorter program `dspk sort` and the app run: every sorter, GPL-3.0 as a whole, released as
-/// files of each GitHub release (`dspk-cli-sorter-manifest.json`).
-pub const SORTER_PROGRAM: ReleasedProgram = ReleasedProgram {
-    name: "dspk-cli-sorter",
-    bin_env: "DSPK_CLI_SORTER_BIN",
-    manifest_file: "dspk-cli-sorter-manifest.json",
-    release_url_env: "DSPK_CLI_SORTER_RELEASE_URL",
-    folder: "sorters",
-};
 
 #[cfg(test)]
 mod tests {

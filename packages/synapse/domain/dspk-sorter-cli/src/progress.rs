@@ -95,7 +95,7 @@ impl ProgressSink for TerminalProgress {
 }
 
 /// Progress as JSON lines on stdout, for programs that run this one (the app runs
-/// `dspk-cli-sorter --progress json`): `{"event": "progress", "stage": …, "step": 2, "steps": 4,
+/// a sorter program with `--progress json`): `{"event": "progress", "stage": …, "step": 2, "steps": 4,
 /// "done": 12, "total": 40, "unit": "windows"}`, at most one line per stage every
 /// [`REDRAW`] (the last of a stage always).
 #[derive(Default)]

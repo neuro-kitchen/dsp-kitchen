@@ -1,6 +1,6 @@
 [package]
 name = "dspk-cli"
-description = "Command line for dspk: pipelines, devices, recordings, detection, benchmarks, streaming, artifact hub; sorting through the separate dspk-cli-sorter program"
+description = "Command line for dspk: pipelines, devices, recordings, detection, benchmarks, streaming, artifact hub; sorting through the separate sorter programs"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -35,9 +35,11 @@ dspk-stream = { workspace = true, features = ["pipeline"] }
 dspk-session.workspace = true
 dspk-synapse = { workspace = true, features = ["hub"] }
 dspk-electrophysiology.workspace = true
-# Never the sorter crates: Kilosort4 / EMUsort are GPL-3.0; `sort` runs the separate dspk-cli-sorter
+# The sorter programs' table and what the command line shares with them
+dspk-sorter-cli.workspace = true
+# Never the sorter crates: Kilosort4 / EMUsort are GPL-3.0; `sort` runs the separate sorter programs
 # program instead (installed by `sorters_program`, downloads through dspk-hub)
-# Where `sorters_program` installs dspk-cli-sorter (the user data folder)
+# Where `sorters_program` installs the sorter programs (the user data folder)
 dirs.workspace = true
 cubecl.workspace = true
 clap.workspace = true

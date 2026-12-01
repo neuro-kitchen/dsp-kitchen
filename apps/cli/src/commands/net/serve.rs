@@ -195,24 +195,14 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
     }
 
     fn call(&self, method: &str, body: &[u8], context: &dspk_stream::PluginContext) -> StreamResult<Vec<u8>> {
-        // The sorters this server runs, as its dspk-cli-sorter describes them (a page lists them)
+        // The sorters this server runs, as its sorter programs describe them (a page lists them)
         if method == "sorters" {
-            let program =
-                crate::sorters_program::locate(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref())
-                    .ok_or_else(|| {
-                        StreamError::Server("this server has no dspk-cli-sorter: `dspk sorters install` on it".into())
-                    })?;
-            let out = std::process::Command::new(&program)
-                .arg("describe")
-                .output()
-                .map_err(|e| StreamError::Server(format!("{}: {e}", program.display())))?;
-            if !out.status.success() {
-                return Err(StreamError::Server(format!(
-                    "dspk-cli-sorter describe: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                )));
-            }
-            return Ok(out.stdout);
+            let doc = crate::sorters_program::describe_all(
+                env!("CARGO_PKG_VERSION"),
+                std::env::current_exe().ok().as_deref(),
+            )
+            .map_err(|e| StreamError::Server(format!("{e:#} (on this server)")))?;
+            return serde_json::to_vec(&doc).map_err(|e| StreamError::Server(e.to_string()));
         }
         let resolve = |path: &str| -> dspk_ops::base::DspResult<PathBuf> {
             let resolve = context
@@ -493,21 +483,22 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
     // Jobs (sorts) on the files, when there are files and the sorter program is here
     let jobs = match &files {
         Some((root, _)) => {
-            match crate::sorters_program::locate(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref()) {
-                Some(program) => {
-                    let audit = dir.join(AUDIT_FILE);
-                    println!(
-                        "Jobs: sorts with {} on {runtime} (control clients); audit log {}",
-                        program.display(),
-                        audit.display()
-                    );
-                    let runner = Arc::new(super::jobs::SorterRunner { program, runtime: Some(runtime.clone()) });
-                    Some(Arc::new(dspk_stream::jobs::Jobs::new(runner, root.clone(), Some(audit))))
-                }
-                None => {
-                    println!("Jobs: none (dspk-cli-sorter not found: `dspk sorters install`)");
-                    None
-                }
+            let found =
+                crate::sorters_program::located(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref());
+            if found.is_empty() {
+                println!("Jobs: none (no sorter program found: `dspk sorters install`)");
+                None
+            } else {
+                let audit = dir.join(AUDIT_FILE);
+                let names: Vec<&str> = found.iter().map(|(p, _)| p.release.name).collect();
+                println!(
+                    "Jobs: sorts with {} on {runtime} (control clients); audit log {}",
+                    names.join(", "),
+                    audit.display()
+                );
+                let programs = found.into_iter().map(|(p, path)| (p.sorters, path)).collect();
+                let runner = Arc::new(super::jobs::SorterRunner { programs, runtime: Some(runtime.clone()) });
+                Some(Arc::new(dspk_stream::jobs::Jobs::new(runner, root.clone(), Some(audit))))
             }
         }
         None => None,

@@ -12,7 +12,7 @@ use dspk_synapse::SortingOutput;
 use dspk_synapse::io::SensorLayout;
 use dspk_synapse::io::SortingFormat;
 
-use super::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
+use crate::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
 use dspk_synapse::io::probe::Rewire as _;
 
 /// A recording, the source in it, its probe and the part to process.
@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(first_values(&opened), vec![2000.0, 1000.0]);
         assert_eq!(
             opened.probe.sites()[0].position,
-            crate::commands::probe::Preset::Tetrode.layout(0.0).get_site(2).unwrap().position
+            crate::probe::Preset::Tetrode.layout(0.0).get_site(2).unwrap().position
         );
         // .mat probe files are refused
         let mat = dir.join("chanMap.mat");

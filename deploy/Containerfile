@@ -1,6 +1,6 @@
 # dspk as a server: `dspk serve` streams a recording over QUIC (UDP 50051, TLS) to clients
 # (`dspk receive`, the app, Python). The image holds the whole `dspk` command line and the sorter
-# program `dspk-cli-sorter`, so the same container also runs `dspk run`, `dspk sort`,
+# programs (`dspk-sort-kilosort`, `dspk-sort-ms5`, `dspk-sort-si`), so the same container also runs `dspk run`, `dspk sort`,
 # `dspk doctor`, … on a GPU passed through, or on the CPU.
 #
 # One binary (CUDA, wgpu and CPU compiled in), three targets that differ only in the system
@@ -42,18 +42,21 @@ WORKDIR /src
 COPY . .
 # Caches: the crates.io registry, the build, and the LLVM bundle the CPU runtime downloads at
 # build time (~/.local/share/tracel); the binaries are copied out of the cached target folder.
-# The sorter program sits next to dspk, where `dspk sort` looks for it.
+# The sorter programs sit next to dspk, where `dspk sort` looks for them; `hub` (Kilosort4's
+# templates download) is the Kilosort program's alone.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     --mount=type=cache,target=/root/.local/share/tracel \
-    cargo build --release --locked -p dspk-cli -p dspk-cli-sorter --no-default-features --features "${FEATURES}" \
+    cargo build --release --locked -p dspk-cli -p dspk-sort-kilosort --no-default-features --features "${FEATURES}" \
+    && cargo build --release --locked -p dspk-sort-ms5 -p dspk-sort-si --no-default-features \
+       --features "$(echo "${FEATURES}" | sed 's/,hub//')" \
     && install -D -m 0755 target/release/dspk /out/dspk \
-    && install -D -m 0755 target/release/dspk-cli-sorter /out/dspk-cli-sorter
+    && for p in dspk-sort-kilosort dspk-sort-ms5 dspk-sort-si; do install -D -m 0755 "target/release/$p" "/out/$p"; done
 
 # What every target shares: the programs, a non-root user, /data
 # Programs built outside this file (glibc <= the base image's: Ubuntu 22.04 builds run on bookworm)
 FROM scratch AS prebuilt
-COPY deploy/prebuilt/dspk deploy/prebuilt/dspk-cli-sorter /out/
+COPY deploy/prebuilt/dspk deploy/prebuilt/dspk-sort-kilosort deploy/prebuilt/dspk-sort-ms5 deploy/prebuilt/dspk-sort-si /out/
 
 FROM ${BINARIES} AS binaries
 
@@ -62,7 +65,7 @@ FROM docker.io/library/debian:${DEBIAN}-slim@${DEBIAN_DIGEST} AS base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=binaries --chmod=0755 /out/dspk /out/dspk-cli-sorter /usr/local/bin/
+COPY --from=binaries --chmod=0755 /out/dspk /out/dspk-sort-kilosort /out/dspk-sort-ms5 /out/dspk-sort-si /usr/local/bin/
 # The web app (the threaded browser build and its loader), built before the image with
 # `apps/desktop/web/build.sh mt` (nightly Rust; the release workflow does it): the page is served
 # by `dspk serve --web`, and computes on this server

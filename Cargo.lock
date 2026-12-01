@@ -3447,6 +3447,7 @@ dependencies = [
  "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
+ "dspk-sorter-cli",
  "dspk-synapse",
  "gpui-kit",
  "image",
@@ -3559,30 +3560,12 @@ dependencies = [
  "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
+ "dspk-sorter-cli",
  "dspk-stream",
  "dspk-synapse",
  "serde",
  "serde_json",
  "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "dspk-cli-sorter"
-version = "0.0.14"
-dependencies = [
- "anstream",
- "anyhow",
- "clap",
- "cubecl",
- "dspk-cli",
- "dspk-ops",
- "dspk-sorter-kilosort",
- "dspk-sorter-ms5",
- "dspk-sorter-si",
- "dspk-synapse",
- "serde_json",
  "tracing",
  "tracing-subscriber",
 ]
@@ -3740,6 +3723,47 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "zarrs",
+]
+
+[[package]]
+name = "dspk-sort-kilosort"
+version = "0.0.14"
+dependencies = [
+ "dspk-sorter-cli",
+ "dspk-sorter-kilosort",
+]
+
+[[package]]
+name = "dspk-sort-ms5"
+version = "0.0.14"
+dependencies = [
+ "dspk-sorter-cli",
+ "dspk-sorter-ms5",
+]
+
+[[package]]
+name = "dspk-sort-si"
+version = "0.0.14"
+dependencies = [
+ "dspk-sorter-cli",
+ "dspk-sorter-si",
+]
+
+[[package]]
+name = "dspk-sorter-cli"
+version = "0.0.14"
+dependencies = [
+ "anstream",
+ "anstyle",
+ "anyhow",
+ "clap",
+ "dspk",
+ "dspk-hub",
+ "dspk-ops",
+ "dspk-synapse",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

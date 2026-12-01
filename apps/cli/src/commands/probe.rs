@@ -1,22 +1,11 @@
 //! `probe`: a probe layout (a preset, or a probe .json file with its wiring), and its channel map
 //! written for `remap` nodes and `--channel-map`.
 
-use clap::{Args, ValueEnum};
+use clap::Args;
+use dspk_synapse::io::probe;
 use dspk_synapse::io::probe::Rewire as _;
-use dspk_synapse::io::probe::{self, SensorLayout};
 
-/// Default electrode pitch of the HD-EMG grid presets (µm).
-pub const DEFAULT_HDEMG_PITCH_UM: f32 = 8_000.0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum Preset {
-    Neuropixels1,
-    Neuropixels2,
-    Tetrode,
-    Utah,
-    Hdemg4x8,
-    Hdemg8x8,
-}
+pub use dspk_sorter_cli::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
 
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("which").required(true).args(["preset", "file"]))]
@@ -34,20 +23,6 @@ pub struct ProbeArgs {
     /// Electrode pitch of HD-EMG grids (µm)
     #[arg(long, default_value_t = DEFAULT_HDEMG_PITCH_UM)]
     pitch_um: f32,
-}
-
-impl Preset {
-    /// The preset's layout; `pitch_um` sets the HD-EMG grids' electrode pitch.
-    pub fn layout(self, pitch_um: f32) -> SensorLayout {
-        match self {
-            Preset::Neuropixels1 => probe::neuropixels_1_0(),
-            Preset::Neuropixels2 => probe::neuropixels_2_0(),
-            Preset::Tetrode => probe::tetrode(),
-            Preset::Utah => probe::utah_array(),
-            Preset::Hdemg4x8 => probe::hdemg_4x8(pitch_um),
-            Preset::Hdemg8x8 => probe::hdemg_8x8(pitch_um),
-        }
-    }
 }
 
 pub fn run(args: &ProbeArgs) -> anyhow::Result<()> {

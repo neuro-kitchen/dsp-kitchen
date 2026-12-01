@@ -26,6 +26,7 @@ impl Sorter for Spykingcircus2Sorter {
             needs_gpu: false,
             parameters,
             defaults,
+            files: &[],
         }
     }
 
@@ -60,6 +61,7 @@ impl Sorter for Tridesclous2Sorter {
             needs_gpu: false,
             parameters,
             defaults,
+            files: &[],
         }
     }
 

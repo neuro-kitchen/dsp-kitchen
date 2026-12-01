@@ -1,6 +1,6 @@
 //! Long work started from the UI, on its own thread, with progress and cancel ([`JobMessage`],
 //! [`Cancel`]): writing a view (its recording through its op chain, dspk-pipeline). Plugins run
-//! theirs the same way (electrophysiology: sorting through the separate `dspk-cli-sorter`).
+//! theirs the same way (electrophysiology: sorting through the separate sorter programs).
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -183,7 +183,7 @@ pub fn write_branches(
     cancel
 }
 
-/// Runs a program (e.g. a plugin's `dspk-cli-sorter`) that writes `output`: its output lines are
+/// Runs a program (e.g. a plugin's sorter program) that writes `output`: its output lines are
 /// progress (bars redrawn with `\r` split, colour codes removed), success is a zero exit status.
 pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
     let cancel = Cancel::default();
@@ -244,7 +244,7 @@ pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) 
     cancel
 }
 
-/// A JSON line of a plugin program (`dspk-cli-sorter --progress json`).
+/// A JSON line of a plugin program (a sorter program with `--progress json`).
 #[derive(Debug, PartialEq)]
 enum JsonLine {
     /// `[2/4] Finding clips 12/40 windows`, and the fraction of the whole run.

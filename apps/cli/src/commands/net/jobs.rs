@@ -1,5 +1,6 @@
-//! How `serve` runs its clients' jobs: the separate `dspk-cli-sorter` program (GPL-3.0, never
-//! linked), with progress as JSON lines on its stdout and its messages on stderr as the job's log.
+//! How `serve` runs its clients' jobs: the sorter programs (separate processes, never linked; the
+//! Kilosort one GPL-3.0), with progress as JSON lines on their stdout and their messages on stderr
+//! as the job's log.
 
 use std::io::{BufRead as _, BufReader};
 use std::path::PathBuf;
@@ -10,25 +11,30 @@ use std::time::Duration;
 
 use dspk_stream::jobs::{JobProgress, JobReport, JobRunner, JobSpec};
 
-/// The sorters `dspk-cli-sorter` runs.
-pub const SORTERS: [&str; 5] = ["kilosort4", "emusort", "mountainsort5", "spykingcircus2", "tridesclous2"];
 /// How often a running sort checks whether it was asked to stop.
 const POLL: Duration = Duration::from_millis(200);
 
-/// Runs sorts with the `dspk-cli-sorter` at `program`, on `runtime` (`serve --runtime`).
+/// Runs sorts with the sorter programs found (each with the sorters it runs), on `runtime`
+/// (`serve --runtime`).
 pub struct SorterRunner {
-    pub program: PathBuf,
+    pub programs: Vec<(&'static [&'static str], PathBuf)>,
     /// The compute runtime the sorts run on (`--runtime`); `None`: the sorter's default.
     pub runtime: Option<String>,
 }
 
 impl JobRunner for SorterRunner {
     fn sorters(&self) -> Vec<String> {
-        SORTERS.iter().map(|s| s.to_string()).collect()
+        self.programs.iter().flat_map(|(s, _)| s.iter().map(|s| s.to_string())).collect()
     }
 
     fn run(&self, job: &JobSpec, report: &dyn JobReport, cancel: &AtomicBool) -> Result<String, String> {
-        let mut cmd = Command::new(&self.program);
+        let program = self
+            .programs
+            .iter()
+            .find(|(s, _)| s.contains(&job.sorter.as_str()))
+            .map(|(_, p)| p)
+            .ok_or_else(|| format!("no sorter program for {} on this server", job.sorter))?;
+        let mut cmd = Command::new(program);
         cmd.arg("--progress").arg("json");
         if let Some(r) = &self.runtime {
             cmd.arg("--runtime").arg(r);
@@ -53,7 +59,7 @@ impl JobRunner for SorterRunner {
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         report.log(&format!("{} {} → {}", job.sorter, job.recording.display(), job.output.display()));
-        let mut child = cmd.spawn().map_err(|e| format!("starting {}: {e}", self.program.display()))?;
+        let mut child = cmd.spawn().map_err(|e| format!("starting {}: {e}", program.display()))?;
         let (stdout, stderr) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
         let (tx, rx) = mpsc::channel::<String>();
 
@@ -109,7 +115,7 @@ impl JobRunner for SorterRunner {
     }
 }
 
-/// Why `dspk-cli-sorter` ended without an answer, from its last lines on stderr: the GPU's memory
+/// Why the sorter program ended without an answer, from its last lines on stderr: the GPU's memory
 /// said in words (another program holds it), else the panic's own line, else the exit status.
 fn why_failed(status: &str, stderr: &[String]) -> String {
     if stderr.iter().any(|l| l.contains("Out of Memory") || l.contains("out of memory") || l.contains("OUT_OF_MEMORY"))
@@ -117,12 +123,12 @@ fn why_failed(status: &str, stderr: &[String]) -> String {
         return "the GPU ran out of memory: another program holds it (nvidia-smi lists who); sort when it is free, or with a shorter part".into();
     }
     match stderr.iter().rev().find(|l| l.contains("panicked at") || l.starts_with("Error") || l.starts_with("error")) {
-        Some(l) => format!("dspk-cli-sorter failed ({status}): {}", l.trim()),
-        None => format!("dspk-cli-sorter exited with {status}"),
+        Some(l) => format!("the sorter failed ({status}): {}", l.trim()),
+        None => format!("the sorter exited with {status}"),
     }
 }
 
-/// One stdout line of `dspk-cli-sorter --progress json`: progress is reported; `done` and
+/// One stdout line of a sorter program with `--progress json`: progress is reported; `done` and
 /// `error` end the job; anything else goes to the log.
 fn read_event(line: &str, report: &dyn JobReport) -> Option<Result<String, String>> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {

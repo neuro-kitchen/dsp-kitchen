@@ -262,7 +262,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// Writes a small sorting folder after reporting progress (stands in for dspk-cli-sorter).
+    /// Writes a small sorting folder after reporting progress (stands in for a sorter program).
     struct FakeSorter;
     impl dspk_stream::jobs::JobRunner for FakeSorter {
         fn uses_gpu(&self) -> bool {

@@ -1,0 +1,26 @@
+[package]
+name = "dspk-sorter-cli"
+description = "What the dspk sorter programs and the dspk command line share: the table of sorter programs, the main every program runs on synapse's sorter contract (describe, a subcommand per sorter with flags from its parameters' JSON Schema), recording and output arguments, progress lines, terminal styles"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+# Shipped with the programs and the command line, not on crates.io (plan 52)
+publish = false
+
+[dependencies]
+dspk-ops.workspace = true
+dspk = { workspace = true, features = ["zarr"] }
+dspk-synapse.workspace = true
+dspk-hub.workspace = true
+anstream.workspace = true
+anstyle.workspace = true
+anyhow.workspace = true
+clap = { workspace = true, features = ["env", "string"] }
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

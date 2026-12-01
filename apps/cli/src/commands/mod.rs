@@ -14,7 +14,8 @@ pub mod inspect;
 pub mod net;
 pub mod open;
 pub mod probe;
-pub mod recording;
+/// Recording and output arguments: shared with the sorter programs ([`dspk_sorter_cli::recording`]).
+pub use dspk_sorter_cli::recording;
 pub mod run;
 pub mod sort;
 pub mod sorters;

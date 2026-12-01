@@ -1,0 +1,24 @@
+[package]
+name = "dspk-sort-si"
+description = "SpyKING CIRCUS 2 and Tridesclous 2 on the GPU or CPU (MIT OR Apache-2.0): a dspk sorter program on the sorter protocol (describe, run, progress as JSON lines)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MIT OR Apache-2.0"
+# Released as files of each GitHub release (one per platform), not on crates.io
+publish = false
+
+[[bin]]
+name = "dspk-sort-si"
+path = "src/main.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-sorter-si/wgpu"]
+cpu = ["dspk-sorter-si/cpu"]
+cuda = ["dspk-sorter-si/cuda"]
+hip = ["dspk-sorter-si/hip"]
+
+[dependencies]
+dspk-sorter-cli.workspace = true
+dspk-sorter-si = { workspace = true, default-features = false, features = ["sc2", "tdc2"] }

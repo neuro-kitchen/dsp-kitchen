@@ -1,4 +1,4 @@
-"""The ``dspk`` command of the Python package: the desktop app and the sorter program.
+"""The ``dspk`` command of the Python package: the desktop app and the sorter programs.
 
 The full command line (recordings, pipelines, servers) is the Rust program ``dspk``.
 """
@@ -19,8 +19,12 @@ from pathlib import Path
 import dspk
 
 _COMMANDS = ("sorters", "app", "autotune")
-_PROGRAM = "dspk-cli-sorter"
-_MANIFEST = "dspk-cli-sorter-manifest.json"
+# The sorter programs (one per family) and the sorters each runs; each release has a manifest per program
+_PROGRAMS = {
+    "dspk-sort-kilosort": "Kilosort4, EMUsort (GPL-3.0)",
+    "dspk-sort-ms5": "MountainSort 5 (Apache-2.0)",
+    "dspk-sort-si": "SpyKING CIRCUS 2, Tridesclous 2 (MIT OR Apache-2.0)",
+}
 _RELEASES = "https://github.com/neuro-kitchen/dsp-kitchen/releases/download"
 _TARGETS = {
     ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
@@ -41,12 +45,12 @@ def _data_dir() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "dspk"
 
 
-def _program_path(version: str) -> Path:
-    return _data_dir() / "sorters" / version / (_PROGRAM + (".exe" if platform.system() == "Windows" else ""))
+def _program_path(program: str, version: str) -> Path:
+    return _data_dir() / "sorters" / version / (program + (".exe" if platform.system() == "Windows" else ""))
 
 
 def _release_url(version: str) -> str:
-    base = os.environ.get("DSPK_CLI_SORTER_RELEASE_URL", "").strip() or _RELEASES
+    base = os.environ.get("DSPK_SORTERS_RELEASE_URL", "").strip() or _RELEASES
     return f"{base.rstrip('/')}/v{version}"
 
 
@@ -55,22 +59,23 @@ def _fetch(url: str) -> bytes:
         return response.read()
 
 
-def _install_sorters(version: str, force: bool) -> None:
-    dest = _program_path(version)
+def _install_program(program: str, version: str, force: bool) -> None:
+    dest = _program_path(program, version)
     if dest.is_file() and not force:
-        print(f"{_PROGRAM} {version} is installed: {dest}")
+        print(f"{program} {version} is installed: {dest}")
         return
     target = _TARGETS.get((platform.system(), platform.machine()))
     if target is None:
-        sys.exit(f"no {_PROGRAM} build is released for {platform.system()} {platform.machine()}")
+        sys.exit(f"no {program} build is released for {platform.system()} {platform.machine()}")
     base = _release_url(version)
-    print(f"downloading {_PROGRAM} {version} from {base} ...")
-    manifest = json.loads(_fetch(f"{base}/{_MANIFEST}"))
+    manifest_file = f"{program}-manifest.json"
+    print(f"downloading {program} {version} from {base} ...")
+    manifest = json.loads(_fetch(f"{base}/{manifest_file}"))
     if manifest.get("version") != version:
-        sys.exit(f"{base}/{_MANIFEST} describes version {manifest.get('version')}, not {version}")
+        sys.exit(f"{base}/{manifest_file} describes version {manifest.get('version')}, not {version}")
     asset = manifest["assets"].get(target)
     if asset is None:
-        sys.exit(f"release v{version} has no {_PROGRAM} build for {target}")
+        sys.exit(f"release v{version} has no {program} build for {target}")
     data = _fetch(f"{base}/{Path(asset['file']).name}")
     digest = hashlib.sha256(data).hexdigest()
     if len(data) != asset["size"] or digest.lower() != asset["sha256"].lower():
@@ -81,7 +86,12 @@ def _install_sorters(version: str, force: bool) -> None:
     os.chmod(out.name, os.stat(out.name).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     os.replace(out.name, dest)
     print(f"installed {dest}")
-    print(f"{_PROGRAM} is GPL-3.0 (it contains Kilosort4 and EMUsort); `{_PROGRAM} licenses` prints the texts")
+
+
+def _install_sorters(version: str, force: bool) -> None:
+    for program in _PROGRAMS:
+        _install_program(program, version, force)
+    print("dspk-sort-kilosort is GPL-3.0 (Kilosort4, EMUsort); `<program> licenses` prints each program's texts")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -91,10 +101,10 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="dspk", description=__doc__.split("\n")[0])
     parser.add_argument("--version", action="version", version=f"dspk {dspk.__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
-    sorters = commands.add_parser("sorters", help=f"the {_PROGRAM} program (GPL-3.0)").add_subparsers(dest="action", required=True)
-    install = sorters.add_parser("install", help="download and verify it for this version and platform")
-    install.add_argument("--force", action="store_true", help="download again even when it is installed")
-    sorters.add_parser("status", help="where it is installed")
+    sorters = commands.add_parser("sorters", help="the sorter programs (one per sorter family)").add_subparsers(dest="action", required=True)
+    install = sorters.add_parser("install", help="download and verify them for this version and platform")
+    install.add_argument("--force", action="store_true", help="download again even when installed")
+    sorters.add_parser("status", help="where they are installed")
     tune = commands.add_parser("autotune", help="tune this machine's devices ahead of time (a minute per GPU, longer on the CPU)")
     tune.add_argument("--runtime", help="one runtime; by default every runtime that can open a device")
     app = commands.add_parser("app", help="open the desktop app")
@@ -111,5 +121,6 @@ def main(argv: list[str] | None = None) -> None:
     elif args.action == "install":
         _install_sorters(dspk.__version__, args.force)
     else:
-        path = _program_path(dspk.__version__)
-        print(f"{path} ({'installed' if path.is_file() else 'not installed: dspk sorters install'})")
+        for program, sorts in _PROGRAMS.items():
+            path = _program_path(program, dspk.__version__)
+            print(f"{program}, {sorts}: {path} ({'installed' if path.is_file() else 'not installed: dspk sorters install'})")

@@ -31,6 +31,9 @@ pub struct SorterInfo {
     pub parameters: serde_json::Value,
     /// Every parameter's default, as JSON (what `run` uses for a missing one).
     pub defaults: serde_json::Value,
+    /// Files given beside the parameters, `(name, help)` (a string field of the parameter object:
+    /// Kilosort's `templates`).
+    pub files: &'static [(&'static str, &'static str)],
 }
 
 /// A sorter, as synapse drives it.

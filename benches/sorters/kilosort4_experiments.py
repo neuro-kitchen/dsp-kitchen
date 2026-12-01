@@ -6,7 +6,7 @@
 #
 #     uv run python benches/sorters/kilosort4_experiments.py [learned] [ks4-templates] [--rerun]
 #
-# Each run's sorting stays in `results/kilosort4_experiments/`. Needs `dspk-cli-sorter`.
+# Each run's sorting stays in `results/kilosort4_experiments/`. Needs the sorter program.
 
 # %%
 import sys

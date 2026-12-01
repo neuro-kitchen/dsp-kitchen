@@ -16,6 +16,7 @@ members = [
     "packages/synapse/lib/dspk-synapse",
     "packages/synapse/lib/dspk-synapse-ml",
     "packages/synapse/domain/dspk-electrophysiology",
+    "packages/synapse/domain/dspk-sorter-cli",
     # Spike sorters, one crate per upstream project (each under its upstream's licence)
     "packages/synapse/sorters/kilosort",
     "packages/synapse/sorters/ms5",
@@ -38,7 +39,9 @@ members = [
     "apps/live",
     "apps/cli",
     # tools/: programs the apps run (own licence, own release; the sorters: GPL-3.0, never linked)
-    "tools/sorter",
+    "tools/sorter-kilosort",
+    "tools/sorter-ms5",
+    "tools/sorter-si",
     # Never published: kernel timings (the sorter's under its licence), the layer check and the build
     "benches/kernels",
     "benches/sorters/kernels",
@@ -71,6 +74,7 @@ dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.14", d
 dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.14", default-features = false }
 dspk-hub = { path = "packages/hub/lib/dspk-hub", version = "0.0.14" }
 dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.14", default-features = false }
+dspk-sorter-cli = { path = "packages/synapse/domain/dspk-sorter-cli", version = "0.0.14" }
 dspk-electrophysiology = { path = "packages/synapse/domain/dspk-electrophysiology", version = "0.0.14" }
 dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.14", default-features = false }
 dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.14", default-features = false }

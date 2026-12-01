@@ -1,13 +1,13 @@
-//! Sorting from the app: runs the separate `dspk-cli-sorter` program (every sorter, GPL-3.0; the
-//! app never links it), the same program `dspk sort` runs, and links its `.sorting.zarr` to the
-//! view.
+//! Sorting from the app: runs the sorter's separate program (`dspk-sort-kilosort`, GPL-3.0;
+//! `dspk-sort-ms5`; `dspk-sort-si`: the app never links them), the same programs `dspk sort` runs,
+//! and links its `.sorting.zarr` to the view.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dspk_app_api::data::jobs::{self, Cancel, JobMessage};
 
-/// Sorters of `dspk-cli-sorter` (its subcommands) and their names, in menu order.
+/// The sorters (the programs' subcommands) and their names, in menu order.
 pub const SORTERS: [(&str, &str); 5] = [
     ("kilosort4", "Kilosort4"),
     ("emusort", "EMUsort"),
@@ -27,35 +27,32 @@ pub const PROBES: [(Option<&str>, &str); 7] = [
     (Some("hdemg8x8"), "HD-EMG 8×8"),
 ];
 
-/// Environment variable naming a `dspk-cli-sorter` executable (as for the CLI).
-pub const SORTER_BIN_ENV: &str = "DSPK_CLI_SORTER_BIN";
-
-/// The program's file name on this platform.
-fn program_file_name() -> String {
-    format!("dspk-cli-sorter{}", std::env::consts::EXE_SUFFIX)
-}
-
-/// The `dspk-cli-sorter` to run: `$DSPK_CLI_SORTER_BIN`, else next to this program (a source
-/// build puts both in one folder), else the one installed for this version (dspk-hub: what
-/// `dspk sorters install` and this app's Install button install). Not in a browser.
-pub fn locate() -> Option<PathBuf> {
+/// The sorter program that runs `sorter` (`kilosort4`): its variable, else next to this program
+/// (a source build puts them in one folder), else the one installed for this version (dspk-hub:
+/// what `dspk sorters install` and this app's Install button install). Not in a browser.
+pub fn locate(sorter: &str) -> Option<PathBuf> {
     #[cfg(not(target_family = "wasm"))]
     {
-        // `beside` is this program itself: the sorter is looked for in its folder
         let exe = std::env::current_exe().ok();
-        dspk_hub::programs::locate(&dspk_synapse::catalog::SORTER_PROGRAM, env!("CARGO_PKG_VERSION"), exe.as_deref())
+        let p = dspk_sorter_cli::program_of(sorter)?;
+        dspk_hub::programs::locate(&p.release, env!("CARGO_PKG_VERSION"), exe.as_deref())
     }
     #[cfg(target_family = "wasm")]
-    None
+    {
+        let _ = sorter;
+        None
+    }
 }
 
-/// Downloads this version's `dspk-cli-sorter` for this computer from the GitHub release, checked
-/// against the release's manifest (SHA-256 and size), into the user data folder; its path.
-pub fn install() -> Result<PathBuf, String> {
+/// Downloads this version's sorter programs for this computer from the GitHub release, each
+/// checked against its manifest (SHA-256 and size), into the user data folder; their paths.
+pub fn install() -> Result<Vec<PathBuf>, String> {
     #[cfg(not(target_family = "wasm"))]
     {
-        dspk_hub::programs::install(&dspk_synapse::catalog::SORTER_PROGRAM, env!("CARGO_PKG_VERSION"))
-            .map_err(|e| format!("{e:#}"))
+        dspk_sorter_cli::PROGRAMS
+            .iter()
+            .map(|p| dspk_hub::programs::install(&p.release, env!("CARGO_PKG_VERSION")).map_err(|e| format!("{e:#}")))
+            .collect()
     }
     #[cfg(target_family = "wasm")]
     Err("sorters run in the desktop app or on a server".into())
@@ -64,7 +61,7 @@ pub fn install() -> Result<PathBuf, String> {
 /// What to sort.
 #[derive(Debug, Clone)]
 pub struct SortRequest {
-    /// `dspk-cli-sorter` subcommand ([`SORTERS`]).
+    /// The sorter ([`SORTERS`]).
     pub sorter: String,
     pub recording: PathBuf,
     pub source: Option<String>,
@@ -79,12 +76,12 @@ pub struct SortRequest {
     pub duration_sec: Option<f64>,
 }
 
-/// Runs `dspk-cli-sorter <sorter> <recording> -o <output>`, reporting its progress lines.
+/// Runs `<program> <sorter> <recording> -o <output>`, reporting its progress lines.
 pub fn sort(req: &SortRequest, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
-    let Some(program) = locate() else {
+    let Some(program) = locate(&req.sorter) else {
         send(JobMessage::Failed(format!(
-            "{} not found: Install sorters below (or `dspk sorters install`), or set {SORTER_BIN_ENV}",
-            program_file_name()
+            "the program of {} not found: Install sorters below (or `dspk sorters install`)",
+            req.sorter
         )));
         return Cancel::default();
     };
@@ -109,7 +106,7 @@ pub fn sort(req: &SortRequest, send: impl Fn(JobMessage) + Send + Sync + 'static
     jobs::run_program(cmd, req.output.clone(), send)
 }
 
-/// One parameter of a sorter, as `dspk-cli-sorter describe` lists it.
+/// One parameter of a sorter, as its program's `describe` lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Param {
     pub name: String,
@@ -128,22 +125,39 @@ pub struct SorterInfo {
     pub params: Vec<Param>,
 }
 
-/// What the installed program says about itself.
+/// What the installed programs say about themselves.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Described {
-    pub program: PathBuf,
+    pub programs: Vec<PathBuf>,
     pub version: String,
     pub sorters: Vec<SorterInfo>,
 }
 
-/// Runs `dspk-cli-sorter describe` (blocking: call it off the UI thread).
+/// Every installed sorter program's `describe`, their sorters together (blocking: call it off the
+/// UI thread).
 pub fn describe() -> Result<Described, String> {
-    let program = locate().ok_or_else(|| {
-        format!(
-            "{} not found: Install sorters below (or `dspk sorters install`), or set {SORTER_BIN_ENV}",
-            program_file_name()
-        )
-    })?;
+    let mut all: Option<Described> = None;
+    let mut seen = Vec::new();
+    for (sorter, _) in SORTERS {
+        let Some(program) = locate(sorter) else { continue };
+        if seen.contains(&program) {
+            continue;
+        }
+        seen.push(program.clone());
+        let d = describe_one(program)?;
+        match &mut all {
+            Some(a) => {
+                a.programs.extend(d.programs);
+                a.sorters.extend(d.sorters);
+            }
+            None => all = Some(d),
+        }
+    }
+    all.ok_or_else(|| "no sorter program found: Install sorters below (or `dspk sorters install`)".into())
+}
+
+/// One program's `describe`.
+fn describe_one(program: PathBuf) -> Result<Described, String> {
     let out = Command::new(&program)
         .arg("describe")
         .output()
@@ -205,7 +219,7 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                 .collect()
         })
         .unwrap_or_default();
-    Ok(Described { program, version: text(&v["version"]), sorters })
+    Ok(Described { programs: vec![program], version: text(&v["version"]), sorters })
 }
 
 /// `rec.bin` sorted by `sorter` over `start`…`start + duration` s →

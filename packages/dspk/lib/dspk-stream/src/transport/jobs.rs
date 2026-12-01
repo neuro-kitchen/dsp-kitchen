@@ -12,7 +12,7 @@
 //! Each control request (allowed or refused), each job's end (finished, stopped or failed, its
 //! output and duration) and each file a plugin writes (a curation saved) are appended to an audit
 //! log (JSON lines, mode 0600, each with `at`: UTC RFC 3339): what the server made, and for whom. How a job runs is the caller's ([`JobRunner`]): the command line runs the separate
-//! `dspk-cli-sorter` program.
+//! sorter programs.
 
 use std::collections::VecDeque;
 use std::io::Write as _;
@@ -81,7 +81,7 @@ pub trait JobReport: Send + Sync {
     fn log(&self, line: &str);
 }
 
-/// Runs jobs (the caller's: the command line runs `dspk-cli-sorter`).
+/// Runs jobs (the caller's: the command line runs the sorter programs).
 pub trait JobRunner: Send + Sync {
     /// The sorters this server can run.
     fn sorters(&self) -> Vec<String>;

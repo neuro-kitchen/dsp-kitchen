@@ -11,6 +11,10 @@ use dspk_synapse::sorter::{Sorter, SorterInfo, describe_config, read_config};
 
 use crate::{RunPlan, UniversalTemplates, run_plan};
 
+/// The `templates` file parameter.
+const TEMPLATES_FILE: &[(&str, &str)] =
+    &[("templates", "Predefined universal templates (.npz with wPCA, wTEMP) when templates_from_data is false")];
+
 /// The `templates` parameter, read beside the config.
 fn with_templates(mut plan: RunPlan, params: &serde_json::Value) -> DspResult<RunPlan> {
     if let Some(path) = params.get("templates").and_then(serde_json::Value::as_str) {
@@ -47,6 +51,7 @@ impl Sorter for Kilosort4Sorter {
             needs_gpu: false,
             parameters,
             defaults,
+            files: TEMPLATES_FILE,
         }
     }
 
@@ -82,6 +87,7 @@ impl Sorter for EmusortSorter {
             needs_gpu: false,
             parameters,
             defaults,
+            files: TEMPLATES_FILE,
         }
     }
 

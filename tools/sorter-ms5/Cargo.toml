@@ -1,0 +1,24 @@
+[package]
+name = "dspk-sort-ms5"
+description = "MountainSort 5 on the GPU or CPU (Apache-2.0): a dspk sorter program on the sorter protocol (describe, run, progress as JSON lines)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "Apache-2.0"
+# Released as files of each GitHub release (one per platform), not on crates.io
+publish = false
+
+[[bin]]
+name = "dspk-sort-ms5"
+path = "src/main.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-sorter-ms5/wgpu"]
+cpu = ["dspk-sorter-ms5/cpu"]
+cuda = ["dspk-sorter-ms5/cuda"]
+hip = ["dspk-sorter-ms5/hip"]
+
+[dependencies]
+dspk-sorter-cli.workspace = true
+dspk-sorter-ms5 = { workspace = true, default-features = false }

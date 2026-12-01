@@ -1,7 +1,7 @@
 //! The Sorting workspace (Plexon Offline Sorter style): run the installed sorters on the active
 //! view, or on a part of it, and look at what they found, channel by channel.
 //!
-//! - Left, the control grid: the sorter (the ones `dspk-cli-sorter describe` lists), the part
+//! - Left, the control grid: the sorter (the ones the sorter programs' `describe` lists), the part
 //!   of the recording (start, duration: a short run first), the probe, and every parameter of
 //!   the sorter with its default shown (typed values replace it); Run.
 //! - Centre: the view's runs (each sort made here; click one to show it, everywhere), the units
@@ -172,17 +172,17 @@ impl SortingWorkspace {
     }
 
     /// Asks the installed program what it can run (in the background).
-    /// Installs `dspk-cli-sorter` (in the background), then asks it what it runs.
+    /// Installs the sorter programs (in the background), then asks them what they run.
     fn install_sorters(&mut self, cx: &mut Context<Self>) {
         self.installing = true;
-        self.store.update(cx, |s, cx| s.set_status("Installing the sorters (dspk-cli-sorter)…", cx));
+        self.store.update(cx, |s, cx| s.set_status("Installing the sorter programs…", cx));
         let work = cx.background_spawn(async { sort::install() });
         self._install = Some(cx.spawn(async move |this, cx| {
             let installed = work.await;
             let _ = this.update(cx, |w, cx| {
                 w.installing = false;
                 let status = match &installed {
-                    Ok(path) => format!("Sorters installed: {}", path.display()),
+                    Ok(paths) => format!("Sorters installed: {} programs", paths.len()),
                     Err(e) => format!("Sorters not installed: {e}"),
                 };
                 w.store.update(cx, |s, cx| s.set_status(status, cx));
@@ -206,7 +206,7 @@ impl SortingWorkspace {
                 .map_err(|e| format!("{e:#}"))?;
                 let v: serde_json::Value =
                     serde_json::from_slice(&reply).map_err(|e| format!("the server's sorters: {e}"))?;
-                sort::parse_describe(PathBuf::from("dspk-cli-sorter (on the server)"), &v)
+                sort::parse_describe(PathBuf::from("the server's sorter programs"), &v)
             })
         } else {
             cx.background_spawn(async { sort::describe() })
@@ -735,7 +735,7 @@ impl SortingWorkspace {
         let running = self.store.read(cx).job.as_ref().map(|j| (j.label.clone(), j.fraction, j.line.clone()));
         let me = cx.entity().downgrade();
         let sorter_section = match &self.described {
-            None => Section::new("Sorter").child(div().text_xs().text_color(muted).child("Asking dspk-cli-sorter what it runs…")),
+            None => Section::new("Sorter").child(div().text_xs().text_color(muted).child("Asking the sorter programs what they run…")),
             Some(Err(e)) => Section::new("Sorter")
                 .child(div().text_xs().text_color(danger).child(e.clone()))
                 // The desktop installs the program itself (a page sorts on its server)
@@ -746,7 +746,7 @@ impl SortingWorkspace {
                             .primary()
                             .icon(gpui_kit::component::IconName::ArrowDown)
                             .label(if self.installing { "Installing sorters…" } else { "Install sorters" })
-                            .tooltip("Download dspk-cli-sorter for this computer from this version's release (checked against its manifest)")
+                            .tooltip("Download the sorter programs for this computer from this version's release (each checked against its manifest)")
                             .disabled(self.installing)
                             .on_click(move |_, _, cx| {
                                 let _ = me.update(cx, |w, cx| w.install_sorters(cx));
@@ -781,7 +781,11 @@ impl SortingWorkspace {
                             recipes.join(", ")
                         )))
                     })
-                    .child(div().text_xs().text_color(muted).truncate().child(format!("dspk-cli-sorter {} · {}", d.version, dspk_session::paths::short_path(&d.program))))
+                    .child(div().text_xs().text_color(muted).truncate().child(format!(
+                        "sorter programs {} · {}",
+                        d.version,
+                        d.programs.iter().map(|p| dspk_session::paths::short_path(p)).collect::<Vec<_>>().join(", ")
+                    )))
             }
         };
         let probe = state(cx).map_or(0, |s| s.read(cx).probe);

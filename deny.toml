@@ -44,10 +44,10 @@ allow = [
     "NCSA",
 ]
 # The sorters keep their upstream licence (Kilosort4 / EMUsort: GPL-3.0); they are never linked
-# into the MIT OR Apache-2.0 crates, only run as the separate dspk-cli-sorter program
+# into the MIT OR Apache-2.0 crates, only run as the separate dspk-sort-kilosort program
 exceptions = [
     { crate = "dspk-sorter-kilosort", allow = ["GPL-3.0-only"] },
-    { crate = "dspk-cli-sorter", allow = ["GPL-3.0-only"] },
+    { crate = "dspk-sort-kilosort", allow = ["GPL-3.0-only"] },
     { crate = "dspk-benchmarks-sorters", allow = ["GPL-3.0-only"] },
 ]
 

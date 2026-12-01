@@ -1,6 +1,6 @@
 //! The Processing panel's Sorting section for a view: the linked `.sorting.zarr` (attach,
 //! detach), its units as a legend with toggles (shown on the traces or not), and Sort (a sorter
-//! and a probe, run by `dspk-cli-sorter`; the result is linked to the view).
+//! and a probe, run by its sorter program; the result is linked to the view).
 
 use std::path::PathBuf;
 

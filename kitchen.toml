@@ -11,7 +11,8 @@ license = "MIT OR Apache-2.0"
 [project.licenses]
 "dspk-sorter-kilosort" = "GPL-3.0-only"
 "dspk-sorter-ms5" = "Apache-2.0"
-"dspk-cli-sorter" = "GPL-3.0-only"
+"dspk-sort-kilosort" = "GPL-3.0-only"
+"dspk-sort-ms5" = "Apache-2.0"
 "dspk-benchmarks-sorters" = "GPL-3.0-only"
 
 # The one build (`cargo xtask build`, `cargo xtask test`; `cargo vb` / `cargo vt`): one profile and
@@ -63,6 +64,4 @@ forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 [rules]
 # Dependencies against the rules that exist today, each with why and the step that drops it; the
 # check fails if one is added without being listed here, or if one listed no longer happens.
-exceptions = [
-  { crate = "dspk-cli-sorter", depends_on = "dspk-cli", why = "the sorter program reuses the command line: one program per sorter on the sorter protocol (phase D)" },
-]
+exceptions = []

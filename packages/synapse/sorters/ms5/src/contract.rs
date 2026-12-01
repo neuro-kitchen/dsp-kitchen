@@ -25,6 +25,7 @@ impl Sorter for Mountainsort5Sorter {
             needs_gpu: false,
             parameters,
             defaults,
+            files: &[],
         }
     }
 

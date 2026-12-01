@@ -6,7 +6,7 @@
 #
 #     uv run python benches/sorters/kilosort4_validation.py [--rerun] [name=value ...]
 #
-# Writes `results/kilosort4_validation.json`. Needs `dspk-cli-sorter` (see `sorter_cli.py`).
+# Writes `results/kilosort4_validation.json`. Needs the sorter program (see `sorter_cli.py`).
 #
 # Data (local, git-ignored): `.datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`),
 # `.datasets/kilosort4/saved_results/` (see benches/README.md).

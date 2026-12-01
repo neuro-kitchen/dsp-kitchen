@@ -2,7 +2,7 @@
 name = "dspk-app-synapse"
 # Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
 publish = false
-description = "DSP App plugin for electrophysiology: SpikeGLX / NWB with probe geometry, shank grouping, sortings (.sorting.zarr), spike highlight, the Sorting workspace; sorts through dspk-cli-sorter (a separate program)"
+description = "DSP App plugin for electrophysiology: SpikeGLX / NWB with probe geometry, shank grouping, sortings (.sorting.zarr), spike highlight, the Sorting workspace; sorts through the sorter programs (separate programs)"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -42,7 +42,8 @@ async-channel = "2.5.0"
 # Installing and finding the sorters program (downloads: not in a browser)
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk-hub.workspace = true
-dspk-synapse = { workspace = true, features = ["hub"] }
+# The sorter programs' table (which program runs which sorter)
+dspk-sorter-cli.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
