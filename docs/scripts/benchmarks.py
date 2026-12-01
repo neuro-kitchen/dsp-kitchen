@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RESULTS = ROOT / "benchmarks" / "signal-operations" / "results"
+RESULTS = ROOT / "benches" / "signal-operations" / "results"
 OUT = ROOT / "docs" / "src" / "content" / "docs" / "validation" / "scipy.md"
 RUNTIMES = ("cuda", "wgpu", "cpu")
 

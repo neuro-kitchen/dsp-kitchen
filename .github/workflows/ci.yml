@@ -119,7 +119,7 @@ jobs:
       - name: Unit tests of the host-side crates
         if: needs.changes.outputs.full == 'true'
         run: >
-          cargo test -p dspk -p dspk-stream --features dspk/view,dspk/hub --lib
+          cargo test -p dspk -p dspk-stream -p dspk-hub --features dspk/view --lib
       - name: Base types (dspk-ops' base, the former dspk-core)
         if: needs.changes.outputs.full == 'true'
         run: "cargo test -p dspk-ops --lib base::"
@@ -185,8 +185,8 @@ jobs:
           python3 docs/scripts/course.py
           python3 docs/scripts/benchmarks.py
           python3 docs/scripts/rust_snippets.py
-          git status --porcelain docs/src/content/docs crates/dspk/tests
-          test -z "$(git status --porcelain docs/src/content/docs crates/dspk/tests)" || {
+          git status --porcelain docs/src/content/docs packages/dspk/lib/dspk/tests
+          test -z "$(git status --porcelain docs/src/content/docs packages/dspk/lib/dspk/tests)" || {
             echo "the Python API reference is out of date: run docs/scripts/python_api.py and commit"; git diff --stat; exit 1; }
       - name: Install
         working-directory: docs
