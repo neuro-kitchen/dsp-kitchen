@@ -125,14 +125,17 @@ gpui-kit = "=0.11.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
-# kitchen's release tag (with its version, for crates.io). Working on kitchen too: a git-ignored
+# kitchen's release tag (with its version, for crates.io); its versions/v0.0.13 branch until
+# v0.0.13 is tagged. Working on kitchen too: a git-ignored
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12", version = "0.0.12" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12", version = "0.0.12" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+# The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12", version = "0.0.12" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU. Its `versions/v0.0.2` branch until v0.0.2 is tagged.
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }

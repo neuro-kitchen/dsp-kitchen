@@ -66,10 +66,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=binaries --chmod=0755 /out/dspk /out/dspk-sort-kilosort /out/dspk-sort-ms5 /out/dspk-sort-si /usr/local/bin/
-# The web app (the threaded browser build and its loader), built before the image with
+# The web app (the threaded browser build and kitchen's start page), built before the image with
 # `apps/desktop/web/build.sh mt` (nightly Rust; the release workflow does it): the page is served
 # by `dspk serve --web`, and computes on this server
-COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/loader.js apps/desktop/web/dist/isolate-sw.js apps/desktop/web/dist/montserrat-dspk.woff2 /usr/share/dspk/web/
+COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/start.css apps/desktop/web/dist/start.js* apps/desktop/web/dist/page.js* \
+     apps/desktop/web/dist/app.json apps/desktop/web/dist/isolate-sw.js* apps/desktop/web/dist/montserrat-dspk.woff2 /usr/share/dspk/web/
 COPY apps/desktop/web/dist/mt /usr/share/dspk/web/mt
 # Not root (uid 10001); /data holds the recordings, their pyramids (written next to them, so the
 # volume is writable), sortings and the certificate the server writes for clients
