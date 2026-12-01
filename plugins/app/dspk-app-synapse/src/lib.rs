@@ -64,7 +64,7 @@ pub fn runs_of(view: &ViewDoc) -> Vec<PathBuf> {
     view.plugins.get(ID).and_then(|d| d.get("runs")).and_then(|r| r.as_array()).map(|a| a.iter().filter_map(|p| p.as_str().map(PathBuf::from)).collect()).unwrap_or_default()
 }
 
-/// A curation saved, for Analytics ▸ This session: a short mark of its own (an instant would
+/// A curation saved, for Analysis ▸ This session: a short mark of its own (an instant would
 /// last on the timeline until the next activity of its lane).
 fn saved_activity(file: String) {
     let t = kitchen_shell::activity::now();
@@ -445,7 +445,7 @@ impl SynapseState {
 
 pub struct SynapsePlugin {
     opener: opener::SynapseOpener,
-    /// Analytics: the last units-aligned-to-events cards.
+    /// Analysis: the last units-aligned-to-events cards.
     aligned: aligned::Cache,
 }
 

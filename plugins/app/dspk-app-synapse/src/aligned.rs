@@ -1,4 +1,4 @@
-//! Analytics, units aligned to events: for each unit of the active view's sorting, its spikes
+//! Analysis, units aligned to events: for each unit of the active view's sorting, its spikes
 //! around every event (a raster, one row per event) over its peri-event time histogram (PETH,
 //! spikes/s). The numbers come from `dspk_synapse::metrics` (`compute_aligned_raster`,
 //! `compute_psth`); this module only draws them. Cards are kept until the sorting, the events or
@@ -130,7 +130,7 @@ impl Cache {
     }
 }
 
-/// The Analytics section of the units: a card per unit.
+/// The Analysis section of the units: a card per unit.
 pub fn section(cache: &Cache, store: &Entity<Store>, events_s: &[f64], pre_ms: f64, post_ms: f64, cx: &App) -> Option<AnyElement> {
     let (sorting, cards) = cache.cards(store, events_s, pre_ms, post_ms, cx)?;
     let t = cx.theme();

@@ -1266,7 +1266,7 @@ fn elbow_points(a: (f32, f32), b: (f32, f32)) -> Option<[(f32, f32); 4]> {
 
 /// An edge from `a` (an output) to `b` (an input), screen px: left to right with rounded elbows
 /// (an S-curve when `b` is behind `a`).
-fn edge_path(a: (f32, f32), b: (f32, f32), width: f32) -> Option<gpui_kit::Path<Pixels>> {
+fn edge_path(a: (f32, f32), b: (f32, f32), width: f32) -> Option<gpui_kit::Path> {
     let mut p = PathBuilder::stroke(px(width));
     let pt = |x: f32, y: f32| point(px(x), px(y));
     p.move_to(pt(a.0, a.1));
@@ -1323,7 +1323,7 @@ fn duration_label(d: std::time::Duration) -> String {
 }
 
 /// The arrow head at an input.
-fn arrow(b: (f32, f32), s: f32) -> Option<gpui_kit::Path<Pixels>> {
+fn arrow(b: (f32, f32), s: f32) -> Option<gpui_kit::Path> {
     let mut p = PathBuilder::fill();
     p.move_to(point(px(b.0), px(b.1)));
     p.line_to(point(px(b.0 - s * 1.6), px(b.1 - s)));

@@ -433,7 +433,7 @@ pub fn explore_menus() -> Vec<MenuSpec> {
     ]
 }
 
-/// The menu row of the workspaces plugins provide (Sorting) and Analytics: Edit, View, Process.
+/// The menu row of the workspaces plugins provide (Sorting) and Analysis: Edit, View, Process.
 pub fn other_menus() -> Vec<MenuSpec> {
     let c = |id: &str| MenuItem::command(id.to_string());
     vec![MenuSpec::new("Edit", vec![c("edit.undo"), c("edit.redo")]), MenuSpec::new("View", vec![c("view.dark_plots"), c("view.follow_system"), c("shell.theme")]), process_menu()]

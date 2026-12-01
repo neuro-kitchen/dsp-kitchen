@@ -1,4 +1,4 @@
-//! The Analytics workspace: things aligned to events. Pick an event set (a crossings output, a
+//! The Analysis workspace (module `analytics` until the view-model split): things aligned to events. Pick an event set (a crossings output, a
 //! selection) and a window; every channel of the active view's signal is shown averaged around the
 //! events (mean ± SD, [`aligned`]), and plugins add their own cards for the same events
 //! (electrophysiology: each unit's raster and PETH, [`crate::plugin::AppPlugin::aligned`]).
@@ -66,7 +66,7 @@ pub struct AnalyticsWorkspace {
     _store: Subscription,
 }
 
-/// What Analytics shows.
+/// What Analysis shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Showing {
     Aligned,
@@ -247,7 +247,7 @@ impl AnalyticsWorkspace {
 }
 
 impl AnalyticsWorkspace {
-    /// Aligned to events · History: what Analytics shows.
+    /// Aligned to events · History: what Analysis shows.
     fn showing_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let choice = |id: &'static str, label: &'static str, tip: &'static str, which: Showing, cx: &mut Context<Self>| {
             Button::new(id).small().ghost().label(label).tooltip(tip).selected(self.showing == which).on_click(cx.listener(move |this, _, _, cx| {
@@ -296,7 +296,7 @@ impl Render for AnalyticsWorkspace {
                 .bg(color::chrome())
                 .child(pane().flex_none().p_2().child(bar))
                 .child(div().flex_1().min_h_0().rounded(px(theme::RADIUS_LG)).bg(color::panel()).child(EmptyState::new(
-                    Workspace::Analytics.icon(),
+                    Workspace::Analysis.icon(),
                     "Nothing to align yet",
                     "Open a recording and find events on it: in Pipeline, a chain ending with Crossings and a Write saves an event set. \
                      Its channels' average around the events, and each unit's raster and PETH, show here. This session lists what was made.",

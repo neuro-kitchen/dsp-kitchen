@@ -21,7 +21,7 @@
 - **Pipeline (`Ctrl+2`)**: Non-destructive GPU processing graph with branching chains and export to `.dspk.zarr`, `.nwb.zarr`, or `.pipeline.json`.
 - **Sorting**: Run GPU spike sorters (Kilosort4 with rigid/non-rigid drift correction, EMUsort, MountainSort 5, SpyKING CIRCUS 2, Tridesclous 2) and attach `.sorting.zarr` or Phy outputs.
 - **Curation**: Interactive unit table, Affinity left rail, source picker, waveforms, feature projections, auto/cross-correlograms, ISI, amplitude over time, stacked Raster/Traces strip, merge, lasso Split, Unmerge, and Phy round-trip export.
-- **Analytics**: Event-aligned PETHs, rasters, and session ledger.
+- **Analysis**: Event-aligned PETHs, rasters, and session ledger.
 
 ## Spike Sorters (Synapse)
 

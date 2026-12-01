@@ -144,7 +144,7 @@ pub struct DisplayDoc {
     /// What the view is in Explore: the stream (time views), or its events' windows stacked.
     #[serde(default, skip_serializing_if = "is_default")]
     pub layout: ViewLayout,
-    /// Epochs layout: the window around each event, an index into the Analytics windows
+    /// Epochs layout: the window around each event, an index into the Analysis windows
     /// (`screens::analytics::WINDOWS_MS`, default −200 … +800 ms).
     #[serde(default = "default_epochs_window")]
     pub epochs_window: usize,

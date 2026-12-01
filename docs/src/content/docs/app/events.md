@@ -1,5 +1,5 @@
 ---
-title: Events and Analytics
+title: Events and Analysis
 description: "Find events with a threshold crossing, see them as ticks, turn them into epochs, and align signals and units to them."
 sidebar:
   order: 3
@@ -8,7 +8,7 @@ sidebar:
 An **event** is a stretch where a channel goes past a level and comes back: a muscle
 contraction on an EMG envelope, a deflection of a raw trace, a trigger line going high. The app
 finds events with the **Crossings** operation, draws them as ticks over the traces, and aligns
-signals and units to them in **Analytics**.
+signals and units to them in **Analysis**.
 
 ## Find events
 
@@ -110,9 +110,9 @@ onsets = g["onset_sample"][:] / g.attrs["sample_rate_hz"]
 A pipeline spec writes the same group when its `write` path ends in `.zarr` (or lies inside a
 `.zarr` store); a `.parquet` or `.csv` path writes a table instead.
 
-## Analytics: aligned to events
+## Analysis: aligned to events
 
-The **Analytics** workspace shows things aligned to an event set. Pick the set, the window (from
+The **Analysis** workspace shows things aligned to an event set. Pick the set, the window (from
 −50 … +150 ms to −1 … +3 s) and how to align:
 
 - **Each channel to its own events**: e.g. each muscle to its own contractions.

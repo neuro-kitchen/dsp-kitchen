@@ -13,12 +13,15 @@ pub enum Workspace {
     Sorting,
     Pipeline,
     Curation,
-    /// Charts across recordings, sortings and runs (what it holds: to be decided).
-    Analytics,
+    /// Signals and units aligned to events: averages, rasters, PETHs. Sessions saved before the
+    /// rename say `Analytics`.
+    #[serde(alias = "Analytics")]
+    Analysis,
 }
 
 impl Workspace {
-    pub const ALL: [Workspace; 5] = [Workspace::Explore, Workspace::Pipeline, Workspace::Sorting, Workspace::Curation, Workspace::Analytics];
+    /// The views in the switcher's order, then Pipeline (the shared corner at the right).
+    pub const ALL: [Workspace; 5] = [Workspace::Explore, Workspace::Sorting, Workspace::Curation, Workspace::Analysis, Workspace::Pipeline];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -26,7 +29,7 @@ impl Workspace {
             Workspace::Sorting => "Sorting",
             Workspace::Pipeline => "Pipeline",
             Workspace::Curation => "Curation",
-            Workspace::Analytics => "Analytics",
+            Workspace::Analysis => "Analysis",
         }
     }
 
@@ -37,7 +40,7 @@ impl Workspace {
             Workspace::Sorting => "Run the installed sorters on the recording or a part of it, compare their units",
             Workspace::Pipeline => "The processing graph: recordings, operations, views and writes on a canvas",
             Workspace::Curation => "Judge a sorting: units, waveforms, features, correlograms; label and merge",
-            Workspace::Analytics => "Signals and units aligned to events: averages, rasters, PETHs",
+            Workspace::Analysis => "Signals and units aligned to events: averages, rasters, PETHs",
         }
     }
 
@@ -54,7 +57,7 @@ impl Workspace {
                 "Inspect and judge sorting results: clusters, waveforms, correlograms and amplitudes, \
                  with merges and splits recorded for the sorting files.",
             ),
-            Workspace::Analytics => None,
+            Workspace::Analysis => None,
         }
     }
 
@@ -64,7 +67,7 @@ impl Workspace {
             Workspace::Sorting => IconName::SlidersHorizontal,
             Workspace::Pipeline => IconName::Workflow,
             Workspace::Curation => IconName::Microscope,
-            Workspace::Analytics => IconName::ChartPie,
+            Workspace::Analysis => IconName::ChartPie,
         }
     }
 }

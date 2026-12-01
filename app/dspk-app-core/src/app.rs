@@ -1,5 +1,5 @@
 //! The root view: kitchen-shell's frame (title bar with the DSP App menu, Help, the workspaces
-//! (Explore · Sorting · Pipeline · Curation · Analytics), the recording and where the app runs;
+//! (Explore · Sorting · Curation · Analysis, and Pipeline in the shared corner), the recording and where the app runs;
 //! the workspace's menu row; the workspace as a card; the status bar with the jobs and this
 //! computer's load; Settings; the search) around dsp-kitchen's workspaces, as lumen's. Every
 //! action is a command of one registry (`crate::commands`), so the menus, the keys, the search and
@@ -271,7 +271,7 @@ impl Render for AboutSheet {
 }
 
 /// The body of one workspace: Explore's start screen or its views; a workspace a plugin provides
-/// (built the first time it is shown); the Pipeline; Analytics; or what a workspace still to come
+/// (built the first time it is shown); the Pipeline; Analysis; or what a workspace still to come
 /// will hold.
 pub struct WorkspaceBody {
     store: Entity<Store>,
@@ -399,7 +399,7 @@ impl Render for WorkspaceBody {
         }
         match workspace {
             Workspace::Pipeline => return self.pipeline.clone().into_any_element(),
-            Workspace::Analytics => return self.analytics.clone().into_any_element(),
+            Workspace::Analysis => return self.analytics.clone().into_any_element(),
             _ => {}
         }
         if let Some(text) = workspace.planned() {
@@ -447,7 +447,7 @@ impl DspApp {
         })
         .detach();
         let pipeline = cx.new(|cx| crate::screens::pipeline::PipelineView::new(store.clone(), window, cx));
-        let explore = cx.new(|cx| ExploreView::new(store.clone(), pipeline.clone(), window, cx));
+        let explore = cx.new(|cx| ExploreView::new(store.clone(), window, cx));
         let analytics = cx.new(|cx| crate::screens::analytics::AnalyticsWorkspace::new(store.clone(), window, cx));
         let floating = cx.new(|cx| crate::screens::floating::FloatingLayer::new(store.clone(), window, cx));
 
@@ -521,7 +521,13 @@ impl DspApp {
                     Workspace::Curation => commands::curation_menus(),
                     _ => commands::other_menus(),
                 };
-                WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), body(w, cx)).hint(w.hint()).menus(menus)
+                // Pipeline sits in the shared corner at the right (Ctrl/⌘+Alt+P), the views in the switcher
+                let spec = if w == Workspace::Pipeline {
+                    WorkspaceSpec::pipeline(body(w, cx))
+                } else {
+                    WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), body(w, cx))
+                };
+                spec.hint(w.hint()).menus(menus)
             })
             .collect();
         let settings_view = cx.new(|cx| SettingsScreen::new(store.clone(), window, cx));
@@ -909,10 +915,10 @@ mod tests {
     fn the_frame_and_the_store_share_the_workspace(cx: &mut TestAppContext) {
         let (window, store, app) = open(cx);
         let shell = cx.update(|cx| app.read(cx).shell.clone());
-        cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analytics, cx)));
+        cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analysis, cx)));
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
-        assert_eq!(cx.update(|cx| shell.read(cx).workspace_id()).as_ref(), "analytics");
+        assert_eq!(cx.update(|cx| shell.read(cx).workspace_id()).as_ref(), "analysis");
         cx.update(|cx| shell.update(cx, |s, cx| s.set_workspace("pipeline", cx)));
         cx.run_until_parked();
         assert_eq!(cx.update(|cx| store.read(cx).workspace), Workspace::Pipeline);

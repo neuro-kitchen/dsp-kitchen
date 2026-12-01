@@ -1,0 +1,13 @@
+[package]
+name = "dspk-live"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "dsp-kitchen's live app: devices, streaming, a director and its viewers (work starts 2026-12-02)"
+publish = false
+
+[[bin]]
+name = "dspk-live"
+path = "src/main.rs"
