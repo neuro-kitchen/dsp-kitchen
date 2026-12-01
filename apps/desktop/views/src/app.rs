@@ -629,7 +629,8 @@ impl DspApp {
         let workspaces = {
             let mut workspaces = workspaces;
             kitchen_editor::keys::bind_keys(cx);
-            let dir = crate::data::preferences::Session::scripts_dir().unwrap_or_else(|| std::env::temp_dir().join("dspk-scripts"));
+            let dir = crate::data::preferences::Session::scripts_dir()
+                .unwrap_or_else(|| std::env::temp_dir().join("dspk-scripts"));
             let types = ["signal", "events", "table", "sorting"].map(String::from).to_vec();
             let st = store.clone();
             let code = cx.new(|cx| {
