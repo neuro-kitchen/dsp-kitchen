@@ -2,8 +2,8 @@
 //! device failures `RuntimeError`.
 
 use dspk_core::DspError;
-use pyo3::exceptions::{PyIndexError, PyOSError, PyRuntimeError, PyValueError};
 use pyo3::PyErr;
+use pyo3::exceptions::{PyIndexError, PyOSError, PyRuntimeError, PyValueError};
 
 pub fn to_py(e: DspError) -> PyErr {
     let msg = e.to_string();

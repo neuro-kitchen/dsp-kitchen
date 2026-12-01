@@ -1,6 +1,6 @@
+use super::layout::{BufferLayout, MemoryOrder};
 use crate::error::{DspError, DspResult};
 use crate::time::{RationalTime, SampleRate};
-use super::layout::{BufferLayout, MemoryOrder};
 
 /// An authoritative multi-channel signal chunk in host memory.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,18 +22,10 @@ impl SignalChunk {
     ) -> DspResult<Self> {
         let expected_len = channels * samples;
         if data.len() != expected_len {
-            return Err(DspError::ShapeMismatch {
-                expected: vec![expected_len],
-                actual: vec![data.len()],
-            });
+            return Err(DspError::ShapeMismatch { expected: vec![expected_len], actual: vec![data.len()] });
         }
 
-        Ok(Self {
-            layout: BufferLayout::new(channels, samples, order),
-            sample_rate,
-            start_time,
-            data,
-        })
+        Ok(Self { layout: BufferLayout::new(channels, samples, order), sample_rate, start_time, data })
     }
 
     pub fn zeros(
@@ -44,12 +36,7 @@ impl SignalChunk {
         order: MemoryOrder,
     ) -> Self {
         let data = vec![0.0f32; channels * samples];
-        Self {
-            layout: BufferLayout::new(channels, samples, order),
-            sample_rate,
-            start_time,
-            data,
-        }
+        Self { layout: BufferLayout::new(channels, samples, order), sample_rate, start_time, data }
     }
 
     pub fn layout(&self) -> &BufferLayout {

@@ -188,7 +188,15 @@ pub fn select_by_distance<T: Float>(peaks: &[usize], priority: &[T], distance: u
     }
     let mut keep = vec![true; n];
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| if beats(a, b) { std::cmp::Ordering::Less } else if beats(b, a) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+    order.sort_by(|&a, &b| {
+        if beats(a, b) {
+            std::cmp::Ordering::Less
+        } else if beats(b, a) {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
     for j in order {
         if !keep[j] {
             continue;
@@ -237,7 +245,14 @@ fn prominence<T: Float>(s: &dyn Fn(usize) -> T, n: usize, p: usize, wlen: Option
 
 /// Width of the peak at `p` at `rel_height` of its prominence, and the interpolated left / right
 /// crossing positions (scipy `_peak_widths`).
-fn width<T: Float>(s: &dyn Fn(usize) -> T, p: usize, prom: T, left_base: usize, right_base: usize, rel_height: T) -> (T, T, T) {
+fn width<T: Float>(
+    s: &dyn Fn(usize) -> T,
+    p: usize,
+    prom: T,
+    left_base: usize,
+    right_base: usize,
+    rel_height: T,
+) -> (T, T, T) {
     let height = s(p) - prom * rel_height;
     let mut i = p;
     while left_base < i && height < s(i) {
@@ -274,7 +289,9 @@ pub fn find_peaks<T: Float>(x: &[T], polarity: Polarity, options: &PeakOptions<T
             }
             if options.threshold.is_set() {
                 let (l, r) = (v - sign * x[p - 1], v - sign * x[p + 1]);
-                if !(options.threshold.min.is_none_or(|m| m <= l.min(r)) && options.threshold.max.is_none_or(|m| l.max(r) <= m)) {
+                if !(options.threshold.min.is_none_or(|m| m <= l.min(r))
+                    && options.threshold.max.is_none_or(|m| l.max(r) <= m))
+                {
                     continue;
                 }
             }

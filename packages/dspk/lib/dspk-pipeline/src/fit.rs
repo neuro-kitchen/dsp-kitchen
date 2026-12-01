@@ -3,9 +3,9 @@
 //! and the app's live preview fit with this one function, so a preview equals the written output.
 
 use dspk_core::{ComputeTarget, RecordingSource};
+use dspk_ops::Pipeline;
 use dspk_ops::pipeline::{PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
-use dspk_ops::Pipeline;
 
 use crate::PipelineError;
 
@@ -37,7 +37,13 @@ pub fn unfitted_whitening(channels: usize) -> SpatialWhitening {
 /// # Errors
 ///
 /// When reading `source` fails, the stages are invalid, or the device is not available.
-pub fn fit_whitening(target: ComputeTarget, source: &dyn RecordingSource, channels: &[usize], before: &[PipelineStage], fit: &WhitenFit) -> Result<SpatialWhitening, PipelineError> {
+pub fn fit_whitening(
+    target: ComputeTarget,
+    source: &dyn RecordingSource,
+    channels: &[usize],
+    before: &[PipelineStage],
+    fit: &WhitenFit,
+) -> Result<SpatialWhitening, PipelineError> {
     let info = source.info();
     let (total, fs, nch) = (info.samples, info.sample_rate_hz(), channels.len());
     if nch == 0 || total == 0 {
@@ -52,7 +58,10 @@ pub fn fit_whitening(target: ComputeTarget, source: &dyn RecordingSource, channe
         None
     } else {
         let capacity = (len as usize + left + right).min(total as usize);
-        Some(PipelineWorkspace::<f32>::new(client.clone(), pipeline, nch, capacity, fs).map_err(|e| PipelineError::Invalid(e.to_string()))?)
+        Some(
+            PipelineWorkspace::<f32>::new(client.clone(), pipeline, nch, capacity, fs)
+                .map_err(|e| PipelineError::Invalid(e.to_string()))?,
+        )
     };
     let mut rows: Vec<Vec<f32>> = vec![Vec::with_capacity((len * chunks) as usize); nch];
     for k in 0..chunks {

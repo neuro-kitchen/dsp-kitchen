@@ -28,7 +28,7 @@
 //! decisions, merges, labels), and a correlogram costs one pass over the spikes of the two trains
 //! with the ±0.5 s neighbours of each (milliseconds for typical units).
 
-use super::correlogram::{compute_autocorrelogram, compute_crosscorrelogram, Correlogram};
+use super::correlogram::{Correlogram, compute_autocorrelogram, compute_crosscorrelogram};
 
 /// `ε` of the paper's Gaussian approximation (keeps the denominator positive when `λ_k = 0`).
 const POISSON_EPSILON: f64 = 1e-10;
@@ -127,7 +127,12 @@ pub fn compute_refractory_stats(correlogram: &Correlogram, options: &RefractoryO
 
 /// Refractory statistics of the cross-correlogram of two sorted spike trains (samples), and whether
 /// it is refractory (the trains look like one neuron).
-pub fn compute_ccg_refractory(sorted_a: &[u64], sorted_b: &[u64], sample_rate_hz: f64, options: &RefractoryOptions) -> (RefractoryStats, bool) {
+pub fn compute_ccg_refractory(
+    sorted_a: &[u64],
+    sorted_b: &[u64],
+    sample_rate_hz: f64,
+    options: &RefractoryOptions,
+) -> (RefractoryStats, bool) {
     let ccg = compute_crosscorrelogram(sorted_a, sorted_b, sample_rate_hz, options.bin_ms, options.window_ms);
     let stats = compute_refractory_stats(&ccg, options);
     (stats, stats.is_refractory(options.ccg_ratio, options.ccg_probability))
@@ -135,7 +140,11 @@ pub fn compute_ccg_refractory(sorted_a: &[u64], sorted_b: &[u64], sample_rate_hz
 
 /// Refractory statistics of the auto-correlogram of a sorted spike train (samples), and whether it
 /// is refractory (a well-isolated unit).
-pub fn compute_acg_refractory(sorted: &[u64], sample_rate_hz: f64, options: &RefractoryOptions) -> (RefractoryStats, bool) {
+pub fn compute_acg_refractory(
+    sorted: &[u64],
+    sample_rate_hz: f64,
+    options: &RefractoryOptions,
+) -> (RefractoryStats, bool) {
     let acg = compute_autocorrelogram(sorted, sample_rate_hz, options.bin_ms, options.window_ms);
     let stats = compute_refractory_stats(&acg, options);
     (stats, stats.is_refractory(options.acg_ratio, options.acg_probability))
@@ -229,10 +238,15 @@ mod tests {
     #[test]
     fn halves_of_one_neuron_have_a_refractory_ccg() {
         let t = train(3, 20.0, 3.0);
-        let (a, b): (Vec<u64>, Vec<u64>) = t.iter().enumerate().fold((Vec::new(), Vec::new()), |(mut a, mut b), (i, &s)| {
-            if i % 2 == 0 { a.push(s) } else { b.push(s) }
-            (a, b)
-        });
+        let (a, b): (Vec<u64>, Vec<u64>) =
+            t.iter().enumerate().fold((Vec::new(), Vec::new()), |(mut a, mut b), (i, &s)| {
+                if i % 2 == 0 {
+                    a.push(s)
+                } else {
+                    b.push(s)
+                }
+                (a, b)
+            });
         let (stats, refractory) = compute_ccg_refractory(&a, &b, FS, &RefractoryOptions::default());
         assert!(refractory, "{stats:?}");
     }

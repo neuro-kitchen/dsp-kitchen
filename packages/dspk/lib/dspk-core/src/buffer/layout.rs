@@ -22,11 +22,7 @@ pub struct BufferLayout {
 
 impl BufferLayout {
     pub fn new(channels: usize, samples: usize, order: MemoryOrder) -> Self {
-        Self {
-            channels,
-            samples,
-            order,
-        }
+        Self { channels, samples, order }
     }
 
     pub fn total_elements(&self) -> usize {

@@ -15,7 +15,8 @@ pub struct ClockSample {
 
 impl ClockSample {
     pub fn from_exchange(client_sent: u64, device_received: u64, device_sent: u64, client_received: u64) -> Self {
-        let (t0, t1, t2, t3) = (client_sent as i128, device_received as i128, device_sent as i128, client_received as i128);
+        let (t0, t1, t2, t3) =
+            (client_sent as i128, device_received as i128, device_sent as i128, client_received as i128);
         let offset = ((t1 - t0) + (t2 - t3)) / 2;
         let round_trip = ((t3 - t0) - (t2 - t1)).max(0);
         Self { offset_ns: offset as i64, round_trip_ns: round_trip as u64 }

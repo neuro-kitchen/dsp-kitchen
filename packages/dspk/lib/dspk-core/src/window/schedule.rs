@@ -104,26 +104,12 @@ impl ChunkSchedule {
             index += 1;
         }
 
-        Self {
-            windows,
-            max_read_samples,
-        }
+        Self { windows, max_read_samples }
     }
 
     /// Builds a schedule covering the entire recording `0 .. total_samples`.
-    pub fn full_recording(
-        total_samples: u64,
-        batch_samples: u64,
-        left_halo: u64,
-        right_halo: u64,
-    ) -> Self {
-        Self::new(
-            0..total_samples,
-            batch_samples,
-            left_halo,
-            right_halo,
-            total_samples,
-        )
+    pub fn full_recording(total_samples: u64, batch_samples: u64, left_halo: u64, right_halo: u64) -> Self {
+        Self::new(0..total_samples, batch_samples, left_halo, right_halo, total_samples)
     }
 
     /// Slice of scheduled `HaloWindow`s.

@@ -11,7 +11,8 @@ mod device;
 mod host;
 pub mod kernels;
 
-pub use device::{find_peak_candidates, find_peak_candidates_on_device, DevicePeakCandidates, PeakCandidates};
+pub use device::{DevicePeakCandidates, PeakCandidates, find_peak_candidates, find_peak_candidates_on_device};
 pub use host::{
-    find_peaks, local_extrema, select_by_distance, DistanceRule, Interval, PeakOptions, Peaks, Polarity, DEFAULT_REL_HEIGHT,
+    DEFAULT_REL_HEIGHT, DistanceRule, Interval, PeakOptions, Peaks, Polarity, find_peaks, local_extrema,
+    select_by_distance,
 };

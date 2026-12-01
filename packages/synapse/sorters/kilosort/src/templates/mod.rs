@@ -11,10 +11,13 @@
 use std::path::Path;
 
 use cubecl::prelude::*;
-use dspk_ops::linalg::{symmetric_eigen, EigenOptions, SecondMomentAccumulator};
 use dspk_core::{DspError, DspResult};
 use dspk_io::container::npy::read_npz;
-use dspk_synapse::sorting::{execute_emeans_with_progress, execute_hdbscan_with_progress, cluster_hdbscan_progress_total, execute_kmeans_with_progress, DevicePoints, EMeansInit, EMeansOptions, HdbscanOptions, KMeansOptions};
+use dspk_ops::linalg::{EigenOptions, SecondMomentAccumulator, symmetric_eigen};
+use dspk_synapse::sorting::{
+    DevicePoints, EMeansInit, EMeansOptions, HdbscanOptions, KMeansOptions, cluster_hdbscan_progress_total,
+    execute_emeans_with_progress, execute_hdbscan_with_progress, execute_kmeans_with_progress,
+};
 
 /// Half-window of the local-maximum test of clip detection: ±4 channel indices × ±5 samples
 /// (upstream `loc_range = [4, 5]` over `[channels, samples]`, in Kilosort4 and EMUsort's fork).
@@ -41,14 +44,19 @@ impl UniversalTemplates {
     pub fn from_npz(path: &Path) -> DspResult<Self> {
         let arrays = read_npz::<f32>(path)?;
         let get = |name: &str| {
-            arrays.get(name).ok_or_else(|| DspError::UnsupportedFormat(format!("{}: no array '{name}'", path.display())))
+            arrays
+                .get(name)
+                .ok_or_else(|| DspError::UnsupportedFormat(format!("{}: no array '{name}'", path.display())))
         };
         let (wpca, wtemp) = (get("wPCA")?, get("wTEMP")?);
         let (Ok([n_pcs, nt]), Ok([n_templates, nt_t])) = (wpca.dims::<2>(path), wtemp.dims::<2>(path)) else {
             return Err(DspError::UnsupportedFormat(format!("{}: wPCA / wTEMP must be 2-D", path.display())));
         };
         if nt != nt_t {
-            return Err(DspError::UnsupportedFormat(format!("{}: wPCA has {nt} samples, wTEMP {nt_t}", path.display())));
+            return Err(DspError::UnsupportedFormat(format!(
+                "{}: wPCA has {nt} samples, wTEMP {nt_t}",
+                path.display()
+            )));
         }
         Ok(Self { nt, n_pcs, n_templates, wpca: wpca.data.clone(), wtemp: wtemp.data.clone() })
     }
@@ -92,12 +100,18 @@ pub fn extract_clips(x: &[f32], channels: usize, samples: usize, opts: &ClipOpti
             let (c0, c1, t0, t1) = window(c, t, CLIP_LOCAL_CHANNELS, CLIP_LOCAL_SAMPLES);
             (c0..=c1).all(|cc| (t0..=t1).all(|tt| abs(cc, tt) <= v))
         };
-        let peaks: Vec<(usize, usize)> = (0..channels).flat_map(|c| (nt..samples - nt).map(move |t| (c, t))).filter(|&(c, t)| is_peak(c, t)).collect();
+        let peaks: Vec<(usize, usize)> = (0..channels)
+            .flat_map(|c| (nt..samples - nt).map(move |t| (c, t)))
+            .filter(|&(c, t)| is_peak(c, t))
+            .collect();
         let peak_set: std::collections::BTreeSet<(usize, usize)> = peaks.iter().copied().collect();
         for &(c, t) in &peaks {
             // Isolated: the only peak within ±6 channels × ±nt/2 samples
             let (c0, c1, t0, t1) = window(c, t, CLIP_ISOLATION_CHANNELS, nt / 2);
-            let others = peak_set.range((c0, t0)..=(c1, t1)).filter(|&&(cc, tt)| tt >= t0 && tt <= t1 && (cc, tt) != (c, t)).count();
+            let others = peak_set
+                .range((c0, t0)..=(c1, t1))
+                .filter(|&&(cc, tt)| tt >= t0 && tt <= t1 && (cc, tt) != (c, t))
+                .count();
             if others > 0 || !taken.insert((c, t)) || t < opts.nt0min || t - opts.nt0min + nt > samples {
                 continue;
             }
@@ -176,7 +190,12 @@ const KMEANS_N_INIT: usize = 10;
 /// `wPCA` and `wTEMP` from `[n, nt]` clips (see the module docs), on `client`'s device: the
 /// scaled clips are uploaded once; the Gram matrix, its eigendecomposition, HDBSCAN and k-means
 /// all read that device copy (inliers are gathered on the device).
-pub fn learn_universal_templates(client: &Client, clips: &[f32], nt: usize, opts: &LearnOptions) -> DspResult<UniversalTemplates> {
+pub fn learn_universal_templates(
+    client: &Client,
+    clips: &[f32],
+    nt: usize,
+    opts: &LearnOptions,
+) -> DspResult<UniversalTemplates> {
     learn_universal_templates_with_progress(client, clips, nt, opts, &mut |_, _| {})
 }
 
@@ -191,7 +210,10 @@ pub fn learn_universal_templates_with_progress(
 ) -> DspResult<UniversalTemplates> {
     let n = clips.len() / nt.max(1);
     if n < opts.n_templates.max(opts.n_pcs) || nt == 0 {
-        return Err(DspError::InvalidConfig(format!("{n} clips: too few to learn {} PCs and {} templates", opts.n_pcs, opts.n_templates)));
+        return Err(DspError::InvalidConfig(format!(
+            "{n} clips: too few to learn {} PCs and {} templates",
+            opts.n_pcs, opts.n_templates
+        )));
     }
     let outliers = opts.outlier_min_cluster_size.filter(|&mcs| n >= MIN_CLIPS_FOR_OUTLIERS.max(mcs));
     let hdbscan_steps = if outliers.is_some() { cluster_hdbscan_progress_total(n) } else { 0 };
@@ -216,7 +238,9 @@ pub fn learn_universal_templates_with_progress(
     // EMUsort: drop HDBSCAN outliers before clustering
     let kept = match outliers {
         Some(mcs) => {
-            let labels = execute_hdbscan_with_progress(client, &points, &HdbscanOptions::new(mcs), &mut |done, _| progress(1 + done, total));
+            let labels = execute_hdbscan_with_progress(client, &points, &HdbscanOptions::new(mcs), &mut |done, _| {
+                progress(1 + done, total)
+            });
             let inliers: Vec<u32> = (0..n as u32).filter(|&i| labels[i as usize] >= 0).collect();
             if inliers.len() >= opts.n_templates {
                 points.gather(client, &inliers)
@@ -238,13 +262,20 @@ pub fn learn_universal_templates_with_progress(
     let mut wtemp = match opts.clustering {
         TemplateClustering::KMeans => {
             let options = KMeansOptions { n_init: KMEANS_N_INIT, seed: opts.seed, ..Default::default() };
-            execute_kmeans_with_progress(client, &kept, opts.n_templates, &options, &mut |done, _| progress(offset + done, total)).centers
+            execute_kmeans_with_progress(client, &kept, opts.n_templates, &options, &mut |done, _| {
+                progress(offset + done, total)
+            })
+            .centers
         }
         TemplateClustering::EMeans => {
             let options = EMeansOptions { init: EMeansInit::PlusPlus, seed: opts.seed, ..Default::default() };
             // Its epochs fill the steps the k-means restarts would
             let steps = KMEANS_N_INIT as u64;
-            execute_emeans_with_progress(client, &kept, opts.n_templates, &options, &mut |done, of| progress(offset + done * steps / of.max(1), total)).kmeans.centers
+            execute_emeans_with_progress(client, &kept, opts.n_templates, &options, &mut |done, of| {
+                progress(offset + done * steps / of.max(1), total)
+            })
+            .kmeans
+            .centers
         }
     };
     for row in wtemp.chunks_exact_mut(nt) {
@@ -312,6 +343,15 @@ mod tests {
         assert_eq!(clips[7], -12.0, "peak at nt0min");
         // A second threshold adds nothing new for the same peak
         let mut again = Vec::new();
-        assert_eq!(extract_clips(&x, channels, samples, &ClipOptions { nt, nt0min: 7, thresholds: vec![6.0, 9.0] }, &mut again), 1);
+        assert_eq!(
+            extract_clips(
+                &x,
+                channels,
+                samples,
+                &ClipOptions { nt, nt0min: 7, thresholds: vec![6.0, 9.0] },
+                &mut again
+            ),
+            1
+        );
     }
 }

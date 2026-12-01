@@ -18,28 +18,30 @@
 //! Spike samples are in the delay-aligned frame (the reference channel's time), as upstream.
 
 use cubecl::prelude::Client;
+use cubecl::server::Handle;
+use dspk_core::progress::Stages;
+use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::core::buffer;
 use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
-use dspk_core::progress::Stages;
-use cubecl::server::Handle;
-use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::core::{SortingOutput, WaveformTemplate};
+use dspk_synapse::io::probe::SensorLayout;
 
+use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
 use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
 use dspk_synapse::sorter::windows::{DeviceWindows, WindowAligner};
-use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
 
-use super::clustering::{cluster_spikes, SpikeClusters};
-use crate::clustering::merges::global_merges;
-use super::learned::{learned_templates, LearnedTemplates};
-use super::matching::TemplateMatcher;
-use super::detect::{TemplateCentres, UniversalDetector, UniversalSpike};
-use super::templates::{extract_clips, learn_universal_templates_with_progress, LearnOptions, UniversalTemplates, MAX_CLIPS};
 use super::Kilosort4Config;
+use super::clustering::{SpikeClusters, cluster_spikes};
+use super::detect::{TemplateCentres, UniversalDetector, UniversalSpike};
+use super::learned::{LearnedTemplates, learned_templates};
+use super::matching::TemplateMatcher;
+use super::templates::{
+    LearnOptions, MAX_CLIPS, UniversalTemplates, extract_clips, learn_universal_templates_with_progress,
+};
+use crate::clustering::merges::global_merges;
 use crate::delays::{ChannelAligner, ChannelDelayEstimator};
 
 /// Butterworth order of the band-pass (per edge): Kilosort4's high-pass order.
@@ -229,8 +231,12 @@ impl Kilosort4Result {
     pub fn sorter_result(&self) -> SorterResult {
         let (clusters, n_centres) = (&self.clusters, self.centre_positions.len());
         let (nt, n_pcs, channels, n_units) = (self.templates.nt, clusters.n_pcs, clusters.channels, clusters.n_units);
-        let kept: Vec<(&UniversalSpike, u32)> =
-            self.spikes.iter().zip(clusters.labels.iter().copied()).filter(|(s, u)| s.centre < n_centres && (*u as usize) < n_units).collect();
+        let kept: Vec<(&UniversalSpike, u32)> = self
+            .spikes
+            .iter()
+            .zip(clusters.labels.iter().copied())
+            .filter(|(s, u)| s.centre < n_centres && (*u as usize) < n_units)
+            .collect();
         let mut counts = vec![0usize; n_units];
         kept.iter().for_each(|(_, u)| counts[*u as usize] += 1);
         SorterResult {
@@ -259,10 +265,18 @@ impl Kilosort4Result {
 
     /// Unit `u`'s waveform: its mean features `[channels, n_pcs]` times `wPCA` (`[n_pcs, nt]`), on
     /// the channels with any feature; `None` when it covers none.
-    fn unit_waveform(&self, u: usize, nt: usize, n_pcs: usize, channels: usize, count: usize) -> Option<WaveformTemplate> {
+    fn unit_waveform(
+        &self,
+        u: usize,
+        nt: usize,
+        n_pcs: usize,
+        channels: usize,
+        count: usize,
+    ) -> Option<WaveformTemplate> {
         let feat = &self.clusters.templates[u * channels * n_pcs..(u + 1) * channels * n_pcs];
         let wpca = &self.templates.wpca;
-        let covered: Vec<usize> = (0..channels).filter(|&ch| feat[ch * n_pcs..(ch + 1) * n_pcs].iter().any(|&v| v != 0.0)).collect();
+        let covered: Vec<usize> =
+            (0..channels).filter(|&ch| feat[ch * n_pcs..(ch + 1) * n_pcs].iter().any(|&v| v != 0.0)).collect();
         if covered.is_empty() {
             return None;
         }
@@ -326,8 +340,8 @@ fn fit_with_stages(
     let stride = learning_stride(ks.nskip);
     let fit_windows: Vec<HaloWindow> = fit_span.iter().step_by(stride).cloned().collect();
 
-    let workspace =
-        PipelineWorkspace::<f32>::new(client.clone(), filtering, channels, schedule.max_read_samples(), fs).map_err(filter_error)?;
+    let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering, channels, schedule.max_read_samples(), fs)
+        .map_err(filter_error)?;
     let mut device = DeviceWindows::new(source, workspace, None);
     let mut second_moment = SecondMomentAccumulator::<f32>::new(client, channels);
     let mut delays = plan.max_channel_delay.map(|max_lag| ChannelDelayEstimator::new(client, channels, max_lag));
@@ -346,15 +360,28 @@ fn fit_with_stages(
 
     let positions: Vec<[f32; 2]> = probe.sites().iter().map(|s| [s.position.x_um, s.position.y_um]).collect();
     let k = ks.whitening_range.min(channels);
-    let whitening =
-        SpatialWhitening::local_knn_from_covariance::<f32>(client, &second_moment.finish(), channels, &positions, k, WHITENING_EPSILON);
+    let whitening = SpatialWhitening::local_knn_from_covariance::<f32>(
+        client,
+        &second_moment.finish(),
+        channels,
+        &positions,
+        k,
+        WHITENING_EPSILON,
+    );
     stages.push(PipelineStage::SpatialWhitening(whitening.clone()));
     let channel_delays = delays.map(|est| {
         let (delays, reference) = est.delays();
         ChannelDelays { delays, reference }
     });
     let settings = FitSettings::of(plan, info);
-    Ok(FittedPreprocessing { settings, pipeline: Pipeline::with_stages(stages), whitening, channel_delays, schedule, halos })
+    Ok(FittedPreprocessing {
+        settings,
+        pipeline: Pipeline::with_stages(stages),
+        whitening,
+        channel_delays,
+        schedule,
+        halos,
+    })
 }
 
 /// Fits Kilosort4 preprocessing (high-pass Butterworth, optional CAR, local whitening) over the
@@ -376,7 +403,8 @@ fn predefined_templates(plan: &RunPlan) -> DspResult<UniversalTemplates> {
     #[cfg(feature = "hub")]
     {
         // Downloaded from upstream's location and checked by SHA-256 (dspk-hub catalog)
-        let path = dspk_hub::pull(dspk_hub::catalog::synapse::KILOSORT4_WTEMP).map_err(|e| DspError::Io(e.to_string()))?;
+        let path =
+            dspk_hub::pull(dspk_hub::catalog::synapse::KILOSORT4_WTEMP).map_err(|e| DspError::Io(e.to_string()))?;
         UniversalTemplates::from_npz(&path)
     }
     #[cfg(not(feature = "hub"))]
@@ -425,14 +453,14 @@ pub fn run_plan(
                 "the given preprocessing was fitted with {:?}, this run needs {:?}",
                 fitted.settings,
                 FitSettings::of(plan, info)
-            )))
+            )));
         }
         None => fit_with_stages(client, source, probe, plan, &stages)?,
     };
     let schedule = &fitted.schedule;
     let max_window = schedule.max_read_samples();
-    let workspace =
-        PipelineWorkspace::<f32>::new(client.clone(), fitted.pipeline.clone(), channels, max_window, fs).map_err(filter_error)?;
+    let workspace = PipelineWorkspace::<f32>::new(client.clone(), fitted.pipeline.clone(), channels, max_window, fs)
+        .map_err(filter_error)?;
     let aligner = fitted.channel_delays.as_ref().map(|d| ChannelAligner::new(client, d.delays.clone(), max_window));
     // Preprocessed (and delay-aligned) windows, on the device
     let mut device = DeviceWindows::new(source, workspace, aligner.map(|a| Box::new(a) as Box<dyn WindowAligner>));
@@ -442,14 +470,21 @@ pub fn run_plan(
     }
 
     // 2. Universal templates
-    let mut templates =
-        if ks.templates_from_data { learn_from_windows(client, &mut device, schedule, channels, plan, &stages, true)? } else { predefined_templates(plan)? };
+    let mut templates = if ks.templates_from_data {
+        learn_from_windows(client, &mut device, schedule, channels, plan, &stages, true)?
+    } else {
+        predefined_templates(plan)?
+    };
     if templates.nt != ks.nt {
-        return Err(DspError::InvalidConfig(format!("universal templates have nt = {}, the config nt = {}", templates.nt, ks.nt)));
+        return Err(DspError::InvalidConfig(format!(
+            "universal templates have nt = {}, the config nt = {}",
+            templates.nt, ks.nt
+        )));
     }
 
     let centres = TemplateCentres::new(probe, &ks.centres)?;
-    let mut detector = UniversalDetector::new(client, channels, max_window, &centres, &templates, ks.th_universal, ks.nt0min())?;
+    let mut detector =
+        UniversalDetector::new(client, channels, max_window, &centres, &templates, ks.th_universal, ks.nt0min())?;
     let windows = schedule.len() as u64;
 
     // 2b. Drift: universal-template spikes of every window, their depths and amplitudes, give each
@@ -462,7 +497,11 @@ pub fn run_plan(
         device.for_each_while(schedule.windows(), |window, prepared| {
             for spike in detector.detect_for_drift(prepared, window.read_len())? {
                 if window.remap_event(spike.sample).is_some() {
-                    drift_spikes.push(crate::drift::DriftSpike { batch: window.index, y_um: spike.y_um, amplitude: spike.amplitude });
+                    drift_spikes.push(crate::drift::DriftSpike {
+                        batch: window.index,
+                        y_um: spike.y_um,
+                        amplitude: spike.amplitude,
+                    });
                 }
             }
             seen += 1;
@@ -472,12 +511,26 @@ pub fn run_plan(
         let positions: Vec<[f32; 2]> = probe.sites().iter().map(|s| [s.position.x_um, s.position.y_um]).collect();
         let channel_y: Vec<f32> = positions.iter().map(|p| p[1]).collect();
         let model = crate::drift::estimate_drift(&drift_spikes, schedule.len(), &channel_y, ks.th_universal, &ks.drift);
-        device.push_aligner(Box::new(crate::drift::DriftCorrector::new(client, model.clone(), &positions, ks.drift.sig_interp_um, max_window)));
+        device.push_aligner(Box::new(crate::drift::DriftCorrector::new(
+            client,
+            model.clone(),
+            &positions,
+            ks.drift.sig_interp_um,
+            max_window,
+        )));
         // As upstream's second detection: the universal templates learned again, from the
         // drift-corrected windows
         if ks.templates_from_data {
             templates = learn_from_windows(client, &mut device, schedule, channels, plan, &stages, false)?;
-            detector = UniversalDetector::new(client, channels, max_window, &centres, &templates, ks.th_universal, ks.nt0min())?;
+            detector = UniversalDetector::new(
+                client,
+                channels,
+                max_window,
+                &centres,
+                &templates,
+                ks.th_universal,
+                ks.nt0min(),
+            )?;
         }
         Some(model)
     } else {
@@ -505,9 +558,17 @@ pub fn run_plan(
     seeded.graph.seed = plan.learn.seed;
     // The first clustering uses bimodality only (paper); the clustering of the matched spikes also
     // keeps halves with a refractory cross-correlogram together
-    let clusters = cluster_spikes(client, &spikes, &centres, probe, channels, templates.n_pcs, &seeded, None, &mut |done, total| {
-        stages.report(STAGE_CLUSTERING, done, total)
-    });
+    let clusters = cluster_spikes(
+        client,
+        &spikes,
+        &centres,
+        probe,
+        channels,
+        templates.n_pcs,
+        &seeded,
+        None,
+        &mut |done, total| stages.report(STAGE_CLUSTERING, done, total),
+    );
     // 5. Learned templates (aligned, near-duplicates merged)
     let learned = learned_templates(client, &clusters, &templates, &ks.template_merge);
     drop(detector);
@@ -517,7 +578,16 @@ pub fn run_plan(
     let (spikes, clusters, detected_spikes, first_clusters) = if learned.n == 0 {
         (spikes.clone(), clusters.clone(), spikes, clusters)
     } else {
-        let mut matcher = TemplateMatcher::new(client, &learned, &templates, &centres, max_window, ks.th_learned, ks.nt0min(), ks.max_peels)?;
+        let mut matcher = TemplateMatcher::new(
+            client,
+            &learned,
+            &templates,
+            &centres,
+            max_window,
+            ks.th_learned,
+            ks.nt0min(),
+            ks.max_peels,
+        )?;
         let mut matched = Vec::new();
         let mut done = 0u64;
         stages.report(STAGE_MATCHING, 0, windows);
@@ -533,9 +603,17 @@ pub fn run_plan(
             Ok(true)
         })?;
         drop(matcher);
-        let reclustered = cluster_spikes(client, &matched, &centres, probe, channels, templates.n_pcs, &seeded, Some(fs), &mut |d, total| {
-            stages.report(STAGE_RECLUSTERING, d, total)
-        });
+        let reclustered = cluster_spikes(
+            client,
+            &matched,
+            &centres,
+            probe,
+            channels,
+            templates.n_pcs,
+            &seeded,
+            Some(fs),
+            &mut |d, total| stages.report(STAGE_RECLUSTERING, d, total),
+        );
         (matched, reclustered, spikes, clusters)
     };
 
@@ -583,7 +661,6 @@ pub fn run_plan(
         device: dspk_core::compute::tune::tune_id(client),
     })
 }
-
 
 /// Universal templates learned from the clips of `device`'s windows: every `nskip`-th window, more
 /// if too few clips (`report`: progress as the clips and templates stages; off when learning again
@@ -644,7 +721,9 @@ fn learn_from_windows(
     if scanned < reported_total {
         say(STAGE_CLIPS, scanned, scanned);
     }
-    learn_universal_templates_with_progress(client, &clips, ks.nt, &plan.learn, &mut |done, total| say(STAGE_TEMPLATES, done, total))
+    learn_universal_templates_with_progress(client, &clips, ks.nt, &plan.learn, &mut |done, total| {
+        say(STAGE_TEMPLATES, done, total)
+    })
 }
 
 /// The filter chain of `ks`: its three switches, in this order: common average reference,
@@ -696,21 +775,25 @@ fn duplicate_mask(spikes: &[UniversalSpike], labels: &[u32], window: u64) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
     use dspk_core::SampleFormat;
+    use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     /// Each sorter's defaults give its chain; every switch off gives none; an edge past Nyquist is
     /// an error, not dropped.
     #[test]
     fn filter_switches_build_the_chain() {
-        let band = |low, high| PipelineStage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Bandpass(low, high)));
+        let band =
+            |low, high| PipelineStage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Bandpass(low, high)));
         let open = Kilosort4Config { bandpass_high_hz: None, ..Default::default() };
         assert_eq!(
             filter_stages(&open)[1],
             PipelineStage::Filter(FilterSpec::butterworth(BANDPASS_ORDER, FilterBand::Highpass(300.0))),
             "no upper edge: a high-pass"
         );
-        assert_eq!(filter_stages(&Kilosort4Config::default()), vec![PipelineStage::CommonAverageReference, band(300.0, 6000.0)]);
+        assert_eq!(
+            filter_stages(&Kilosort4Config::default()),
+            vec![PipelineStage::CommonAverageReference, band(300.0, 6000.0)]
+        );
         #[cfg(feature = "emusort")]
         {
             let emusort = crate::emusort::EmusortConfig::default().kilosort4();
@@ -726,7 +809,16 @@ mod tests {
 
     #[test]
     fn duplicates_are_close_spikes_of_one_unit() {
-        let spike = |sample: usize| UniversalSpike { sample, centre: 0, amplitude: 1.0, template: 0, size: 0, x_um: 0.0, y_um: 0.0, features: Vec::new() };
+        let spike = |sample: usize| UniversalSpike {
+            sample,
+            centre: 0,
+            amplitude: 1.0,
+            template: 0,
+            size: 0,
+            x_um: 0.0,
+            y_um: 0.0,
+            features: Vec::new(),
+        };
         // Unit 0: 100, 105 (duplicate), 109 (9 after the kept 100: duplicate), 200; unit 1: 104
         let spikes: Vec<UniversalSpike> = [105, 100, 104, 200, 109].into_iter().map(spike).collect();
         let labels = [0u32, 0, 1, 0, 0];
@@ -751,7 +843,8 @@ mod tests {
             let mut values = vec![0.0f32; channels * n];
             rec.read(&(0..channels).collect::<Vec<_>>(), 0..n as u64, &mut values).unwrap();
             let offsets: Vec<f32> = (0..channels).map(|c| -300.0 + 20.0 * c as f32).collect();
-            let data = values.iter().enumerate().map(|(i, v)| ((v - offsets[i / n]) / I16_GAIN).round() as i16).collect();
+            let data =
+                values.iter().enumerate().map(|(i, v)| ((v - offsets[i / n]) / I16_GAIN).round() as i16).collect();
             let mut info = dspk_core::RecordingInfo::new(
                 "i16",
                 channels,
@@ -813,13 +906,29 @@ mod tests {
     #[cfg(feature = "ks4")]
     #[test]
     fn stored_upload_matches_f32_upload() {
-        let synthetic = SyntheticRecording::new(SyntheticParams { channels: 4, duration_sec: 1.0, sample_rate_hz: 30_000.0, ..Default::default() })
-            .expect("synthetic recording");
+        let synthetic = SyntheticRecording::new(SyntheticParams {
+            channels: 4,
+            duration_sec: 1.0,
+            sample_rate_hz: 30_000.0,
+            ..Default::default()
+        })
+        .expect("synthetic recording");
         let rec = I16Recording::from(&synthetic);
         assert!(F32Only(&rec).read_stored(&[0], 0..1, &mut [0u8; 2]).is_err(), "the wrapper has no stored reads");
-        let probe = SensorLayout::from_channel_arrays("4ch", &[0, 1, 2, 3], &[[0.0, 0.0], [0.0, 25.0], [0.0, 50.0], [0.0, 75.0]], &[0, 0, 0, 0])
-            .expect("probe layout");
-        let config = Kilosort4Config { batch_size: 1000, nskip: 1, whitening_range: 4, th_single_ch: vec![4.0], ..Default::default() };
+        let probe = SensorLayout::from_channel_arrays(
+            "4ch",
+            &[0, 1, 2, 3],
+            &[[0.0, 0.0], [0.0, 25.0], [0.0, 50.0], [0.0, 75.0]],
+            &[0, 0, 0, 0],
+        )
+        .expect("probe layout");
+        let config = Kilosort4Config {
+            batch_size: 1000,
+            nskip: 1,
+            whitening_range: 4,
+            th_single_ch: vec![4.0],
+            ..Default::default()
+        };
 
         struct Task<'a>(&'a dyn RecordingSource, &'a SensorLayout, &'a Kilosort4Config);
         impl ComputeTask for Task<'_> {
@@ -840,11 +949,27 @@ mod tests {
     #[cfg(feature = "ks4")]
     #[test]
     fn kilosort4_runs_on_synthetic_recording() {
-        let rec = SyntheticRecording::new(SyntheticParams { channels: 4, duration_sec: 1.0, sample_rate_hz: 30_000.0, ..Default::default() })
-            .expect("synthetic recording");
-        let probe = SensorLayout::from_channel_arrays("4ch", &[0, 1, 2, 3], &[[0.0, 0.0], [0.0, 25.0], [0.0, 50.0], [0.0, 75.0]], &[0, 0, 0, 0])
-            .expect("probe layout");
-        let config = Kilosort4Config { batch_size: 1000, nskip: 1, whitening_range: 4, th_single_ch: vec![4.0], ..Default::default() };
+        let rec = SyntheticRecording::new(SyntheticParams {
+            channels: 4,
+            duration_sec: 1.0,
+            sample_rate_hz: 30_000.0,
+            ..Default::default()
+        })
+        .expect("synthetic recording");
+        let probe = SensorLayout::from_channel_arrays(
+            "4ch",
+            &[0, 1, 2, 3],
+            &[[0.0, 0.0], [0.0, 25.0], [0.0, 50.0], [0.0, 75.0]],
+            &[0, 0, 0, 0],
+        )
+        .expect("probe layout");
+        let config = Kilosort4Config {
+            batch_size: 1000,
+            nskip: 1,
+            whitening_range: 4,
+            th_single_ch: vec![4.0],
+            ..Default::default()
+        };
 
         struct Task<'a>(&'a dyn RecordingSource, &'a SensorLayout, &'a Kilosort4Config);
         impl ComputeTask for Task<'_> {
@@ -855,7 +980,10 @@ mod tests {
         }
 
         if let Ok(target) = ComputeTarget::from_env() {
-            let res = target.run(Task(&rec, &probe, &config)).expect("compute target should run").expect("runner should succeed");
+            let res = target
+                .run(Task(&rec, &probe, &config))
+                .expect("compute target should run")
+                .expect("runner should succeed");
             assert!(res.fitted.schedule.len() > 0);
             assert!(res.fitted.channel_delays.is_none());
             let sorting = res.to_sorting_output(Some(probe.clone()));

@@ -38,8 +38,18 @@ pub fn run(args: &OpenArgs) -> anyhow::Result<()> {
     println!("Samples:       {} per channel", info.samples);
     println!("Sample rate:   {} Hz", info.sample_rate_hz());
     println!("Duration:      {:.1} s ({:.2} h)", info.duration_sec(), info.duration_sec() / S_PER_HOUR);
-    println!("Stored as:     {:?}, {:?} ({:.2} GB uncompressed)", info.format, info.order, info.data_bytes() as f64 / BYTES_PER_GB);
-    let first: Vec<String> = info.channels.iter().take(LISTED_CHANNELS).map(|c| format!("{} ({:.4} {} per step)", c.name, c.gain, c.unit.symbol())).collect();
+    println!(
+        "Stored as:     {:?}, {:?} ({:.2} GB uncompressed)",
+        info.format,
+        info.order,
+        info.data_bytes() as f64 / BYTES_PER_GB
+    );
+    let first: Vec<String> = info
+        .channels
+        .iter()
+        .take(LISTED_CHANNELS)
+        .map(|c| format!("{} ({:.4} {} per step)", c.name, c.gain, c.unit.symbol()))
+        .collect();
     println!("Channels:      {} ... {}", first.join(", "), info.channels.last().map_or("", |c| c.name.as_str()));
     let source = dspk_synapse::io::sources(path)?;
     let probe = match dspk_io::default_source(&source) {

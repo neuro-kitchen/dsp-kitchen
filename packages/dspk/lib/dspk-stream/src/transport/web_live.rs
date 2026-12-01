@@ -22,12 +22,12 @@ use std::sync::{Arc, Mutex};
 use futures_util::{SinkExt, StreamExt};
 use prost::Message as _;
 use tokio::task::AbortHandle;
-use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message;
 
-use super::web::{identify, web_error, State, HELLO_TIMEOUT};
+use super::web::{HELLO_TIMEOUT, State, identify, web_error};
 use crate::error::{StreamError, StreamResult};
-use crate::live::{dispatch, wire, Caller, Followup, Pushed, PROTOCOL_VERSION};
+use crate::live::{Caller, Followup, PROTOCOL_VERSION, Pushed, dispatch, wire};
 use crate::pair::Permission;
 
 pub const KIND_RESPONSE: u8 = 0;
@@ -62,8 +62,17 @@ where
         Err(_) => return Err(StreamError::protocol("the page did not say who it is")),
     };
     let caller = Caller { name: peer.name.clone(), may_control: peer.permission == Permission::Control };
-    let permission = if caller.may_control { crate::protocol::wire::Permission::Control } else { crate::protocol::wire::Permission::Read };
-    let welcome = wire::DeviceWelcome { protocol_version: PROTOCOL_VERSION, device: Some(device.info()), client_name: caller.name.clone(), permission: permission as i32 };
+    let permission = if caller.may_control {
+        crate::protocol::wire::Permission::Control
+    } else {
+        crate::protocol::wire::Permission::Read
+    };
+    let welcome = wire::DeviceWelcome {
+        protocol_version: PROTOCOL_VERSION,
+        device: Some(device.info()),
+        client_name: caller.name.clone(),
+        permission: permission as i32,
+    };
     socket.send(Message::binary(frame(KIND_EVENT, 0, &welcome))).await.map_err(web_error)?;
     {
         let (device, caller) = (device.clone(), caller.clone());
@@ -116,20 +125,36 @@ where
         };
         let (device, caller, out, pumps) = (device.clone(), caller.clone(), out.clone(), pumps.clone());
         tokio::spawn(async move {
-            let Ok((response, followup)) = tokio::task::spawn_blocking(move || dispatch(device.as_ref(), &caller, request)).await else { return };
+            let Ok((response, followup)) =
+                tokio::task::spawn_blocking(move || dispatch(device.as_ref(), &caller, request)).await
+            else {
+                return;
+            };
             match followup {
                 Followup::None => {}
                 Followup::Unsubscribe { taps, plot_keys } => {
                     let mut pumps = pumps.lock().unwrap_or_else(|e| e.into_inner());
-                    for key in taps.iter().map(|t| format!("tap:{t}")).chain(plot_keys.iter().map(|k| format!("plot:{k}"))) {
+                    for key in
+                        taps.iter().map(|t| format!("tap:{t}")).chain(plot_keys.iter().map(|k| format!("plot:{k}")))
+                    {
                         if let Some(p) = pumps.remove(&key) {
                             p.abort();
                         }
                     }
                 }
                 Followup::Subscribe(sub) => {
-                    let key = if sub.plot_key != 0 { format!("plot:{}", sub.plot_key) } else { format!("tap:{}", sub.info.name) };
-                    let _ = out.send(frame(KIND_TAP_OPENED, id, &wire::TapOpened { tap: id, info: Some(sub.info.clone()), plot_key: sub.plot_key })).await;
+                    let key = if sub.plot_key != 0 {
+                        format!("plot:{}", sub.plot_key)
+                    } else {
+                        format!("tap:{}", sub.info.name)
+                    };
+                    let _ = out
+                        .send(frame(
+                            KIND_TAP_OPENED,
+                            id,
+                            &wire::TapOpened { tap: id, info: Some(sub.info.clone()), plot_key: sub.plot_key },
+                        ))
+                        .await;
                     let (mut frames, o) = (sub.frames, out.clone());
                     let pump = tokio::spawn(async move {
                         while let Some(pushed) = frames.recv().await {
@@ -142,7 +167,8 @@ where
                             }
                         }
                     });
-                    if let Some(old) = pumps.lock().unwrap_or_else(|e| e.into_inner()).insert(key, pump.abort_handle()) {
+                    if let Some(old) = pumps.lock().unwrap_or_else(|e| e.into_inner()).insert(key, pump.abort_handle())
+                    {
                         old.abort();
                     }
                 }

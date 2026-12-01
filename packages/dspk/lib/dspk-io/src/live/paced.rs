@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use dspk_core::{DspResult, RecordingSource, SampleFormat};
 
-use super::{block_samples, encode_stored, sample_time_ns, unix_now_ns, LiveBlock, LiveEvent, LiveLayout, LiveSource};
+use super::{LiveBlock, LiveEvent, LiveLayout, LiveSource, block_samples, encode_stored, sample_time_ns, unix_now_ns};
 
 pub struct Paced {
     layout: LiveLayout,
@@ -34,7 +34,15 @@ impl Paced {
             }
         }
         let layout = LiveLayout { name: info.name.clone(), channels, sample_rate: info.sample_rate, format };
-        Self { block: block_samples(block_ms, info.sample_rate), layout, source, next: 0, looped, offset: 0, started: None }
+        Self {
+            block: block_samples(block_ms, info.sample_rate),
+            layout,
+            source,
+            next: 0,
+            looped,
+            offset: 0,
+            started: None,
+        }
     }
 
     /// Names the source (a device's configuration names it, not the file).

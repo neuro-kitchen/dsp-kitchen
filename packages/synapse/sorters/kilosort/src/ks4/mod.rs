@@ -3,8 +3,8 @@
 
 use dspk_synapse::provenance::{ArtifactSource, Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 
-use crate::runner::{run_plan, Kilosort4Result, RunPlan};
 use crate::Kilosort4Config;
+use crate::runner::{Kilosort4Result, RunPlan, run_plan};
 
 /// Paper, code and artifact of Kilosort4.
 pub fn kilosort4_provenance() -> Provenance {

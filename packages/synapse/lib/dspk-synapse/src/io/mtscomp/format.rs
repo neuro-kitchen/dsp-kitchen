@@ -5,8 +5,8 @@ use std::path::Path;
 use dspk_core::{DspResult, RecordingSource};
 
 use super::MtscompRecording;
-use dspk_io::core::sources::{require_main, single_source, SourceEntry};
 use dspk_io::core::Format;
+use dspk_io::core::sources::{SourceEntry, require_main, single_source};
 
 pub struct Mtscomp;
 

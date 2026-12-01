@@ -7,7 +7,7 @@
 
 use crate::ops::device::DeviceInput;
 use dspk_ops::filter::design::{DEFAULT_BUTTERWORTH_ORDER, DEFAULT_SETTLING_TOLERANCE};
-use dspk_ops::filter::{execute_filter, FilterDesign, FilterMode, FilterSpec, FilterStart, Sos};
+use dspk_ops::filter::{FilterDesign, FilterMode, FilterSpec, FilterStart, Sos, execute_filter};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::prelude::*;
@@ -16,19 +16,19 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use super::{band, design, filter_err, mode, sos_from_numpy, start};
 use crate::ops::device;
 
-
-
-
-
-
 fn sos_to_numpy<'py>(py: Python<'py>, sos: &Sos) -> Bound<'py, PyArray2<f64>> {
     let rows: Vec<f64> = sos.sections.iter().flat_map(|s| s.b.into_iter().chain(s.a)).collect();
     Array2::from_shape_vec((sos.len(), 6), rows).expect("6 coefficients per section").into_pyarray(py)
 }
 
-
 /// Filters `data` `(channels, samples)` with `spec` on `runtime` (see `dspk.runtime`).
-fn run<'py>(py: Python<'py>, data: DeviceInput, spec: FilterSpec, sample_rate: f64, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+fn run<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    spec: FilterSpec,
+    sample_rate: f64,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
     spec.design(sample_rate).map_err(filter_err)?;
     device::run(py, data, runtime, move |client, input, output, channels, samples| {
         execute_filter::<f32>(client, input, output, channels, samples, sample_rate, &spec).map_err(|e| e.to_string())
@@ -42,8 +42,20 @@ fn run<'py>(py: Python<'py>, data: DeviceInput, spec: FilterSpec, sample_rate: f
 #[gen_stub_pyfunction(module = "dspk._native.ops.filter")]
 #[pyfunction]
 #[pyo3(signature = (band, cutoff, sample_rate, *, order=DEFAULT_BUTTERWORTH_ORDER, design="butterworth", ripple_db=None))]
-pub fn sos<'py>(py: Python<'py>, band: &str, cutoff: Vec<f64>, sample_rate: f64, order: usize, design: &str, ripple_db: Option<f64>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    let spec = FilterSpec { design: self::design(design, order, self::band(band, &cutoff)?, ripple_db)?, mode: FilterMode::default(), start: FilterStart::default() };
+pub fn sos<'py>(
+    py: Python<'py>,
+    band: &str,
+    cutoff: Vec<f64>,
+    sample_rate: f64,
+    order: usize,
+    design: &str,
+    ripple_db: Option<f64>,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let spec = FilterSpec {
+        design: self::design(design, order, self::band(band, &cutoff)?, ripple_db)?,
+        mode: FilterMode::default(),
+        start: FilterStart::default(),
+    };
     Ok(sos_to_numpy(py, &spec.design(sample_rate).map_err(filter_err)?))
 }
 
@@ -65,7 +77,11 @@ pub fn iir<'py>(
     start: &str,
     runtime: Option<&str>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let spec = FilterSpec { design: self::design(design, order, self::band(band, &cutoff)?, ripple_db)?, mode: self::mode(mode)?, start: self::start(start)? };
+    let spec = FilterSpec {
+        design: self::design(design, order, self::band(band, &cutoff)?, ripple_db)?,
+        mode: self::mode(mode)?,
+        start: self::start(start)?,
+    };
     run(py, data, spec, sample_rate, runtime)
 }
 
@@ -75,8 +91,21 @@ pub fn iir<'py>(
 #[pyfunction]
 #[pyo3(signature = (data, sample_rate, freq, q, *, mode="forward_backward", start="rest", runtime=None))]
 #[allow(clippy::too_many_arguments)]
-pub fn notch<'py>(py: Python<'py>, data: DeviceInput, sample_rate: f64, freq: f64, q: f64, mode: &str, start: &str, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let spec = FilterSpec { design: FilterDesign::Notch { freq_hz: freq, q }, mode: self::mode(mode)?, start: self::start(start)? };
+pub fn notch<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    sample_rate: f64,
+    freq: f64,
+    q: f64,
+    mode: &str,
+    start: &str,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    let spec = FilterSpec {
+        design: FilterDesign::Notch { freq_hz: freq, q },
+        mode: self::mode(mode)?,
+        start: self::start(start)?,
+    };
     run(py, data, spec, sample_rate, runtime)
 }
 
@@ -84,8 +113,19 @@ pub fn notch<'py>(py: Python<'py>, data: DeviceInput, sample_rate: f64, freq: f6
 #[gen_stub_pyfunction(module = "dspk._native.ops.filter")]
 #[pyfunction]
 #[pyo3(signature = (data, sos, *, mode="forward_backward", start="rest", runtime=None))]
-pub fn sosfilt<'py>(py: Python<'py>, data: DeviceInput, sos: PyReadonlyArray2<'_, f64>, mode: &str, start: &str, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let spec = FilterSpec { design: FilterDesign::Sos(sos_from_numpy(sos)?), mode: self::mode(mode)?, start: self::start(start)? };
+pub fn sosfilt<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    sos: PyReadonlyArray2<'_, f64>,
+    mode: &str,
+    start: &str,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    let spec = FilterSpec {
+        design: FilterDesign::Sos(sos_from_numpy(sos)?),
+        mode: self::mode(mode)?,
+        start: self::start(start)?,
+    };
     // Explicit sections are already designed for their sample rate; any positive rate passes
     run(py, data, spec, 1.0, runtime)
 }

@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 use dspk_app_core::ui::plot::canvas::Frame;
 use dspk_app_core::ui::theme::palette::Palette;
-use gpui_kit::component::{h_flex, ActiveTheme as _};
+use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    canvas, div, img, px, uniform_list, App, AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Render, RenderImage,
-    Styled as _, Task, Window,
+    App, AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    Pixels, Render, RenderImage, Styled as _, Task, Window, canvas, div, img, px, uniform_list,
 };
 
 use crate::plots;
@@ -66,7 +66,13 @@ impl TemplateGrid {
     }
 
     /// Shows `sorting`'s templates, `selected` framed.
-    pub fn set(&mut self, sorting: Option<Arc<SortingData>>, selected: Vec<usize>, palette: Palette, cx: &mut Context<Self>) {
+    pub fn set(
+        &mut self,
+        sorting: Option<Arc<SortingData>>,
+        selected: Vec<usize>,
+        palette: Palette,
+        cx: &mut Context<Self>,
+    ) {
         self.selected = selected;
         self.sorting = sorting.clone();
         self.palette = Some(palette);
@@ -88,7 +94,12 @@ impl TemplateGrid {
         self.ids = order.iter().map(|&u| sorting.units[u].info.unit_id).collect();
         self.order = order.clone();
         self.cols = cols;
-        let work = cx.background_spawn(async move { order.chunks(cols).filter_map(|row| plots::to_image(draw_row(&sorting, row, cols, &palette))).collect::<Vec<_>>() });
+        let work = cx.background_spawn(async move {
+            order
+                .chunks(cols)
+                .filter_map(|row| plots::to_image(draw_row(&sorting, row, cols, &palette)))
+                .collect::<Vec<_>>()
+        });
         self._work = Some(cx.spawn(async move |this, cx| {
             let rows = work.await;
             let _ = this.update(cx, |g, cx| {
@@ -114,7 +125,17 @@ fn draw_row(sorting: &SortingData, row: &[usize], cols: usize, palette: &Palette
     }
     for (k, &u) in row.iter().enumerate() {
         let tpl = &sorting.units[u].template;
-        plots::template_cell(&mut frame, k as u32 * cw, 0, cw, ch, &tpl[..tpl.len().min(ROWS_PER_CELL)], palette.unit(u), palette, SCALE);
+        plots::template_cell(
+            &mut frame,
+            k as u32 * cw,
+            0,
+            cw,
+            ch,
+            &tpl[..tpl.len().min(ROWS_PER_CELL)],
+            palette.unit(u),
+            palette,
+            SCALE,
+        );
     }
     frame
 }
@@ -135,7 +156,8 @@ impl Render for TemplateGrid {
             }
         }
         let cols = self.cols;
-        let (rows, order, ids, selected, on_select) = (self.rows.clone(), self.order.clone(), self.ids.clone(), self.selected.clone(), self.on_select.clone());
+        let (rows, order, ids, selected, on_select) =
+            (self.rows.clone(), self.order.clone(), self.ids.clone(), self.selected.clone(), self.on_select.clone());
         let n_rows = if rows.is_empty() { 0 } else { order.len().div_ceil(cols) };
         let cell = self.bounds.clone();
         let list = uniform_list("template-rows", n_rows, move |range, _, _| {
@@ -160,15 +182,29 @@ impl Render for TemplateGrid {
                                 on_select(u, add, window, cx);
                             }
                         })
-                        .children(image.map(|i| img(i).absolute().top_0().left_0().w(px(cols as f32 * CELL_W)).h(px(CELL_H - LABEL_H))))
-                        .child(
-                            h_flex().absolute().left_0().bottom_0().h(px(LABEL_H)).children(unit_ids.iter().zip(&units).map(|(id, u)| {
+                        .children(image.map(|i| {
+                            img(i).absolute().top_0().left_0().w(px(cols as f32 * CELL_W)).h(px(CELL_H - LABEL_H))
+                        }))
+                        .child(h_flex().absolute().left_0().bottom_0().h(px(LABEL_H)).children(
+                            unit_ids.iter().zip(&units).map(|(id, u)| {
                                 let on = selected.contains(u);
-                                div().w(px(CELL_W)).text_xs().text_center().text_color(if on { fg } else { muted }).child(format!("Unit {id}"))
-                            })),
-                        )
+                                div()
+                                    .w(px(CELL_W))
+                                    .text_xs()
+                                    .text_center()
+                                    .text_color(if on { fg } else { muted })
+                                    .child(format!("Unit {id}"))
+                            }),
+                        ))
                         .children(units.iter().enumerate().filter(|(_, u)| selected.contains(u)).map(|(k, _)| {
-                            div().absolute().top_0().left(px(k as f32 * CELL_W)).w(px(CELL_W)).h(px(CELL_H)).bg(frame.opacity(0.16)).rounded_sm()
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left(px(k as f32 * CELL_W))
+                                .w(px(CELL_W))
+                                .h(px(CELL_H))
+                                .bg(frame.opacity(0.16))
+                                .rounded_sm()
                         }))
                 })
                 .collect()
@@ -181,6 +217,10 @@ impl Render for TemplateGrid {
             .size_full()
             .child(canvas(move |b, _, _| cell_paint.set(b), |_, _, _, _| {}).absolute().size_full())
             .child(list)
-            .when(self.rows.is_empty(), |d| d.child(div().absolute().top_0().left_0().p_3().text_xs().text_color(muted).child("Drawing the templates…")))
+            .when(self.rows.is_empty(), |d| {
+                d.child(
+                    div().absolute().top_0().left_0().p_3().text_xs().text_color(muted).child("Drawing the templates…"),
+                )
+            })
     }
 }

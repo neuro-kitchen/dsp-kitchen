@@ -6,7 +6,7 @@
 //! trial-averaged responses $\mu(t) \pm \text{SE}(t)$ ($\text{SE} = \text{SD} / \sqrt{N_{\text{trials}}}$)
 //! and per-channel MEP onset latency, peak-to-peak amplitude, RMS, and rectified AUC.
 
-use dspk_ops::math::{standard_error, RunningMoments};
+use dspk_ops::math::{RunningMoments, standard_error};
 use serde::{Deserialize, Serialize};
 
 /// Peri-Stimulus Time Histogram (PSTH) across $N$ stimulus trials.
@@ -73,7 +73,12 @@ impl Default for PsthOptions {
 
 /// Peri-Stimulus Time Histogram of a spike train around stimuli (both in samples at
 /// `sample_rate_hz`), with the across-trial standard error.
-pub fn compute_psth(spike_samples: &[u64], stimulus_samples: &[u64], sample_rate_hz: f64, options: &PsthOptions) -> PsthResult {
+pub fn compute_psth(
+    spike_samples: &[u64],
+    stimulus_samples: &[u64],
+    sample_rate_hz: f64,
+    options: &PsthOptions,
+) -> PsthResult {
     let to_s = |x: &[u64]| x.iter().map(|&s| s as f64 / sample_rate_hz).collect::<Vec<f64>>();
     psth_seconds(&to_s(spike_samples), &to_s(stimulus_samples), options.pre_ms, options.post_ms, options.bin_ms)
 }
@@ -92,7 +97,13 @@ pub struct AlignedRaster {
 /// [`AlignedRaster`] of a spike train around events (both in samples at `sample_rate_hz`); a
 /// spike near several events appears once per event. Trials in event order, spikes in time
 /// within each.
-pub fn compute_aligned_raster(spike_samples: &[u64], event_samples: &[u64], sample_rate_hz: f64, pre_ms: f64, post_ms: f64) -> AlignedRaster {
+pub fn compute_aligned_raster(
+    spike_samples: &[u64],
+    event_samples: &[u64],
+    sample_rate_hz: f64,
+    pre_ms: f64,
+    post_ms: f64,
+) -> AlignedRaster {
     let mut spikes = spike_samples.to_vec();
     spikes.sort_unstable();
     let to_samples = |ms: f64| (ms * 1e-3 * sample_rate_hz).ceil().max(0.0) as u64;
@@ -127,9 +138,7 @@ fn psth_seconds(
     let dt_sec = dt_ms * 1e-3;
     let n_trials = stim_times_sec.len();
 
-    let time_bins_ms: Vec<f64> = (0..num_bins)
-        .map(|b| -pre_ms + (b as f64 + 0.5) * dt_ms)
-        .collect();
+    let time_bins_ms: Vec<f64> = (0..num_bins).map(|b| -pre_ms + (b as f64 + 0.5) * dt_ms).collect();
 
     if n_trials == 0 {
         return PsthResult {
@@ -185,13 +194,7 @@ fn psth_seconds(
         }
     }
 
-    PsthResult {
-        time_bins_ms,
-        mean_rate_hz,
-        se_rate_hz,
-        num_trials: n_trials,
-        bin_width_ms: dt_ms,
-    }
+    PsthResult { time_bins_ms, mean_rate_hz, se_rate_hz, num_trials: n_trials, bin_width_ms: dt_ms }
 }
 
 /// Narrowest PSTH bin (ms).
@@ -218,9 +221,7 @@ pub fn compute_stimulus_triggered_average(
     assert_eq!(data.len(), channels * samples);
     let win_len = pre_samples + post_samples;
     let dt_ms = 1e3 / sample_rate_hz.max(1.0);
-    let time_ms: Vec<f64> = (0..win_len)
-        .map(|i| (i as isize - pre_samples as isize) as f64 * dt_ms)
-        .collect();
+    let time_ms: Vec<f64> = (0..win_len).map(|i| (i as isize - pre_samples as isize) as f64 * dt_ms).collect();
 
     let valid_stims: Vec<usize> = stim_samples
         .iter()
@@ -253,7 +254,8 @@ pub fn compute_stimulus_triggered_average(
     for &s0 in &valid_stims {
         let start = s0 - pre_samples;
         for ch in 0..channels {
-            trial[ch * win_len..(ch + 1) * win_len].copy_from_slice(&data[ch * samples + start..ch * samples + start + win_len]);
+            trial[ch * win_len..(ch + 1) * win_len]
+                .copy_from_slice(&data[ch * samples + start..ch * samples + start + win_len]);
         }
         moments.push(&trial);
     }
@@ -291,24 +293,25 @@ pub struct MepOptions {
 
 impl Default for MepOptions {
     fn default() -> Self {
-        Self { response_start_ms: DEFAULT_MEP_RESPONSE_START_MS, response_end_ms: DEFAULT_MEP_RESPONSE_END_MS, threshold_sigma: DEFAULT_MEP_THRESHOLD_SIGMA }
+        Self {
+            response_start_ms: DEFAULT_MEP_RESPONSE_START_MS,
+            response_end_ms: DEFAULT_MEP_RESPONSE_END_MS,
+            threshold_sigma: DEFAULT_MEP_THRESHOLD_SIGMA,
+        }
     }
 }
 
 /// Quantifies per-channel Motor Evoked Potential (MEP) onset latency, peak-to-peak amplitude,
 /// RMS, and rectified AUC from a [`StimulusTriggeredAverage`] within `[response_start_ms, response_end_ms]`.
 pub fn quantify_mep(sta: &StimulusTriggeredAverage, options: &MepOptions) -> Vec<MepMetrics> {
-    let (response_start_ms, response_end_ms, threshold_sigma) = (options.response_start_ms, options.response_end_ms, options.threshold_sigma);
+    let (response_start_ms, response_end_ms, threshold_sigma) =
+        (options.response_start_ms, options.response_end_ms, options.threshold_sigma);
     let win_len = sta.num_samples;
     if win_len == 0 || sta.num_channels == 0 {
         return Vec::new();
     }
 
-    let dt_ms = if win_len >= 2 {
-        (sta.time_ms[1] - sta.time_ms[0]).abs() as f32
-    } else {
-        1.0
-    };
+    let dt_ms = if win_len >= 2 { (sta.time_ms[1] - sta.time_ms[0]).abs() as f32 } else { 1.0 };
 
     let mut out = Vec::with_capacity(sta.num_channels);
     for ch in 0..sta.num_channels {
@@ -358,11 +361,7 @@ pub fn quantify_mep(sta: &StimulusTriggeredAverage, options: &MepOptions) -> Vec
         }
 
         let (ptp, rms, auc) = if resp_count > 0 {
-            (
-                (max_v - min_v).max(0.0),
-                (sum_sq / (resp_count as f32)).sqrt(),
-                rect_sum * dt_ms,
-            )
+            ((max_v - min_v).max(0.0), (sum_sq / (resp_count as f32)).sqrt(), rect_sum * dt_ms)
         } else {
             // Empty response window: undefined
             (f32::NAN, f32::NAN, f32::NAN)
@@ -414,7 +413,8 @@ mod tests {
         // Since all 4 trials are identical, SE should be 0.0 everywhere
         assert!(sta.se_uv.iter().all(|&v| v.abs() < 1e-5));
 
-        let meps = quantify_mep(&sta, &MepOptions { response_start_ms: 5.0, response_end_ms: 35.0, threshold_sigma: 3.0 });
+        let meps =
+            quantify_mep(&sta, &MepOptions { response_start_ms: 5.0, response_end_ms: 35.0, threshold_sigma: 3.0 });
         assert_eq!(meps.len(), 1);
         assert!((meps[0].onset_latency_ms - 12.0).abs() < 0.6, "latency={}", meps[0].onset_latency_ms);
         assert!((meps[0].peak_to_peak_uv - 350.0).abs() < 1.0, "ptp={}", meps[0].peak_to_peak_uv);

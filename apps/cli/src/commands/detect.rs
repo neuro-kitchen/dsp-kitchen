@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 use std::time::Instant;
 
 use clap::{Args, ValueEnum};
-use dspk_ops::{Pipeline, PipelineStage};
 use dspk_core::ComputeTarget;
+use dspk_ops::{Pipeline, PipelineStage};
 use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector};
 use dspk_synapse::{DistanceRule, SpikePolarity};
 
@@ -136,14 +136,10 @@ pub fn run(target: ComputeTarget, args: &DetectArgs) -> anyhow::Result<()> {
     let info = opened.source.info();
     let pipeline = args.pipeline();
     pipeline.validate(info.sample_rate_hz())?;
-    println!(
-        "Detecting in {} channels × {:.1} s on {}",
-        info.channel_count(),
-        info.duration_sec(),
-        target.name()
-    );
+    println!("Detecting in {} channels × {:.1} s on {}", info.channel_count(), info.duration_sec(), target.name());
     let t = Instant::now();
-    let result = StreamingDetector::new(args.config()).run_with(target, opened.source.as_ref(), &pipeline, &opened.probe)?;
+    let result =
+        StreamingDetector::new(args.config()).run_with(target, opened.source.as_ref(), &pipeline, &opened.probe)?;
     println!("{} spikes in {:.1} s", result.total_dedup_spikes, t.elapsed().as_secs_f64());
     args.output.save(&result.to_sorting_output(SORTER_NAME, Some(opened.probe)))
 }

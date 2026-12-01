@@ -19,7 +19,10 @@ pub async fn write_message(stream: &mut quinn::SendStream, message: &impl Messag
 
 /// Reads the next message. `Ok(None)` when the stream ended cleanly before a message; an error
 /// when it ended inside one or the length exceeds `max_bytes` (checked before allocating).
-pub async fn read_message<M: Message + Default>(stream: &mut quinn::RecvStream, max_bytes: usize) -> StreamResult<Option<M>> {
+pub async fn read_message<M: Message + Default>(
+    stream: &mut quinn::RecvStream,
+    max_bytes: usize,
+) -> StreamResult<Option<M>> {
     let mut prefix = [0u8; LENGTH_PREFIX_BYTES];
     match stream.read_exact(&mut prefix).await {
         Ok(()) => {}

@@ -147,11 +147,7 @@ impl Sos {
             .iter()
             .map(|s| {
                 let r = s.pole_radius();
-                if r < NEGLIGIBLE_POLE_RADIUS {
-                    2
-                } else {
-                    (tol.ln() / r.ln()).ceil().max(2.0) as usize
-                }
+                if r < NEGLIGIBLE_POLE_RADIUS { 2 } else { (tol.ln() / r.ln()).ceil().max(2.0) as usize }
             })
             .sum()
     }

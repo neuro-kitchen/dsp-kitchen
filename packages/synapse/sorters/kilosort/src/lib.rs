@@ -26,26 +26,26 @@ pub mod matching;
 pub mod runner;
 pub mod templates;
 
-pub use clustering::{cluster_spikes, ClusteringOptions, SpikeClusters};
-pub use matching::{TemplateMatcher, MAX_PEELS};
-pub use clustering::merges::{global_merges, GlobalMergeOptions, MergedClusters};
-pub use learned::{learned_templates, LearnedTemplates, TemplateMergeOptions};
+pub use clustering::merges::{GlobalMergeOptions, MergedClusters, global_merges};
+pub use clustering::{ClusteringOptions, SpikeClusters, cluster_spikes};
+pub use detect::{CentreOptions, TemplateCentres, UniversalDetector, UniversalSpike, detect_universal};
+pub use drift::{DriftCorrector, DriftModel, DriftOptions, DriftSpike, estimate_drift};
 #[cfg(feature = "emusort")]
 pub use emusort::{Emusort, EmusortConfig};
 #[cfg(feature = "ks4")]
-pub use ks4::{kilosort4_provenance, Kilosort4};
-pub use drift::{estimate_drift, DriftCorrector, DriftModel, DriftOptions, DriftSpike};
-pub use detect::{detect_universal, CentreOptions, TemplateCentres, UniversalDetector, UniversalSpike};
+pub use ks4::{Kilosort4, kilosort4_provenance};
+pub use learned::{LearnedTemplates, TemplateMergeOptions, learned_templates};
+pub use matching::{MAX_PEELS, TemplateMatcher};
 pub use runner::{
-    fit_kilosort4_preprocessing, fit_preprocessing, run_plan, ChannelDelays, FitSettings, FittedPreprocessing, Kilosort4Result,
-    RunPlan,
+    ChannelDelays, FitSettings, FittedPreprocessing, Kilosort4Result, RunPlan, fit_kilosort4_preprocessing,
+    fit_preprocessing, run_plan,
 };
 pub use templates::{
-    extract_clips, learn_universal_templates, learn_universal_templates_with_progress, ClipOptions, ClipScaling, LearnOptions, TemplateClustering, UniversalTemplates,
+    ClipOptions, ClipScaling, LearnOptions, TemplateClustering, UniversalTemplates, extract_clips,
+    learn_universal_templates, learn_universal_templates_with_progress,
 };
 
 use dspk_synapse::NeuralBand;
-
 
 /// Shortest waveform `nt_ms` can give (samples).
 const MIN_NT: usize = 3;
@@ -210,7 +210,6 @@ impl Kilosort4Config {
         }
     }
 }
-
 
 #[cfg(test)]
 mod config_tests {

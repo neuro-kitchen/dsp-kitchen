@@ -15,14 +15,16 @@
 
 pub mod envelope;
 pub mod pyramid;
+mod read;
 pub mod signal;
 pub mod view;
-mod read;
 
-pub use envelope::{min_max_decimate, min_max_decimate_into, Block, Columns};
+pub use envelope::{Block, Columns, min_max_decimate, min_max_decimate_into};
 #[cfg(feature = "device")]
-pub use envelope::{envelope_launch, envelope_launch_mapped, envelope_on_device, envelope_pairs, PointwiseMap};
-pub use pyramid::{cache_dir, drv_pyramid_path, new_uuid, pyramid_path, recording_uuid, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity, FILE_BASE, MEMORY_BASE};
-pub use signal::{LocalSignal, SignalBackend, StoredSignal, FILE_PYRAMID_MIN_BYTES};
-pub use view::{Envelope, View, RAW_BLOCK_VALUES};
-
+pub use envelope::{PointwiseMap, envelope_launch, envelope_launch_mapped, envelope_on_device, envelope_pairs};
+pub use pyramid::{
+    FILE_BASE, MEMORY_BASE, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity, cache_dir,
+    drv_pyramid_path, new_uuid, pyramid_path, recording_uuid,
+};
+pub use signal::{FILE_PYRAMID_MIN_BYTES, LocalSignal, SignalBackend, StoredSignal};
+pub use view::{Envelope, RAW_BLOCK_VALUES, View};

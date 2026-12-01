@@ -225,7 +225,14 @@ pub fn sos_block_scan_kernel<F: Float>(
 /// [`fn@read_extended_strided`] with [`EDGE_ODD`], lane by lane.
 #[cube]
 #[allow(unused_assignments)] // every branch assigns: a CubeCL `if` does not yield a vector
-fn read_odd_vector<F: Float, N: Size>(input: &[Vector<F, N>], g: usize, groups: usize, len: u32, pad: u32, j: u32) -> Vector<F, N> {
+fn read_odd_vector<F: Float, N: Size>(
+    input: &[Vector<F, N>],
+    g: usize,
+    groups: usize,
+    len: u32,
+    pad: u32,
+    j: u32,
+) -> Vector<F, N> {
     let last = len - 1u32;
     let two = Vector::<F, N>::new(F::new(2.0f32));
     let mut value = Vector::<F, N>::new(F::new(0.0f32));

@@ -3,7 +3,7 @@
 use cubecl::prelude::*;
 use dspk_core::compute::{ComputeTarget, ComputeTask};
 
-use crate::style::{paint, DIM, HEADING, OK, VALUE, WARN};
+use crate::style::{DIM, HEADING, OK, VALUE, WARN, paint};
 
 /// The device a runtime opens, described from its reported properties.
 struct Describe;
@@ -12,10 +12,8 @@ impl ComputeTask for Describe {
     type Output = String;
     fn run(self, client: Client) -> String {
         let hw = &client.properties().hardware;
-        let mut parts = vec![
-            format!("plane {}", hw.plane_size_max),
-            format!("≤ {} units per cube", hw.max_units_per_cube),
-        ];
+        let mut parts =
+            vec![format!("plane {}", hw.plane_size_max), format!("≤ {} units per cube", hw.max_units_per_cube)];
         parts.extend(hw.num_streaming_multiprocessors.map(|n| format!("{n} multiprocessors")));
         parts.extend(hw.num_cpu_cores.map(|n| format!("{n} cores")));
         format!("{} ({})", client.name(), parts.join(", "))
@@ -46,9 +44,17 @@ pub fn run() -> anyhow::Result<()> {
         match probe(target) {
             Ok(device) => {
                 usable.push(target);
-                anstream::println!("  {} {} {device}", paint(VALUE, format!("{:<5}", target.name())), paint(OK, "usable"));
+                anstream::println!(
+                    "  {} {} {device}",
+                    paint(VALUE, format!("{:<5}", target.name())),
+                    paint(OK, "usable")
+                );
             }
-            Err(why) => anstream::println!("  {} {} {why}", paint(VALUE, format!("{:<5}", target.name())), paint(WARN, "not usable:")),
+            Err(why) => anstream::println!(
+                "  {} {} {why}",
+                paint(VALUE, format!("{:<5}", target.name())),
+                paint(WARN, "not usable:")
+            ),
         }
     }
     if let Ok(selected) = ComputeTarget::from_env() {
@@ -71,7 +77,11 @@ pub fn run() -> anyhow::Result<()> {
     }
 
     #[cfg(feature = "hub")]
-    anstream::println!("{}  {}", paint(DIM, "Hub cache:"), paint(VALUE, dspk_hub::Hub::from_env_or_default().cache().root_dir().display()));
+    anstream::println!(
+        "{}  {}",
+        paint(DIM, "Hub cache:"),
+        paint(VALUE, dspk_hub::Hub::from_env_or_default().cache().root_dir().display())
+    );
     Ok(())
 }
 
@@ -83,7 +93,11 @@ fn probe(target: ComputeTarget) -> Result<String, String> {
     let hook = std::panic::take_hook();
     let seen = reason.clone();
     std::panic::set_hook(Box::new(move |info| {
-        let text = info.payload().downcast_ref::<String>().cloned().or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string()));
+        let text = info
+            .payload()
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string()));
         let mut slot = seen.lock().unwrap_or_else(|e| e.into_inner());
         // The first panic is the cause (the device thread's); later ones only report it
         if slot.is_none() {

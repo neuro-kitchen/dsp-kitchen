@@ -23,7 +23,7 @@
 
 use dspk_ops::linalg::symmetric_eigen_cpu;
 
-use crate::sorter::components::detection::exclusive::{locally_exclusive, Candidate};
+use crate::sorter::components::detection::exclusive::{Candidate, locally_exclusive};
 use crate::sorter::components::detection::matched::convolution_weights;
 use crate::sorter::components::templates::Templates;
 
@@ -107,7 +107,9 @@ pub fn fine_prototype(t: &Templates, nbefore: usize) -> Option<Vec<f32>> {
     let u = t.len().checked_sub(1)?;
     let chans: Vec<usize> = (0..m).filter(|&c| t.sparsity[u * m + c]).collect();
     // argmin over the sparse columns at nbefore (the first on ties)
-    let ch = *chans.iter().min_by(|&&a, &&b| t.data[(u * w + nbefore) * m + a].total_cmp(&t.data[(u * w + nbefore) * m + b]))?;
+    let ch = *chans
+        .iter()
+        .min_by(|&&a, &&b| t.data[(u * w + nbefore) * m + a].total_cmp(&t.data[(u * w + nbefore) * m + b]))?;
     let peak = t.data[(u * w + nbefore) * m + ch];
     if peak == 0.0 {
         return None;
@@ -120,12 +122,25 @@ pub fn fine_prototype(t: &Templates, nbefore: usize) -> Option<Vec<f32>> {
 impl FineFilter {
     /// The prototype normalised, `exponential_3d` weights at depth 50 µm; thresholds from
     /// `noise_mad` (the rows' MADs on random chunks, fitted elsewhere) × `detect_threshold`.
-    pub fn new(prototype: &[f32], nbefore: usize, positions: &[[f32; 2]], row_mad: &[f64], detect_threshold: f64) -> Self {
+    pub fn new(
+        prototype: &[f32],
+        nbefore: usize,
+        positions: &[[f32; 2]],
+        row_mad: &[f64],
+        detect_threshold: f64,
+    ) -> Self {
         let n = positions.len();
         let norm = prototype.iter().map(|v| (*v as f64).powi(2)).sum::<f64>().sqrt();
         let w = convolution_weights(positions, &[50.0], 2.5, None);
         let rows = (0..n)
-            .map(|t| (0..n).filter_map(|j| { let v = w[t * n + j]; (v != 0.0).then_some((j, v as f32)) }).collect())
+            .map(|t| {
+                (0..n)
+                    .filter_map(|j| {
+                        let v = w[t * n + j];
+                        (v != 0.0).then_some((j, v as f32))
+                    })
+                    .collect()
+            })
             .collect();
         Self {
             prototype: prototype.iter().map(|&v| (v as f64 / norm) as f32).collect(),
@@ -140,15 +155,28 @@ impl FineFilter {
     /// [`FineFilter::new`] with each row's noise measured on `chunks` (host `[channels, len]`
     /// buffers): the median absolute deviation (around the median, `/ 0.6745`) of the filtered rows
     /// over the chunks' valid correlations.
-    pub fn fit(prototype: &[f32], nbefore: usize, positions: &[[f32; 2]], chunks: &[(Vec<f32>, usize)], detect_threshold: f64) -> Self {
+    pub fn fit(
+        prototype: &[f32],
+        nbefore: usize,
+        positions: &[[f32; 2]],
+        chunks: &[(Vec<f32>, usize)],
+        detect_threshold: f64,
+    ) -> Self {
         let unfitted = Self::new(prototype, nbefore, positions, &vec![1.0; positions.len()], 1.0);
         let (m, l) = (positions.len(), unfitted.prototype.len());
         let mut rows: Vec<Vec<f32>> = vec![Vec::new(); m];
         for (x, len) in chunks {
             let valid = (len + 1).saturating_sub(l);
-            let corr: Vec<f32> = (0..m * valid).map(|e| { let (c, i) = (e / valid, e % valid); (0..l).map(|k| unfitted.prototype[k] * x[c * len + i + k]).sum() }).collect();
+            let corr: Vec<f32> = (0..m * valid)
+                .map(|e| {
+                    let (c, i) = (e / valid, e % valid);
+                    (0..l).map(|k| unfitted.prototype[k] * x[c * len + i + k]).sum()
+                })
+                .collect();
             for (t, row) in rows.iter_mut().enumerate() {
-                row.extend((0..valid).map(|i| unfitted.rows[t].iter().map(|&(c, wt)| wt * corr[c * valid + i]).sum::<f32>()));
+                row.extend(
+                    (0..valid).map(|i| unfitted.rows[t].iter().map(|&(c, wt)| wt * corr[c * valid + i]).sum::<f32>()),
+                );
             }
         }
         let mad: Vec<f64> = rows
@@ -177,7 +205,15 @@ fn median_f32(v: &mut [f32]) -> f64 {
 impl TdcPeeler {
     /// `templates`: dense `[k, width, channels]` with sparsity, `nbefore` samples before the peak;
     /// `noise`: per channel; `fine`: the fine detector (with `use_fine_detector`).
-    pub fn new(templates: Templates, nbefore: usize, positions: &[[f32; 2]], noise: &[f64], fs: f64, fine: Option<FineFilter>, opts: TdcPeelerOptions) -> Self {
+    pub fn new(
+        templates: Templates,
+        nbefore: usize,
+        positions: &[[f32; 2]],
+        noise: &[f64],
+        fs: f64,
+        fine: Option<FineFilter>,
+        opts: TdcPeelerOptions,
+    ) -> Self {
         let (k, w, m) = (templates.len(), templates.width, templates.channels);
         let nafter = w - nbefore;
         let ms = |v: f64| (v * fs / 1000.0) as usize;
@@ -186,11 +222,19 @@ impl TdcPeeler {
         let dist = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
         // Main channel: the deepest trough
         let main: Vec<usize> = (0..k)
-            .map(|u| (0..w * m).fold(0usize, |b, e| if templates.data[u * w * m + e] < templates.data[u * w * m + b] { e } else { b }) % m)
+            .map(|u| {
+                (0..w * m).fold(0usize, |b, e| {
+                    if templates.data[u * w * m + e] < templates.data[u * w * m + b] { e } else { b }
+                }) % m
+            })
             .collect();
-        let possible_clusters = (0..m).map(|c| (0..k).filter(|&u| dist(positions[c], positions[main[u]]) <= opts.cluster_radius_um).collect()).collect();
-        let near = (0..m * m).map(|e| dist(positions[e / m], positions[e % m]) <= opts.amplitude_fitting_radius_um).collect();
-        let detect_near = (0..m * m).map(|e| dist(positions[e / m], positions[e % m]) <= opts.detection_radius_um).collect();
+        let possible_clusters = (0..m)
+            .map(|c| (0..k).filter(|&u| dist(positions[c], positions[main[u]]) <= opts.cluster_radius_um).collect())
+            .collect();
+        let near =
+            (0..m * m).map(|e| dist(positions[e / m], positions[e % m]) <= opts.amplitude_fitting_radius_um).collect();
+        let detect_near =
+            (0..m * m).map(|e| dist(positions[e / m], positions[e % m]) <= opts.detection_radius_um).collect();
         let norms = (0..k)
             .map(|u| {
                 let mut ss = 0.0f64;
@@ -265,22 +309,33 @@ impl TdcPeeler {
         let at = |x: &[f32], s: i64, c: usize| x[c * n + s as usize];
         // Detection on the trace minus the detector's margin difference
         let peeler_margin = 2 * self.nbefore.max(self.nafter());
-        let detector_margin = if fine { self.sweep + self.fine.as_ref().map_or(0, |f| f.prototype.len()) + 1 } else { self.sweep + 1 };
+        let detector_margin =
+            if fine { self.sweep + self.fine.as_ref().map_or(0, |f| f.prototype.len()) + 1 } else { self.sweep + 1 };
         let shift = peeler_margin.saturating_sub(detector_margin);
         let (lo, hi) = (shift, n - shift);
-        let peaks: Vec<(i64, usize)> = if fine { self.detect_fine(x, n, lo, hi) } else { self.detect_fast(x, n, lo, hi) };
+        let peaks: Vec<(i64, usize)> =
+            if fine { self.detect_fine(x, n, lo, hi) } else { self.detect_fast(x, n, lo, hi) };
         // Decreasing |amplitude| (upstream reverses an ascending sort)
         let mut order: Vec<usize> = (0..peaks.len()).collect();
         order.sort_by(|&a, &b| at(x, peaks[a].0, peaks[a].1).abs().total_cmp(&at(x, peaks[b].0, peaks[b].1).abs()));
         order.reverse();
         let peaks: Vec<(i64, usize)> = order.iter().map(|&i| peaks[i]).collect();
-        let mut spikes: Vec<TdcSpike> = peaks.iter().map(|&(s, c)| TdcSpike { sample: s, channel: c, unit: 0, amplitude: 0.0 }).collect();
+        let mut spikes: Vec<TdcSpike> =
+            peaks.iter().map(|&(s, c)| TdcSpike { sample: s, channel: c, unit: 0, amplitude: 0.0 }).collect();
         let delta = self.nbefore.max(self.nafter()) as i64;
         let all_samples: Vec<i64> = spikes.iter().map(|s| s.sample).chain(prev.iter().map(|s| s.sample)).collect();
         let all_chans: Vec<usize> = spikes.iter().map(|s| s.channel).chain(prev.iter().map(|s| s.channel)).collect();
         let ns = spikes.len();
         let neighbours: Vec<Vec<usize>> = (0..ns)
-            .map(|i| (0..all_samples.len()).filter(|&j| j != i && (all_samples[j] - all_samples[i]).abs() < delta && self.near[all_chans[i] * m + all_chans[j]]).collect())
+            .map(|i| {
+                (0..all_samples.len())
+                    .filter(|&j| {
+                        j != i
+                            && (all_samples[j] - all_samples[i]).abs() < delta
+                            && self.near[all_chans[i] * m + all_chans[j]]
+                    })
+                    .collect()
+            })
             .collect();
         for i in 0..ns {
             let (s, ch) = peaks[i];
@@ -340,7 +395,8 @@ impl TdcPeeler {
     /// The candidate whose short template is closest to the waveform at `s` (module docs).
     fn most_probable(&self, x: &[f32], n: usize, possible: &[usize], s: i64) -> usize {
         let (w, m) = (self.templates.width, self.templates.channels);
-        let union: Vec<usize> = (0..m).filter(|&c| possible.iter().any(|&u| self.templates.sparsity[u * m + c])).collect();
+        let union: Vec<usize> =
+            (0..m).filter(|&c| possible.iter().any(|&u| self.templates.sparsity[u * m + c])).collect();
         let mut best = (possible[0], f64::INFINITY);
         for &u in possible {
             let mut d = 0.0f64;
@@ -372,7 +428,8 @@ impl TdcPeeler {
             let mut dot = 0.0f64;
             for &c in &chans {
                 for k in 0..w {
-                    dot += self.templates.data[(u * w + k) * m + c] as f64 * x[c * n + (start + k as i64) as usize] as f64;
+                    dot +=
+                        self.templates.data[(u * w + k) * m + c] as f64 * x[c * n + (start + k as i64) as usize] as f64;
                 }
             }
             return dot / self.norms[u];
@@ -401,7 +458,10 @@ impl TdcPeeler {
         for (j, o) in fitted.iter().enumerate() {
             place(&mut a, j + 1, o);
         }
-        let y: Vec<f64> = (0..len).flat_map(|r| chans.iter().map(move |&c| (r, c))).map(|(r, c)| x[c * n + (lim0 + r as i64) as usize] as f64).collect();
+        let y: Vec<f64> = (0..len)
+            .flat_map(|r| chans.iter().map(move |&c| (r, c)))
+            .map(|(r, c)| x[c * n + (lim0 + r as i64) as usize] as f64)
+            .collect();
         least_squares(&a, &y, rows, cols)[0]
     }
 
@@ -426,11 +486,17 @@ impl TdcPeeler {
             for c in 0..m {
                 let v = x[c * n + lo + s];
                 if (v as f64) <= -self.thresholds[c] && v < x[c * n + lo + s - 1] && v <= x[c * n + lo + s + 1] {
-                    cands.push(Candidate { sample: s as u64, row: c as u32, score: (v as f64).abs() / self.thresholds[c], tiebreak: 0 });
+                    cands.push(Candidate {
+                        sample: s as u64,
+                        row: c as u32,
+                        score: (v as f64).abs() / self.thresholds[c],
+                        tiebreak: 0,
+                    });
                 }
             }
         }
-        let keep = locally_exclusive(&cands, self.sweep as u64, |a, b| self.detect_near[a as usize * m + b as usize], false);
+        let keep =
+            locally_exclusive(&cands, self.sweep as u64, |a, b| self.detect_near[a as usize * m + b as usize], false);
         cands
             .iter()
             .zip(keep)
@@ -464,11 +530,17 @@ impl TdcPeeler {
             for t in 0..m {
                 let v = rows[t][s];
                 if (v as f64) >= f.thresholds[t] && v > rows[t][s - 1] && v >= rows[t][s + 1] {
-                    cands.push(Candidate { sample: s as u64, row: t as u32, score: v as f64 / f.thresholds[t], tiebreak: 0 });
+                    cands.push(Candidate {
+                        sample: s as u64,
+                        row: t as u32,
+                        score: v as f64 / f.thresholds[t],
+                        tiebreak: 0,
+                    });
                 }
             }
         }
-        let keep = locally_exclusive(&cands, self.sweep as u64, |a, b| self.detect_near[a as usize * m + b as usize], true);
+        let keep =
+            locally_exclusive(&cands, self.sweep as u64, |a, b| self.detect_near[a as usize * m + b as usize], true);
         cands
             .iter()
             .zip(keep)
@@ -549,7 +621,15 @@ mod tests {
                 }
             }
         }
-        let peeler = TdcPeeler::new(t, nb, &pos, &[1.0; 4], fs, None, TdcPeelerOptions { use_fine_detector: false, ..Default::default() });
+        let peeler = TdcPeeler::new(
+            t,
+            nb,
+            &pos,
+            &[1.0; 4],
+            fs,
+            None,
+            TdcPeelerOptions { use_fine_detector: false, ..Default::default() },
+        );
         let spikes = peeler.peel(&mut x, n);
         let got: Vec<(i64, i64)> = spikes.iter().map(|s| (s.sample, s.unit)).collect();
         let want: Vec<(i64, i64)> = planted.iter().map(|&(s, u)| (s, u as i64)).collect();

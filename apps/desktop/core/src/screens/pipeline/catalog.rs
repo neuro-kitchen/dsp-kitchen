@@ -4,10 +4,10 @@
 
 use dspk_pipeline::{Band, Mode, Node};
 use gpui_kit::assets::IconName;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use dspk_session::graph::NodeKind;
 use crate::screens::explore::components::processing::op_summary;
+use dspk_session::graph::NodeKind;
 
 /// What an item adds.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,22 +53,46 @@ pub fn catalog() -> Vec<Category> {
             name: "Sources",
             icon: IconName::AudioWaveform,
             items: vec![
-                Item { label: "Open recording", hint: "The recording open in Explore", template: Template::OpenRecording },
-                Item { label: "Recording from file…", hint: "SpikeGLX, raw .bin + .meta, NWB Zarr", template: Template::RecordingFile },
+                Item {
+                    label: "Open recording",
+                    hint: "The recording open in Explore",
+                    template: Template::OpenRecording,
+                },
+                Item {
+                    label: "Recording from file…",
+                    hint: "SpikeGLX, raw .bin + .meta, NWB Zarr",
+                    template: Template::RecordingFile,
+                },
             ],
         },
         Category {
             name: "Channels",
             icon: IconName::ListOrdered,
-            items: vec![Item { label: "Remap", hint: "Reorder, drop and name channels (a channel table, or a map file)", template: Template::Remap }],
+            items: vec![Item {
+                label: "Remap",
+                hint: "Reorder, drop and name channels (a channel table, or a map file)",
+                template: Template::Remap,
+            }],
         },
         Category {
             name: "Filter",
             icon: IconName::SlidersHorizontal,
             items: vec![
-                op("IIR", "Butterworth, Chebyshev or Bessel; band-, high-, low-pass or band-stop", json!({"op": "iir", "band": "bandpass", "cutoff": [300.0, 6000.0]})),
-                op("FIR", "Taps you give (a moving average to start)", json!({"op": "fir", "taps": [0.2, 0.2, 0.2, 0.2, 0.2], "centered": true})),
-                op("SOS", "Second-order sections you give", json!({"op": "sos", "sections": [[1.0, 0.0, 0.0, 1.0, 0.0, 0.0]]})),
+                op(
+                    "IIR",
+                    "Butterworth, Chebyshev or Bessel; band-, high-, low-pass or band-stop",
+                    json!({"op": "iir", "band": "bandpass", "cutoff": [300.0, 6000.0]}),
+                ),
+                op(
+                    "FIR",
+                    "Taps you give (a moving average to start)",
+                    json!({"op": "fir", "taps": [0.2, 0.2, 0.2, 0.2, 0.2], "centered": true}),
+                ),
+                op(
+                    "SOS",
+                    "Second-order sections you give",
+                    json!({"op": "sos", "sections": [[1.0, 0.0, 0.0, 1.0, 0.0, 0.0]]}),
+                ),
                 op("Notch", "One frequency out (mains hum)", json!({"op": "notch", "freq": 60.0, "q": 30.0})),
             ],
         },
@@ -78,8 +102,16 @@ pub fn catalog() -> Vec<Category> {
             items: vec![
                 op("CMR", "Common median reference", json!({"op": "cmr"})),
                 op("CAR", "Common average reference", json!({"op": "car"})),
-                op("Laplacian", "Each electrode minus its grid neighbours (HD-EMG, ECoG)", json!({"op": "laplacian", "grid": [4, 8]})),
-                op("Whiten", "Decorrelates the channels (ZCA), fitted on the signal before it", json!({"op": "whiten"})),
+                op(
+                    "Laplacian",
+                    "Each electrode minus its grid neighbours (HD-EMG, ECoG)",
+                    json!({"op": "laplacian", "grid": [4, 8]}),
+                ),
+                op(
+                    "Whiten",
+                    "Decorrelates the channels (ZCA), fitted on the signal before it",
+                    json!({"op": "whiten"}),
+                ),
             ],
         },
         Category {
@@ -116,15 +148,31 @@ pub fn catalog() -> Vec<Category> {
         Category {
             name: "Rate",
             icon: IconName::ChartNoAxesColumn,
-            items: vec![op("Resample", "up / down (polyphase FIR); the last op before Write", json!({"op": "resample", "up": 1, "down": 2}))],
+            items: vec![op(
+                "Resample",
+                "up / down (polyphase FIR); the last op before Write",
+                json!({"op": "resample", "up": 1, "down": 2}),
+            )],
         },
         Category {
             name: "Output",
             icon: IconName::Eye,
             items: vec![
-                Item { label: "View", hint: "A stream shown in Explore (traces, with ticks after Crossings)", template: Template::View },
-                Item { label: "Epochs view", hint: "Each event's window stacked per channel, mean ± SD (after Crossings)", template: Template::EpochsView },
-                Item { label: "Write", hint: "The chain written to a processed file (float32 Zarr); after Crossings, its events as an event set", template: Template::Write },
+                Item {
+                    label: "View",
+                    hint: "A stream shown in Explore (traces, with ticks after Crossings)",
+                    template: Template::View,
+                },
+                Item {
+                    label: "Epochs view",
+                    hint: "Each event's window stacked per channel, mean ± SD (after Crossings)",
+                    template: Template::EpochsView,
+                },
+                Item {
+                    label: "Write",
+                    hint: "The chain written to a processed file (float32 Zarr); after Crossings, its events as an event set",
+                    template: Template::Write,
+                },
             ],
         },
     ]
@@ -164,7 +212,10 @@ pub fn presets(node: &Node) -> Vec<(&'static str, Value)> {
     let iir = |band: &str, cutoff: Value, design: &str, order: u32| json!({"op": "iir", "band": band, "cutoff": cutoff, "design": design, "order": order});
     match node {
         Node::Iir { .. } => vec![
-            ("Spikes · band-pass 300–6000 Hz (Butterworth 3)", iir("bandpass", json!([300.0, 6000.0]), "butterworth", 3)),
+            (
+                "Spikes · band-pass 300–6000 Hz (Butterworth 3)",
+                iir("bandpass", json!([300.0, 6000.0]), "butterworth", 3),
+            ),
             ("Spikes · high-pass 300 Hz (Butterworth 3)", iir("highpass", json!([300.0]), "butterworth", 3)),
             ("LFP · low-pass 300 Hz (Butterworth 4)", iir("lowpass", json!([300.0]), "butterworth", 4)),
             ("EMG · band-pass 20–450 Hz (Butterworth 4)", iir("bandpass", json!([20.0, 450.0]), "butterworth", 4)),
@@ -173,17 +224,39 @@ pub fn presets(node: &Node) -> Vec<(&'static str, Value)> {
             ("Mains · band-stop 58–62 Hz (Butterworth 2)", iir("bandstop", json!([58.0, 62.0]), "butterworth", 2)),
             ("Mains · band-stop 48–52 Hz (Butterworth 2)", iir("bandstop", json!([48.0, 52.0]), "butterworth", 2)),
         ],
-        Node::Notch { .. } => vec![("Mains 60 Hz", json!({"op": "notch", "freq": 60.0, "q": 30.0})), ("Mains 50 Hz", json!({"op": "notch", "freq": 50.0, "q": 30.0})), ("Harmonic 120 Hz", json!({"op": "notch", "freq": 120.0, "q": 30.0}))],
-        Node::Median { .. } => vec![("3 samples", json!({"op": "median", "width": 3})), ("5 samples", json!({"op": "median", "width": 5})), ("9 samples", json!({"op": "median", "width": 9}))],
-        Node::GaussianSmooth { .. } => vec![("σ 1 sample", json!({"op": "gaussian_smooth", "sigma_samples": 1.0})), ("σ 2 samples", json!({"op": "gaussian_smooth", "sigma_samples": 2.0})), ("σ 5 samples", json!({"op": "gaussian_smooth", "sigma_samples": 5.0}))],
-        Node::Fir { .. } => vec![("Derivative (first difference)", json!({"op": "fir", "taps": [1.0, -1.0], "centered": false})), ("Moving average, 5 taps", json!({"op": "fir", "taps": [0.2, 0.2, 0.2, 0.2, 0.2], "centered": true})), ("Moving average, 9 taps", json!({"op": "fir", "taps": [0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111], "centered": true}))],
+        Node::Notch { .. } => vec![
+            ("Mains 60 Hz", json!({"op": "notch", "freq": 60.0, "q": 30.0})),
+            ("Mains 50 Hz", json!({"op": "notch", "freq": 50.0, "q": 30.0})),
+            ("Harmonic 120 Hz", json!({"op": "notch", "freq": 120.0, "q": 30.0})),
+        ],
+        Node::Median { .. } => vec![
+            ("3 samples", json!({"op": "median", "width": 3})),
+            ("5 samples", json!({"op": "median", "width": 5})),
+            ("9 samples", json!({"op": "median", "width": 9})),
+        ],
+        Node::GaussianSmooth { .. } => vec![
+            ("σ 1 sample", json!({"op": "gaussian_smooth", "sigma_samples": 1.0})),
+            ("σ 2 samples", json!({"op": "gaussian_smooth", "sigma_samples": 2.0})),
+            ("σ 5 samples", json!({"op": "gaussian_smooth", "sigma_samples": 5.0})),
+        ],
+        Node::Fir { .. } => vec![
+            ("Derivative (first difference)", json!({"op": "fir", "taps": [1.0, -1.0], "centered": false})),
+            ("Moving average, 5 taps", json!({"op": "fir", "taps": [0.2, 0.2, 0.2, 0.2, 0.2], "centered": true})),
+            (
+                "Moving average, 9 taps",
+                json!({"op": "fir", "taps": [0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111, 0.111111], "centered": true}),
+            ),
+        ],
         Node::Laplacian { .. } => vec![
             ("Grid 4 × 8 (32 electrodes)", json!({"op": "laplacian", "grid": [4, 8]})),
             ("Grid 8 × 4 (32 electrodes)", json!({"op": "laplacian", "grid": [8, 4]})),
             ("Grid 8 × 8 (64 electrodes)", json!({"op": "laplacian", "grid": [8, 8]})),
             ("Grid 16 × 4 (64 electrodes)", json!({"op": "laplacian", "grid": [16, 4]})),
         ],
-        Node::Scale { .. } => vec![("Invert", json!({"op": "scale", "alpha": -1.0, "beta": 0.0})), ("µV → mV", json!({"op": "scale", "alpha": 0.001, "beta": 0.0}))],
+        Node::Scale { .. } => vec![
+            ("Invert", json!({"op": "scale", "alpha": -1.0, "beta": 0.0})),
+            ("µV → mV", json!({"op": "scale", "alpha": 0.001, "beta": 0.0})),
+        ],
         _ => Vec::new(),
     }
 }
@@ -235,15 +308,24 @@ pub fn describe(kind: &NodeKind) -> (String, String, IconName) {
     match kind {
         NodeKind::Source { recording } => {
             let name = dspk_session::session::view_name(recording);
-            let channels = recording.channels.as_ref().map_or_else(|| "all channels".to_string(), |c| format!("{} channels", c.len()));
+            let channels = recording
+                .channels
+                .as_ref()
+                .map_or_else(|| "all channels".to_string(), |c| format!("{} channels", c.len()));
             (name, format!("flowOf(recording) · {channels}"), IconName::AudioWaveform)
         }
         NodeKind::Op { node, .. } => (type_name(node).to_string(), op_summary(node), IconName::SlidersHorizontal),
-        NodeKind::View { name, display, .. } if display.layout == dspk_session::session::ViewLayout::Epochs => (name.clone(), ".collect(epochs) · stacked in Explore".into(), IconName::Activity),
+        NodeKind::View { name, display, .. } if display.layout == dspk_session::session::ViewLayout::Epochs => {
+            (name.clone(), ".collect(epochs) · stacked in Explore".into(), IconName::Activity)
+        }
         NodeKind::View { name, .. } => (name.clone(), ".collect(view) · shown in Explore".into(), IconName::Eye),
         NodeKind::Write {} => ("Write".into(), ".collect(write) · processed file".into(), IconName::ArrowDown),
         NodeKind::Recipe { recipe, overrides, .. } => {
-            let own = if overrides.is_empty() { String::new() } else { format!(" · {} own value{}", overrides.len(), if overrides.len() == 1 { "" } else { "s" }) };
+            let own = if overrides.is_empty() {
+                String::new()
+            } else {
+                format!(" · {} own value{}", overrides.len(), if overrides.len() == 1 { "" } else { "s" })
+            };
             (recipe.clone(), format!("recipe{own}"), IconName::Package)
         }
     }
@@ -272,7 +354,8 @@ mod tests {
 
     #[test]
     fn test_flow_calls() {
-        let bp: Node = serde_json::from_value(json!({"op": "iir", "band": "bandpass", "cutoff": [300.0, 6000.0]})).unwrap();
+        let bp: Node =
+            serde_json::from_value(json!({"op": "iir", "band": "bandpass", "cutoff": [300.0, 6000.0]})).unwrap();
         assert!(flow_call(&bp).starts_with(".bandpass(300.0, 6000.0, order = "));
         assert_eq!(flow_call(&Node::Cmr {}), ".cmr()");
     }

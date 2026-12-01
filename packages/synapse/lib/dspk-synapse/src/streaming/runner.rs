@@ -3,21 +3,21 @@
 //! extraction → per-channel templates (`TemplateAccumulator`). No clustering: templates and
 //! spike lists are per primary channel.
 
-use cubecl::prelude::Client;
 use cubecl::CubeElement;
+use cubecl::prelude::Client;
 use dspk_core::compute::{ComputeTarget, ComputeTask};
 
+use crate::io::probe::{SensorLayout, precompute_knn_table};
+use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 use dspk_ops::math::execute_channel_noise_std;
 use dspk_ops::pipeline::{Pipeline, PipelineWorkspace};
-use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
-use crate::io::probe::{precompute_knn_table, SensorLayout};
 
-use crate::core::{DeduplicatedSpike, SortedUnit, SortingOutput, WaveformTemplate};
-use crate::detection::{SpikeSpacing, StreamingDedup, detection_heights, execute_detect_spikes_in_vram};
-use crate::extraction::{execute_extract_sinc_in_vram, extraction_margin};
 use super::accumulator::TemplateAccumulator;
 use super::config::StreamingDetectionConfig;
 use super::kernels::{execute_reduce_templates_in_vram, execute_snippet_peak_to_peak};
+use crate::core::{DeduplicatedSpike, SortedUnit, SortingOutput, WaveformTemplate};
+use crate::detection::{SpikeSpacing, StreamingDedup, detection_heights, execute_detect_spikes_in_vram};
+use crate::extraction::{execute_extract_sinc_in_vram, extraction_margin};
 use crate::spatial::localize_spike_center_of_mass;
 
 /// Exponent of the peak-to-peak heights in the centre of mass that locates each spike (1: the
@@ -55,11 +55,7 @@ pub struct StreamingDetectionResult {
 impl StreamingDetectionResult {
     /// This result as a [`SortingOutput`] with **one unit per primary channel** that has spikes
     /// (a channel-level summary, not a spike sorting: unit metrics describe channels).
-    pub fn to_sorting_output(
-        &self,
-        sorter_name: impl Into<String>,
-        probe: Option<SensorLayout>,
-    ) -> SortingOutput {
+    pub fn to_sorting_output(&self, sorter_name: impl Into<String>, probe: Option<SensorLayout>) -> SortingOutput {
         let mut per_ch_samples: Vec<Vec<u64>> = vec![Vec::new(); self.channels];
         let mut per_ch_amps: Vec<Vec<f32>> = vec![Vec::new(); self.channels];
         let mut per_ch_locs: Vec<Vec<[f32; 3]>> = vec![Vec::new(); self.channels];
@@ -95,14 +91,7 @@ impl StreamingDetectionResult {
             ));
         }
 
-        SortingOutput::new(
-            sorter_name,
-            self.sample_rate_hz,
-            self.total_samples,
-            probe,
-            units,
-            None,
-        )
+        SortingOutput::new(sorter_name, self.sample_rate_hz, self.total_samples, probe, units, None)
     }
 }
 
@@ -140,9 +129,7 @@ impl StreamingDetector {
                 self.runner.run_on(client, self.source, self.pipeline, self.probe)
             }
         }
-        target
-            .run(Task { runner: self, source, pipeline, probe })
-            .map_err(|e| DspError::ComputeError(e.to_string()))?
+        target.run(Task { runner: self, source, pipeline, probe }).map_err(|e| DspError::ComputeError(e.to_string()))?
     }
 
     /// Streams `source` out-of-core in halo-padded batches using double-buffered I/O prefetching
@@ -172,34 +159,21 @@ impl StreamingDetector {
         let snippet_samples = pre_samples + post_samples;
         let k_neighbors = self.config.k_neighbors.clamp(1, channels.max(1));
 
-        let schedule = ChunkSchedule::full_recording(
-            total_samples,
-            batch_samples,
-            left_halo,
-            right_halo,
-        );
+        let schedule = ChunkSchedule::full_recording(total_samples, batch_samples, left_halo, right_halo);
 
-        let mut workspace = PipelineWorkspace::new(
-            client,
-            pipeline.clone(),
-            channels,
-            schedule.max_read_samples().max(1),
-            fs,
-        )
-        .map_err(|e| dspk_core::DspError::InvalidConfig(e.to_string()))?;
+        let mut workspace =
+            PipelineWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)
+                .map_err(|e| dspk_core::DspError::InvalidConfig(e.to_string()))?;
 
         // Phase 1: Calibrate fixed per-channel noise floor (sigma_n) from chunks spread over the recording
-        let channel_sigmas_uv =
-            calibrate_noise(source, &mut workspace, &self.config, (left_halo, right_halo))?;
+        let channel_sigmas_uv = calibrate_noise(source, &mut workspace, &self.config, (left_halo, right_halo))?;
 
         // Pre-upload per-channel detection heights and K-nearest neighbor table to VRAM once
         let heights = detection_heights(&channel_sigmas_uv, self.config.threshold_factor);
         let heights_handle = workspace.client().create_from_slice(f32::as_bytes(&heights));
         let spacing = SpikeSpacing { refractory_samples: refrac_samples, rule: self.config.distance_rule };
         let knn_table = precompute_knn_table(probe, channels, k_neighbors);
-        let knn_handle = workspace
-            .client()
-            .create_from_slice(u32::as_bytes(&knn_table));
+        let knn_handle = workspace.client().create_from_slice(u32::as_bytes(&knn_table));
 
         // Spikes are detected where a full snippet (plus sinc taps) can be cut from the recording.
         let margin = extraction_margin(self.config.apply_sinc_shift);
@@ -226,8 +200,15 @@ impl StreamingDetector {
         debug_assert!(right_halo as usize >= spacing.distance());
 
         // Integer recordings upload their stored values and are scaled on the device
-        let stored = matches!(info.format, SampleFormat::I8 | SampleFormat::U8 | SampleFormat::I16 | SampleFormat::U16 | SampleFormat::I24 | SampleFormat::I32)
-            && total_samples > 0
+        let stored = matches!(
+            info.format,
+            SampleFormat::I8
+                | SampleFormat::U8
+                | SampleFormat::I16
+                | SampleFormat::U16
+                | SampleFormat::I24
+                | SampleFormat::I32
+        ) && total_samples > 0
             && source.read_stored(&[0], 0..1, &mut vec![0u8; info.format.bytes()]).is_ok();
         if stored {
             let gains: Vec<f32> = info.channels.iter().map(|c| c.gain).collect();
@@ -293,11 +274,23 @@ impl StreamingDetector {
             ) {
                 debug_assert_eq!(extracted.dropped, 0, "finalized spikes lie inside the window");
                 if locate {
-                    let ptp = execute_snippet_peak_to_peak(&client, &extracted.snippets, extracted.kept.len(), k_neighbors, snippet_samples);
+                    let ptp = execute_snippet_peak_to_peak(
+                        &client,
+                        &extracted.snippets,
+                        extracted.kept.len(),
+                        k_neighbors,
+                        snippet_samples,
+                    );
                     for (row, (&spike, &primary)) in extracted.kept.iter().zip(&extracted.primaries).enumerate() {
                         let p = primary as usize;
-                        let ids: Vec<usize> = knn_table[p * k_neighbors..(p + 1) * k_neighbors].iter().map(|&c| c as usize).collect();
-                        locations[spike] = localize_spike_center_of_mass(&ids, &ptp[row * k_neighbors..(row + 1) * k_neighbors], probe, LOCATION_POWER);
+                        let ids: Vec<usize> =
+                            knn_table[p * k_neighbors..(p + 1) * k_neighbors].iter().map(|&c| c as usize).collect();
+                        locations[spike] = localize_spike_center_of_mass(
+                            &ids,
+                            &ptp[row * k_neighbors..(row + 1) * k_neighbors],
+                            probe,
+                            LOCATION_POWER,
+                        );
                     }
                 }
                 let batch_stats = execute_reduce_templates_in_vram(
@@ -315,11 +308,7 @@ impl StreamingDetector {
                     if count > 0 {
                         let start = ch * elems_per_spike;
                         let end = start + elems_per_spike;
-                        acc.merge_batch(
-                            count,
-                            &batch_stats.mean[start..end],
-                            &batch_stats.m2[start..end],
-                        );
+                        acc.merge_batch(count, &batch_stats.mean[start..end], &batch_stats.m2[start..end]);
                     }
                 }
             }

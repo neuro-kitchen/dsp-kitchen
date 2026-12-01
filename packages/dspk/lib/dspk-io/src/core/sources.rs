@@ -78,11 +78,7 @@ pub fn single_source(rec: &dyn RecordingSource) -> SourceEntry {
 
 /// `Ok` when `id` is [`MAIN`], for single-recording formats.
 pub fn require_main(path: &Path, id: &str) -> DspResult<()> {
-    if id == MAIN {
-        Ok(())
-    } else {
-        Err(DspError::InvalidConfig(format!("{} has no source {id}", path.display())))
-    }
+    if id == MAIN { Ok(()) } else { Err(DspError::InvalidConfig(format!("{} has no source {id}", path.display()))) }
 }
 
 /// The source to show first: the largest electrical source, else the largest one.

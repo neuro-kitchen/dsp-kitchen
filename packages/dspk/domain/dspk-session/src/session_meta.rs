@@ -51,21 +51,75 @@ pub struct Field {
 
 /// Every field, in the order shown.
 pub const FIELDS: &[Field] = &[
-    Field { key: "identifier", label: "Identifier", nwb: "identifier", required: true, hint: "A unique id for this session's file" },
-    Field { key: "session_description", label: "Description", nwb: "session_description", required: true, hint: "What the session was" },
-    Field { key: "session_start_time", label: "Start time", nwb: "session_start_time", required: true, hint: "ISO 8601, e.g. 2026-11-17T10:52:03-05:00" },
-    Field { key: "experimenter", label: "Experimenters", nwb: "general/experimenter", required: false, hint: "Names, separated by ;" },
+    Field {
+        key: "identifier",
+        label: "Identifier",
+        nwb: "identifier",
+        required: true,
+        hint: "A unique id for this session's file",
+    },
+    Field {
+        key: "session_description",
+        label: "Description",
+        nwb: "session_description",
+        required: true,
+        hint: "What the session was",
+    },
+    Field {
+        key: "session_start_time",
+        label: "Start time",
+        nwb: "session_start_time",
+        required: true,
+        hint: "ISO 8601, e.g. 2026-11-17T10:52:03-05:00",
+    },
+    Field {
+        key: "experimenter",
+        label: "Experimenters",
+        nwb: "general/experimenter",
+        required: false,
+        hint: "Names, separated by ;",
+    },
     Field { key: "lab", label: "Lab", nwb: "general/lab", required: false, hint: "" },
     Field { key: "institution", label: "Institution", nwb: "general/institution", required: false, hint: "" },
-    Field { key: "experiment_description", label: "Experiment", nwb: "general/experiment_description", required: false, hint: "The experiment the session belongs to" },
+    Field {
+        key: "experiment_description",
+        label: "Experiment",
+        nwb: "general/experiment_description",
+        required: false,
+        hint: "The experiment the session belongs to",
+    },
     Field { key: "keywords", label: "Keywords", nwb: "general/keywords", required: false, hint: "Separated by ;" },
-    Field { key: "subject.subject_id", label: "Subject id", nwb: "general/subject/subject_id", required: false, hint: "" },
-    Field { key: "subject.species", label: "Species", nwb: "general/subject/species", required: false, hint: "Latin binomial, e.g. Mus musculus" },
+    Field {
+        key: "subject.subject_id",
+        label: "Subject id",
+        nwb: "general/subject/subject_id",
+        required: false,
+        hint: "",
+    },
+    Field {
+        key: "subject.species",
+        label: "Species",
+        nwb: "general/subject/species",
+        required: false,
+        hint: "Latin binomial, e.g. Mus musculus",
+    },
     Field { key: "subject.sex", label: "Sex", nwb: "general/subject/sex", required: false, hint: "F, M, U or O" },
-    Field { key: "subject.age", label: "Age", nwb: "general/subject/age", required: false, hint: "ISO 8601 duration, e.g. P90D" },
+    Field {
+        key: "subject.age",
+        label: "Age",
+        nwb: "general/subject/age",
+        required: false,
+        hint: "ISO 8601 duration, e.g. P90D",
+    },
     Field { key: "subject.genotype", label: "Genotype", nwb: "general/subject/genotype", required: false, hint: "" },
     Field { key: "subject.strain", label: "Strain", nwb: "general/subject/strain", required: false, hint: "" },
-    Field { key: "subject.description", label: "Subject notes", nwb: "general/subject/description", required: false, hint: "" },
+    Field {
+        key: "subject.description",
+        label: "Subject notes",
+        nwb: "general/subject/description",
+        required: false,
+        hint: "",
+    },
 ];
 
 /// List fields are written as one line, items separated by `;`.
@@ -164,9 +218,18 @@ mod tests {
         assert_eq!(filled.experimenter, ["Ada", "Grace"]);
         assert_eq!(filled.get("experimenter"), "Ada; Grace");
         assert_eq!(filled.subject.species, "Mus musculus");
-        let from_file = SessionMetadata::from_reader(&[("fileCreateTime".to_string(), "2019-07-04T13:20:40".to_string()), ("session_description".to_string(), "from the file".to_string())].into());
+        let from_file = SessionMetadata::from_reader(
+            &[
+                ("fileCreateTime".to_string(), "2019-07-04T13:20:40".to_string()),
+                ("session_description".to_string(), "from the file".to_string()),
+            ]
+            .into(),
+        );
         let both = from_file.over(&filled);
-        assert_eq!((both.session_description.as_str(), both.session_start_time.as_str(), both.subject.species.as_str()), ("from the file", "2019-07-04T13:20:40", "Mus musculus"));
+        assert_eq!(
+            (both.session_description.as_str(), both.session_start_time.as_str(), both.subject.species.as_str()),
+            ("from the file", "2019-07-04T13:20:40", "Mus musculus")
+        );
         assert_eq!(both.missing_required().iter().map(|f| f.key).collect::<Vec<_>>(), ["identifier"]);
     }
 }

@@ -1,3 +1,3 @@
 pub mod envelope;
 
-pub use envelope::{envelope_kernel, PAIR};
+pub use envelope::{PAIR, envelope_kernel};

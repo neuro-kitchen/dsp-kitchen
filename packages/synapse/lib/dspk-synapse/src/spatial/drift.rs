@@ -4,8 +4,8 @@
 //! by binning spike depths and log-amplitudes into a 2D spatiotemporal histogram and
 //! registering each temporal column via sub-bin parabolic cross-correlation.
 
-use serde::{Deserialize, Serialize};
 use dspk_ops::math::{cross_correlation, peak_lag};
+use serde::{Deserialize, Serialize};
 
 /// Shortest time bin (s) and smallest depth bin (µm) the drift is estimated on.
 const MIN_TIME_BIN_SEC: f64 = 0.1;
@@ -53,10 +53,7 @@ impl DriftEstimate {
             return self.drift_um[n - 1];
         }
 
-        let pos = self
-            .time_bin_centers_sec
-            .partition_point(|&tc| tc < t_sec)
-            .clamp(1, n - 1);
+        let pos = self.time_bin_centers_sec.partition_point(|&tc| tc < t_sec).clamp(1, n - 1);
         let t0 = self.time_bin_centers_sec[pos - 1];
         let t1 = self.time_bin_centers_sec[pos];
         let alpha = ((t_sec - t0) / (t1 - t0).max(TIME_EPS_SEC)) as f32;
@@ -103,15 +100,50 @@ fn seconds(samples: &[u64], sample_rate_hz: f64) -> Vec<f64> {
 
 /// Rigid vertical probe drift d(t) from spikes (samples at `sample_rate_hz`, their depths `y_um`
 /// and amplitudes) over the recording's `total_samples`.
-pub fn estimate_rigid_drift(spike_samples: &[u64], depths_um: &[f32], amplitudes_uv: &[f32], total_samples: u64, sample_rate_hz: f64, options: &DriftOptions) -> DriftEstimate {
+pub fn estimate_rigid_drift(
+    spike_samples: &[u64],
+    depths_um: &[f32],
+    amplitudes_uv: &[f32],
+    total_samples: u64,
+    sample_rate_hz: f64,
+    options: &DriftOptions,
+) -> DriftEstimate {
     let o = options;
-    rigid_drift_seconds(&seconds(spike_samples, sample_rate_hz), depths_um, amplitudes_uv, total_samples as f64 / sample_rate_hz, o.time_bin_s, o.depth_min_um, o.depth_max_um, o.depth_bin_um, o.max_drift_um)
+    rigid_drift_seconds(
+        &seconds(spike_samples, sample_rate_hz),
+        depths_um,
+        amplitudes_uv,
+        total_samples as f64 / sample_rate_hz,
+        o.time_bin_s,
+        o.depth_min_um,
+        o.depth_max_um,
+        o.depth_bin_um,
+        o.max_drift_um,
+    )
 }
 
 /// Non-rigid drift: [`estimate_rigid_drift`] per depth block (`options.depth_blocks`).
-pub fn estimate_nonrigid_drift(spike_samples: &[u64], depths_um: &[f32], amplitudes_uv: &[f32], total_samples: u64, sample_rate_hz: f64, options: &DriftOptions) -> NonRigidDriftEstimate {
+pub fn estimate_nonrigid_drift(
+    spike_samples: &[u64],
+    depths_um: &[f32],
+    amplitudes_uv: &[f32],
+    total_samples: u64,
+    sample_rate_hz: f64,
+    options: &DriftOptions,
+) -> NonRigidDriftEstimate {
     let o = options;
-    nonrigid_drift_seconds(&seconds(spike_samples, sample_rate_hz), depths_um, amplitudes_uv, total_samples as f64 / sample_rate_hz, o.time_bin_s, o.depth_min_um, o.depth_max_um, o.depth_bin_um, o.max_drift_um, o.depth_blocks)
+    nonrigid_drift_seconds(
+        &seconds(spike_samples, sample_rate_hz),
+        depths_um,
+        amplitudes_uv,
+        total_samples as f64 / sample_rate_hz,
+        o.time_bin_s,
+        o.depth_min_um,
+        o.depth_max_um,
+        o.depth_bin_um,
+        o.max_drift_um,
+        o.depth_blocks,
+    )
 }
 
 fn rigid_drift_seconds(
@@ -131,10 +163,7 @@ fn rigid_drift_seconds(
     let num_depth_bins = (((depth_max_um - depth_min_um).max(dz) / dz).ceil() as usize).max(MIN_DEPTH_BINS);
 
     let mut activity_map = vec![0.0f32; num_time_bins * num_depth_bins];
-    let n_spikes = spike_times_sec
-        .len()
-        .min(spike_depths_um.len())
-        .min(spike_amplitudes_uv.len());
+    let n_spikes = spike_times_sec.len().min(spike_depths_um.len()).min(spike_amplitudes_uv.len());
 
     for i in 0..n_spikes {
         let t = spike_times_sec[i];
@@ -142,8 +171,7 @@ fn rigid_drift_seconds(
         let amp = spike_amplitudes_uv[i].abs();
 
         let t_bin = ((t / dt).floor() as isize).clamp(0, (num_time_bins - 1) as isize) as usize;
-        let z_bin = (((z - depth_min_um) / dz).floor() as isize)
-            .clamp(0, (num_depth_bins - 1) as isize) as usize;
+        let z_bin = (((z - depth_min_um) / dz).floor() as isize).clamp(0, (num_depth_bins - 1) as isize) as usize;
 
         activity_map[t_bin * num_depth_bins + z_bin] += (1.0 + amp).ln();
     }
@@ -154,7 +182,8 @@ fn rigid_drift_seconds(
         let off = tb * num_depth_bins;
         for zb in 1..(num_depth_bins - 1) {
             let [a, b, c] = PROFILE_SMOOTHING;
-            smoothed[off + zb] = a * activity_map[off + zb - 1] + b * activity_map[off + zb] + c * activity_map[off + zb + 1];
+            smoothed[off + zb] =
+                a * activity_map[off + zb - 1] + b * activity_map[off + zb] + c * activity_map[off + zb + 1];
         }
     }
 
@@ -166,7 +195,15 @@ fn rigid_drift_seconds(
     let time_bin_centers_sec: Vec<f64> = (0..num_time_bins).map(|tb| (tb as f64 + 0.5) * dt).collect();
     let mut drift_um = vec![0.0f32; num_time_bins];
     let Some(ref_bin) = active.iter().position(|&a| a) else {
-        return DriftEstimate { time_bin_centers_sec, drift_um, activity_map, num_time_bins, num_depth_bins, depth_min_um, depth_bin_size_um: dz };
+        return DriftEstimate {
+            time_bin_centers_sec,
+            drift_um,
+            activity_map,
+            num_time_bins,
+            num_depth_bins,
+            depth_min_um,
+            depth_bin_size_um: dz,
+        };
     };
     let ref_profile = profile(ref_bin).to_vec();
     let max_lag_bins = ((max_drift_um / dz).ceil() as usize).clamp(1, num_depth_bins / 2);
@@ -222,10 +259,7 @@ impl NonRigidDriftEstimate {
             if t_sec >= self.time_bin_centers_sec[t_len - 1] {
                 return row[t_len - 1];
             }
-            let pos = self
-                .time_bin_centers_sec
-                .partition_point(|&tc| tc < t_sec)
-                .clamp(1, t_len - 1);
+            let pos = self.time_bin_centers_sec.partition_point(|&tc| tc < t_sec).clamp(1, t_len - 1);
             let t0 = self.time_bin_centers_sec[pos - 1];
             let t1 = self.time_bin_centers_sec[pos];
             let alpha = ((t_sec - t0) / (t1 - t0).max(TIME_EPS_SEC)) as f32;
@@ -239,10 +273,7 @@ impl NonRigidDriftEstimate {
             return interp_time(b - 1);
         }
 
-        let b_pos = self
-            .block_centers_um
-            .partition_point(|&yc| yc < y_um)
-            .clamp(1, b - 1);
+        let b_pos = self.block_centers_um.partition_point(|&yc| yc < y_um).clamp(1, b - 1);
         let y0 = self.block_centers_um[b_pos - 1];
         let y1 = self.block_centers_um[b_pos];
         let beta = (y_um - y0) / (y1 - y0).max(DEPTH_EPS_UM);
@@ -276,10 +307,7 @@ fn nonrigid_drift_seconds(
     let mut time_bin_centers_sec = Vec::new();
     let mut num_time_bins = 0;
 
-    let n = spike_times_sec
-        .len()
-        .min(spike_depths_um.len())
-        .min(spike_amplitudes_uv.len());
+    let n = spike_times_sec.len().min(spike_depths_um.len()).min(spike_amplitudes_uv.len());
 
     for b in 0..b_count {
         let center = depth_min_um + (b as f32 + 0.5) * block_step;
@@ -359,7 +387,21 @@ mod tests {
             }
         }
 
-        let est = estimate_rigid_drift(&to_ms(&times), &depths, &amps, (4.0 * 1000.0) as u64, 1000.0, &DriftOptions { time_bin_s: 1.0, depth_min_um: 0.0, depth_max_um: 350.0, depth_bin_um: 4.0, max_drift_um: 40.0, depth_blocks: 1 });
+        let est = estimate_rigid_drift(
+            &to_ms(&times),
+            &depths,
+            &amps,
+            (4.0 * 1000.0) as u64,
+            1000.0,
+            &DriftOptions {
+                time_bin_s: 1.0,
+                depth_min_um: 0.0,
+                depth_max_um: 350.0,
+                depth_bin_um: 4.0,
+                max_drift_um: 40.0,
+                depth_blocks: 1,
+            },
+        );
         assert_eq!(est.num_time_bins, num_bins);
         for (b, &expected) in true_drifts.iter().enumerate() {
             assert!(
@@ -386,7 +428,21 @@ mod tests {
                 }
             }
         }
-        let est = estimate_rigid_drift(&to_ms(&times), &depths, &amps, (4.0 * 1000.0) as u64, 1000.0, &DriftOptions { time_bin_s: 1.0, depth_min_um: 0.0, depth_max_um: 350.0, depth_bin_um: 4.0, max_drift_um: 40.0, depth_blocks: 1 });
+        let est = estimate_rigid_drift(
+            &to_ms(&times),
+            &depths,
+            &amps,
+            (4.0 * 1000.0) as u64,
+            1000.0,
+            &DriftOptions {
+                time_bin_s: 1.0,
+                depth_min_um: 0.0,
+                depth_max_um: 350.0,
+                depth_bin_um: 4.0,
+                max_drift_um: 40.0,
+                depth_blocks: 1,
+            },
+        );
         assert_eq!(est.drift_um[0], 0.0, "before the reference");
         assert!(est.drift_um[1].abs() <= 1e-3, "reference bin: {}", est.drift_um[1]);
         assert_eq!(est.drift_um[2], est.drift_um[1], "empty bin holds the previous drift");
@@ -415,7 +471,21 @@ mod tests {
             }
         }
 
-        let nr = estimate_nonrigid_drift(&to_ms(&times), &depths, &amps, (2.0 * 1000.0) as u64, 1000.0, &DriftOptions { time_bin_s: 1.0, depth_min_um: 0.0, depth_max_um: 600.0, depth_bin_um: 4.0, max_drift_um: 30.0, depth_blocks: 2 });
+        let nr = estimate_nonrigid_drift(
+            &to_ms(&times),
+            &depths,
+            &amps,
+            (2.0 * 1000.0) as u64,
+            1000.0,
+            &DriftOptions {
+                time_bin_s: 1.0,
+                depth_min_um: 0.0,
+                depth_max_um: 600.0,
+                depth_bin_um: 4.0,
+                max_drift_um: 30.0,
+                depth_blocks: 2,
+            },
+        );
         let d_bottom = nr.interpolate_drift_at(100.0, 1.5);
         let d_top = nr.interpolate_drift_at(500.0, 1.5);
         assert!((d_bottom - 12.0).abs() <= 4.0, "d_bottom={d_bottom}");

@@ -13,10 +13,10 @@ use dspk_pipeline::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::graph::{GraphNode, NodeKind, COLUMN};
 use crate::epoch::{EpochDoc, EventSetDoc, Placement};
+use crate::graph::{COLUMN, GraphNode, NodeKind};
 use crate::recipe::RecipeDoc;
-use crate::session::{op_name, DisplayDoc, RecordingRef, SessionDoc};
+use crate::session::{DisplayDoc, RecordingRef, SessionDoc, op_name};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
@@ -37,10 +37,17 @@ pub enum SessionCommand {
         name: Option<String>,
     },
     /// Removes a view and what only fed it.
-    CloseView { view: String },
-    RenameView { view: String, name: String },
+    CloseView {
+        view: String,
+    },
+    RenameView {
+        view: String,
+        name: String,
+    },
     /// Shows a view.
-    SelectView { view: String },
+    SelectView {
+        view: String,
+    },
     /// Inserts an op at `index` (default: the end) of a view's chain.
     AddOp {
         view: String,
@@ -51,16 +58,38 @@ pub enum SessionCommand {
         id: Option<String>,
     },
     /// Replaces an op's parameters (the node may not change kind to `read` / `write`).
-    SetOp { view: String, op: String, node: Node },
-    EnableOp { view: String, op: String, enabled: bool },
+    SetOp {
+        view: String,
+        op: String,
+        node: Node,
+    },
+    EnableOp {
+        view: String,
+        op: String,
+        enabled: bool,
+    },
     /// Removes an op (from every chain through it: its input feeds what it fed).
-    RemoveOp { view: String, op: String },
+    RemoveOp {
+        view: String,
+        op: String,
+    },
     /// Moves an op to `index` in the view's chain (an op other chains share stays put).
-    MoveOp { view: String, op: String, index: usize },
-    SetDisplay { view: String, display: DisplayDoc },
+    MoveOp {
+        view: String,
+        op: String,
+        index: usize,
+    },
+    SetDisplay {
+        view: String,
+        display: DisplayDoc,
+    },
     /// Replaces what plugin `plugin` keeps for a view (`null` removes it), e.g.
     /// `{"plugin": "synapse", "data": {"sorting": "rec.kilosort4.sorting.zarr"}}`.
-    SetPluginData { view: String, plugin: String, data: serde_json::Value },
+    SetPluginData {
+        view: String,
+        plugin: String,
+        data: serde_json::Value,
+    },
     /// Adds a node at (`x`, `y`), fed by `after` when given.
     AddNode {
         kind: NodeKind,
@@ -74,20 +103,40 @@ pub enum SessionCommand {
         after: Option<String>,
     },
     /// Removes nodes and their edges.
-    RemoveNodes { nodes: Vec<String> },
+    RemoveNodes {
+        nodes: Vec<String>,
+    },
     /// Places nodes.
-    MoveNodes { moves: Vec<NodeMove> },
+    MoveNodes {
+        moves: Vec<NodeMove>,
+    },
     /// Feeds `to` from `from` (replacing `to`'s input).
-    Connect { from: String, to: String },
+    Connect {
+        from: String,
+        to: String,
+    },
     /// Removes `to`'s input.
-    Disconnect { to: String },
+    Disconnect {
+        to: String,
+    },
     /// Replaces an op node's parameters.
-    SetNode { id: String, node: Node },
-    EnableNode { id: String, enabled: bool },
+    SetNode {
+        id: String,
+        node: Node,
+    },
+    EnableNode {
+        id: String,
+        enabled: bool,
+    },
     /// Points a source node at another recording (or channel subset).
-    SetSource { id: String, recording: RecordingRef },
+    SetSource {
+        id: String,
+        recording: RecordingRef,
+    },
     /// Adds (or replaces) a recipe definition in the session (e.g. from the library).
-    AddRecipe { recipe: RecipeDoc },
+    AddRecipe {
+        recipe: RecipeDoc,
+    },
     /// Turns a chain of op nodes into a recipe and one node using it, wired as they were.
     MakeRecipe {
         nodes: Vec<String>,
@@ -96,21 +145,46 @@ pub enum SessionCommand {
         labels: Vec<String>,
     },
     /// A use's own value of `key` (`"<op>.<key>"`); `null` goes back to the recipe's.
-    SetRecipeOverride { id: String, key: String, value: serde_json::Value },
+    SetRecipeOverride {
+        id: String,
+        key: String,
+        value: serde_json::Value,
+    },
     /// Edits the recipe itself (every use follows): op `op`'s values become `node`'s.
-    SetRecipeOp { recipe: String, op: String, node: Node },
+    SetRecipeOp {
+        recipe: String,
+        op: String,
+        node: Node,
+    },
     /// Renames a recipe and relabels it (every use follows).
-    SetRecipeInfo { recipe: String, name: String, labels: Vec<String>, description: String },
+    SetRecipeInfo {
+        recipe: String,
+        name: String,
+        labels: Vec<String>,
+        description: String,
+    },
     /// Replaces a recipe node by its ops (with its overrides), wired as it was.
-    Ungroup { id: String },
+    Ungroup {
+        id: String,
+    },
     /// Adds an epoch, or replaces the one with its id (an empty id: a new one).
-    SetEpoch { epoch: EpochDoc },
-    RemoveEpoch { id: String },
+    SetEpoch {
+        epoch: EpochDoc,
+    },
+    RemoveEpoch {
+        id: String,
+    },
     /// Adds several epochs as one change (one undo step); none when one of them is invalid.
-    SetEpochs { epochs: Vec<EpochDoc> },
+    SetEpochs {
+        epochs: Vec<EpochDoc>,
+    },
     /// Adds an event set (empty id: a new one) or replaces the one with its id (its look).
-    SetEventSet { set: EventSetDoc },
-    RemoveEventSet { id: String },
+    SetEventSet {
+        set: EventSetDoc,
+    },
+    RemoveEventSet {
+        id: String,
+    },
     /// Puts a recording at `start_sec` on the session's time.
     PlaceRecording {
         path: std::path::PathBuf,
@@ -119,7 +193,9 @@ pub enum SessionCommand {
         start_sec: f64,
     },
     /// Takes a recording off the session's time.
-    UnplaceRecording { path: std::path::PathBuf },
+    UnplaceRecording {
+        path: std::path::PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -185,8 +261,12 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
         }
         C::CopyView { view, channels, name } => {
             let path = view_path(doc, &view)?;
-            let NodeKind::Source { recording } = node(doc, &path[0])?.kind.clone() else { unreachable!("a path starts at a source") };
-            let NodeKind::View { name: old, display, plugins, .. } = node(doc, &view)?.kind.clone() else { unreachable!("checked by view_path") };
+            let NodeKind::Source { recording } = node(doc, &path[0])?.kind.clone() else {
+                unreachable!("a path starts at a source")
+            };
+            let NodeKind::View { name: old, display, plugins, .. } = node(doc, &view)?.kind.clone() else {
+                unreachable!("checked by view_path")
+            };
             check_channels(&channels)?;
             let y = doc.graph.next_row();
             let source = match channels {
@@ -218,7 +298,12 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             }
             let v = doc.new_view_id();
             let name = name.unwrap_or_else(|| format!("{old} (copy)"));
-            doc.graph.nodes.push(GraphNode { id: v.clone(), x, y, kind: NodeKind::View { name, drv_id: Some(crate::session::new_drv_id()), display, plugins } });
+            doc.graph.nodes.push(GraphNode {
+                id: v.clone(),
+                x,
+                y,
+                kind: NodeKind::View { name, drv_id: Some(crate::session::new_drv_id()), display, plugins },
+            });
             doc.graph.connect(&last, &v).map_err(CommandError::Invalid)?;
             doc.active_view = Some(v);
             Ok(Changed::Views)
@@ -297,7 +382,9 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
         C::MoveOp { view, op, index } => {
             chain_op(doc, &view, &op)?;
             if doc.graph.outputs(&op).len() > 1 {
-                return Err(CommandError::Invalid(format!("{op} feeds other chains too: move it on the Pipeline canvas")));
+                return Err(CommandError::Invalid(format!(
+                    "{op} feeds other chains too: move it on the Pipeline canvas"
+                )));
             }
             doc.graph.unlink_bridging(&op);
             let path = view_path(doc, &view)?;
@@ -335,7 +422,9 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
                     NodeKind::Op { node, .. } => doc.new_op_id(node),
                     NodeKind::View { .. } => doc.new_view_id(),
                     NodeKind::Write {} => doc.graph.numbered_id("w", |id| doc.view(id).is_some()),
-                    NodeKind::Recipe { recipe, .. } => doc.graph.fresh_id(&crate::recipe::file_stem(recipe).replace('-', "_")),
+                    NodeKind::Recipe { recipe, .. } => {
+                        doc.graph.fresh_id(&crate::recipe::file_stem(recipe).replace('-', "_"))
+                    }
                 },
             };
             match &kind {
@@ -414,7 +503,9 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             let ops: Vec<crate::session::OpDoc> = order
                 .iter()
                 .map(|id| match &doc.graph.node(id).expect("checked").kind {
-                    NodeKind::Op { enabled, node } => crate::session::OpDoc { id: id.clone(), enabled: *enabled, node: node.clone() },
+                    NodeKind::Op { enabled, node } => {
+                        crate::session::OpDoc { id: id.clone(), enabled: *enabled, node: node.clone() }
+                    }
                     _ => unreachable!("checked: ops only"),
                 })
                 .collect();
@@ -425,7 +516,8 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             let id = doc.graph.fresh_id(&crate::recipe::file_stem(&name).replace('-', "_"));
             let mut labels = labels;
             if labels.is_empty() {
-                let mut fams: Vec<String> = ops.iter().map(|o| crate::session::op_family(&o.node).to_string()).collect();
+                let mut fams: Vec<String> =
+                    ops.iter().map(|o| crate::session::op_family(&o.node).to_string()).collect();
                 fams.dedup();
                 labels = fams;
             }
@@ -433,7 +525,12 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             for n in &order {
                 doc.graph.remove(n);
             }
-            doc.graph.nodes.push(GraphNode { id: id.clone(), x, y, kind: NodeKind::Recipe { recipe: name, enabled: true, overrides: Default::default() } });
+            doc.graph.nodes.push(GraphNode {
+                id: id.clone(),
+                x,
+                y,
+                kind: NodeKind::Recipe { recipe: name, enabled: true, overrides: Default::default() },
+            });
             if let Some(i) = input {
                 doc.graph.connect(&i, &id).map_err(CommandError::Invalid)?;
             }
@@ -447,8 +544,11 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
                 NodeKind::Recipe { recipe, .. } => recipe.clone(),
                 _ => return Err(CommandError::Invalid(format!("{id} is not a recipe"))),
             };
-            let def = doc.recipes.get(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?.clone();
-            let Some(NodeKind::Recipe { overrides, .. }) = doc.graph.node_mut(&id).map(|n| &mut n.kind) else { unreachable!() };
+            let def =
+                doc.recipes.get(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?.clone();
+            let Some(NodeKind::Recipe { overrides, .. }) = doc.graph.node_mut(&id).map(|n| &mut n.kind) else {
+                unreachable!()
+            };
             if value.is_null() {
                 overrides.remove(&key);
             } else {
@@ -462,8 +562,13 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
         }
         C::SetRecipeOp { recipe, op, node: n } => {
             check_processing(&n)?;
-            let def = doc.recipes.get_mut(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?;
-            let slot = def.ops.iter_mut().find(|o| o.id == op).ok_or_else(|| CommandError::Invalid(format!("recipe {recipe:?} has no op {op:?}")))?;
+            let def =
+                doc.recipes.get_mut(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?;
+            let slot = def
+                .ops
+                .iter_mut()
+                .find(|o| o.id == op)
+                .ok_or_else(|| CommandError::Invalid(format!("recipe {recipe:?} has no op {op:?}")))?;
             slot.node = n;
             def.version += 1;
             Ok(Changed::Graph)
@@ -473,7 +578,8 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             if name.is_empty() || (name != recipe && doc.recipes.contains_key(&name)) {
                 return Err(CommandError::Invalid(format!("recipe name {name:?} is empty or taken")));
             }
-            let mut def = doc.recipes.remove(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?;
+            let mut def =
+                doc.recipes.remove(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?;
             def.name = name.clone();
             def.labels = labels;
             def.description = description;
@@ -490,17 +596,25 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
         }
         C::Ungroup { id } => {
             let (recipe, enabled, overrides, x, y) = match &node(doc, &id)?.kind {
-                NodeKind::Recipe { recipe, enabled, overrides } => (recipe.clone(), *enabled, overrides.clone(), node(doc, &id)?.x, node(doc, &id)?.y),
+                NodeKind::Recipe { recipe, enabled, overrides } => {
+                    (recipe.clone(), *enabled, overrides.clone(), node(doc, &id)?.x, node(doc, &id)?.y)
+                }
                 _ => return Err(CommandError::Invalid(format!("{id} is not a recipe"))),
             };
-            let def = doc.recipes.get(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?.clone();
+            let def =
+                doc.recipes.get(&recipe).ok_or_else(|| CommandError::Invalid(format!("no recipe {recipe:?}")))?.clone();
             let input = doc.graph.input(&id).map(str::to_string);
             let outputs: Vec<String> = doc.graph.outputs(&id).into_iter().map(str::to_string).collect();
             doc.graph.remove(&id);
             let mut last = input;
             for (k, op) in def.ops_with(&overrides).into_iter().enumerate() {
                 let nid = doc.new_op_id(&op.node);
-                doc.graph.nodes.push(GraphNode { id: nid.clone(), x: x + k as f32 * COLUMN, y, kind: NodeKind::Op { enabled: op.enabled && enabled, node: op.node } });
+                doc.graph.nodes.push(GraphNode {
+                    id: nid.clone(),
+                    x: x + k as f32 * COLUMN,
+                    y,
+                    kind: NodeKind::Op { enabled: op.enabled && enabled, node: op.node },
+                });
                 if let Some(l) = &last {
                     doc.graph.connect(l, &nid).map_err(CommandError::Invalid)?;
                 }
@@ -514,14 +628,21 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             Ok(Changed::Graph)
         }
         C::SetEpoch { mut epoch } => {
-            if !(epoch.start_sec.is_finite() && epoch.end_sec.is_finite() && epoch.end_sec > epoch.start_sec && epoch.start_sec >= 0.0) {
+            if !(epoch.start_sec.is_finite()
+                && epoch.end_sec.is_finite()
+                && epoch.end_sec > epoch.start_sec
+                && epoch.start_sec >= 0.0)
+            {
                 return Err(CommandError::Invalid("an epoch ends after it starts, at or after 0 s".into()));
             }
             if epoch.name.trim().is_empty() {
                 epoch.name = format!("{} {}", epoch.kind, doc.epochs.len() + 1);
             }
             if epoch.id.is_empty() {
-                epoch.id = (1..).map(|i| format!("e{i}")).find(|id| !doc.epochs.iter().any(|e| e.id == *id)).expect("ids are unbounded");
+                epoch.id = (1..)
+                    .map(|i| format!("e{i}"))
+                    .find(|id| !doc.epochs.iter().any(|e| e.id == *id))
+                    .expect("ids are unbounded");
             }
             match doc.epochs.iter_mut().find(|e| e.id == epoch.id) {
                 Some(e) => *e = epoch,
@@ -557,7 +678,10 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
                 set.name = format!("events {}", doc.event_sets.len() + 1);
             }
             if set.id.is_empty() {
-                set.id = (1..).map(|i| format!("ev{i}")).find(|id| !doc.event_sets.iter().any(|e| e.id == *id)).expect("ids are unbounded");
+                set.id = (1..)
+                    .map(|i| format!("ev{i}"))
+                    .find(|id| !doc.event_sets.iter().any(|e| e.id == *id))
+                    .expect("ids are unbounded");
             }
             match doc.event_sets.iter_mut().find(|e| e.id == set.id) {
                 Some(e) => *e = set,
@@ -616,7 +740,8 @@ fn chain_order(doc: &SessionDoc, nodes: &[String]) -> Result<Vec<String>, Comman
     }
     let mut order = vec![heads[0].clone()];
     while order.len() < nodes.len() {
-        let next: Vec<&str> = doc.graph.outputs(order.last().expect("non-empty")).into_iter().filter(|o| inside(o)).collect();
+        let next: Vec<&str> =
+            doc.graph.outputs(order.last().expect("non-empty")).into_iter().filter(|o| inside(o)).collect();
         match next.as_slice() {
             [one] if doc.graph.outputs(order.last().expect("non-empty")).len() == 1 => order.push(one.to_string()),
             _ => return bad("the selection branches or has gaps"),
@@ -627,7 +752,12 @@ fn chain_order(doc: &SessionDoc, nodes: &[String]) -> Result<Vec<String>, Comman
 
 /// A new view node, with a fresh derived-signal UUID (`drv/<drv_id>_drv_<source>.minmax`).
 pub fn view_kind(name: String) -> NodeKind {
-    NodeKind::View { name, drv_id: Some(crate::session::new_drv_id()), display: DisplayDoc::default(), plugins: Default::default() }
+    NodeKind::View {
+        name,
+        drv_id: Some(crate::session::new_drv_id()),
+        display: DisplayDoc::default(),
+        plugins: Default::default(),
+    }
 }
 
 fn source_id(doc: &SessionDoc) -> String {
@@ -682,12 +812,20 @@ fn chain_op<'a>(doc: &'a mut SessionDoc, view: &str, op: &str) -> Result<&'a mut
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::Show;
     use crate::graph::NodeKind;
+    use crate::session::Show;
     use dspk_pipeline::{Band, Design, Mode, Start};
 
     fn bandpass(lo: f64, hi: f64) -> Node {
-        Node::Iir { band: Band::Bandpass, cutoff: vec![lo, hi], order: 3, design: Design::Butterworth, ripple_db: None, mode: Mode::ForwardBackward, start: Start::Rest }
+        Node::Iir {
+            band: Band::Bandpass,
+            cutoff: vec![lo, hi],
+            order: 3,
+            design: Design::Butterworth,
+            ripple_db: None,
+            mode: Mode::ForwardBackward,
+            start: Start::Rest,
+        }
     }
 
     fn opened() -> SessionDoc {
@@ -701,10 +839,15 @@ mod tests {
     fn test_open_add_set_remove() {
         let mut d = opened();
         assert_eq!(d.active().unwrap().name, "rec.bin");
-        apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None },
+        )
+        .unwrap();
         apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: Node::Cmr {}, index: None, id: None }).unwrap();
         assert_eq!(d.views[0].ops.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["iir", "cmr"]);
-        apply(&mut d, SessionCommand::SetOp { view: "v1".into(), op: "iir".into(), node: bandpass(500.0, 5000.0) }).unwrap();
+        apply(&mut d, SessionCommand::SetOp { view: "v1".into(), op: "iir".into(), node: bandpass(500.0, 5000.0) })
+            .unwrap();
         assert_eq!(d.views[0].ops[0].node, bandpass(500.0, 5000.0));
         apply(&mut d, SessionCommand::MoveOp { view: "v1".into(), op: "cmr".into(), index: 0 }).unwrap();
         assert_eq!(d.views[0].ops[0].id, "cmr");
@@ -717,24 +860,49 @@ mod tests {
     #[test]
     fn test_views_are_named_by_source() {
         let mut d = opened();
-        let emg = RecordingRef { path: "/data/meps.nwb.zarr".into(), source: Some("/acquisition/EMG".into()), channels: None };
+        let emg = RecordingRef {
+            path: "/data/meps.nwb.zarr".into(),
+            source: Some("/acquisition/EMG".into()),
+            channels: None,
+        };
         apply(&mut d, SessionCommand::OpenView { recording: emg.clone(), name: None }).unwrap();
         assert_eq!(d.active().unwrap().name, "EMG");
-        let main = RecordingRef { path: "/data/rec.zarr".into(), source: Some(dspk_io::sources::MAIN.into()), channels: None };
+        let main =
+            RecordingRef { path: "/data/rec.zarr".into(), source: Some(dspk_io::sources::MAIN.into()), channels: None };
         assert_eq!(crate::session::view_name(&main), "rec.zarr");
         let view = d.active_view.clone().unwrap();
         apply(&mut d, SessionCommand::RenameView { view, name: "meps.nwb.zarr · /acquisition/EMG".into() }).unwrap();
         let loaded = SessionDoc::from_json(&serde_json::to_string(&d).unwrap()).unwrap();
-        assert!(loaded.views.iter().any(|v| v.name == "EMG"), "{:?}", loaded.views.iter().map(|v| &v.name).collect::<Vec<_>>());
+        assert!(
+            loaded.views.iter().any(|v| v.name == "EMG"),
+            "{:?}",
+            loaded.views.iter().map(|v| &v.name).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn test_invalid_commands_leave_the_document_unchanged() {
         let mut d = opened();
         let before = d.clone();
-        let bad_iir = Node::Iir { band: Band::Bandpass, cutoff: vec![300.0], order: 3, design: Design::Butterworth, ripple_db: None, mode: Mode::ForwardBackward, start: Start::Rest };
-        assert!(apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bad_iir, index: None, id: None }).is_err());
-        assert!(apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: Node::Car {}, index: None, id: Some("read".into()) }).is_err());
+        let bad_iir = Node::Iir {
+            band: Band::Bandpass,
+            cutoff: vec![300.0],
+            order: 3,
+            design: Design::Butterworth,
+            ripple_db: None,
+            mode: Mode::ForwardBackward,
+            start: Start::Rest,
+        };
+        assert!(
+            apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bad_iir, index: None, id: None }).is_err()
+        );
+        assert!(
+            apply(
+                &mut d,
+                SessionCommand::AddOp { view: "v1".into(), node: Node::Car {}, index: None, id: Some("read".into()) }
+            )
+            .is_err()
+        );
         assert!(apply(&mut d, SessionCommand::RemoveOp { view: "v1".into(), op: "nope".into() }).is_err());
         assert!(apply(&mut d, SessionCommand::SelectView { view: "v9".into() }).is_err());
         let display = DisplayDoc { lanes: 0, ..DisplayDoc::default() };
@@ -753,7 +921,9 @@ mod tests {
         assert_eq!(nodes(&copy.ops), nodes(&d.views[0].ops), "the copy starts with the same chain");
         assert_ne!(copy.ops[0].id, d.views[0].ops[0].id, "its own ops: edits to it leave the original alone");
         // A copy of a subset stays inside it
-        assert!(apply(&mut d, SessionCommand::CopyView { view: "v2".into(), channels: Some(vec![6]), name: None }).is_err());
+        assert!(
+            apply(&mut d, SessionCommand::CopyView { view: "v2".into(), channels: Some(vec![6]), name: None }).is_err()
+        );
     }
 
     #[test]
@@ -773,10 +943,17 @@ mod tests {
         )
         .unwrap();
         let mut d = opened();
-        apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None },
+        )
+        .unwrap();
         assert_eq!(apply(&mut d, cmd), Ok(Changed::Ops("v1".into())));
         let display = DisplayDoc { show: Show::Raw, ..DisplayDoc::default() };
-        assert_eq!(apply(&mut d, SessionCommand::SetDisplay { view: "v1".into(), display }), Ok(Changed::Display("v1".into())));
+        assert_eq!(
+            apply(&mut d, SessionCommand::SetDisplay { view: "v1".into(), display }),
+            Ok(Changed::Display("v1".into()))
+        );
     }
 
     #[test]
@@ -788,18 +965,51 @@ mod tests {
         assert_eq!(d.views[0].plugins["synapse"], data);
         let back = SessionDoc::from_json(&d.to_json()).unwrap();
         assert_eq!(back, d);
-        apply(&mut d, SessionCommand::SetPluginData { view: "v1".into(), plugin: "synapse".into(), data: serde_json::Value::Null }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::SetPluginData {
+                view: "v1".into(),
+                plugin: "synapse".into(),
+                data: serde_json::Value::Null,
+            },
+        )
+        .unwrap();
         assert!(d.views[0].plugins.is_empty());
     }
 
     #[test]
     fn test_graph_commands_branch_a_recording() {
         let mut d = opened();
-        apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None },
+        )
+        .unwrap();
         // A second branch off the recording: a low-pass into a new view
-        let lp: Node = serde_json::from_value(serde_json::json!({"op": "iir", "band": "lowpass", "cutoff": [300.0]})).unwrap();
-        apply(&mut d, SessionCommand::AddNode { kind: NodeKind::Op { enabled: true, node: lp }, x: 260.0, y: 150.0, id: Some("lfp_band".into()), after: Some("s1".into()) }).unwrap();
-        apply(&mut d, SessionCommand::AddNode { kind: view_kind("LFP".into()), x: 520.0, y: 150.0, id: None, after: Some("lfp_band".into()) }).unwrap();
+        let lp: Node =
+            serde_json::from_value(serde_json::json!({"op": "iir", "band": "lowpass", "cutoff": [300.0]})).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddNode {
+                kind: NodeKind::Op { enabled: true, node: lp },
+                x: 260.0,
+                y: 150.0,
+                id: Some("lfp_band".into()),
+                after: Some("s1".into()),
+            },
+        )
+        .unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddNode {
+                kind: view_kind("LFP".into()),
+                x: 520.0,
+                y: 150.0,
+                id: None,
+                after: Some("lfp_band".into()),
+            },
+        )
+        .unwrap();
         assert_eq!(d.views.len(), 2);
         assert_eq!(d.views[1].name, "LFP");
         assert_eq!(d.views[1].ops[0].id, "lfp_band");
@@ -809,8 +1019,12 @@ mod tests {
         // A view cut off its source is no longer a view
         apply(&mut d, SessionCommand::Disconnect { to: "v2".into() }).unwrap();
         assert_eq!(d.views.len(), 1);
-        assert!(apply(&mut d, SessionCommand::Connect { from: "v1".into(), to: "v2".into() }).is_err(), "a view has no output");
-        apply(&mut d, SessionCommand::MoveNodes { moves: vec![NodeMove { id: "v2".into(), x: 10.0, y: 20.0 }] }).unwrap();
+        assert!(
+            apply(&mut d, SessionCommand::Connect { from: "v1".into(), to: "v2".into() }).is_err(),
+            "a view has no output"
+        );
+        apply(&mut d, SessionCommand::MoveNodes { moves: vec![NodeMove { id: "v2".into(), x: 10.0, y: 20.0 }] })
+            .unwrap();
         assert_eq!((d.graph.node("v2").unwrap().x, d.graph.node("v2").unwrap().y), (10.0, 20.0));
         apply(&mut d, SessionCommand::RemoveNodes { nodes: vec!["v2".into(), "lfp_band".into()] }).unwrap();
         assert_eq!(d.graph.nodes.len(), 3);
@@ -819,28 +1033,54 @@ mod tests {
     #[test]
     fn test_epochs_and_placements() {
         let mut d = opened();
-        let e = EpochDoc { id: String::new(), recording: "/data/rec.bin".into(), name: String::new(), kind: "stimulus".into(), start_sec: 2.0, end_sec: 3.5, notes: String::new() };
+        let e = EpochDoc {
+            id: String::new(),
+            recording: "/data/rec.bin".into(),
+            name: String::new(),
+            kind: "stimulus".into(),
+            start_sec: 2.0,
+            end_sec: 3.5,
+            notes: String::new(),
+        };
         apply(&mut d, SessionCommand::SetEpoch { epoch: e.clone() }).unwrap();
         assert_eq!((d.epochs[0].id.as_str(), d.epochs[0].name.as_str()), ("e1", "stimulus 1"));
-        assert!(apply(&mut d, SessionCommand::SetEpoch { epoch: EpochDoc { end_sec: 1.0, ..e.clone() } }).is_err(), "ends before it starts");
-        apply(&mut d, SessionCommand::SetEpoch { epoch: EpochDoc { id: "e1".into(), name: "tone".into(), ..e } }).unwrap();
+        assert!(
+            apply(&mut d, SessionCommand::SetEpoch { epoch: EpochDoc { end_sec: 1.0, ..e.clone() } }).is_err(),
+            "ends before it starts"
+        );
+        apply(&mut d, SessionCommand::SetEpoch { epoch: EpochDoc { id: "e1".into(), name: "tone".into(), ..e } })
+            .unwrap();
         assert_eq!((d.epochs.len(), d.epochs[0].name.as_str()), (1, "tone"));
         apply(&mut d, SessionCommand::RemoveEpoch { id: "e1".into() }).unwrap();
         // Event sets: ids given, the look clamped, removed by id
-        let set = EventSetDoc { tick_height: 3.0, tick_width: 0.0, ..EventSetDoc::new("/r.bin".into(), "", "/r.dspk/events/a.parquet".into()) };
+        let set = EventSetDoc {
+            tick_height: 3.0,
+            tick_width: 0.0,
+            ..EventSetDoc::new("/r.bin".into(), "", "/r.dspk/events/a.parquet".into())
+        };
         apply(&mut d, SessionCommand::SetEventSet { set }).unwrap();
         let s = &d.event_sets[0];
         assert_eq!((s.id.as_str(), s.name.as_str(), s.tick_height, s.tick_width), ("ev1", "events 1", 1.0, 0.5));
         apply(&mut d, SessionCommand::RemoveEventSet { id: "ev1".into() }).unwrap();
         assert!(d.event_sets.is_empty());
         // Several epochs at once, or none when one is invalid
-        let ep = |a: f64, b: f64| EpochDoc { id: String::new(), recording: "/r.bin".into(), name: String::new(), kind: "response".into(), start_sec: a, end_sec: b, notes: String::new() };
+        let ep = |a: f64, b: f64| EpochDoc {
+            id: String::new(),
+            recording: "/r.bin".into(),
+            name: String::new(),
+            kind: "response".into(),
+            start_sec: a,
+            end_sec: b,
+            notes: String::new(),
+        };
         assert!(apply(&mut d, SessionCommand::SetEpochs { epochs: vec![ep(1.0, 2.0), ep(3.0, 2.0)] }).is_err());
         assert!(d.epochs.is_empty(), "nothing added");
         apply(&mut d, SessionCommand::SetEpochs { epochs: vec![ep(1.0, 2.0), ep(3.0, 4.0)] }).unwrap();
         assert_eq!(d.epochs.len(), 2);
-        apply(&mut d, SessionCommand::PlaceRecording { path: "/data/rec.bin".into(), source: None, start_sec: 60.0 }).unwrap();
-        apply(&mut d, SessionCommand::PlaceRecording { path: "/data/rec.bin".into(), source: None, start_sec: 90.0 }).unwrap();
+        apply(&mut d, SessionCommand::PlaceRecording { path: "/data/rec.bin".into(), source: None, start_sec: 60.0 })
+            .unwrap();
+        apply(&mut d, SessionCommand::PlaceRecording { path: "/data/rec.bin".into(), source: None, start_sec: 90.0 })
+            .unwrap();
         assert_eq!((d.placements.len(), d.placements[0].start_sec), (1, 90.0));
         let back = SessionDoc::from_json(&d.to_json()).unwrap();
         assert_eq!(back.placements, d.placements);
@@ -849,33 +1089,97 @@ mod tests {
     #[test]
     fn test_recipes_make_override_edit_ungroup() {
         let mut d = opened();
-        apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None },
+        )
+        .unwrap();
         apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: Node::Cmr {}, index: None, id: None }).unwrap();
         let before = d.views[0].ops.iter().map(|o| o.node.clone()).collect::<Vec<_>>();
-        apply(&mut d, SessionCommand::MakeRecipe { nodes: vec!["cmr".into(), "iir".into()], name: "Spikes".into(), labels: vec![] }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::MakeRecipe {
+                nodes: vec!["cmr".into(), "iir".into()],
+                name: "Spikes".into(),
+                labels: vec![],
+            },
+        )
+        .unwrap();
         assert_eq!(d.graph.nodes.len(), 3, "source, recipe, view");
-        assert_eq!(d.views[0].ops.iter().map(|o| o.node.clone()).collect::<Vec<_>>(), before, "the view runs the same ops");
+        assert_eq!(
+            d.views[0].ops.iter().map(|o| o.node.clone()).collect::<Vec<_>>(),
+            before,
+            "the view runs the same ops"
+        );
         assert_eq!(d.recipes["Spikes"].labels, ["filter", "reference"]);
         // A use's own value, then the recipe's (every use follows)
-        apply(&mut d, SessionCommand::SetRecipeOverride { id: "spikes".into(), key: "iir.cutoff".into(), value: serde_json::json!([500.0, 5000.0]) }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::SetRecipeOverride {
+                id: "spikes".into(),
+                key: "iir.cutoff".into(),
+                value: serde_json::json!([500.0, 5000.0]),
+            },
+        )
+        .unwrap();
         assert_eq!(d.views[0].ops[0].node, bandpass(500.0, 5000.0));
-        assert!(apply(&mut d, SessionCommand::SetRecipeOverride { id: "spikes".into(), key: "iir.cutoff".into(), value: serde_json::json!([500.0]) }).is_err(), "a band-pass needs two cutoffs");
-        apply(&mut d, SessionCommand::SetRecipeOverride { id: "spikes".into(), key: "iir.cutoff".into(), value: serde_json::Value::Null }).unwrap();
-        apply(&mut d, SessionCommand::SetRecipeOp { recipe: "Spikes".into(), op: "iir".into(), node: bandpass(250.0, 7000.0) }).unwrap();
+        assert!(
+            apply(
+                &mut d,
+                SessionCommand::SetRecipeOverride {
+                    id: "spikes".into(),
+                    key: "iir.cutoff".into(),
+                    value: serde_json::json!([500.0])
+                }
+            )
+            .is_err(),
+            "a band-pass needs two cutoffs"
+        );
+        apply(
+            &mut d,
+            SessionCommand::SetRecipeOverride {
+                id: "spikes".into(),
+                key: "iir.cutoff".into(),
+                value: serde_json::Value::Null,
+            },
+        )
+        .unwrap();
+        apply(
+            &mut d,
+            SessionCommand::SetRecipeOp { recipe: "Spikes".into(), op: "iir".into(), node: bandpass(250.0, 7000.0) },
+        )
+        .unwrap();
         assert_eq!((d.views[0].ops[0].node.clone(), d.recipes["Spikes"].version), (bandpass(250.0, 7000.0), 2));
         apply(&mut d, SessionCommand::Ungroup { id: "spikes".into() }).unwrap();
         assert_eq!(d.graph.nodes.len(), 4);
         assert_eq!(d.views[0].ops[0].node, bandpass(250.0, 7000.0));
         // Not a chain
-        assert!(apply(&mut d, SessionCommand::MakeRecipe { nodes: vec!["s1".into()], name: "x".into(), labels: vec![] }).is_err());
+        assert!(
+            apply(&mut d, SessionCommand::MakeRecipe { nodes: vec!["s1".into()], name: "x".into(), labels: vec![] })
+                .is_err()
+        );
     }
 
     #[test]
     fn test_a_shared_op_is_not_moved_by_one_view() {
         let mut d = opened();
         apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: Node::Cmr {}, index: None, id: None }).unwrap();
-        apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None }).unwrap();
-        apply(&mut d, SessionCommand::AddNode { kind: view_kind("other".into()), x: 0.0, y: 0.0, id: None, after: Some("cmr".into()) }).unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None },
+        )
+        .unwrap();
+        apply(
+            &mut d,
+            SessionCommand::AddNode {
+                kind: view_kind("other".into()),
+                x: 0.0,
+                y: 0.0,
+                id: None,
+                after: Some("cmr".into()),
+            },
+        )
+        .unwrap();
         assert!(apply(&mut d, SessionCommand::MoveOp { view: "v1".into(), op: "cmr".into(), index: 1 }).is_err());
         assert_eq!(d.view("v2").unwrap().ops.len(), 1, "the other view keeps cmr");
     }

@@ -7,11 +7,11 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-/// The protocol's messages (a remote job is a `wire::Configure`), for the app's plugins.
-pub use dspk_stream::protocol::wire;
 use dspk_core::SignalUnit;
 use dspk_io::{SourceEntry, SourceKind};
 use dspk_stream::RemoteSignal;
+/// The protocol's messages (a remote job is a `wire::Configure`), for the app's plugins.
+pub use dspk_stream::protocol::wire;
 use dspk_view::SignalBackend;
 use serde::{Deserialize, Serialize};
 
@@ -49,7 +49,9 @@ impl ServerProfile {
         if self.name.contains('/') {
             return Err("a server name cannot contain '/' (it is part of dspk:// paths)".into());
         }
-        self.address.parse::<SocketAddr>().map_err(|_| format!("address {:?}: an IP and port, e.g. 192.168.1.20:50051", self.address))?;
+        self.address
+            .parse::<SocketAddr>()
+            .map_err(|_| format!("address {:?}: an IP and port, e.g. 192.168.1.20:50051", self.address))?;
         if !self.identity.is_file() {
             return Err(format!("identity file {} not found", dspk_session::paths::short_path(&self.identity)));
         }
@@ -91,10 +93,13 @@ pub fn profile_named(name: &str) -> Option<ServerProfile> {
 
 /// Where a server's results are fetched to: `<results>/<server name>/`.
 pub fn results_dir(base: &Path, profile: &ServerProfile) -> PathBuf {
-    let safe: String = profile.name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
+    let safe: String = profile
+        .name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' })
+        .collect();
     base.join(if safe.is_empty() { "server".into() } else { safe })
 }
-
 
 /// Recordings opened on servers, so a view of one can be processed there ([`processed`]).
 fn opened() -> &'static Mutex<Vec<Arc<RemoteSignal>>> {
@@ -145,7 +150,11 @@ pub(crate) fn remember(signal: &Arc<RemoteSignal>) {
 /// `signal` with `ops` (pipeline nodes in JSON, in order) run by its server over `channels`
 /// (none = all), when `signal` is a recording on a server; else `None`. For an app that does not
 /// compute (a page without WebGPU).
-pub fn processed(signal: &Arc<dyn SignalBackend>, channels: Vec<usize>, ops: Vec<String>) -> Option<Arc<dyn SignalBackend>> {
+pub fn processed(
+    signal: &Arc<dyn SignalBackend>,
+    channels: Vec<usize>,
+    ops: Vec<String>,
+) -> Option<Arc<dyn SignalBackend>> {
     let opened = crate::platform::lock(opened());
     let raw = opened.iter().find(|s| std::ptr::addr_eq(Arc::as_ptr(signal), Arc::as_ptr(*s)))?;
     Some(Arc::new(raw.processed(channels, ops)))
@@ -155,18 +164,24 @@ pub fn processed(signal: &Arc<dyn SignalBackend>, channels: Vec<usize>, ops: Vec
 mod tests {
     use super::*;
     use crate::data::jobs::JobMessage;
-    use std::time::Duration;
     use dspk_core::{MemoryRecording, RecordingSource};
     use dspk_stream::files::DataRoot;
-    use dspk_stream::{serve_session, server_config_with_clients, Authority, Device, OpenRecording, Permission, RecordingOpener, ServeOptions, Server, ServerIdentity};
+    use dspk_stream::{
+        Authority, Device, OpenRecording, Permission, RecordingOpener, ServeOptions, Server, ServerIdentity,
+        serve_session, server_config_with_clients,
+    };
     use dspk_view::{Envelope, SignalBackend, View};
+    use std::time::Duration;
 
     /// Opens every recording as a 3-channel test signal.
     struct TestOpener;
     impl RecordingOpener for TestOpener {
         fn open(&self, _: &Path, _: Option<&str>) -> dspk_stream::StreamResult<OpenRecording> {
             let data: Vec<f32> = (0..3 * 4_000).map(|i| (i % 50) as f32).collect();
-            Ok(OpenRecording::new(Arc::new(MemoryRecording::new("t", data, 3, 1000.0).unwrap()) as Arc<dyn RecordingSource>, None))
+            Ok(OpenRecording::new(
+                Arc::new(MemoryRecording::new("t", data, 3, 1000.0).unwrap()) as Arc<dyn RecordingSource>,
+                None,
+            ))
         }
     }
 
@@ -181,7 +196,12 @@ mod tests {
         std::fs::write(root.join("m1/notes.txt"), "hello").unwrap();
         let authority = Arc::new(Authority::open_or_create(&base.join("auth")).unwrap());
         authority.enroll("app", Permission::Read).unwrap().write(&base.join("app.pem")).unwrap();
-        let tls = server_config_with_clients(&authority, &ServerIdentity::SelfSigned { names: vec!["localhost".into()] }, false).unwrap();
+        let tls = server_config_with_clients(
+            &authority,
+            &ServerIdentity::SelfSigned { names: vec!["localhost".into()] },
+            false,
+        )
+        .unwrap();
         let device = Arc::new(Device {
             name: "test".into(),
             version: "0".into(),
@@ -202,7 +222,12 @@ mod tests {
             });
             addr
         });
-        let profile = ServerProfile { name: "test server".into(), address: addr.to_string(), server_name: "localhost".into(), identity: base.join("app.pem") };
+        let profile = ServerProfile {
+            name: "test server".into(),
+            address: addr.to_string(),
+            server_name: "localhost".into(),
+            identity: base.join("app.pem"),
+        };
 
         let info = runtime().block_on(test(profile.clone())).unwrap();
         assert_eq!(info.peer_name, "app");
@@ -224,7 +249,10 @@ mod tests {
         ds.source.as_ref().expect("sample reads through RemoteSource").read(&[0, 1], 10..110, &mut window).unwrap();
         // MemoryRecording is channel-major: channel c, sample t = data[c · 4000 + t] = (c · 4000 + t) % 50
         assert_eq!((window[0], window[100], window[99]), (10.0, 10.0, (109 % 50) as f32));
-        assert!(crate::data::recording::SourceSet::open(&uri("unknown", "m1/rec.bin")).is_err(), "a server not in Settings");
+        assert!(
+            crate::data::recording::SourceSet::open(&uri("unknown", "m1/rec.bin")).is_err(),
+            "a server not in Settings"
+        );
 
         let local = runtime().block_on(fetch(profile.clone(), "m1/notes.txt".into(), base.join("results"))).unwrap();
         assert_eq!(local, base.join("results/test_server/notes.txt"));
@@ -244,9 +272,21 @@ mod tests {
         fn sorters(&self) -> Vec<String> {
             vec!["kilosort4".into()]
         }
-        fn run(&self, job: &dspk_stream::jobs::JobSpec, report: &dyn dspk_stream::jobs::JobReport, _: &std::sync::atomic::AtomicBool) -> Result<String, String> {
+        fn run(
+            &self,
+            job: &dspk_stream::jobs::JobSpec,
+            report: &dyn dspk_stream::jobs::JobReport,
+            _: &std::sync::atomic::AtomicBool,
+        ) -> Result<String, String> {
             for done in 0..3 {
-                report.progress(dspk_stream::jobs::JobProgress { stage: "Sorting".into(), step: 1, steps: 1, done, total: 3, unit: "steps".into() });
+                report.progress(dspk_stream::jobs::JobProgress {
+                    stage: "Sorting".into(),
+                    step: 1,
+                    steps: 1,
+                    done,
+                    total: 3,
+                    unit: "steps".into(),
+                });
                 std::thread::sleep(Duration::from_millis(400));
             }
             std::fs::create_dir_all(job.output.join("spikes")).map_err(|e| e.to_string())?;
@@ -265,10 +305,24 @@ mod tests {
         std::fs::write(root.join("m1/rec.bin"), [0u8; 8]).unwrap();
         let authority = Arc::new(Authority::open_or_create(&base.join("auth")).unwrap());
         authority.enroll("lab", Permission::Control).unwrap().write(&base.join("lab.pem")).unwrap();
-        let tls = server_config_with_clients(&authority, &ServerIdentity::SelfSigned { names: vec!["localhost".into()] }, false).unwrap();
+        let tls = server_config_with_clients(
+            &authority,
+            &ServerIdentity::SelfSigned { names: vec!["localhost".into()] },
+            false,
+        )
+        .unwrap();
         let data_root = DataRoot::new(&root).unwrap();
         let jobs = Arc::new(dspk_stream::jobs::Jobs::new(Arc::new(FakeSorter), data_root.clone(), None));
-        let device = Arc::new(Device { name: "t".into(), version: "0".into(), files: Some((data_root, Arc::new(TestOpener))), recording: None, jobs: Some(jobs), runtime: "cpu".into(), options: ServeOptions::default(), plugins: Vec::new() });
+        let device = Arc::new(Device {
+            name: "t".into(),
+            version: "0".into(),
+            files: Some((data_root, Arc::new(TestOpener))),
+            recording: None,
+            jobs: Some(jobs),
+            runtime: "cpu".into(),
+            options: ServeOptions::default(),
+            plugins: Vec::new(),
+        });
         let addr = runtime().block_on(async {
             let server = Server::bind("127.0.0.1:0".parse().unwrap(), tls.config).unwrap().with_authority(authority);
             let addr = server.local_addr().unwrap();
@@ -279,7 +333,12 @@ mod tests {
             });
             addr
         });
-        let profile = ServerProfile { name: "gpu".into(), address: addr.to_string(), server_name: "localhost".into(), identity: base.join("lab.pem") };
+        let profile = ServerProfile {
+            name: "gpu".into(),
+            address: addr.to_string(),
+            server_name: "localhost".into(),
+            identity: base.join("lab.pem"),
+        };
         let job = wire::Configure { sorter: "kilosort4".into(), recording: "m1/rec.bin".into(), ..Default::default() };
         let (tx, rx) = std::sync::mpsc::channel();
         let _cancel = remote_sort(profile, job, base.join("results"), move |m| {
@@ -314,10 +373,18 @@ mod tests {
 
     #[test]
     fn profiles_are_checked_before_connecting() {
-        let mut p = ServerProfile { name: "lab".into(), address: "192.168.1.20:50051".into(), server_name: DEFAULT_SERVER_NAME.into(), identity: PathBuf::from("/nonexistent.pem") };
+        let mut p = ServerProfile {
+            name: "lab".into(),
+            address: "192.168.1.20:50051".into(),
+            server_name: DEFAULT_SERVER_NAME.into(),
+            identity: PathBuf::from("/nonexistent.pem"),
+        };
         assert!(p.check().unwrap_err().contains("identity"));
         p.address = "lab-gpu".into();
         assert!(p.check().unwrap_err().contains("address"));
-        assert_eq!(results_dir(Path::new("/r"), &ServerProfile { name: "lab GPU/1".into(), ..p }), PathBuf::from("/r/lab_GPU_1"));
+        assert_eq!(
+            results_dir(Path::new("/r"), &ServerProfile { name: "lab GPU/1".into(), ..p }),
+            PathBuf::from("/r/lab_GPU_1")
+        );
     }
 }

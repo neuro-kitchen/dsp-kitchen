@@ -4,18 +4,21 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use anyhow::Context;
 use clap::Args;
 use dspk_core::{ProgressEvent, ProgressSink, RecordingSource};
-use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
+use dspk_pipeline::view::ProcessedChains;
 use dspk_stream::files::DataRoot;
 use dspk_stream::transport::server_config_with_pairing;
-use dspk_stream::{serve_session, Authority, Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, ServerIdentity, StreamError, StreamResult};
-use dspk_pipeline::view::ProcessedChains;
-use dspk_view::{Pyramid, PyramidBuilder, MEMORY_BASE};
+use dspk_stream::{
+    Authority, Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, ServerIdentity, StreamError,
+    StreamResult, serve_session,
+};
+use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
+use dspk_view::{MEMORY_BASE, Pyramid, PyramidBuilder};
 
 use crate::progress::TerminalProgress;
 
@@ -144,7 +147,11 @@ impl SynapsePlugin {
     /// The recording a `views` call reads: the open one with the page's processing applied when
     /// it sends some (and keeps every channel: a chain that remaps channels would renumber the
     /// units' channels, so it is read as stored), else as stored.
-    fn views_source(&self, body: &[u8], context: &dspk_stream::PluginContext) -> StreamResult<Option<Arc<dyn RecordingSource>>> {
+    fn views_source(
+        &self,
+        body: &[u8],
+        context: &dspk_stream::PluginContext,
+    ) -> StreamResult<Option<Arc<dyn RecordingSource>>> {
         #[derive(serde::Deserialize)]
         struct Processing {
             #[serde(default)]
@@ -177,23 +184,36 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
 
     /// A curation saved: the sorting and how many edits.
     fn writes(&self, method: &str, body: &[u8]) -> Option<String> {
-        let call: dspk_synapse::curation::service::SaveCall = (method == "save").then(|| serde_json::from_slice(body).ok()).flatten()?;
+        let call: dspk_synapse::curation::service::SaveCall =
+            (method == "save").then(|| serde_json::from_slice(body).ok()).flatten()?;
         Some(format!("{} ({} edits)", call.path, call.ops.len()))
     }
 
     fn call(&self, method: &str, body: &[u8], context: &dspk_stream::PluginContext) -> StreamResult<Vec<u8>> {
         // The sorters this server runs, as its dspk-cli-sorter describes them (a page lists them)
         if method == "sorters" {
-            let program = crate::sorters_program::locate(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref())
-                .ok_or_else(|| StreamError::Server("this server has no dspk-cli-sorter: `dspk sorters install` on it".into()))?;
-            let out = std::process::Command::new(&program).arg("describe").output().map_err(|e| StreamError::Server(format!("{}: {e}", program.display())))?;
+            let program =
+                crate::sorters_program::locate(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref())
+                    .ok_or_else(|| {
+                        StreamError::Server("this server has no dspk-cli-sorter: `dspk sorters install` on it".into())
+                    })?;
+            let out = std::process::Command::new(&program)
+                .arg("describe")
+                .output()
+                .map_err(|e| StreamError::Server(format!("{}: {e}", program.display())))?;
             if !out.status.success() {
-                return Err(StreamError::Server(format!("dspk-cli-sorter describe: {}", String::from_utf8_lossy(&out.stderr).trim())));
+                return Err(StreamError::Server(format!(
+                    "dspk-cli-sorter describe: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                )));
             }
             return Ok(out.stdout);
         }
         let resolve = |path: &str| -> dspk_core::DspResult<PathBuf> {
-            let resolve = context.resolve.as_ref().ok_or_else(|| dspk_core::DspError::InvalidConfig("this server serves no files".into()))?;
+            let resolve = context
+                .resolve
+                .as_ref()
+                .ok_or_else(|| dspk_core::DspError::InvalidConfig("this server serves no files".into()))?;
             resolve(path).map_err(|e| dspk_core::DspError::InvalidConfig(e.to_string()))
         };
         let caller = dspk_synapse::curation::service::Caller { name: &context.peer, may_write: context.may_write };
@@ -202,10 +222,17 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
         let gpu = dspk_core::lease::interactive();
         let run = || -> StreamResult<Vec<u8>> {
             // Views and splits read the signal as the page shows it (its processing applied)
-            let recording = if method == "views" || method == "split" { self.views_source(body, context)? } else { context.recording.clone() };
-            self.0.call(method, body, &resolve, recording.as_ref(), caller).map_err(|e| StreamError::Server(e.to_string()))
+            let recording = if method == "views" || method == "split" {
+                self.views_source(body, context)?
+            } else {
+                context.recording.clone()
+            };
+            self.0
+                .call(method, body, &resolve, recording.as_ref(), caller)
+                .map_err(|e| StreamError::Server(e.to_string()))
         };
-        let answer = if gpu.is_none() { dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, run) } else { run() };
+        let answer =
+            if gpu.is_none() { dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, run) } else { run() };
         drop(gpu);
         // What the read held on the GPU is not needed again (the windows are in memory): back to
         // the driver, so another program (a sort) finds it free
@@ -253,7 +280,10 @@ fn open_with_pyramid(path: &Path, source: Option<&str>) -> anyhow::Result<(Arc<d
         Some(id) => id.to_string(),
         None => dspk_io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default(),
     };
-    let source: Arc<dyn RecordingSource> = Arc::from(if id.is_empty() { dspk_synapse::io::open(path) } else { dspk_synapse::io::open_source(path, &id) }.with_context(|| format!("opening {}", path.display()))?);
+    let source: Arc<dyn RecordingSource> = Arc::from(
+        if id.is_empty() { dspk_synapse::io::open(path) } else { dspk_synapse::io::open_source(path, &id) }
+            .with_context(|| format!("opening {}", path.display()))?,
+    );
     let (pyramid, _) = Pyramid::open_or_create(source.as_ref(), Some((path, id.as_str())))?;
     Ok((source, pyramid))
 }
@@ -318,7 +348,14 @@ fn processor_of(recording: &Path) -> Arc<ProcessedChains> {
 fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyramid) -> OpenRecording {
     let pyramid = Arc::new(pyramid);
     let info = source.info();
-    println!("Serving {}: {} channels × {} samples at {} Hz ({:?})", info.name, info.channel_count(), info.samples, info.sample_rate_hz(), info.format);
+    println!(
+        "Serving {}: {} channels × {} samples at {} Hz ({:?})",
+        info.name,
+        info.channel_count(),
+        info.samples,
+        info.sample_rate_hz(),
+        info.format
+    );
     match pyramid.path() {
         Some(p) if pyramid.is_complete() => println!("Views from {}", p.display()),
         _ => {
@@ -326,7 +363,14 @@ fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyram
             println!("Views from a pyramid being built in {label}");
             let bar = TerminalProgress::default();
             let on_progress: dspk_view::OnProgress = Arc::new(move |p: dspk_view::Progress| {
-                bar.report(&ProgressEvent { stage: PYRAMID_STAGE, step: 1, steps: 1, done: p.done, total: p.total, unit: "samples" });
+                bar.report(&ProgressEvent {
+                    stage: PYRAMID_STAGE,
+                    step: 1,
+                    steps: 1,
+                    done: p.done,
+                    total: p.total,
+                    unit: "samples",
+                });
             });
             let refocus = build_pyramid(source.clone(), pyramid.clone(), on_progress);
             return OpenRecording::new(source, Some(pyramid)).with_processor(processor_of(path)).with_refocus(refocus);
@@ -338,7 +382,11 @@ fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyram
 
 /// Starts building `pyramid` in the background from the start, and returns what moves its work
 /// to a sample clients look at (nearest it first, then outward).
-fn build_pyramid(source: Arc<dyn RecordingSource>, pyramid: Arc<Pyramid>, on_progress: dspk_view::OnProgress) -> Arc<dyn Fn(u64) + Send + Sync> {
+fn build_pyramid(
+    source: Arc<dyn RecordingSource>,
+    pyramid: Arc<Pyramid>,
+    on_progress: dspk_view::OnProgress,
+) -> Arc<dyn Fn(u64) + Send + Sync> {
     let builder = Arc::new(PyramidBuilder::default());
     let cancel = Arc::new(AtomicBool::new(false));
     builder.run(source.clone(), pyramid.clone(), 0, cancel.clone(), on_progress.clone());
@@ -351,7 +399,12 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         (Some(path), _) => Some(open_with_pyramid(path, None)?),
         (None, Some(_)) => None,
         (None, None) => {
-            let params = SyntheticParams { channels: args.channels, sample_rate_hz: args.sample_rate, duration_sec: SYNTHETIC_DURATION_SEC, ..Default::default() };
+            let params = SyntheticParams {
+                channels: args.channels,
+                sample_rate_hz: args.sample_rate,
+                duration_sec: SYNTHETIC_DURATION_SEC,
+                ..Default::default()
+            };
             let source: Arc<dyn RecordingSource> = Arc::new(SyntheticRecording::new(params)?);
             let pyramid = Pyramid::in_memory(source.as_ref(), MEMORY_BASE)?;
             Some((source, pyramid))
@@ -366,37 +419,57 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         None => None,
     };
     let recording = match initial {
-        Some((source, pyramid)) => Some(Arc::new(start_recording(args.recording.as_deref().unwrap_or(Path::new("")), source, pyramid))),
+        Some((source, pyramid)) => {
+            Some(Arc::new(start_recording(args.recording.as_deref().unwrap_or(Path::new("")), source, pyramid)))
+        }
         None => None,
     };
 
     let identity = match (&args.certificate, &args.private_key) {
-        (Some(certificate_chain), Some(private_key)) => ServerIdentity::Files { certificate_chain: certificate_chain.clone(), private_key: private_key.clone() },
+        (Some(certificate_chain), Some(private_key)) => {
+            ServerIdentity::Files { certificate_chain: certificate_chain.clone(), private_key: private_key.clone() }
+        }
         _ => ServerIdentity::SelfSigned { names: self_signed_names(args) },
     };
     let dir = super::clients::auth_dir(args.auth_dir.as_deref());
-    let authority = Arc::new(Authority::open_or_create(&dir).with_context(|| format!("opening the authority in {}", dir.display()))?);
+    let authority = Arc::new(
+        Authority::open_or_create(&dir).with_context(|| format!("opening the authority in {}", dir.display()))?,
+    );
     // Computers without a certificate may connect to pair with a code, and for nothing else
     // unless --allow-anonymous
     let tls = server_config_with_pairing(&authority, &identity, args.allow_anonymous)?;
     if let Some(out) = &args.certificate_out {
         std::fs::write(out, &tls.certificate).with_context(|| format!("writing {}", out.display()))?;
-        println!("Certificate clients trust written to {} (`dspk receive --certificate {}`)", out.display(), out.display());
+        println!(
+            "Certificate clients trust written to {} (`dspk receive --certificate {}`)",
+            out.display(),
+            out.display()
+        );
     }
     let enrolled = authority.clients()?.iter().filter(|c| c.active()).count();
     println!("Clients: certificates enrolled in {} ({enrolled} active; `dspk clients enroll <name>`)", dir.display());
     if args.allow_anonymous {
         println!("Warning: --allow-anonymous: anyone who reaches this port can read the recording");
     } else if enrolled == 0 && !args.pair {
-        println!("No client is enrolled yet: nobody can connect until one is (`dspk clients pair` makes a pairing code)");
+        println!(
+            "No client is enrolled yet: nobody can connect until one is (`dspk clients pair` makes a pairing code)"
+        );
     }
     if args.pair {
-        let permission = if args.pair_control { dspk_stream::Permission::Control } else { dspk_stream::Permission::Read };
+        let permission =
+            if args.pair_control { dspk_stream::Permission::Control } else { dspk_stream::Permission::Read };
         let code = authority.new_pairing_code(permission)?;
-        println!("Pairing code: {}   ({permission}; once, {} minutes)", code.display(), dspk_stream::transport::pairing::CODE_MINUTES);
+        println!(
+            "Pairing code: {}   ({permission}; once, {} minutes)",
+            code.display(),
+            dspk_stream::transport::pairing::CODE_MINUTES
+        );
         println!("On the other computer: dspk pair <this host>:{} {}", args.bind.port(), code.display());
     }
-    let server = Server::bind(args.bind, tls.config)?.with_max_connections(args.max_clients).with_authority(authority.clone()).with_pairing(self_signed_names(args), args.allow_anonymous);
+    let server = Server::bind(args.bind, tls.config)?
+        .with_max_connections(args.max_clients)
+        .with_authority(authority.clone())
+        .with_pairing(self_signed_names(args), args.allow_anonymous);
     let options = ServeOptions {
         frame_sec: args.frame_sec,
         pacing: if args.unpaced { Pacing::Unpaced } else { Pacing::RealTime },
@@ -410,18 +483,24 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
     };
     // Jobs (sorts) on the files, when there are files and the sorter program is here
     let jobs = match &files {
-        Some((root, _)) => match crate::sorters_program::locate(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref()) {
-            Some(program) => {
-                let audit = dir.join(AUDIT_FILE);
-                println!("Jobs: sorts with {} on {runtime} (control clients); audit log {}", program.display(), audit.display());
-                let runner = Arc::new(super::jobs::SorterRunner { program, runtime: Some(runtime.clone()) });
-                Some(Arc::new(dspk_stream::jobs::Jobs::new(runner, root.clone(), Some(audit))))
+        Some((root, _)) => {
+            match crate::sorters_program::locate(env!("CARGO_PKG_VERSION"), std::env::current_exe().ok().as_deref()) {
+                Some(program) => {
+                    let audit = dir.join(AUDIT_FILE);
+                    println!(
+                        "Jobs: sorts with {} on {runtime} (control clients); audit log {}",
+                        program.display(),
+                        audit.display()
+                    );
+                    let runner = Arc::new(super::jobs::SorterRunner { program, runtime: Some(runtime.clone()) });
+                    Some(Arc::new(dspk_stream::jobs::Jobs::new(runner, root.clone(), Some(audit))))
+                }
+                None => {
+                    println!("Jobs: none (dspk-cli-sorter not found: `dspk sorters install`)");
+                    None
+                }
             }
-            None => {
-                println!("Jobs: none (dspk-cli-sorter not found: `dspk sorters install`)");
-                None
-            }
-        },
+        }
         None => None,
     };
     let device = Arc::new(Device {
@@ -437,18 +516,41 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
     });
     println!("Listening on {} (Ctrl+C to stop)", server.local_addr()?);
     if let Some(folder) = &args.web {
-        anyhow::ensure!(folder.join("index.html").is_file(), "{}: no index.html there (the web app's folder)", folder.display());
+        anyhow::ensure!(
+            folder.join("index.html").is_file(),
+            "{}: no index.html there (the web app's folder)",
+            folder.display()
+        );
         use dspk_stream::transport::web::WebTls;
         // A real certificate when one is given; on this computer alone, plain HTTP (a browser
         // counts loopback as secure, and a proxy with a real certificate can stand in front);
         // else the server's own authority, which a browser warns about
         let (tls, note) = match &identity {
-            ServerIdentity::Files { .. } => (WebTls::Files(identity.clone()), "the certificate given with --certificate"),
-            _ if args.web_bind.ip().is_loopback() => (WebTls::Plain, "this computer only; for other computers put `tailscale serve` or a reverse proxy in front, or give --certificate"),
-            _ if args.web_plain_http => (WebTls::PlainOffLoopback, "PLAIN HTTP off loopback (--web-plain-http): publish this port only to 127.0.0.1, or behind a proxy that holds a certificate"),
-            _ => (WebTls::Authority, "the certificate is this server's own, so a browser warns until its authority is trusted; give --certificate for a real one"),
+            ServerIdentity::Files { .. } => {
+                (WebTls::Files(identity.clone()), "the certificate given with --certificate")
+            }
+            _ if args.web_bind.ip().is_loopback() => (
+                WebTls::Plain,
+                "this computer only; for other computers put `tailscale serve` or a reverse proxy in front, or give --certificate",
+            ),
+            _ if args.web_plain_http => (
+                WebTls::PlainOffLoopback,
+                "PLAIN HTTP off loopback (--web-plain-http): publish this port only to 127.0.0.1, or behind a proxy that holds a certificate",
+            ),
+            _ => (
+                WebTls::Authority,
+                "the certificate is this server's own, so a browser warns until its authority is trusted; give --certificate for a real one",
+            ),
         };
-        let web = dspk_stream::transport::web::WebServer::bind(args.web_bind, authority.clone(), device.clone(), self_signed_names(args), Some(folder.clone()), tls).await?;
+        let web = dspk_stream::transport::web::WebServer::bind(
+            args.web_bind,
+            authority.clone(),
+            device.clone(),
+            self_signed_names(args),
+            Some(folder.clone()),
+            tls,
+        )
+        .await?;
         let scheme = if web.is_tls() { "https" } else { "http" };
         println!("Web app: {scheme}://{} (browsers: a pairing code, then a token; {note})", web.local_addr()?);
         tokio::spawn(web.run());

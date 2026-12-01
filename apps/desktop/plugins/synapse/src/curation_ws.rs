@@ -12,37 +12,38 @@
 //! `.sorting.zarr` ([`crate::curation`]); the sorter's arrays are never rewritten.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use dspk_app_core::data::store::{AppEvent, Store};
 use dspk_app_core::screens::explore::trace::trace_panel::color;
 use dspk_app_core::ui::plot::canvas::Pixel;
 use dspk_app_core::ui::theme::palette::Palette;
-use dspk_app_core::ui::widgets::{icon_button, EmptyState};
+use dspk_app_core::ui::theme::{PANE_GAP, RADIUS_LG};
+use dspk_app_core::ui::widgets::{EmptyState, icon_button};
 use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dock::{panel_handle, DockSkin, Panel};
-use dspk_app_core::ui::theme::{PANE_GAP, RADIUS_LG};
+use gpui_kit::component::dock::{DockSkin, Panel, panel_handle};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, img, px, uniform_list, AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, RenderImage, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, img, px, uniform_list,
 };
 
 use crate::chart::{ChartGrid, GridView as _, Range2};
-use crate::curation::{next_unit_id, similar, CurationOp, LABELS};
+use crate::curation::{CurationOp, LABELS, next_unit_id, similar};
 use crate::plots;
 use crate::sorting::SortingData;
 use crate::strip::BottomStrip;
-use crate::table::{UnitTable, COLUMNS};
+use crate::table::{COLUMNS, UnitTable};
 use crate::templates::TemplateGrid;
-use crate::{state, SynapseEvent};
+use crate::{SynapseEvent, state};
 
-pub use dspk_synapse::curation::views::{PlotSettings, ViewKind, FEATURE_GRID_CHANNELS, SPIKES_PER_UNIT};
-use dspk_synapse::curation::views::{ViewsRequest, Views};
+pub use dspk_synapse::curation::views::{FEATURE_GRID_CHANNELS, PlotSettings, SPIKES_PER_UNIT, ViewKind};
+use dspk_synapse::curation::views::{Views, ViewsRequest};
 /// Plot sizes (physical pixels; shown scaled to their panels).
 #[cfg(test)]
 const PLOT_W: u32 = 720;
@@ -172,7 +173,8 @@ impl CurationWorkspace {
             let skin = DockSkin::new(cx);
             DockArea::new("curation", Some(1), window, cx).with_renderer(skin)
         });
-        let strip = cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_core::navigation::route::Workspace::Curation, cx));
+        let strip =
+            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_core::navigation::route::Workspace::Curation, cx));
         let relayout: std::rc::Rc<std::cell::Cell<bool>> = Default::default();
         let me = cx.weak_entity();
         let templates = cx.new(|_| {
@@ -207,7 +209,16 @@ impl CurationWorkspace {
                 SynapseEvent::UnitsChanged => {}
             }));
         }
-        let visible = vec![ViewKind::Table, ViewKind::Waveforms, ViewKind::Features, ViewKind::Correlograms, ViewKind::Isi, ViewKind::Amplitude, ViewKind::Template, ViewKind::Similarity];
+        let visible = vec![
+            ViewKind::Table,
+            ViewKind::Waveforms,
+            ViewKind::Features,
+            ViewKind::Correlograms,
+            ViewKind::Isi,
+            ViewKind::Amplitude,
+            ViewKind::Template,
+            ViewKind::Similarity,
+        ];
         let mut this = Self {
             store,
             dock,
@@ -335,7 +346,10 @@ impl CurationWorkspace {
     }
 
     /// Resolves the signal, dataset, and source id Curation uses (respecting `source_override` and `use_raw_signal`).
-    fn curation_signal(&self, cx: &App) -> Option<(Arc<dyn dspk_view::SignalBackend>, Arc<dspk_app_core::data::recording::Dataset>, String, bool)> {
+    fn curation_signal(
+        &self,
+        cx: &App,
+    ) -> Option<(Arc<dyn dspk_view::SignalBackend>, Arc<dspk_app_core::data::recording::Dataset>, String, bool)> {
         let store = self.store.read(cx);
         let sources = store.sources()?;
         let source = self
@@ -385,18 +399,35 @@ impl CurationWorkspace {
     /// Splits the lead unit: its spikes inside `polygon` (time s, amplitude: the amplitude
     /// plot's data coordinates) become a new unit, which joins the selection.
     fn split_lasso(&mut self, polygon: &[(f32, f32)], cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first()) else { return };
+        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first())
+        else {
+            return;
+        };
         if polygon.len() < 3 {
             return;
         }
         if sorting.amplitudes.is_empty() {
-            self.store.update(cx, |s, cx| s.set_status("Not split: this sorting stores no spike amplitudes. Draw the lasso on Features instead", cx));
+            self.store.update(cx, |s, cx| {
+                s.set_status(
+                    "Not split: this sorting stores no spike amplitudes. Draw the lasso on Features instead",
+                    cx,
+                )
+            });
             return;
         }
         let spikes = dspk_synapse::curation::split::spikes_in_polygon(&sorting, lead, polygon);
         let n = spikes.len();
         if n == 0 || n == sorting.by_unit[lead].len() {
-            self.store.update(cx, |s, cx| s.set_status(if n == 0 { "The lasso holds none of the unit's spikes" } else { "The lasso holds every spike of the unit: nothing to split" }, cx));
+            self.store.update(cx, |s, cx| {
+                s.set_status(
+                    if n == 0 {
+                        "The lasso holds none of the unit's spikes"
+                    } else {
+                        "The lasso holds every spike of the unit: nothing to split"
+                    },
+                    cx,
+                )
+            });
             return;
         }
         let (unit, into, new_index) = (sorting.units[lead].info.unit_id, next_unit_id(&sorting), sorting.units.len());
@@ -410,8 +441,12 @@ impl CurationWorkspace {
     /// Selects the unit of the unit scatter nearest to (`x`, `y`) in its units, within a twentieth
     /// of the shown spans (`sx`, `sy`); with `add`, adds it to the selection.
     fn pick_nearest(&mut self, x: f32, y: f32, sx: f32, sy: f32, add: bool, cx: &mut Context<Self>) {
-        let d = |&(px_, py_, _): &(f32, f32, usize)| ((px_ - x) / sx.max(1e-9)).powi(2) + ((py_ - y) / sy.max(1e-9)).powi(2);
-        if let Some(&(_, _, unit)) = self.plots.scatter.iter().min_by(|a, b| d(a).total_cmp(&d(b))).filter(|p| d(p) < 0.05f32.powi(2)) {
+        let d = |&(px_, py_, _): &(f32, f32, usize)| {
+            ((px_ - x) / sx.max(1e-9)).powi(2) + ((py_ - y) / sy.max(1e-9)).powi(2)
+        };
+        if let Some(&(_, _, unit)) =
+            self.plots.scatter.iter().min_by(|a, b| d(a).total_cmp(&d(b))).filter(|p| d(p) < 0.05f32.powi(2))
+        {
             self.pick_unit(unit, add, cx);
         }
     }
@@ -421,7 +456,11 @@ impl CurationWorkspace {
     /// a few dozen reads of the signal), then the split is a curation edit as the amplitude
     /// lasso's.
     fn split_features(&mut self, polygon: &[(f32, f32)], cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting), Some(&lead), Some(features)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first(), self.plots.features.clone()) else { return };
+        let (Some(path), Some(sorting), Some(&lead), Some(features)) =
+            (self.sorting_path(cx), self.sorting(cx), self.selected.first(), self.plots.features.clone())
+        else {
+            return;
+        };
         if polygon.len() < 3 {
             return;
         }
@@ -431,9 +470,16 @@ impl CurationWorkspace {
         let work = cx.background_spawn({
             let sorting = sorting.clone();
             async move {
-                dspk_synapse::curation::split::spikes_in_feature_polygon(&sorting, lead, features.before, features.after, &features.basis, &polygon, total, |range, out| {
-                    signal.read(&[features.channel], range, out)
-                })
+                dspk_synapse::curation::split::spikes_in_feature_polygon(
+                    &sorting,
+                    lead,
+                    features.before,
+                    features.after,
+                    &features.basis,
+                    &polygon,
+                    total,
+                    |range, out| signal.read(&[features.channel], range, out),
+                )
             }
         });
         self._work = Some(cx.spawn(async move |this, cx| {
@@ -473,21 +519,44 @@ impl CurationWorkspace {
     /// Splits a sorting the page's server serves there: the server finds the lead unit's spikes
     /// inside `polygon` (a features lasso reads every spike of the unit from its recording, as its
     /// views did), and the split is a curation edit here, as a local one.
-    fn split_served(&mut self, path: std::path::PathBuf, polygon: &[(f32, f32)], features: Option<dspk_synapse::curation::views::FeatureBasis>, cx: &mut Context<Self>) {
+    fn split_served(
+        &mut self,
+        path: std::path::PathBuf,
+        polygon: &[(f32, f32)],
+        features: Option<dspk_synapse::curation::views::FeatureBasis>,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(sorting), Some(&lead)) = (self.sorting(cx), self.selected.first()) else { return };
         if polygon.len() < 3 {
             return;
         }
         let ops = state(cx).and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone())).unwrap_or_default();
-        let processing: Vec<String> = self.store.read(cx).active_view().map(|v| v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect()).unwrap_or_default();
+        let processing: Vec<String> = self
+            .store
+            .read(cx)
+            .active_view()
+            .map(|v| v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect())
+            .unwrap_or_default();
         let by_features = features.is_some();
-        let call = dspk_synapse::curation::service::SplitCall { path: path.to_string_lossy().into_owned(), ops, unit: lead, polygon: polygon.to_vec(), features, processing };
+        let call = dspk_synapse::curation::service::SplitCall {
+            path: path.to_string_lossy().into_owned(),
+            ops,
+            unit: lead,
+            polygon: polygon.to_vec(),
+            features,
+            processing,
+        };
         let body = serde_json::to_vec(&call).unwrap_or_default();
         self.store.update(cx, |s, cx| s.set_status("Splitting on the server: reading the unit's spikes…", cx));
         self._work = Some(cx.spawn(async move |this, cx| {
-            let reply = dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "split", body).await;
+            let reply =
+                dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "split", body)
+                    .await;
             let _ = this.update(cx, |w, cx| {
-                let spikes: Vec<u64> = match reply.map_err(|e| format!("{e:#}")).and_then(|r| serde_json::from_slice(&r).map_err(|e| e.to_string())) {
+                let spikes: Vec<u64> = match reply
+                    .map_err(|e| format!("{e:#}"))
+                    .and_then(|r| serde_json::from_slice(&r).map_err(|e| e.to_string()))
+                {
                     Ok(s) => s,
                     Err(e) => {
                         w.store.update(cx, |s, cx| s.set_status(format!("Not split: {e}"), cx));
@@ -496,14 +565,26 @@ impl CurationWorkspace {
                 };
                 let n = spikes.len();
                 if n == 0 || n == sorting.by_unit[lead].len() {
-                    w.store.update(cx, |s, cx| s.set_status(if n == 0 { "The lasso holds none of the unit's spikes" } else { "The lasso holds every spike of the unit: nothing to split" }, cx));
+                    w.store.update(cx, |s, cx| {
+                        s.set_status(
+                            if n == 0 {
+                                "The lasso holds none of the unit's spikes"
+                            } else {
+                                "The lasso holds every spike of the unit: nothing to split"
+                            },
+                            cx,
+                        )
+                    });
                     return;
                 }
-                let (unit, into, new_index) = (sorting.units[lead].info.unit_id, next_unit_id(&sorting), sorting.units.len());
+                let (unit, into, new_index) =
+                    (sorting.units[lead].info.unit_id, next_unit_id(&sorting), sorting.units.len());
                 let Some(st) = state(cx) else { return };
                 st.update(cx, |s, cx| s.curate(&path, CurationOp::Split { unit, spikes, into }, cx));
                 let how = if by_features { " (every spike of the unit, by its features)" } else { "" };
-                w.store.update(cx, |s, cx| s.set_status(format!("Unit {unit}: {n} spikes split off as unit {into}{how}"), cx));
+                w.store.update(cx, |s, cx| {
+                    s.set_status(format!("Unit {unit}: {n} spikes split off as unit {into}{how}"), cx)
+                });
                 w.selected = vec![lead, new_index];
                 w.compute(cx);
             });
@@ -534,21 +615,36 @@ impl CurationWorkspace {
 
     /// Takes the lead unit apart when it is a merge: the units merged into it come back, selected.
     fn unmerge_lead(&mut self, cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first()) else { return };
+        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first())
+        else {
+            return;
+        };
         let unit = sorting.units[lead].info.unit_id;
         let Some(st) = state(cx) else { return };
         let ops = st.read(cx).curations.get(&path).map(|l| l.ops.clone()).unwrap_or_default();
         let Some(parts) = dspk_synapse::curation::merged_parts(&ops, unit) else { return };
         st.update(cx, |s, cx| s.curate(&path, CurationOp::Unmerge { unit }, cx));
         // The units it gives back keep their rows: select them
-        self.selected = parts.iter().filter_map(|id| sorting.units.iter().position(|u| u.info.unit_id == *id)).collect();
-        self.store.update(cx, |s, cx| s.set_status(format!("Unit {unit} taken apart: units {} are back", parts.iter().map(usize::to_string).collect::<Vec<_>>().join(", ")), cx));
+        self.selected =
+            parts.iter().filter_map(|id| sorting.units.iter().position(|u| u.info.unit_id == *id)).collect();
+        self.store.update(cx, |s, cx| {
+            s.set_status(
+                format!(
+                    "Unit {unit} taken apart: units {} are back",
+                    parts.iter().map(usize::to_string).collect::<Vec<_>>().join(", ")
+                ),
+                cx,
+            )
+        });
         self.compute(cx);
     }
 
     /// Whether the lead unit is a merge that can be taken apart.
     fn lead_is_merge(&self, cx: &Context<Self>) -> bool {
-        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first()) else { return false };
+        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first())
+        else {
+            return false;
+        };
         let ops = state(cx).and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone())).unwrap_or_default();
         dspk_synapse::curation::merged_parts(&ops, sorting.units[lead].info.unit_id).is_some()
     }
@@ -597,7 +693,14 @@ impl CurationWorkspace {
         let Some(curated) = st.read(cx).sorting(&path) else { return };
         let store = self.store.clone();
         let origin = dspk_synapse::curation::phy::phy_origin(&path);
-        let picked = origin.is_none().then(|| cx.prompt_for_paths(gpui_kit::PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Export to Phy folder".into()) }));
+        let picked = origin.is_none().then(|| {
+            cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some("Export to Phy folder".into()),
+            })
+        });
         cx.spawn(async move |_, cx| {
             let picked = match picked {
                 Some(rx) => match rx.await {
@@ -608,7 +711,10 @@ impl CurationWorkspace {
             };
             let Some(dir) = dspk_synapse::curation::phy::export_target(&path, picked.as_deref()) else { return };
             let (store_path, target) = (path.clone(), dir.clone());
-            let result = cx.background_executor().spawn(async move { dspk_synapse::curation::phy::export_phy(&store_path, &curated, &target) }).await;
+            let result = cx
+                .background_executor()
+                .spawn(async move { dspk_synapse::curation::phy::export_phy(&store_path, &curated, &target) })
+                .await;
             let status = match result {
                 Ok(n) => format!("Exported to Phy: {} ({n} clusters)", dspk_session::paths::short_path(&dir)),
                 Err(e) => format!("Not exported to Phy: {e:#}"),
@@ -626,7 +732,11 @@ impl CurationWorkspace {
             cx.stop_propagation();
             return;
         }
-        let Some(command) = curation_command(k.modifiers.control || k.modifiers.platform, k.modifiers.alt, k.modifiers.shift, &k.key) else { return };
+        let Some(command) =
+            curation_command(k.modifiers.control || k.modifiers.platform, k.modifiers.alt, k.modifiers.shift, &k.key)
+        else {
+            return;
+        };
         match command {
             "label_good" => self.label_selected("good", cx),
             "label_mua" => self.label_selected("mua", cx),
@@ -675,14 +785,30 @@ impl CurationWorkspace {
         let relayout = self.relayout.clone();
         self.panels
             .entry(kind)
-            .or_insert_with(|| cx.new(|cx| CurationPanel { ws, relayout, kind, focus: cx.focus_handle(), lasso: Vec::new(), drawing: false, plot: Default::default(), view: None, image: None, drawn: None, pan: None, _draw: None }))
+            .or_insert_with(|| {
+                cx.new(|cx| CurationPanel {
+                    ws,
+                    relayout,
+                    kind,
+                    focus: cx.focus_handle(),
+                    lasso: Vec::new(),
+                    drawing: false,
+                    plot: Default::default(),
+                    view: None,
+                    image: None,
+                    drawn: None,
+                    pan: None,
+                    _draw: None,
+                })
+            })
             .clone()
     }
 
     /// The visible views: the table on the left, Similar units in a column of its own beside it
     /// (a plot added or closed does not move it), the plots in rows of `columns`.
     fn apply_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let plot_kinds: Vec<ViewKind> = self.visible.iter().copied().filter(|k| !matches!(k, ViewKind::Table | ViewKind::Similarity)).collect();
+        let plot_kinds: Vec<ViewKind> =
+            self.visible.iter().copied().filter(|k| !matches!(k, ViewKind::Table | ViewKind::Similarity)).collect();
         let cols = match self.grid {
             Grid::Auto => (plot_kinds.len() as f32).sqrt().ceil().max(1.0) as usize,
             Grid::Columns(n) => n.max(1),
@@ -734,7 +860,12 @@ impl CurationWorkspace {
 
     /// A subset view sorted on its own output: the sorting's channel i is the view's i-th.
     fn channel_map(&self, sorting: &SortingData, cx: &App) -> impl Fn(usize) -> Option<usize> + Send + 'static {
-        let map = self.store.read(cx).active_view().and_then(|v| v.recording.channels.clone()).filter(|c| sorting.channels == Some(c.len()));
+        let map = self
+            .store
+            .read(cx)
+            .active_view()
+            .and_then(|v| v.recording.channels.clone())
+            .filter(|c| sorting.channels == Some(c.len()));
         move |c: usize| map.as_ref().map_or(Some(c), |m| m.get(c).copied())
     }
 
@@ -752,22 +883,29 @@ impl CurationWorkspace {
         // The last plots stay until the new ones replace them (no blank "Computing…" panels)
         let rec_signal = self.curation_signal(cx);
         let to_view = self.channel_map(&sorting, cx);
-        let channel = to_view(sorting.units[lead].info.primary_channel).unwrap_or(sorting.units[lead].info.primary_channel);
+        let channel =
+            to_view(sorting.units[lead].info.primary_channel).unwrap_or(sorting.units[lead].info.primary_channel);
         let units = self.selected.clone();
         let duration = match &rec_signal {
             Some((_, dataset, _, _)) => (dataset.total_samples as f64 / dataset.sample_rate) as f32,
             None => {
-                let max_t = (0..sorting.units.len()).filter_map(|u| sorting.unit_times(u).last().copied()).max().unwrap_or(0);
+                let max_t =
+                    (0..sorting.units.len()).filter_map(|u| sorting.unit_times(u).last().copied()).max().unwrap_or(0);
                 ((max_t as f64 / sorting.sample_rate.max(1.0)) as f32).max(1.0)
             }
         };
         // The strip follows the selection: the lead unit's channels
-        let strip_channels: Vec<usize> = sorting.units[lead].extent.channels.iter().filter_map(|&c| to_view(c)).collect();
+        let strip_channels: Vec<usize> =
+            sorting.units[lead].extent.channels.iter().filter_map(|&c| to_view(c)).collect();
         let strip_units = units.clone();
         self.strip.update(cx, |s, cx| s.set_focus(strip_units, strip_channels, cx));
         let set = self.settings;
         let note = match &rec_signal {
-            Some((_, _, _, processed)) => format!("Ch {channel} · ≤{} spikes · {}", set.spikes, if *processed { "processed" } else { "as stored" }),
+            Some((_, _, _, processed)) => format!(
+                "Ch {channel} · ≤{} spikes · {}",
+                set.spikes,
+                if *processed { "processed" } else { "as stored" }
+            ),
             None => format!("Ch {channel} · spike-only (no recording attached)"),
         };
         let wanted: Vec<ViewKind> = self.visible.clone();
@@ -784,7 +922,13 @@ impl CurationWorkspace {
             settings: set,
             duration_s: duration,
             channel,
-            grid_channels: sorting.units[lead].extent.channels.iter().filter_map(|&c| to_view(c)).take(FEATURE_GRID_CHANNELS).collect(),
+            grid_channels: sorting.units[lead]
+                .extent
+                .channels
+                .iter()
+                .filter_map(|&c| to_view(c))
+                .take(FEATURE_GRID_CHANNELS)
+                .collect(),
         };
         // Fast: everything from the spike times alone (shown at once — works even without a recording!)
         let fast = cx.background_spawn({
@@ -798,19 +942,42 @@ impl CurationWorkspace {
         let served = self.sorting_path(cx).filter(|p| state(cx).is_some_and(|st| st.read(cx).served.contains(p)));
         let slow: Task<Views> = match (served, rec_signal) {
             (Some(path), _) => {
-                let ops = state(cx).and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone())).unwrap_or_default();
+                let ops = state(cx)
+                    .and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone()))
+                    .unwrap_or_default();
                 let processing: Vec<String> = if self.use_raw_signal {
                     Vec::new()
                 } else {
-                    self.store.read(cx).active_view().map(|v| v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect()).unwrap_or_default()
+                    self.store
+                        .read(cx)
+                        .active_view()
+                        .map(|v| {
+                            v.ops
+                                .iter()
+                                .filter(|o| o.enabled)
+                                .filter_map(|o| serde_json::to_string(&o.node).ok())
+                                .collect()
+                        })
+                        .unwrap_or_default()
                 };
-                let call = dspk_synapse::curation::service::ViewsCall { path: path.to_string_lossy().into_owned(), ops, request, processing };
+                let call = dspk_synapse::curation::service::ViewsCall {
+                    path: path.to_string_lossy().into_owned(),
+                    ops,
+                    request,
+                    processing,
+                };
                 let body = serde_json::to_vec(&call).unwrap_or_default();
                 cx.spawn(async move |_, _| {
                     if !reads_signal || stale() {
                         return Views::default();
                     }
-                    match dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "views", body).await {
+                    match dspk_app_core::platform::remote::plugin_call(
+                        dspk_synapse::curation::service::PLUGIN,
+                        "views",
+                        body,
+                    )
+                    .await
+                    {
                         Ok(reply) => serde_json::from_slice(&reply).unwrap_or_default(),
                         Err(e) => {
                             tracing::warn!("curation views on the server: {e:#}");
@@ -906,43 +1073,73 @@ impl Render for CurationWorkspace {
         let me = cx.weak_entity();
         let views = {
             let (me, visible) = (me.clone(), self.visible.clone());
-            Button::new("curation-views").ghost().icon(IconName::Eye).tooltip("Show or hide curation views").dropdown_menu(move |menu: PopupMenu, _, _| {
-                let mut menu = menu;
-                for k in ViewKind::ALL {
-                    let me = me.clone();
-                    menu = menu.item(PopupMenuItem::new(k.title()).checked(visible.contains(&k)).on_click(move |_, w, cx| {
-                        let _ = me.update(cx, |ws, cx| ws.toggle_view(k, w, cx));
-                    }));
-                }
-                menu
-            })
+            Button::new("curation-views")
+                .ghost()
+                .icon(IconName::Eye)
+                .tooltip("Show or hide curation views")
+                .dropdown_menu(move |menu: PopupMenu, _, _| {
+                    let mut menu = menu;
+                    for k in ViewKind::ALL {
+                        let me = me.clone();
+                        menu = menu.item(PopupMenuItem::new(k.title()).checked(visible.contains(&k)).on_click(
+                            move |_, w, cx| {
+                                let _ = me.update(cx, |ws, cx| ws.toggle_view(k, w, cx));
+                            },
+                        ));
+                    }
+                    menu
+                })
         };
         let layout = {
             let (me, grid) = (me.clone(), self.grid);
-            Button::new("curation-layout").ghost().icon(gpui_kit::assets::IconName::LayoutGrid).tooltip("Arrange the views in a grid").dropdown_menu(move |menu: PopupMenu, _, _| {
-                let mut menu = menu;
-                for (label, g) in [("Auto grid", Grid::Auto), ("1 column", Grid::Columns(1)), ("2 columns", Grid::Columns(2)), ("3 columns", Grid::Columns(3))] {
-                    let me = me.clone();
-                    menu = menu.item(PopupMenuItem::new(label).checked(grid == g).on_click(move |_, w, cx| {
-                        let _ = me.update(cx, |ws, cx| ws.set_grid(g, w, cx));
-                    }));
-                }
-                menu
-            })
+            Button::new("curation-layout")
+                .ghost()
+                .icon(gpui_kit::assets::IconName::LayoutGrid)
+                .tooltip("Arrange the views in a grid")
+                .dropdown_menu(move |menu: PopupMenu, _, _| {
+                    let mut menu = menu;
+                    for (label, g) in [
+                        ("Auto grid", Grid::Auto),
+                        ("1 column", Grid::Columns(1)),
+                        ("2 columns", Grid::Columns(2)),
+                        ("3 columns", Grid::Columns(3)),
+                    ] {
+                        let me = me.clone();
+                        menu = menu.item(PopupMenuItem::new(label).checked(grid == g).on_click(move |_, w, cx| {
+                            let _ = me.update(cx, |ws, cx| ws.set_grid(g, w, cx));
+                        }));
+                    }
+                    menu
+                })
         };
         let palette = self.store.read(cx).palette();
         let legend = h_flex().gap_3().min_w_0().overflow_hidden().children(self.selected.iter().take(8).map(|&u| {
-            h_flex().gap_1().flex_none().child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u)))).child(div().text_xs().child(format!("Unit {}", sorting.units[u].info.unit_id)))
+            h_flex()
+                .gap_1()
+                .flex_none()
+                .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))
+                .child(div().text_xs().child(format!("Unit {}", sorting.units[u].info.unit_id)))
         }));
         let status = if self.computing { "Computing…".to_string() } else { self.plots.note.clone() };
         // Curation: labels, merge, undo / redo, save
         let path = self.sorting_path(cx);
         let (can_undo, can_redo, dirty, edits) = path
             .as_ref()
-            .and_then(|p| state(cx).and_then(|st| st.read(cx).curations.get(p).map(|c| (!c.ops.is_empty(), !c.undone.is_empty(), c.dirty(), c.ops.len()))))
+            .and_then(|p| {
+                state(cx).and_then(|st| {
+                    st.read(cx)
+                        .curations
+                        .get(p)
+                        .map(|c| (!c.ops.is_empty(), !c.undone.is_empty(), c.dirty(), c.ops.len()))
+                })
+            })
             .unwrap_or_default();
         let n = self.selected.len();
-        let lead_label: Option<String> = self.selected.first().and_then(|&u| sorting.units.get(u)).map(|u| u.info.quality_label.to_ascii_lowercase());
+        let lead_label: Option<String> = self
+            .selected
+            .first()
+            .and_then(|&u| sorting.units.get(u))
+            .map(|u| u.info.quality_label.to_ascii_lowercase());
         let label_button = |label: &'static str, keys: &'static str| {
             let me = me.clone();
             let active = lead_label.as_deref() == Some(label);
@@ -955,7 +1152,11 @@ impl Render for CurationWorkspace {
                     let _ = me.update(cx, |w, cx| w.label_selected(label, cx));
                 })
         };
-        let act = |id: &'static str, icon: gpui_kit::assets::IconName, tip: &'static str, enabled: bool, f: fn(&mut CurationWorkspace, &mut Context<CurationWorkspace>)| {
+        let act = |id: &'static str,
+                   icon: gpui_kit::assets::IconName,
+                   tip: &'static str,
+                   enabled: bool,
+                   f: fn(&mut CurationWorkspace, &mut Context<CurationWorkspace>)| {
             let me = me.clone();
             icon_button(id, Icon::new(icon), tip).disabled(!enabled).on_click(move |_, _, cx| {
                 let _ = me.update(cx, |w, cx| f(w, cx));
@@ -968,7 +1169,12 @@ impl Render for CurationWorkspace {
         }
         // Source dropdown: lets the user see and pick which recording source Curation extracts waveforms from
         let source_picker = {
-            let sources: Vec<(String, String)> = self.store.read(cx).sources().map(|s| s.entries().iter().map(|e| (e.id.clone(), e.name.clone())).collect()).unwrap_or_default();
+            let sources: Vec<(String, String)> = self
+                .store
+                .read(cx)
+                .sources()
+                .map(|s| s.entries().iter().map(|e| (e.id.clone(), e.name.clone())).collect())
+                .unwrap_or_default();
             let active_src = self
                 .source_override
                 .clone()
@@ -977,7 +1183,8 @@ impl Render for CurationWorkspace {
             let src_label = match (&active_src, sources.is_empty()) {
                 (_, true) => "No recording".to_string(),
                 (Some(id), false) => {
-                    let name = sources.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.clone());
+                    let name =
+                        sources.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.clone());
                     if self.use_raw_signal { format!("{name} (raw)") } else { name }
                 }
                 (None, false) => "Source".to_string(),
@@ -1002,20 +1209,21 @@ impl Render for CurationWorkspace {
                         let me = me.clone();
                         let id_c = id.clone();
                         let checked = active_src.as_deref() == Some(id.as_str());
-                        menu = menu.item(PopupMenuItem::new(name.clone()).checked(checked).on_click(move |_, _, cx| {
-                            let id_c = id_c.clone();
-                            let _ = me.update(cx, |ws, cx| ws.set_source(Some(id_c), cur_raw, cx));
-                        }));
+                        menu =
+                            menu.item(PopupMenuItem::new(name.clone()).checked(checked).on_click(move |_, _, cx| {
+                                let id_c = id_c.clone();
+                                let _ = me.update(cx, |ws, cx| ws.set_source(Some(id_c), cur_raw, cx));
+                            }));
                     }
                     let me_raw = me.clone();
                     let active_c = active_src.clone();
                     menu = menu.separator().item(
-                        PopupMenuItem::new("Use raw signal (ignore Explore ops)")
-                            .checked(cur_raw)
-                            .on_click(move |_, _, cx| {
+                        PopupMenuItem::new("Use raw signal (ignore Explore ops)").checked(cur_raw).on_click(
+                            move |_, _, cx| {
                                 let active_c = active_c.clone();
                                 let _ = me_raw.update(cx, |ws, cx| ws.set_source(active_c, !cur_raw, cx));
-                            }),
+                            },
+                        ),
                     );
                     menu
                 })
@@ -1040,9 +1248,15 @@ impl Render for CurationWorkspace {
             .child(labels)
             .child({
                 let me = me.clone();
-                Button::new("curation-merge").ghost().icon(Icon::new(gpui_kit::assets::IconName::Merge)).label("Merge").tooltip("Merge the selected units into one (G)").disabled(n < 2).on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |w, cx| w.merge_selected(cx));
-                })
+                Button::new("curation-merge")
+                    .ghost()
+                    .icon(Icon::new(gpui_kit::assets::IconName::Merge))
+                    .label("Merge")
+                    .tooltip("Merge the selected units into one (G)")
+                    .disabled(n < 2)
+                    .on_click(move |_, _, cx| {
+                        let _ = me.update(cx, |w, cx| w.merge_selected(cx));
+                    })
             })
             .child({
                 let me = me.clone();
@@ -1051,7 +1265,11 @@ impl Render for CurationWorkspace {
                     .ghost()
                     .icon(Icon::new(gpui_kit::assets::IconName::Scissors))
                     .label("Split")
-                    .tooltip(if ready { "Separate the lead unit's spikes inside the lasso into a new unit" } else { "Draw a lasso on Features or Amplitude first: Split separates the lead unit's spikes inside it" })
+                    .tooltip(if ready {
+                        "Separate the lead unit's spikes inside the lasso into a new unit"
+                    } else {
+                        "Draw a lasso on Features or Amplitude first: Split separates the lead unit's spikes inside it"
+                    })
                     .disabled(!ready)
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |w, cx| w.split_pending(cx));
@@ -1064,14 +1282,22 @@ impl Render for CurationWorkspace {
                     .ghost()
                     .icon(Icon::new(gpui_kit::assets::IconName::Split))
                     .label("Unmerge")
-                    .tooltip(if merged { "Take the lead unit apart: the units merged into it come back, with their spikes and labels" } else { "Select a merged unit to take it apart" })
+                    .tooltip(if merged {
+                        "Take the lead unit apart: the units merged into it come back, with their spikes and labels"
+                    } else {
+                        "Select a merged unit to take it apart"
+                    })
                     .disabled(!merged)
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |w, cx| w.unmerge_lead(cx));
                     })
             })
-            .child(act("curation-undo", gpui_kit::assets::IconName::Undo2, "Undo (Ctrl+Z)", can_undo, |w, cx| w.undo(false, cx)))
-            .child(act("curation-redo", gpui_kit::assets::IconName::Redo2, "Redo (Ctrl+Shift+Z)", can_redo, |w, cx| w.undo(true, cx)))
+            .child(act("curation-undo", gpui_kit::assets::IconName::Undo2, "Undo (Ctrl+Z)", can_undo, |w, cx| {
+                w.undo(false, cx)
+            }))
+            .child(act("curation-redo", gpui_kit::assets::IconName::Redo2, "Redo (Ctrl+Shift+Z)", can_redo, |w, cx| {
+                w.undo(true, cx)
+            }))
             .child({
                 let me = me.clone();
                 Button::new("curation-save")
@@ -1092,14 +1318,23 @@ impl Render for CurationWorkspace {
             .flex_wrap()
             .min_w_0()
             .items_center()
-            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).flex_none().child(SharedString::from(sorting.summary())))
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .flex_none()
+                    .child(SharedString::from(sorting.summary())),
+            )
             .child(source_picker)
             .child(edit)
             .child(legend)
             .child(div().flex_1().min_w_0())
             .child(div().text_xs().text_color(muted).truncate().child(status));
         // Affinity-style grouped & scrollable left rail with Views, Layout & ? pinned at bottom
-        let make_group = |id: &'static str, tip: &'static str, icon_override: Option<gpui_kit::assets::IconName>, kinds: &[ViewKind]| {
+        let make_group = |id: &'static str,
+                          tip: &'static str,
+                          icon_override: Option<gpui_kit::assets::IconName>,
+                          kinds: &[ViewKind]| {
             let active_kind = kinds.iter().copied().find(|k| self.visible.contains(k)).unwrap_or(kinds[0]);
             let selected = kinds.iter().any(|k| self.visible.contains(k));
             let items = kinds
@@ -1128,10 +1363,30 @@ impl Render for CurationWorkspace {
                 make_group("rail-units", "Units", None, &[ViewKind::Table]),
                 make_group("rail-similar", "Similar units", None, &[ViewKind::Similarity]),
                 make_group("rail-waveforms", "Waveforms", None, &[ViewKind::Waveforms]),
-                make_group("rail-group-templates", "Template & All templates", None, &[ViewKind::Template, ViewKind::Templates]),
-                make_group("rail-group-timing", "Timing (Correlograms, ACG, ISI, Firing rate)", Some(gpui_kit::assets::IconName::ChartColumn), &[ViewKind::Correlograms, ViewKind::Acg, ViewKind::Isi, ViewKind::FiringRate]),
-                make_group("rail-group-features", "Features & PCA", None, &[ViewKind::Features, ViewKind::FeatureGrid, ViewKind::TemplateFeatures]),
-                make_group("rail-group-amplitude", "Amplitude & Quality", None, &[ViewKind::Amplitude, ViewKind::AmplitudeHist, ViewKind::UnitScatter]),
+                make_group(
+                    "rail-group-templates",
+                    "Template & All templates",
+                    None,
+                    &[ViewKind::Template, ViewKind::Templates],
+                ),
+                make_group(
+                    "rail-group-timing",
+                    "Timing (Correlograms, ACG, ISI, Firing rate)",
+                    Some(gpui_kit::assets::IconName::ChartColumn),
+                    &[ViewKind::Correlograms, ViewKind::Acg, ViewKind::Isi, ViewKind::FiringRate],
+                ),
+                make_group(
+                    "rail-group-features",
+                    "Features & PCA",
+                    None,
+                    &[ViewKind::Features, ViewKind::FeatureGrid, ViewKind::TemplateFeatures],
+                ),
+                make_group(
+                    "rail-group-amplitude",
+                    "Amplitude & Quality",
+                    None,
+                    &[ViewKind::Amplitude, ViewKind::AmplitudeHist, ViewKind::UnitScatter],
+                ),
                 make_group("rail-probe", "Probe", None, &[ViewKind::Probe]),
             ],
             vec![views.into_any_element(), layout.into_any_element(), help_btn.into_any_element()],
@@ -1140,18 +1395,34 @@ impl Render for CurationWorkspace {
             .id("curation-workspace")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
-            .on_drag_move(cx.listener(|this, e: &gpui_kit::DragMoveEvent<dspk_app_core::ui::panel_edge::PanelResize>, _, cx| {
-                dspk_app_core::ui::panel_edge::follow_panel_drag(&this.store, e, cx);
-                this.strip.update(cx, |_, cx| cx.notify());
-            }))
-            .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)))
+            .on_drag_move(cx.listener(
+                |this, e: &gpui_kit::DragMoveEvent<dspk_app_core::ui::panel_edge::PanelResize>, _, cx| {
+                    dspk_app_core::ui::panel_edge::follow_panel_drag(&this.store, e, cx);
+                    this.strip.update(cx, |_, cx| cx.notify());
+                },
+            ))
+            .on_mouse_down(
+                gpui_kit::MouseButton::Left,
+                cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
+            )
             // The toolbar, the rail, the views and the bottom strip are cards on the chrome
             .size_full()
             .p(px(PANE_GAP))
             .gap(px(PANE_GAP))
             .bg(dspk_app_core::ui::theme::color::chrome())
             .child(div().flex_none().rounded(px(RADIUS_LG)).overflow_hidden().bg(bg).child(toolbar))
-            .child(h_flex().flex_1().min_h_0().gap(px(PANE_GAP)).child(rail).child(div().flex_1().min_w_0().h_full().rounded(px(RADIUS_LG)).overflow_hidden().bg(bg).child(self.dock.clone())))
+            .child(
+                h_flex().flex_1().min_h_0().gap(px(PANE_GAP)).child(rail).child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .rounded(px(RADIUS_LG))
+                        .overflow_hidden()
+                        .bg(bg)
+                        .child(self.dock.clone()),
+                ),
+            )
             .child(self.strip.clone())
             .when(self.show_keys, |d| d.child(keys_help(cx)))
             .into_any_element()
@@ -1185,7 +1456,11 @@ pub fn curation_keys() -> &'static [(bool, bool, bool, String, &'static str)] {
         let mut out = Vec::new();
         for (name, keys) in resolve("curation", CURATION_KEYS, |key| parse_key(key).is_some()) {
             let Some(command) = CURATION_KEYS.iter().map(|(n, _)| *n).find(|n| *n == name) else { continue };
-            out.extend(keys.iter().filter_map(|key| parse_key(key)).map(|(cmd, alt, shift, key)| (cmd, alt, shift, key, command)));
+            out.extend(
+                keys.iter()
+                    .filter_map(|key| parse_key(key))
+                    .map(|(cmd, alt, shift, key)| (cmd, alt, shift, key, command)),
+            );
         }
         out
     })
@@ -1195,7 +1470,10 @@ pub fn curation_keys() -> &'static [(bool, bool, bool, String, &'static str)] {
 /// typed with Shift on most keyboards).
 fn curation_command(cmd: bool, alt: bool, shift: bool, key: &str) -> Option<&'static str> {
     let symbol = key.chars().count() == 1 && !key.chars().all(char::is_alphanumeric);
-    curation_keys().iter().find(|(c, a, s, k, _)| *c == cmd && *a == alt && (symbol || *s == shift) && k == &key.to_lowercase()).map(|b| b.4)
+    curation_keys()
+        .iter()
+        .find(|(c, a, s, k, _)| *c == cmd && *a == alt && (symbol || *s == shift) && k == &key.to_lowercase())
+        .map(|b| b.4)
 }
 
 const KEY_GROUPS: &[(&str, &[(&str, &str)])] = &[
@@ -1304,36 +1582,41 @@ impl CurationPanel {
         let t = cx.theme();
         let (muted, border, accent) = (t.muted_foreground, t.border, t.accent);
         let me = self.ws.clone();
-        let header = h_flex().h(px(ROW_H + 4.)).px_2().gap_1().flex_none().border_b_1().border_color(border).children(COLUMNS.iter().map(|&(key, name, w, _)| {
-            let me = me.clone();
-            let arrow = if d.sort_by == key { if d.descending { " ↓" } else { " ↑" } } else { "" };
-            div()
-                .id(SharedString::from(format!("sort-{key}")))
-                .w(px(w))
-                .flex_none()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(muted)
-                .cursor_pointer()
-                .child(format!("{name}{arrow}"))
-                .on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |ws, cx| ws.sort_by(key, cx));
-                })
-        }));
+        let header = h_flex().h(px(ROW_H + 4.)).px_2().gap_1().flex_none().border_b_1().border_color(border).children(
+            COLUMNS.iter().map(|&(key, name, w, _)| {
+                let me = me.clone();
+                let arrow = if d.sort_by == key { if d.descending { " ↓" } else { " ↑" } } else { "" };
+                div()
+                    .id(SharedString::from(format!("sort-{key}")))
+                    .w(px(w))
+                    .flex_none()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(muted)
+                    .cursor_pointer()
+                    .child(format!("{name}{arrow}"))
+                    .on_click(move |_, _, cx| {
+                        let _ = me.update(cx, |ws, cx| ws.sort_by(key, cx));
+                    })
+            }),
+        );
         let filter_menu = {
             let (me, labels, current) = (me.clone(), d.labels.clone(), d.label.clone());
-            Button::new("label-filter").ghost().label(current.clone().unwrap_or_else(|| "All labels".into())).dropdown_menu(move |menu: PopupMenu, _, _| {
-                let mut menu = menu;
-                for l in std::iter::once(None).chain(labels.iter().cloned().map(Some)) {
-                    let me = me.clone();
-                    let name = l.clone().unwrap_or_else(|| "All labels".into());
-                    menu = menu.item(PopupMenuItem::new(name).checked(l == current).on_click(move |_, _, cx| {
-                        let l = l.clone();
-                        let _ = me.update(cx, |ws, cx| ws.set_label(l, cx));
-                    }));
-                }
-                menu
-            })
+            Button::new("label-filter")
+                .ghost()
+                .label(current.clone().unwrap_or_else(|| "All labels".into()))
+                .dropdown_menu(move |menu: PopupMenu, _, _| {
+                    let mut menu = menu;
+                    for l in std::iter::once(None).chain(labels.iter().cloned().map(Some)) {
+                        let me = me.clone();
+                        let name = l.clone().unwrap_or_else(|| "All labels".into());
+                        menu = menu.item(PopupMenuItem::new(name).checked(l == current).on_click(move |_, _, cx| {
+                            let l = l.clone();
+                            let _ = me.update(cx, |ws, cx| ws.set_label(l, cx));
+                        }));
+                    }
+                    menu
+                })
         };
         let count = format!("{} units · {} selected", d.order.len(), d.selected.len());
         let (order, selected, sorting, palette) = (d.order.clone(), d.selected.clone(), d.sorting.clone(), d.palette);
@@ -1363,14 +1646,16 @@ impl CurationPanel {
                         .gap_1()
                         .cursor_pointer()
                         .when(on, |el| el.bg(accent))
-                        .children(cells.into_iter().zip(COLUMNS.iter()).enumerate().map(move |(c, (text, &(_, _, w, _)))| {
-                            let cell = h_flex().w(px(w)).flex_none().gap_1().text_xs().overflow_hidden();
-                            if c == 0 {
-                                cell.child(div().size(px(8.)).flex_none().rounded_full().bg(color(dot))).child(text)
-                            } else {
-                                cell.child(text)
-                            }
-                        }))
+                        .children(cells.into_iter().zip(COLUMNS.iter()).enumerate().map(
+                            move |(c, (text, &(_, _, w, _)))| {
+                                let cell = h_flex().w(px(w)).flex_none().gap_1().text_xs().overflow_hidden();
+                                if c == 0 {
+                                    cell.child(div().size(px(8.)).flex_none().rounded_full().bg(color(dot))).child(text)
+                                } else {
+                                    cell.child(text)
+                                }
+                            },
+                        ))
                         .on_click(move |e, _, cx| {
                             let m = e.modifiers();
                             let add = m.control || m.platform || m.shift;
@@ -1383,7 +1668,16 @@ impl CurationPanel {
         .min_h_0();
         v_flex()
             .size_full()
-            .child(h_flex().h(px(32.)).flex_none().px_2().gap_2().child(filter_menu).child(div().flex_1()).child(div().text_xs().text_color(muted).child(count)))
+            .child(
+                h_flex()
+                    .h(px(32.))
+                    .flex_none()
+                    .px_2()
+                    .gap_2()
+                    .child(filter_menu)
+                    .child(div().flex_1())
+                    .child(div().text_xs().text_color(muted).child(count)),
+            )
             .child(header)
             .child(rows)
             .into_any_element()
@@ -1428,8 +1722,13 @@ impl CurationPanel {
             (w.plots.charts.get(&self.kind).cloned(), w.computing, w.selected.len(), w.mismatch(cx))
         };
         // Views read from the recording at the sorting's spikes: none from another recording
-        let reads_recording = matches!(self.kind, ViewKind::Waveforms | ViewKind::Features | ViewKind::FeatureGrid | ViewKind::TemplateFeatures);
-        let not_this_recording = mismatch.filter(|_| reads_recording).map(|why| format!("Needs the recording this sorting was made from: {why}"));
+        let reads_recording = matches!(
+            self.kind,
+            ViewKind::Waveforms | ViewKind::Features | ViewKind::FeatureGrid | ViewKind::TemplateFeatures
+        );
+        let not_this_recording = mismatch
+            .filter(|_| reads_recording)
+            .map(|why| format!("Needs the recording this sorting was made from: {why}"));
         // Why a view is empty, when it is not waiting for a selection
         let empty = match self.kind {
             _ if not_this_recording.is_some() => not_this_recording.as_deref().unwrap_or_default(),
@@ -1468,7 +1767,10 @@ impl CurationPanel {
     /// Fractions (0–1) of the plot area under `p`.
     fn frac(&self, p: gpui_kit::Point<gpui_kit::Pixels>) -> (f32, f32) {
         let b = self.plot.get();
-        (((p.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0)).clamp(0.0, 1.0), ((p.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0)).clamp(0.0, 1.0))
+        (
+            ((p.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0)).clamp(0.0, 1.0),
+            ((p.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0)).clamp(0.0, 1.0),
+        )
     }
 
     /// Draws the chart for the visible range at the plot area's size, in the background.
@@ -1486,7 +1788,8 @@ impl CurationPanel {
         }
         self.drawn = Some(key);
         let chart = chart.clone();
-        let work = cx.background_spawn(async move { plots::to_image(crate::chart::draw(&chart, &r, w, h, &palette, 1.5)) });
+        let work =
+            cx.background_spawn(async move { plots::to_image(crate::chart::draw(&chart, &r, w, h, &palette, 1.5)) });
         self._draw = Some(cx.spawn(async move |this, cx| {
             let image = work.await;
             let _ = this.update(cx, |p, cx| {
@@ -1499,12 +1802,20 @@ impl CurationPanel {
     /// A chart: the plot area (zoom with the wheel — Shift: x only, Alt: y only —, drag to pan,
     /// double-click to see everything; Amplitude: drag draws a lasso, Shift+drag pans), its axes
     /// as text, a legend of the selected units.
-    fn chart_view(&mut self, chart: Arc<ChartGrid>, ws: &Entity<CurationWorkspace>, cx: &mut Context<Self>) -> AnyElement {
+    fn chart_view(
+        &mut self,
+        chart: Arc<ChartGrid>,
+        ws: &Entity<CurationWorkspace>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let t = cx.theme();
         let (muted, fg, line, border) = (t.muted_foreground, t.foreground, t.primary, t.border);
         let (palette, selected, ids) = {
             let w = ws.read(cx);
-            let ids: Vec<usize> = w.sorting(cx).map(|s| w.selected.iter().map(|&u| s.units[u].info.unit_id).collect()).unwrap_or_default();
+            let ids: Vec<usize> = w
+                .sorting(cx)
+                .map(|s| w.selected.iter().map(|&u| s.units[u].info.unit_id).collect())
+                .unwrap_or_default();
             (w.store.read(cx).palette(), w.selected.clone(), ids)
         };
         self.draw(&chart, palette, cx);
@@ -1513,16 +1824,29 @@ impl CurationPanel {
         let y = if single { chart.cell_y(0, &r) } else { r.y };
         let lasso_mode = matches!(self.kind, ViewKind::Amplitude | ViewKind::Features);
         // Ticks as text around the plot area
-        let xt: Vec<(f32, String)> =
-            crate::chart::ticks(r.x, 6).into_iter().map(|v| ((v - r.x.0) / (r.x.1 - r.x.0), crate::chart::tick_label(v))).filter(|(f, _)| (0.0..=1.0).contains(f)).collect();
+        let xt: Vec<(f32, String)> = crate::chart::ticks(r.x, 6)
+            .into_iter()
+            .map(|v| ((v - r.x.0) / (r.x.1 - r.x.0), crate::chart::tick_label(v)))
+            .filter(|(f, _)| (0.0..=1.0).contains(f))
+            .collect();
         let yt: Vec<(f32, String)> = if single {
-            crate::chart::ticks(y, 4).into_iter().map(|v| (1.0 - (v - y.0) / (y.1 - y.0), crate::chart::tick_label(v))).filter(|(f, _)| (0.0..=1.0).contains(f)).collect()
+            crate::chart::ticks(y, 4)
+                .into_iter()
+                .map(|v| (1.0 - (v - y.0) / (y.1 - y.0), crate::chart::tick_label(v)))
+                .filter(|(f, _)| (0.0..=1.0).contains(f))
+                .collect()
         } else {
             Vec::new()
         };
         let first = &chart.cells[0];
         let (x_label, y_label) = (first.x_label.clone(), first.y_label.clone());
-        let titles: Vec<(usize, String)> = chart.cells.iter().enumerate().filter(|(_, c)| !c.title.is_empty()).map(|(i, c)| (i, c.title.clone())).collect();
+        let titles: Vec<(usize, String)> = chart
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !c.title.is_empty())
+            .map(|(i, c)| (i, c.title.clone()))
+            .collect();
         let (cols, rows) = (chart.cols.max(1), chart.rows());
         let cell = self.plot.clone();
         // The lasso stays drawn while it waits for Split on this view; otherwise it is gone
@@ -1555,21 +1879,26 @@ impl CurationPanel {
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(move |this, e: &gpui_kit::MouseDownEvent, _, cx| {
-                if e.click_count == 2 {
-                    this.view = None;
+            .on_mouse_down(
+                gpui_kit::MouseButton::Left,
+                cx.listener(move |this, e: &gpui_kit::MouseDownEvent, _, cx| {
+                    if e.click_count == 2 {
+                        this.view = None;
+                        cx.notify();
+                        return;
+                    }
+                    let f = this.frac(e.position);
+                    if lasso_mode && !e.modifiers.shift {
+                        this.lasso = vec![f];
+                        this.drawing = true;
+                    } else if let Some(c) =
+                        this.ws.upgrade().and_then(|w| w.read(cx).plots.charts.get(&this.kind).cloned())
+                    {
+                        this.pan = Some((f, this.range(&c)));
+                    }
                     cx.notify();
-                    return;
-                }
-                let f = this.frac(e.position);
-                if lasso_mode && !e.modifiers.shift {
-                    this.lasso = vec![f];
-                    this.drawing = true;
-                } else if let Some(c) = this.ws.upgrade().and_then(|w| w.read(cx).plots.charts.get(&this.kind).cloned()) {
-                    this.pan = Some((f, this.range(&c)));
-                }
-                cx.notify();
-            }))
+                }),
+            )
             .on_mouse_move(cx.listener(move |this, e: &gpui_kit::MouseMoveEvent, _, cx| {
                 if e.pressed_button != Some(gpui_kit::MouseButton::Left) {
                     this.pan = None;
@@ -1581,44 +1910,55 @@ impl CurationPanel {
                 } else if let Some((start, r0)) = this.pan {
                     let (dx, dy) = (f.0 - start.0, f.1 - start.1);
                     let (sx, sy) = (r0.x.1 - r0.x.0, r0.y.1 - r0.y.0);
-                    this.view = Some(Range2 { x: (r0.x.0 - dx * sx, r0.x.1 - dx * sx), y: (r0.y.0 + dy * sy, r0.y.1 + dy * sy) });
+                    this.view = Some(Range2 {
+                        x: (r0.x.0 - dx * sx, r0.x.1 - dx * sx),
+                        y: (r0.y.0 + dy * sy, r0.y.1 + dy * sy),
+                    });
                 }
                 cx.notify();
             }))
-            .on_mouse_up(gpui_kit::MouseButton::Left, cx.listener(move |this, e: &gpui_kit::MouseUpEvent, _, cx| {
-                // The unit scatter: a press let go where it was is a click on the nearest unit
-                if let (ViewKind::UnitScatter, Some((start, r))) = (this.kind, this.pan) {
-                    let f = this.frac(e.position);
-                    if (f.0 - start.0).hypot(f.1 - start.1) < 0.01 {
-                        let (x, y) = (r.x.0 + f.0 * (r.x.1 - r.x.0), r.y.1 - f.1 * (r.y.1 - r.y.0));
-                        let (ws, add, sx, sy) = (this.ws.clone(), e.modifiers.shift, r.x.1 - r.x.0, r.y.1 - r.y.0);
-                        cx.defer(move |cx| {
-                            let _ = ws.update(cx, |w, cx| w.pick_nearest(x, y, sx, sy, add, cx));
-                        });
+            .on_mouse_up(
+                gpui_kit::MouseButton::Left,
+                cx.listener(move |this, e: &gpui_kit::MouseUpEvent, _, cx| {
+                    // The unit scatter: a press let go where it was is a click on the nearest unit
+                    if let (ViewKind::UnitScatter, Some((start, r))) = (this.kind, this.pan) {
+                        let f = this.frac(e.position);
+                        if (f.0 - start.0).hypot(f.1 - start.1) < 0.01 {
+                            let (x, y) = (r.x.0 + f.0 * (r.x.1 - r.x.0), r.y.1 - f.1 * (r.y.1 - r.y.0));
+                            let (ws, add, sx, sy) = (this.ws.clone(), e.modifiers.shift, r.x.1 - r.x.0, r.y.1 - r.y.0);
+                            cx.defer(move |cx| {
+                                let _ = ws.update(cx, |w, cx| w.pick_nearest(x, y, sx, sy, add, cx));
+                            });
+                        }
                     }
-                }
-                this.pan = None;
-                this.drawing = false;
-                let polygon = this.lasso.clone();
-                if polygon.len() < 3 {
-                    this.lasso.clear();
-                }
-                if polygon.len() >= 3 {
-                    if let Some(c) = this.ws.upgrade().and_then(|w| w.read(cx).plots.charts.get(&this.kind).cloned()) {
-                        // Plot fractions to the chart's units (time s, amplitude)
-                        let r = this.range(&c);
-                        let data: Vec<(f32, f32)> = polygon.iter().map(|&(fx, fy)| (r.x.0 + fx * (r.x.1 - r.x.0), r.y.1 - fy * (r.y.1 - r.y.0))).collect();
-                        // After this handler: the split re-computes and notifies every panel,
-                        // this one included, which cannot be updated while it is handling the event
-                        // Kept, drawn, until Split applies it (or another lasso replaces it)
-                        let (ws, kind) = (this.ws.clone(), this.kind);
-                        cx.defer(move |cx| {
-                            let _ = ws.update(cx, |w, cx| w.hold_lasso(kind, data, cx));
-                        });
+                    this.pan = None;
+                    this.drawing = false;
+                    let polygon = this.lasso.clone();
+                    if polygon.len() < 3 {
+                        this.lasso.clear();
                     }
-                }
-                cx.notify();
-            }))
+                    if polygon.len() >= 3 {
+                        if let Some(c) =
+                            this.ws.upgrade().and_then(|w| w.read(cx).plots.charts.get(&this.kind).cloned())
+                        {
+                            // Plot fractions to the chart's units (time s, amplitude)
+                            let r = this.range(&c);
+                            let data: Vec<(f32, f32)> = polygon
+                                .iter()
+                                .map(|&(fx, fy)| (r.x.0 + fx * (r.x.1 - r.x.0), r.y.1 - fy * (r.y.1 - r.y.0)))
+                                .collect();
+                            // After this handler: the split re-computes and notifies every panel,
+                            // this one included, which cannot be updated while it is handling the event
+                            // Kept, drawn, until Split applies it (or another lasso replaces it)
+                            let (ws, kind) = (this.ws.clone(), this.kind);
+                            cx.defer(move |cx| {
+                                let _ = ws.update(cx, |w, cx| w.hold_lasso(kind, data, cx));
+                            });
+                        }
+                    }
+                    cx.notify();
+                }),
+            )
             .child(
                 gpui_kit::canvas(
                     move |b, _, cx| {
@@ -1637,7 +1977,14 @@ impl CurationPanel {
             .children(self.image.clone().map(|i| img(i).absolute().top_0().left_0().size_full()))
             .children(titles.into_iter().map(|(i, title)| {
                 let (fx, fy) = ((i % cols) as f32 / cols as f32, (i / cols) as f32 / rows as f32);
-                div().absolute().left(gpui_kit::relative(fx)).top(gpui_kit::relative(fy)).px_1().text_xs().text_color(muted).child(title)
+                div()
+                    .absolute()
+                    .left(gpui_kit::relative(fx))
+                    .top(gpui_kit::relative(fy))
+                    .px_1()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(title)
             }))
             .child(
                 gpui_kit::canvas(
@@ -1646,7 +1993,9 @@ impl CurationPanel {
                         if lasso.len() < 2 {
                             return;
                         }
-                        let at = |(x, y): (f32, f32)| gpui_kit::point(b.origin.x + b.size.width * x, b.origin.y + b.size.height * y);
+                        let at = |(x, y): (f32, f32)| {
+                            gpui_kit::point(b.origin.x + b.size.width * x, b.origin.y + b.size.height * y)
+                        };
                         let mut path = gpui_kit::PathBuilder::stroke(px(1.5));
                         path.move_to(at(lasso[0]));
                         for &p in &lasso[1..] {
@@ -1661,28 +2010,54 @@ impl CurationPanel {
                 .absolute()
                 .size_full(),
             );
-        let y_axis = div()
-            .relative()
-            .w(px(crate::chart::MARGIN_LEFT))
-            .flex_none()
-            .h_full()
-            .children(yt.into_iter().map(|(f, label)| div().absolute().right(px(6.)).top(gpui_kit::relative(f)).mt(px(-7.)).text_xs().text_color(muted).child(label)));
+        let y_axis = div().relative().w(px(crate::chart::MARGIN_LEFT)).flex_none().h_full().children(
+            yt.into_iter().map(|(f, label)| {
+                div()
+                    .absolute()
+                    .right(px(6.))
+                    .top(gpui_kit::relative(f))
+                    .mt(px(-7.))
+                    .text_xs()
+                    .text_color(muted)
+                    .child(label)
+            }),
+        );
         let x_axis = div()
             .relative()
             .h(px(16.))
             .flex_none()
             .ml(px(crate::chart::MARGIN_LEFT))
             .mr(px(crate::chart::MARGIN_RIGHT))
-            .children(xt.into_iter().map(|(f, label)| div().absolute().left(gpui_kit::relative(f)).ml(px(-12.)).text_xs().text_color(muted).child(label)));
-        let legend = h_flex().h(px(22.)).flex_none().px_2().gap_3().overflow_hidden().children(selected.iter().zip(&ids).take(6).map(|(&u, id)| {
-            h_flex().gap_1().flex_none().child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u)))).child(div().text_xs().text_color(fg).child(format!("Unit {id}")))
-        }));
-        let hint = if lasso_mode { "Drag: lasso, then Split · Shift+drag: move · wheel: zoom · double-click: all" } else { "Wheel: zoom (Shift: x, Alt: y) · drag: move · double-click: all" };
+            .children(xt.into_iter().map(|(f, label)| {
+                div().absolute().left(gpui_kit::relative(f)).ml(px(-12.)).text_xs().text_color(muted).child(label)
+            }));
+        let legend = h_flex().h(px(22.)).flex_none().px_2().gap_3().overflow_hidden().children(
+            selected.iter().zip(&ids).take(6).map(|(&u, id)| {
+                h_flex()
+                    .gap_1()
+                    .flex_none()
+                    .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))
+                    .child(div().text_xs().text_color(fg).child(format!("Unit {id}")))
+            }),
+        );
+        let hint = if lasso_mode {
+            "Drag: lasso, then Split · Shift+drag: move · wheel: zoom · double-click: all"
+        } else {
+            "Wheel: zoom (Shift: x, Alt: y) · drag: move · double-click: all"
+        };
         v_flex()
             .size_full()
             .bg(color(palette.background))
             .child(legend)
-            .child(h_flex().flex_1().min_h_0().pr(px(crate::chart::MARGIN_RIGHT)).pt(px(crate::chart::MARGIN_TOP)).child(y_axis).child(plot))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .pr(px(crate::chart::MARGIN_RIGHT))
+                    .pt(px(crate::chart::MARGIN_TOP))
+                    .child(y_axis)
+                    .child(plot),
+            )
             .child(x_axis)
             .child(
                 h_flex()
@@ -1705,7 +2080,13 @@ impl CurationPanel {
         let (muted, accent) = (t.muted_foreground, t.accent);
         let w = ws.read(cx);
         let (Some(sorting), Some(&lead)) = (w.sorting(cx), w.selected.first()) else {
-            return div().size_full().p_3().text_xs().text_color(muted).child("Select a unit: the units whose templates look most like it are listed here.").into_any_element();
+            return div()
+                .size_full()
+                .p_3()
+                .text_xs()
+                .text_color(muted)
+                .child("Select a unit: the units whose templates look most like it are listed here.")
+                .into_any_element();
         };
         let palette = w.store.read(cx).palette();
         let selected = w.selected.clone();
@@ -1716,7 +2097,10 @@ impl CurationPanel {
             .size_full()
             .overflow_y_scroll()
             .p_1()
-            .child(div().px_1().pb_1().text_xs().text_color(muted).child(format!("Like unit {} (template similarity); click to add to the selection", sorting.units[lead].info.unit_id)))
+            .child(div().px_1().pb_1().text_xs().text_color(muted).child(format!(
+                "Like unit {} (template similarity); click to add to the selection",
+                sorting.units[lead].info.unit_id
+            )))
             .children(list.into_iter().map(|(u, score)| {
                 let info = &sorting.units[u].info;
                 let on = selected.contains(&u);
@@ -1733,7 +2117,10 @@ impl CurationPanel {
                     .child(div().w(px(56.)).text_xs().child(format!("Unit {}", info.unit_id)))
                     .child(div().w(px(44.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{score:.2}")))
                     .child(div().h(px(4.)).w(px(80. * score.clamp(0.0, 1.0))).rounded_sm().bg(color(palette.unit(u))))
-                    .child(div().flex_1().text_xs().text_color(muted).truncate().child(format!("{} · {} spikes · ch {}", info.quality_label, info.num_spikes, info.primary_channel)))
+                    .child(div().flex_1().text_xs().text_color(muted).truncate().child(format!(
+                        "{} · {} spikes · ch {}",
+                        info.quality_label, info.num_spikes, info.primary_channel
+                    )))
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |ws, cx| {
                             if !ws.selected.contains(&u) {
@@ -1800,27 +2187,44 @@ impl Panel for CurationPanel {
             ViewKind::Acg | ViewKind::Correlograms => {
                 menu = menu.separator().label("Window");
                 for h in [10.0, 25.0, 50.0, 100.0, 250.0] {
-                    menu = menu.item(set(format!("± {h} ms"), settings.ccg_half_ms == h, std::rc::Rc::new(move |s| s.ccg_half_ms = h)));
+                    menu = menu.item(set(
+                        format!("± {h} ms"),
+                        settings.ccg_half_ms == h,
+                        std::rc::Rc::new(move |s| s.ccg_half_ms = h),
+                    ));
                 }
                 menu = menu.separator().label("Bin");
                 for b in [0.25, 0.5, 1.0, 2.0, 5.0] {
-                    menu = menu.item(set(format!("{b} ms"), settings.ccg_bin_ms == b, std::rc::Rc::new(move |s| s.ccg_bin_ms = b)));
+                    menu = menu.item(set(
+                        format!("{b} ms"),
+                        settings.ccg_bin_ms == b,
+                        std::rc::Rc::new(move |s| s.ccg_bin_ms = b),
+                    ));
                 }
             }
             ViewKind::Isi => {
                 menu = menu.separator().label("Range");
                 for m in [10.0, 25.0, 50.0, 100.0, 500.0] {
-                    menu = menu.item(set(format!("0–{m} ms"), settings.isi_max_ms == m, std::rc::Rc::new(move |s| s.isi_max_ms = m)));
+                    menu = menu.item(set(
+                        format!("0–{m} ms"),
+                        settings.isi_max_ms == m,
+                        std::rc::Rc::new(move |s| s.isi_max_ms = m),
+                    ));
                 }
                 menu = menu.separator().label("Bin");
                 for b in [0.1, 0.25, 0.5, 1.0, 5.0] {
-                    menu = menu.item(set(format!("{b} ms"), settings.isi_bin_ms == b, std::rc::Rc::new(move |s| s.isi_bin_ms = b)));
+                    menu = menu.item(set(
+                        format!("{b} ms"),
+                        settings.isi_bin_ms == b,
+                        std::rc::Rc::new(move |s| s.isi_bin_ms = b),
+                    ));
                 }
             }
             ViewKind::Waveforms | ViewKind::Features => {
                 menu = menu.separator().label("Spikes per unit");
                 for n in [100usize, 300, 1000, 3000] {
-                    menu = menu.item(set(format!("{n}"), settings.spikes == n, std::rc::Rc::new(move |s| s.spikes = n)));
+                    menu =
+                        menu.item(set(format!("{n}"), settings.spikes == n, std::rc::Rc::new(move |s| s.spikes = n)));
                 }
             }
             _ => {}
@@ -1856,7 +2260,13 @@ mod bench {
         let signal: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source, None).unwrap());
         let t = Instant::now();
         let windows = crate::sorting::windows_of(&signal, &sorting);
-        println!("windows (once per signal): {:.0} ms, {} × {} samples × {} channels", t.elapsed().as_secs_f64() * 1e3, windows.starts.len(), windows.len, windows.channels);
+        println!(
+            "windows (once per signal): {:.0} ms, {} × {} samples × {} channels",
+            t.elapsed().as_secs_f64() * 1e3,
+            windows.starts.len(),
+            windows.len,
+            windows.channels
+        );
         let palette = dspk_app_core::ui::theme::palette::Palette::of(true);
         let lead = sorting.alive().max_by_key(|&u| sorting.units[u].info.num_spikes).unwrap();
         for _ in 0..3 {
@@ -1876,11 +2286,27 @@ mod bench {
             let tp = sorting.templates.as_ref().unwrap();
             let row = sorting.units[lead].template_row.unwrap();
             let r = tp.row(row);
-            let peak = (0..tp.channels).max_by(|&a, &b| { let p = |c: usize| r[c * tp.samples..(c + 1) * tp.samples].iter().fold(0f32, |m, v| m.max(v.abs())); p(a).total_cmp(&p(b)) }).unwrap();
+            let peak = (0..tp.channels)
+                .max_by(|&a, &b| {
+                    let p = |c: usize| r[c * tp.samples..(c + 1) * tp.samples].iter().fold(0f32, |m, v| m.max(v.abs()));
+                    p(a).total_cmp(&p(b))
+                })
+                .unwrap();
             let nonzero = r.iter().filter(|v| v.abs() > 1e-6).count();
-            let neighbours: Vec<(u32, f32)> = sim.iter().map(|&(u, sc)| (sorting.units[u].info.primary_channel as u32, sc)).take(5).collect();
-            println!("unit id {} primary ch {ch}, template peak ch {peak}, nonzero {nonzero}/{}, top: {neighbours:?}", sorting.units[lead].info.unit_id, r.len());
-            println!("click: fast plots {:.1} ms, all {:.1} ms ({} snippets; best match {:?})", fast.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 1e3, snippets.rows.len(), sim.first());
+            let neighbours: Vec<(u32, f32)> =
+                sim.iter().map(|&(u, sc)| (sorting.units[u].info.primary_channel as u32, sc)).take(5).collect();
+            println!(
+                "unit id {} primary ch {ch}, template peak ch {peak}, nonzero {nonzero}/{}, top: {neighbours:?}",
+                sorting.units[lead].info.unit_id,
+                r.len()
+            );
+            println!(
+                "click: fast plots {:.1} ms, all {:.1} ms ({} snippets; best match {:?})",
+                fast.as_secs_f64() * 1e3,
+                t.elapsed().as_secs_f64() * 1e3,
+                snippets.rows.len(),
+                sim.first()
+            );
         }
     }
 }
@@ -1892,7 +2318,7 @@ mod bench {
 mod layout_tests {
     use dspk_app_core::data::preferences::Session;
     use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{px, size, Bounds, Point, TestAppContext, WindowBounds, WindowOptions};
+    use gpui_kit::{Bounds, Point, TestAppContext, WindowBounds, WindowOptions, px, size};
 
     use super::*;
 
@@ -1903,8 +2329,15 @@ mod layout_tests {
             gpui_kit::init(cx);
             dspk_app_core::data::services::Services::install(cx);
             let store = cx.new(|_| Store::new(Session::new(), None));
-            let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(1400.), px(900.)) })), ..Default::default() };
-            gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| CurationWorkspace::new(store, window, cx))).expect("open test window")
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: Point::default(),
+                    size: size(px(1400.), px(900.)),
+                })),
+                ..Default::default()
+            };
+            gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| CurationWorkspace::new(store, window, cx)))
+                .expect("open test window")
         });
         let before = cx.update(|cx| ws.read(cx).visible.clone());
         for kind in [ViewKind::Acg, ViewKind::Isi, ViewKind::Amplitude] {

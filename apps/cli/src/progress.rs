@@ -68,7 +68,8 @@ impl ProgressSink for TerminalProgress {
         let text = if e.total > 0 {
             let filled = (BAR_WIDTH as u64 * e.done.min(e.total) / e.total) as usize;
             let bar = format!("{}{}", "█".repeat(filled), "░".repeat(BAR_WIDTH - filled));
-            let left = (e.done > 0 && e.done < e.total).then(|| format!(" < {}", clock(elapsed.mul_f64((e.total - e.done) as f64 / e.done as f64))));
+            let left = (e.done > 0 && e.done < e.total)
+                .then(|| format!(" < {}", clock(elapsed.mul_f64((e.total - e.done) as f64 / e.done as f64))));
             format!("{label}  {bar}  {}/{} {}  {}{}", e.done, e.total, e.unit, clock(elapsed), left.unwrap_or_default())
         } else {
             format!("{label}  {} {}  {}", e.done, e.unit, clock(elapsed))

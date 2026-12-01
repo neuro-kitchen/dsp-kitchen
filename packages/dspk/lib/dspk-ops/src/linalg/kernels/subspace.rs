@@ -19,4 +19,3 @@ pub fn add_assign_kernel<F: Float>(acc: &mut [F], x: &[F], total: u32) {
         acc[e as usize] = acc[e as usize] + x[e as usize];
     }
 }
-

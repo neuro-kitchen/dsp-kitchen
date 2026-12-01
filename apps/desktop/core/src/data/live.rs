@@ -53,19 +53,31 @@ pub struct LiveKey {
 
 impl LiveKey {
     pub fn new(view: &ViewDoc, channels: &[usize], samples: Range<u64>, signal: &Arc<dyn SignalBackend>) -> Self {
-        Self { chain: serde_json::to_string(&view.ops).unwrap_or_default(), channels: channels.to_vec(), samples, signal: Arc::as_ptr(signal) as *const () as usize }
+        Self {
+            chain: serde_json::to_string(&view.ops).unwrap_or_default(),
+            channels: channels.to_vec(),
+            samples,
+            signal: Arc::as_ptr(signal) as *const () as usize,
+        }
     }
 }
 
 /// The events of `channels` of `signal` with their onset in `samples`, found by `node` (a
 /// crossings node). Reads a margin before the stretch (the refractory time, ten minimum
 /// durations, at least [`MIN_MARGIN_S`]); `Err` when that is more than [`MAX_LIVE_VALUES`].
-pub fn detect(signal: &Arc<dyn SignalBackend>, channels: &[usize], samples: Range<u64>, node: &Node) -> DspResult<Vec<Event>> {
+pub fn detect(
+    signal: &Arc<dyn SignalBackend>,
+    channels: &[usize],
+    samples: Range<u64>,
+    node: &Node,
+) -> DspResult<Vec<Event>> {
     let info = signal.info();
     let rate = info.sample_rate_hz();
     let options = options_of(node, rate).ok_or_else(|| DspError::InvalidConfig("not a crossings node".into()))?;
     let margin_s = match node {
-        Node::Crossings { min_duration_ms, refractory_ms, .. } => (refractory_ms * 1e-3 + 10.0 * min_duration_ms * 1e-3).max(MIN_MARGIN_S),
+        Node::Crossings { min_duration_ms, refractory_ms, .. } => {
+            (refractory_ms * 1e-3 + 10.0 * min_duration_ms * 1e-3).max(MIN_MARGIN_S)
+        }
         _ => MIN_MARGIN_S,
     };
     let end = samples.end.min(info.samples);
@@ -80,14 +92,20 @@ pub fn detect(signal: &Arc<dyn SignalBackend>, channels: &[usize], samples: Rang
     }
     let mut rows = vec![0.0f32; channels.len() * n];
     signal.read(channels, from..end, &mut rows)?;
-    let mut tracker = CrossingTracker::new(channels.len(), &options).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
+    let mut tracker =
+        CrossingTracker::new(channels.len(), &options).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
     tracker.push_host_window(&rows, n, 0..n, from);
     let secs = |s: u64| s as f64 / rate;
     Ok(tracker
         .finish()
         .into_iter()
         .filter(|e| e.onset >= start)
-        .map(|e| Event { channel: channels[e.channel] as u32, onset_s: secs(e.onset), offset_s: e.offset.map(secs), peak_value: e.peak_value })
+        .map(|e| Event {
+            channel: channels[e.channel] as u32,
+            onset_s: secs(e.onset),
+            offset_s: e.offset.map(secs),
+            peak_value: e.peak_value,
+        })
         .collect())
 }
 
@@ -99,7 +117,10 @@ mod tests {
     fn options_follow_the_node() {
         let node: Node = serde_json::from_value(serde_json::json!({"op": "crossings", "level": 80.0, "release": 70.0, "min_duration_ms": 30.0, "refractory_ms": 80.0})).unwrap();
         let o = options_of(&node, 1000.0).unwrap();
-        assert_eq!((o.levels, o.releases, o.min_duration_samples, o.refractory_samples), (vec![80.0], vec![70.0], 30, 80));
+        assert_eq!(
+            (o.levels, o.releases, o.min_duration_samples, o.refractory_samples),
+            (vec![80.0], vec![70.0], 30, 80)
+        );
         let scale: Node = serde_json::from_value(serde_json::json!({"op": "scale", "alpha": 2.0})).unwrap();
         assert!(options_of(&scale, 1000.0).is_none());
     }

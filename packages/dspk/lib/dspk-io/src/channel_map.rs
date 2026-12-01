@@ -6,11 +6,14 @@ use dspk_core::{ChannelMap, ChannelMapFile, DspError, DspResult};
 
 /// Reads a map file: `.toml` or `.json` (the same schema in either).
 pub fn read_channel_map(path: &Path) -> DspResult<ChannelMap> {
-    let text = std::fs::read_to_string(path).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", path.display())))?;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", path.display())))?;
     let toml = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("toml") => true,
         Some("json") => false,
-        _ => return Err(DspError::InvalidConfig(format!("{}: a channel map is a .toml or .json file", path.display()))),
+        _ => {
+            return Err(DspError::InvalidConfig(format!("{}: a channel map is a .toml or .json file", path.display())));
+        }
     };
     parse_channel_map(&text, toml).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", path.display())))
 }
@@ -37,8 +40,16 @@ mod tests {
 
     #[test]
     fn toml_and_json_read_the_same_map() {
-        let t = parse_channel_map("[remap]\nbase = 1\npairs = [{ from = 3, to = 1, name = \"A1\" }, { from = 1, to = 2 }]\n", true).unwrap();
-        let j = parse_channel_map(r#"{"remap": {"base": 1, "pairs": [{"from": 3, "to": 1, "name": "A1"}, {"from": 1, "to": 2}]}}"#, false).unwrap();
+        let t = parse_channel_map(
+            "[remap]\nbase = 1\npairs = [{ from = 3, to = 1, name = \"A1\" }, { from = 1, to = 2 }]\n",
+            true,
+        )
+        .unwrap();
+        let j = parse_channel_map(
+            r#"{"remap": {"base": 1, "pairs": [{"from": 3, "to": 1, "name": "A1"}, {"from": 1, "to": 2}]}}"#,
+            false,
+        )
+        .unwrap();
         assert_eq!(t, j);
         assert_eq!(t.order().unwrap(), vec![2, 0]);
         assert_eq!(parse_channel_map(&channel_map_toml(&t), true).unwrap(), t);

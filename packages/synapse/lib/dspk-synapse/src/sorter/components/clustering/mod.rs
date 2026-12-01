@@ -3,5 +3,5 @@
 pub mod automerge;
 pub mod split;
 
-pub use automerge::{auto_merge, AutoMergeOptions, AutoMerged};
-pub use split::{split_clusters, truncated_svd, SparseFeatures, SplitOptions};
+pub use automerge::{AutoMergeOptions, AutoMerged, auto_merge};
+pub use split::{SparseFeatures, SplitOptions, split_clusters, truncated_svd};

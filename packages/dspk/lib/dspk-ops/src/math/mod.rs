@@ -6,32 +6,33 @@
 //! median absolute deviation), percentiles and histograms ([`histogram`](mod@histogram)), running moments
 //! ([`moments`]), lagged cross-correlation ([`xcorr`]), windows and `sinc` ([`windows`]).
 
-pub mod kernels;
-pub mod scaling;
 pub mod clamp;
 pub mod elementwise;
 pub mod histogram;
+pub mod kernels;
 pub mod moments;
-pub mod unpack;
+pub mod pointwise_run;
+pub mod scaling;
 pub mod stats;
+pub mod unpack;
 pub mod windows;
 pub mod xcorr;
-pub mod pointwise_run;
 
-pub use scaling::execute_scaling;
-pub use pointwise_run::{pointwise_op, PointwiseRun};
 pub use clamp::execute_clamp;
-pub use elementwise::{execute_elementwise, Elementwise, LOG10_FLOOR};
-pub use unpack::{execute_unpack_stored, stored_word_bytes, stored_words, upload_stored, write_stored, write_stored_owned};
-pub use stats::{
-    estimate_noise_rms, estimate_noise_std, estimate_noise_trimmed, execute_channel_mean_std,
-    execute_channel_mad, execute_channel_noise_std,
-    interquartile_range, peak_to_peak, standard_error,
-};
+pub use elementwise::{Elementwise, LOG10_FLOOR, execute_elementwise};
 pub use histogram::{bin_centers, histogram, percentile};
 pub use moments::RunningMoments;
-pub use xcorr::{cross_correlation, lagged_dot, parabolic_vertex_offset, peak_lag, LagPeak};
+pub use pointwise_run::{PointwiseRun, pointwise_op};
+pub use scaling::execute_scaling;
+pub use stats::{
+    estimate_noise_rms, estimate_noise_std, estimate_noise_trimmed, execute_channel_mad, execute_channel_mean_std,
+    execute_channel_noise_std, interquartile_range, peak_to_peak, standard_error,
+};
+pub use unpack::{
+    execute_unpack_stored, stored_word_bytes, stored_words, upload_stored, write_stored, write_stored_owned,
+};
 pub use windows::{bessel_i0, blackman_window, gaussian_window, hamming_window, hann_window, kaiser_window, sinc};
+pub use xcorr::{LagPeak, cross_correlation, lagged_dot, parabolic_vertex_offset, peak_lag};
 
 #[cfg(test)]
 mod tests {

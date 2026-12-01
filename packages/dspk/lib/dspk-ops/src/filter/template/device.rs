@@ -12,9 +12,9 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
-use super::subtraction::{TemplateFilter, MIN_TEMPLATE_ENERGY};
 use super::kernels::{template_scores_kernel, template_subtract_kernel};
-use crate::core::{buffer, cast, cast_f32, DspFloat};
+use super::subtraction::{MIN_TEMPLATE_ENERGY, TemplateFilter};
+use crate::core::{DspFloat, buffer, cast, cast_f32};
 
 /// Layer of every event (in input order): one after the latest earlier event whose search window
 /// (`template_len + 2 · max_lag` samples) overlaps it.

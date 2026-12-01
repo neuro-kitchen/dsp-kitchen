@@ -153,7 +153,15 @@ mod tests {
                 let ratio = spread(dark) / spread(light);
                 assert!((0.70..=0.80).contains(&ratio), "unit {i}: chroma ×{ratio}");
                 // Same hue: the brightest channel stays the brightest
-                let top = |c: Pixel| if c.r >= c.g && c.r >= c.b { 0 } else if c.g >= c.b { 1 } else { 2 };
+                let top = |c: Pixel| {
+                    if c.r >= c.g && c.r >= c.b {
+                        0
+                    } else if c.g >= c.b {
+                        1
+                    } else {
+                        2
+                    }
+                };
                 assert_eq!(top(dark), top(light), "unit {i}: hue kept");
             }
         }

@@ -1,8 +1,8 @@
 //! Template subtraction on the device (`dspk_ops::filter::TemplateFilter::apply_device`).
 
 use crate::ops::device::DeviceInput;
-use dspk_ops::filter::template::DEFAULT_MAX_LAG;
 use dspk_ops::filter::TemplateFilter;
+use dspk_ops::filter::template::DEFAULT_MAX_LAG;
 use numpy::{PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -34,11 +34,18 @@ pub fn subtract_template<'py>(
         return Err(PyValueError::new_err(format!("template has {t_channels} channels, data has {channels}")));
     }
     if center_offset >= t_samples {
-        return Err(PyValueError::new_err(format!("center_offset {center_offset} lies outside the template's {t_samples} samples")));
+        return Err(PyValueError::new_err(format!(
+            "center_offset {center_offset} lies outside the template's {t_samples} samples"
+        )));
     }
-    let filter = TemplateFilter::new_multichannel(template.as_array().iter().copied().collect(), t_channels, t_samples, center_offset)
-        .with_max_lag(max_lag)
-        .with_dynamic_scaling(dynamic_scaling);
+    let filter = TemplateFilter::new_multichannel(
+        template.as_array().iter().copied().collect(),
+        t_channels,
+        t_samples,
+        center_offset,
+    )
+    .with_max_lag(max_lag)
+    .with_dynamic_scaling(dynamic_scaling);
     let events: Vec<u64> = events.as_array().iter().copied().collect();
     device::run_in_place(py, data, runtime, move |client, signal, channels, samples| {
         filter.apply_device::<f32>(client, signal, channels, samples, &events);

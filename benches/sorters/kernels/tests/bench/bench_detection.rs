@@ -10,11 +10,11 @@ use std::time::Instant;
 
 use dspk_benchmarks::Report;
 
-use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use cubecl::Device;
+use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use dspk_ops::core::buffer;
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_sorter_kilosort::{CentreOptions, TemplateCentres, UniversalDetector, UniversalTemplates};
+use dspk_synapse::io::probe::SensorLayout;
 
 /// Channels (two columns of a Neuropixels-like probe), their spacing, and the window length.
 const CHANNELS: usize = 384;
@@ -75,8 +75,15 @@ fn window(seed: usize) -> Vec<f32> {
 fn bench_universal_detection() {
     let client = dspk_core::compute::open_device(Device::Wgpu(WgpuDevice::new(WgpuDeviceKind::DiscreteGpu(0))));
     let centres = TemplateCentres::new(&probe(), &CentreOptions::default()).expect("centres");
-    let templates = UniversalTemplates { nt: NT, n_pcs: N_PCS, n_templates: N_TEMPLATES, wpca: shapes(N_PCS), wtemp: shapes(N_TEMPLATES) };
-    let mut detector = UniversalDetector::new(&client, CHANNELS, WINDOW, &centres, &templates, TH_UNIVERSAL, NT0MIN).expect("detector");
+    let templates = UniversalTemplates {
+        nt: NT,
+        n_pcs: N_PCS,
+        n_templates: N_TEMPLATES,
+        wpca: shapes(N_PCS),
+        wtemp: shapes(N_TEMPLATES),
+    };
+    let mut detector = UniversalDetector::new(&client, CHANNELS, WINDOW, &centres, &templates, TH_UNIVERSAL, NT0MIN)
+        .expect("detector");
     let data: Vec<Vec<f32>> = (0..=WINDOWS).map(window).collect();
 
     // Warm-up: compilation and autotuning
@@ -96,13 +103,23 @@ fn bench_universal_detection() {
         upload_ms += (uploaded - start).as_secs_f64() * 1e3;
         detect_ms += uploaded.elapsed().as_secs_f64() * 1e3;
     }
-    let (host_ms, upload_ms, detect_ms) = (host_ms / WINDOWS as f64, upload_ms / WINDOWS as f64, detect_ms / WINDOWS as f64);
+    let (host_ms, upload_ms, detect_ms) =
+        (host_ms / WINDOWS as f64, upload_ms / WINDOWS as f64, detect_ms / WINDOWS as f64);
     println!(
         "sequential | {CHANNELS} ch x {WINDOW} | {} centres | upload {upload_ms:.2} ms (host call {host_ms:.2}) + detect {detect_ms:.2} ms / window | {spikes} spikes",
         centres.n_centres()
     );
-    let mut record = Report::new("sorters/ks4-universal-detection", "wgpu dGPU", &format!("Kilosort4 universal-template detection, mean per window over {WINDOWS} windows after a warm-up"));
+    let mut record = Report::new(
+        "sorters/ks4-universal-detection",
+        "wgpu dGPU",
+        &format!("Kilosort4 universal-template detection, mean per window over {WINDOWS} windows after a warm-up"),
+    );
     record.case("upload, one window", &[CHANNELS, WINDOW], upload_ms, &[("host_call_ms", host_ms)]);
-    record.case("detect, one window", &[CHANNELS, WINDOW], detect_ms, &[("spikes_total", spikes as f64), ("centres", centres.n_centres() as f64)]);
+    record.case(
+        "detect, one window",
+        &[CHANNELS, WINDOW],
+        detect_ms,
+        &[("spikes_total", spikes as f64), ("centres", centres.n_centres() as f64)],
+    );
     record.write_to(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("results")).expect("writing the record");
 }

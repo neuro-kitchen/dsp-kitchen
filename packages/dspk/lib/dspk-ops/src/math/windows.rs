@@ -68,9 +68,7 @@ pub fn hann_window(len: usize) -> Vec<f32> {
         return vec![1.0];
     }
     let denom = (len - 1) as f32;
-    (0..len)
-        .map(|i| 0.5 * (1.0 - (2.0 * PI * (i as f32) / denom).cos()))
-        .collect()
+    (0..len).map(|i| 0.5 * (1.0 - (2.0 * PI * (i as f32) / denom).cos())).collect()
 }
 
 /// Generates a symmetric Hamming window of length `len`.
@@ -82,9 +80,7 @@ pub fn hamming_window(len: usize) -> Vec<f32> {
         return vec![1.0];
     }
     let denom = (len - 1) as f32;
-    (0..len)
-        .map(|i| HAMMING[0] - HAMMING[1] * (2.0 * PI * (i as f32) / denom).cos())
-        .collect()
+    (0..len).map(|i| HAMMING[0] - HAMMING[1] * (2.0 * PI * (i as f32) / denom).cos()).collect()
 }
 
 /// Relative size of the last series term at which [`bessel_i0`] stops.

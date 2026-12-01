@@ -8,7 +8,6 @@ type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
 /// `learn/get-started/first-filter.mdx`, block 1.
 fn first_filter_1() -> Result {
-
     use dspk::core::compute::ComputeTarget;
     use dspk::ops::core::buffer;
     use dspk::ops::{Pipeline, PipelineStage};
@@ -34,7 +33,7 @@ fn filters_1() -> Result {
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
     let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::bandpass(300.0, 6_000.0));   // also highpass, lowpass, bandstop
+    pipeline.add(PipelineStage::bandpass(300.0, 6_000.0)); // also highpass, lowpass, bandstop
     Ok(())
 }
 
@@ -56,7 +55,7 @@ fn filters_3() -> Result {
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
     let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::fir(taps));                  // causal
+    pipeline.add(PipelineStage::fir(taps)); // causal
     Ok(())
 }
 
@@ -100,7 +99,7 @@ fn referencing_1() -> Result {
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
     let mut pipeline = Pipeline::new();
-    pipeline.add(PipelineStage::common_median_reference());   // or common_average_reference()
+    pipeline.add(PipelineStage::common_median_reference()); // or common_average_reference()
     Ok(())
 }
 

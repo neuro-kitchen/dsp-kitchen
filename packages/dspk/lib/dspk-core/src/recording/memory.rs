@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use super::format::SampleFormat;
 use super::info::RecordingInfo;
-use super::source::{check_read, RecordingSource};
+use super::source::{RecordingSource, check_read};
 use crate::buffer::MemoryOrder;
 use crate::error::{DspError, DspResult};
 use crate::time::SampleRate;

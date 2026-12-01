@@ -12,10 +12,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use dspk_core::{ComputeTarget, DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
-use dspk_io::live::{LiveBlock, LiveEvent, LiveLayout, LiveRing, LiveSource, LiveZarrWriter, SessionLog, RAW_ZARR};
 use dspk_io::ZarrOptions;
-use dspk_pipeline::live::{chain_of_ops, check_live, with_parameter, LiveChain, LiveRunner, LiveTapKind, Refusal, TapOutput};
-use dspk_stream::live::{wire, Caller, ControlOutcome, Device, Director, Lifecycle, LiveError, LiveResult, Subscription};
+use dspk_io::live::{LiveBlock, LiveEvent, LiveLayout, LiveRing, LiveSource, LiveZarrWriter, RAW_ZARR, SessionLog};
+use dspk_pipeline::live::{
+    LiveChain, LiveRunner, LiveTapKind, Refusal, TapOutput, chain_of_ops, check_live, with_parameter,
+};
+use dspk_stream::live::{
+    Caller, ControlOutcome, Device, Director, Lifecycle, LiveError, LiveResult, Subscription, wire,
+};
 use dspk_stream::protocol::{header_from_info, wire as session};
 use dspk_stream::transport::{Authority, Permission};
 use serde_json::json;
@@ -133,7 +137,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn header_of(layout: &LiveLayout) -> session::Header {
-    let mut info = RecordingInfo::new(layout.name.clone(), layout.channel_count(), 0, layout.sample_rate, layout.format, MemoryOrder::ChannelMajor);
+    let mut info = RecordingInfo::new(
+        layout.name.clone(),
+        layout.channel_count(),
+        0,
+        layout.sample_rate,
+        layout.format,
+        MemoryOrder::ChannelMajor,
+    );
     info.channels = layout.channels.clone();
     header_from_info(&info)
 }
@@ -152,7 +163,13 @@ struct OpsView {
 }
 
 impl ViewProcessor for OpsView {
-    fn process(&mut self, values: &[f32], channels: usize, samples: usize, first_sample: u64) -> Option<(u64, usize, usize, Vec<f32>)> {
+    fn process(
+        &mut self,
+        values: &[f32],
+        channels: usize,
+        samples: usize,
+        first_sample: u64,
+    ) -> Option<(u64, usize, usize, Vec<f32>)> {
         let mut stored = Vec::with_capacity(self.channels.len() * samples * 4);
         for &c in &self.channels {
             if c >= channels {
@@ -164,7 +181,9 @@ impl ViewProcessor for OpsView {
         }
         let outputs = self.runner.process(&stored, samples, first_sample).ok()?;
         outputs.into_iter().find_map(|o| match o {
-            TapOutput::Samples { first_sample, samples, channels, values, .. } => Some((first_sample, samples, channels, values)),
+            TapOutput::Samples { first_sample, samples, channels, values, .. } => {
+                Some((first_sample, samples, channels, values))
+            }
             TapOutput::Events { .. } => None,
         })
     }
@@ -198,7 +217,14 @@ impl LiveDevice {
             events,
             taps: Arc::new(TapHub::default()),
             log: Arc::default(),
-            inner: Mutex::new(Inner { lifecycle: Lifecycle::default(), director: Director::default(), chain: None, run: None, last: None, connected: HashMap::new() }),
+            inner: Mutex::new(Inner {
+                lifecycle: Lifecycle::default(),
+                director: Director::default(),
+                chain: None,
+                run: None,
+                last: None,
+                connected: HashMap::new(),
+            }),
             ended: Arc::default(),
             authority: OnceLock::new(),
             clock_logged: Mutex::default(),
@@ -206,12 +232,27 @@ impl LiveDevice {
             me: me.clone(),
         });
         for folder in crate::recordings::recover(&device.config.recordings_dir()) {
-            device.log(wire::LogLevel::Warn, "recorder", format!("{} ended without a stop (a crash?): marked recovered", folder.display()));
+            device.log(
+                wire::LogLevel::Warn,
+                "recorder",
+                format!("{} ended without a stop (a crash?): marked recovered", folder.display()),
+            );
         }
         device.taps.set_taps(device.raw_taps());
         lock(&device.inner).lifecycle.ready();
         for s in &device.sources {
-            device.log(wire::LogLevel::Info, "device", format!("source {} ({}): {} channels at {} Hz, {}", s.layout.name, s.config.kind(), s.layout.channel_count(), s.layout.sample_rate.rate_hz(), s.layout.format.name()));
+            device.log(
+                wire::LogLevel::Info,
+                "device",
+                format!(
+                    "source {} ({}): {} channels at {} Hz, {}",
+                    s.layout.name,
+                    s.config.kind(),
+                    s.layout.channel_count(),
+                    s.layout.sample_rate.rate_hz(),
+                    s.layout.format.name()
+                ),
+            );
         }
         device.log(wire::LogLevel::Info, "device", format!("ready; chains compute on {}", device.target.name()));
         Ok(device)
@@ -259,7 +300,8 @@ impl LiveDevice {
     fn chain_taps(&self, chain: &LiveChain) -> Vec<wire::TapInfo> {
         let raw = Self::raw_tap_of(&self.sources[self.chain_source(chain)].layout);
         // The chain's channels: those it reads, in its order (reorders after processing permute them)
-        let mut channels: Vec<session::Channel> = chain.input_channels.iter().map(|&c| raw.channels[c].clone()).collect();
+        let mut channels: Vec<session::Channel> =
+            chain.input_channels.iter().map(|&c| raw.channels[c].clone()).collect();
         for ch in &mut channels {
             (ch.gain, ch.offset) = (1.0, 0.0);
         }
@@ -295,12 +337,20 @@ impl LiveDevice {
     fn check_chain(&self, text: &str) -> Result<LiveChain, Vec<Refusal>> {
         // The channel count is the source's: find the source first
         let named = dspk_pipeline::live::parse_live_spec(text).map(|(spec, _, settings)| {
-            settings.source.or_else(|| spec.nodes.values().find_map(|n| if let dspk_pipeline::Node::Read { source, .. } = n { source.clone() } else { None }))
+            settings.source.or_else(|| {
+                spec.nodes
+                    .values()
+                    .find_map(|n| if let dspk_pipeline::Node::Read { source, .. } = n { source.clone() } else { None })
+            })
         });
         let index = match named {
             Ok(Some(n)) => self.source_index(&n).ok_or_else(|| {
                 let have: Vec<&str> = self.sources.iter().map(|s| s.layout.name.as_str()).collect();
-                vec![Refusal { node: String::new(), op: "read".into(), reason: format!("source {n}: this device's sources are {}", have.join(", ")) }]
+                vec![Refusal {
+                    node: String::new(),
+                    op: "read".into(),
+                    reason: format!("source {n}: this device's sources are {}", have.join(", ")),
+                }]
             })?,
             Ok(None) => 0,
             Err(e) => return Err(vec![Refusal { node: String::new(), op: String::new(), reason: e }]),
@@ -311,7 +361,12 @@ impl LiveDevice {
     /// Adds a log entry: kept in memory, sent to clients, and written to a recording's session log
     /// from `warn` up.
     pub fn log(&self, level: wire::LogLevel, source: &str, message: impl Into<String>) {
-        let entry = wire::LogEntry { unix_ns: dspk_stream::live::unix_now_ns(), level: level as i32, source: source.into(), message: message.into() };
+        let entry = wire::LogEntry {
+            unix_ns: dspk_stream::live::unix_now_ns(),
+            level: level as i32,
+            source: source.into(),
+            message: message.into(),
+        };
         match level {
             wire::LogLevel::Error => tracing::error!("{source}: {}", entry.message),
             wire::LogLevel::Warn => tracing::warn!("{source}: {}", entry.message),
@@ -374,7 +429,11 @@ impl LiveDevice {
 
     fn zarr_options(&self, rate_hz: f64) -> ZarrOptions {
         let chunk = ((self.config.recording.chunk_seconds * rate_hz).round() as usize).max(1);
-        ZarrOptions { chunk_samples: chunk, compression: self.config.recording.zarr_compression(), ..Default::default() }
+        ZarrOptions {
+            chunk_samples: chunk,
+            compression: self.config.recording.zarr_compression(),
+            ..Default::default()
+        }
     }
 
     fn runner_for(&self, chain: &LiveChain) -> DspResult<LiveRunner> {
@@ -396,7 +455,8 @@ impl LiveDevice {
     fn start_run(self: &Arc<Self>, caller: &Caller, request: &wire::Start) -> LiveResult<()> {
         let mut inner = lock(&self.inner);
         Self::require_director(&mut inner, caller)?;
-        let chain = inner.chain.clone().ok_or_else(|| LiveError::wrong_state("no chain is configured: configure one first"))?;
+        let chain =
+            inner.chain.clone().ok_or_else(|| LiveError::wrong_state("no chain is configured: configure one first"))?;
         inner.lifecycle.start()?;
         let fail = |inner: &mut Inner, e: String| {
             let _ = inner.lifecycle.stop(format!("could not start: {e}"));
@@ -433,7 +493,11 @@ impl LiveDevice {
                 let folder = crate::recordings::new_folder(&self.config.recordings_dir(), &request.label)?;
                 for (i, slot) in self.sources.iter().enumerate() {
                     let path = folder.join(raw_store_name(n, &slot.layout.name));
-                    recorders[i] = Some(LiveZarrWriter::create(&path, &slot.layout, &self.zarr_options(slot.layout.sample_rate.rate_hz()))?);
+                    recorders[i] = Some(LiveZarrWriter::create(
+                        &path,
+                        &slot.layout,
+                        &self.zarr_options(slot.layout.sample_rate.rate_hz()),
+                    )?);
                 }
                 let mut log = SessionLog::create(&folder)?;
                 let sources: Vec<serde_json::Value> = self
@@ -485,7 +549,12 @@ impl LiveDevice {
                 .iter()
                 .map(|slot| {
                     let chunk = self.zarr_options(slot.layout.sample_rate.rate_hz()).chunk_samples as u64;
-                    let capacity = LiveRing::capacity_for(&slot.layout, self.config.ring.seconds, self.config.ring.max_mb << 20, 2 * chunk);
+                    let capacity = LiveRing::capacity_for(
+                        &slot.layout,
+                        self.config.ring.seconds,
+                        self.config.ring.max_mb << 20,
+                        2 * chunk,
+                    );
                     SourceRun {
                         layout: slot.layout.clone(),
                         ring: LiveRing::new(slot.layout.clone(), capacity),
@@ -556,7 +625,11 @@ impl LiveDevice {
                             state.reset(&self, &chain, &shared);
                             *lock(&shared.chain) = chain;
                         }
-                        Err(e) => self.log(wire::LogLevel::Error, "chain", format!("the changed chain could not start ({e}); the old one runs on")),
+                        Err(e) => self.log(
+                            wire::LogLevel::Error,
+                            "chain",
+                            format!("the changed chain could not start ({e}); the old one runs on"),
+                        ),
                     }
                 }
             }
@@ -567,8 +640,18 @@ impl LiveDevice {
                     if is_chain && lock(&shared.run).head_sample == 0 {
                         lock(&shared.run).started_source_time_ns = block.source_time_ns;
                     }
-                    if let Err(e) = self.handle_block(index, &block, &shared, runner.as_mut(), recorder.as_mut(), &mut state, &gains, &offsets) {
-                        ended = Some(format!("{}: {e}", if is_chain { "the chain failed" } else { "the recorder failed" }));
+                    if let Err(e) = self.handle_block(
+                        index,
+                        &block,
+                        &shared,
+                        runner.as_mut(),
+                        recorder.as_mut(),
+                        &mut state,
+                        &gains,
+                        &offsets,
+                    ) {
+                        ended =
+                            Some(format!("{}: {e}", if is_chain { "the chain failed" } else { "the recorder failed" }));
                         break;
                     }
                     let latency = dspk_stream::live::unix_now_ns().saturating_sub(block.received_unix_ns) / 1000;
@@ -594,13 +677,18 @@ impl LiveDevice {
                     arrivals.pop_front();
                 }
                 let window = now.duration_since(started).min(RATE_WINDOW).as_secs_f64();
-                let rate = if window > 0.0 { arrivals.iter().map(|(_, n)| *n).sum::<u64>() as f64 / window } else { 0.0 };
+                let rate =
+                    if window > 0.0 { arrivals.iter().map(|(_, n)| *n).sum::<u64>() as f64 / window } else { 0.0 };
                 let counters = source.counters();
                 let silent = last_data.map(|t| t.elapsed());
                 let connected = silent.is_some_and(|d| d <= SILENT);
                 let was = lock(&shared.sources[index].status).connected;
                 if was && !connected {
-                    self.log(wire::LogLevel::Warn, &format!("source:{}", layout.name), format!("no data for {:.1} s", silent.unwrap_or_default().as_secs_f64()));
+                    self.log(
+                        wire::LogLevel::Warn,
+                        &format!("source:{}", layout.name),
+                        format!("no data for {:.1} s", silent.unwrap_or_default().as_secs_f64()),
+                    );
                 }
                 let mut s = lock(&shared.sources[index].status);
                 s.connected = connected;
@@ -706,7 +794,10 @@ impl LiveDevice {
         let is_chain = runner.is_some();
         if block.lost_before > 0 {
             if let Some(log) = lock(&shared.log).as_mut() {
-                let _ = log.log("gap", json!({"sample": block.first_sample, "lost_samples": block.lost_before, "source": layout.name}));
+                let _ = log.log(
+                    "gap",
+                    json!({"sample": block.first_sample, "lost_samples": block.lost_before, "source": layout.name}),
+                );
             }
             if is_chain {
                 lock(&shared.run).lost_samples += block.lost_before;
@@ -738,9 +829,24 @@ impl LiveDevice {
             match output {
                 TapOutput::Samples { tap, first_sample, samples, channels, values } => {
                     let name = state.names[tap].clone();
-                    self.taps.publish(&name, channels, first_sample, samples, block.source_time_ns, block.lost_before, TapData::Values(&values));
+                    self.taps.publish(
+                        &name,
+                        channels,
+                        first_sample,
+                        samples,
+                        block.source_time_ns,
+                        block.lost_before,
+                        TapData::Values(&values),
+                    );
                     let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-                    let derived = LiveBlock { first_sample, samples, source_time_ns: block.source_time_ns, received_unix_ns: block.received_unix_ns, lost_before: 0, data: bytes };
+                    let derived = LiveBlock {
+                        first_sample,
+                        samples,
+                        source_time_ns: block.source_time_ns,
+                        received_unix_ns: block.received_unix_ns,
+                        lost_before: 0,
+                        data: bytes,
+                    };
                     if let Some(ring) = state.rings.get(&tap) {
                         ring.push(Arc::new(derived.clone()));
                     }
@@ -755,7 +861,15 @@ impl LiveDevice {
                     let pairs: Vec<(u64, u32)> = events.iter().map(|e| (e.onset, e.channel as u32)).collect();
                     let name = state.names[tap].clone();
                     let channels = state.taps[tap].channels.len();
-                    self.taps.publish(&name, channels, block.first_sample, block.samples, block.source_time_ns, 0, TapData::Events(&pairs));
+                    self.taps.publish(
+                        &name,
+                        channels,
+                        block.first_sample,
+                        block.samples,
+                        block.source_time_ns,
+                        0,
+                        TapData::Events(&pairs),
+                    );
                     if recording
                         && runner.chain().taps[tap].record
                         && let Some(folder) = &shared.folder
@@ -764,8 +878,11 @@ impl LiveDevice {
                         let file = match state.events.entry(tap) {
                             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                             std::collections::hash_map::Entry::Vacant(v) => {
-                                let path = folder.join(format!("{}.events.jsonl", crate::recordings::safe_label(&name)));
-                                v.insert(std::io::BufWriter::new(std::fs::OpenOptions::new().create(true).append(true).open(&path)?))
+                                let path =
+                                    folder.join(format!("{}.events.jsonl", crate::recordings::safe_label(&name)));
+                                v.insert(std::io::BufWriter::new(
+                                    std::fs::OpenOptions::new().create(true).append(true).open(&path)?,
+                                ))
                             }
                         };
                         for e in &events {
@@ -784,12 +901,22 @@ impl LiveDevice {
     }
 
     /// A derived tap recorded next to the raw data (`<tap>.zarr`, float32).
-    fn record_derived(&self, state: &mut ChainState, tap: usize, shared: &RunShared, block: &LiveBlock) -> DspResult<()> {
+    fn record_derived(
+        &self,
+        state: &mut ChainState,
+        tap: usize,
+        shared: &RunShared,
+        block: &LiveBlock,
+    ) -> DspResult<()> {
         if !state.derived.contains_key(&tap) {
             let Some(folder) = &shared.folder else { return Ok(()) };
             let layout = state.layouts[tap].clone();
             let name = crate::recordings::safe_label(&layout.name);
-            let writer = LiveZarrWriter::create(&folder.join(format!("{name}.zarr")), &layout, &self.zarr_options(layout.sample_rate.rate_hz()))?;
+            let writer = LiveZarrWriter::create(
+                &folder.join(format!("{name}.zarr")),
+                &layout,
+                &self.zarr_options(layout.sample_rate.rate_hz()),
+            )?;
             state.derived.insert(tap, writer);
         }
         state.derived.get_mut(&tap).expect("made above").push(block)
@@ -807,7 +934,8 @@ impl LiveDevice {
         let run = lock(&shared.run).clone();
         let n = (range.end - range.start) as usize;
         let from_disk = |rel: &std::path::Path| -> LiveResult<Vec<f32>> {
-            let rec = dspk_io::ZarrRecording::open(&self.config.data.join(rel)).map_err(|e| LiveError::internal(e.to_string()))?;
+            let rec = dspk_io::ZarrRecording::open(&self.config.data.join(rel))
+                .map_err(|e| LiveError::internal(e.to_string()))?;
             let mut out = vec![0.0f32; channels.len() * n];
             rec.read(channels, range.clone(), &mut out).map_err(|e| LiveError::invalid(e.to_string()))?;
             Ok(out)
@@ -818,17 +946,24 @@ impl LiveDevice {
             if let Some(values) = src.ring.read(channels, range.clone()) {
                 return Ok(values);
             }
-            let raw = src.raw_path.clone().ok_or_else(|| LiveError::invalid("a preview keeps only its last seconds (the ring): this range is gone"))?;
+            let raw = src.raw_path.clone().ok_or_else(|| {
+                LiveError::invalid("a preview keeps only its last seconds (the ring): this range is gone")
+            })?;
             return from_disk(&raw);
         }
-        let ring = lock(&shared.derived).get(tap).cloned().ok_or_else(|| LiveError::not_found(format!("no signal tap {tap} in this run")))?;
+        let ring = lock(&shared.derived)
+            .get(tap)
+            .cloned()
+            .ok_or_else(|| LiveError::not_found(format!("no signal tap {tap} in this run")))?;
         check_channels(channels, ring.layout().channel_count())?;
         if let Some(values) = ring.read(channels, range.clone()) {
             return Ok(values);
         }
         let recorded = lock(&shared.chain).taps.iter().any(|t| t.name == tap && t.record);
         if !(run.recording && recorded) {
-            return Err(LiveError::invalid(format!("tap {tap} keeps only its last seconds (it is not recorded): this range is gone")));
+            return Err(LiveError::invalid(format!(
+                "tap {tap} keeps only its last seconds (it is not recorded): this range is gone"
+            )));
         }
         from_disk(&PathBuf::from(&run.path).join(format!("{}.zarr", crate::recordings::safe_label(tap))))
     }
@@ -864,8 +999,10 @@ impl LiveDevice {
     /// A runner for a viewer's ops over `channels` channels of a tap at `rate`.
     fn ops_runner(&self, ops: &[String], channels: usize, rate: f64) -> LiveResult<LiveRunner> {
         let block_ms = lock(&self.inner).chain.as_ref().map_or(dspk_pipeline::live::DEFAULT_BLOCK_MS, |c| c.block_ms);
-        let chain = chain_of_ops(ops, channels, block_ms).map_err(|r| LiveError::invalid(r.iter().map(|r| r.reason.clone()).collect::<Vec<_>>().join("; ")))?;
-        LiveRunner::new(chain, self.target, rate, SampleFormat::F32, vec![1.0; channels], vec![0.0; channels]).map_err(|e| LiveError::invalid(e.to_string()))
+        let chain = chain_of_ops(ops, channels, block_ms)
+            .map_err(|r| LiveError::invalid(r.iter().map(|r| r.reason.clone()).collect::<Vec<_>>().join("; ")))?;
+        LiveRunner::new(chain, self.target, rate, SampleFormat::F32, vec![1.0; channels], vec![0.0; channels])
+            .map_err(|e| LiveError::invalid(e.to_string()))
     }
 
     /// This device as an `Arc`, for the run threads (the [`Device`] trait takes `&self`; a device
@@ -910,7 +1047,16 @@ impl ChainState {
             .iter()
             .map(|t| LiveLayout {
                 name: t.name.clone(),
-                channels: t.channels.iter().map(|c| dspk_core::ChannelInfo { name: c.name.clone(), gain: 1.0, offset: 0.0, unit: unit.clone() }).collect(),
+                channels: t
+                    .channels
+                    .iter()
+                    .map(|c| dspk_core::ChannelInfo {
+                        name: c.name.clone(),
+                        gain: 1.0,
+                        offset: 0.0,
+                        unit: unit.clone(),
+                    })
+                    .collect(),
                 sample_rate: src.sample_rate,
                 format: SampleFormat::F32,
             })
@@ -921,7 +1067,8 @@ impl ChainState {
             .enumerate()
             .filter(|(_, t)| t.kind == LiveTapKind::Samples)
             .map(|(i, _)| {
-                let capacity = LiveRing::capacity_for(&self.layouts[i], DERIVED_RING_SECONDS, device.config.ring.max_mb << 20, 1);
+                let capacity =
+                    LiveRing::capacity_for(&self.layouts[i], DERIVED_RING_SECONDS, device.config.ring.max_mb << 20, 1);
                 (i, Arc::new(LiveRing::new(self.layouts[i].clone(), capacity)))
             })
             .collect();
@@ -979,7 +1126,13 @@ impl Device for LiveDevice {
                 .iter()
                 .map(|s| {
                     let h = header_of(&s.layout);
-                    wire::SourceInfo { name: s.layout.name.clone(), kind: s.config.kind().into(), channels: h.channels, sample_rate_hz: h.sample_rate_hz, format: h.format }
+                    wire::SourceInfo {
+                        name: s.layout.name.clone(),
+                        kind: s.config.kind().into(),
+                        channels: h.channels,
+                        sample_rate_hz: h.sample_rate_hz,
+                        format: h.format,
+                    }
                 })
                 .collect(),
             status: Some(self.status()),
@@ -1007,7 +1160,10 @@ impl Device for LiveDevice {
             director_kept_until_unix_ns: kept,
             chain,
             run: shared.as_ref().map(|s| lock(&s.run).clone()),
-            sources: shared.as_ref().map(|s| s.sources.iter().map(|src| lock(&src.status).clone()).collect()).unwrap_or_default(),
+            sources: shared
+                .as_ref()
+                .map(|s| s.sources.iter().map(|src| lock(&src.status).clone()).collect())
+                .unwrap_or_default(),
             health: shared.as_ref().map(|s| lock(&s.health).clone()),
         }
     }
@@ -1051,7 +1207,11 @@ impl Device for LiveDevice {
     fn configure(&self, caller: &Caller, request: wire::ConfigureChain) -> LiveResult<wire::ConfigureResult> {
         self.reap();
         let checked = self.check_chain(&request.spec_json);
-        let refusals = |r: &Vec<Refusal>| r.iter().map(|r| wire::Refusal { node: r.node.clone(), op: r.op.clone(), reason: r.reason.clone() }).collect::<Vec<_>>();
+        let refusals = |r: &Vec<Refusal>| {
+            r.iter()
+                .map(|r| wire::Refusal { node: r.node.clone(), op: r.op.clone(), reason: r.reason.clone() })
+                .collect::<Vec<_>>()
+        };
         if request.dry_run {
             let (refused, chain) = match &checked {
                 Ok(chain) => (Vec::new(), Some(self.chain_info(chain))),
@@ -1076,9 +1236,19 @@ impl Device for LiveDevice {
             Ok(chain) => self.log(
                 wire::LogLevel::Info,
                 "device",
-                format!("{} configured a chain: {} steps, taps {:?}, delay {} samples", caller.name, chain.steps.len(), chain.taps.iter().map(|t| &t.name).collect::<Vec<_>>(), chain.delay_samples),
+                format!(
+                    "{} configured a chain: {} steps, taps {:?}, delay {} samples",
+                    caller.name,
+                    chain.steps.len(),
+                    chain.taps.iter().map(|t| &t.name).collect::<Vec<_>>(),
+                    chain.delay_samples
+                ),
             ),
-            Err(r) => self.log(wire::LogLevel::Info, "device", format!("{} sent a chain that was refused ({} node(s))", caller.name, r.len())),
+            Err(r) => self.log(
+                wire::LogLevel::Info,
+                "device",
+                format!("{} sent a chain that was refused ({} node(s))", caller.name, r.len()),
+            ),
         }
         self.push_status();
         let (refused, chain) = match &checked {
@@ -1125,27 +1295,42 @@ impl Device for LiveDevice {
             let chain = inner.chain.clone().ok_or_else(|| LiveError::wrong_state("no chain is configured"))?;
             (chain, inner.run.as_ref().map(|r| r.shared.clone()))
         };
-        let text = with_parameter(&old_chain.spec_json, &request.node, &request.parameter, &request.value_json).map_err(LiveError::invalid)?;
-        let chain = self.check_chain(&text).map_err(|r| LiveError::invalid(r.iter().map(|r| format!("{}: {}", r.node, r.reason)).collect::<Vec<_>>().join("; ")))?;
+        let text = with_parameter(&old_chain.spec_json, &request.node, &request.parameter, &request.value_json)
+            .map_err(LiveError::invalid)?;
+        let chain = self.check_chain(&text).map_err(|r| {
+            LiveError::invalid(r.iter().map(|r| format!("{}: {}", r.node, r.reason)).collect::<Vec<_>>().join("; "))
+        })?;
         // The shape stays: the same taps, so clients keep their subscriptions
         let shape = |c: &LiveChain| c.taps.iter().map(|t| (t.name.clone(), t.kind, t.channels)).collect::<Vec<_>>();
         if shape(&chain) != shape(&old_chain) {
             return Err(LiveError::invalid("this change alters the chain's taps: configure the new chain (stopped)"));
         }
-        let old_value = serde_json::from_str::<serde_json::Value>(&old_chain.spec_json).ok().and_then(|v| v["nodes"][&request.node].get(&request.parameter).cloned());
+        let old_value = serde_json::from_str::<serde_json::Value>(&old_chain.spec_json)
+            .ok()
+            .and_then(|v| v["nodes"][&request.node].get(&request.parameter).cloned());
         lock(&self.inner).chain = Some(chain.clone());
         if let Some(shared) = shared {
             *lock(&shared.pending_chain) = Some(chain);
         }
         self.session_log("parameter", json!({"node": request.node, "parameter": request.parameter, "old": old_value, "new": serde_json::from_str::<serde_json::Value>(&request.value_json).ok(), "by": caller.name}));
-        self.log(wire::LogLevel::Info, "device", format!("{} set {}.{} = {} (the chain's filters start again)", caller.name, request.node, request.parameter, request.value_json));
+        self.log(
+            wire::LogLevel::Info,
+            "device",
+            format!(
+                "{} set {}.{} = {} (the chain's filters start again)",
+                caller.name, request.node, request.parameter, request.value_json
+            ),
+        );
         self.push_status();
         Ok(self.status())
     }
 
     fn request_control(&self, caller: &Caller) -> LiveResult<wire::DeviceStatus> {
         if !caller.may_control {
-            return Err(LiveError::new(wire::ErrorCode::NoPermission, format!("{} may watch only (paired for reading)", caller.name)));
+            return Err(LiveError::new(
+                wire::ErrorCode::NoPermission,
+                format!("{} may watch only (paired for reading)", caller.name),
+            ));
         }
         let outcome = lock(&self.inner).director.request(&caller.name, Instant::now());
         match outcome {
@@ -1154,7 +1339,11 @@ impl Device for LiveDevice {
                 self.log(wire::LogLevel::Info, "device", format!("{} directs the device", caller.name));
             }
             ControlOutcome::Asked { director } => {
-                let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::ControlRequested(wire::ControlRequested { by: caller.name.clone() })) });
+                let _ = self.events.send(wire::DeviceEvent {
+                    kind: Some(wire::device_event::Kind::ControlRequested(wire::ControlRequested {
+                        by: caller.name.clone(),
+                    })),
+                });
                 self.log(wire::LogLevel::Info, "device", format!("{} asked {director} for control", caller.name));
             }
         }
@@ -1191,7 +1380,11 @@ impl Device for LiveDevice {
     }
 
     fn mark(&self, caller: &Caller, mut mark: wire::Mark) -> LiveResult<wire::DeviceStatus> {
-        let shared = lock(&self.inner).run.as_ref().map(|r| r.shared.clone()).ok_or_else(|| LiveError::wrong_state("nothing is running to mark"))?;
+        let shared = lock(&self.inner)
+            .run
+            .as_ref()
+            .map(|r| r.shared.clone())
+            .ok_or_else(|| LiveError::wrong_state("nothing is running to mark"))?;
         if mark.sample == 0 {
             mark.sample = lock(&shared.run).head_sample;
         }
@@ -1213,8 +1406,15 @@ impl Device for LiveDevice {
     fn subscribe_view(&self, _caller: &Caller, request: wire::SubscribeView) -> LiveResult<Subscription> {
         let processor: Option<(Box<dyn ViewProcessor>, usize)> = match &request.processing {
             Some(p) if !p.ops.is_empty() => {
-                let info = self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
-                let channels: Vec<usize> = if p.channels.is_empty() { (0..info.channels.len()).collect() } else { p.channels.iter().map(|&c| c as usize).collect() };
+                let info = self
+                    .taps
+                    .tap(&request.tap)
+                    .ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
+                let channels: Vec<usize> = if p.channels.is_empty() {
+                    (0..info.channels.len()).collect()
+                } else {
+                    p.channels.iter().map(|&c| c as usize).collect()
+                };
                 check_channels(&channels, info.channels.len())?;
                 let mut runner = self.ops_runner(&p.ops, channels.len(), rate_of(&info))?;
                 let rows = runner.chain().taps.first().map_or(channels.len(), |t| t.channels);
@@ -1227,13 +1427,23 @@ impl Device for LiveDevice {
     }
 
     fn read_range(&self, _caller: &Caller, request: wire::ReadRange) -> LiveResult<wire::TapFrame> {
-        let info = self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
+        let info =
+            self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         if info.kind != wire::TapKind::Samples as i32 {
-            return Err(LiveError::invalid(format!("tap {} carries events: they are in the recording's {}.events.jsonl", request.tap, request.tap)));
+            return Err(LiveError::invalid(format!(
+                "tap {} carries events: they are in the recording's {}.events.jsonl",
+                request.tap, request.tap
+            )));
         }
-        let channels: Vec<usize> = if request.channels.is_empty() { (0..info.channels.len()).collect() } else { request.channels.iter().map(|&c| c as usize).collect() };
+        let channels: Vec<usize> = if request.channels.is_empty() {
+            (0..info.channels.len()).collect()
+        } else {
+            request.channels.iter().map(|&c| c as usize).collect()
+        };
         if channels.len() as u64 * request.count as u64 > MAX_READ_VALUES {
-            return Err(LiveError::invalid(format!("at most {MAX_READ_VALUES} values per read: ask for fewer samples or channels")));
+            return Err(LiveError::invalid(format!(
+                "at most {MAX_READ_VALUES} values per read: ask for fewer samples or channels"
+            )));
         }
         let range = request.first_sample..request.first_sample + request.count as u64;
         // A source's raw tap keeps its stored type (as its frames do); signal taps are float32
@@ -1245,8 +1455,11 @@ impl Device for LiveDevice {
                 match src.ring.read_stored(&channels, range.clone()) {
                     Some(bytes) => bytes,
                     None => {
-                        let raw = src.raw_path.clone().ok_or_else(|| LiveError::invalid("a preview keeps only its last seconds (the ring): this range is gone"))?;
-                        let rec = dspk_io::ZarrRecording::open(&self.config.data.join(raw)).map_err(|e| LiveError::internal(e.to_string()))?;
+                        let raw = src.raw_path.clone().ok_or_else(|| {
+                            LiveError::invalid("a preview keeps only its last seconds (the ring): this range is gone")
+                        })?;
+                        let rec = dspk_io::ZarrRecording::open(&self.config.data.join(raw))
+                            .map_err(|e| LiveError::internal(e.to_string()))?;
                         let mut out = vec![0u8; channels.len() * request.count as usize * src.layout.format.bytes()];
                         rec.read_stored(&channels, range, &mut out).map_err(|e| LiveError::invalid(e.to_string()))?;
                         out
@@ -1255,7 +1468,16 @@ impl Device for LiveDevice {
             }
             None => self.read_tap(&request.tap, &channels, range)?.iter().flat_map(|v| v.to_le_bytes()).collect(),
         };
-        Ok(wire::TapFrame { tap: 0, sequence: 0, first_sample: request.first_sample, count: request.count, source_time_ns: 0, sent_unix_ns: dspk_stream::live::unix_now_ns(), lost_before: 0, data })
+        Ok(wire::TapFrame {
+            tap: 0,
+            sequence: 0,
+            first_sample: request.first_sample,
+            count: request.count,
+            source_time_ns: 0,
+            sent_unix_ns: dspk_stream::live::unix_now_ns(),
+            lost_before: 0,
+            data,
+        })
     }
 
     fn view(&self, caller: &Caller, request: wire::TapView) -> LiveResult<session::EnvelopeFrame> {
@@ -1269,9 +1491,14 @@ impl Device for LiveDevice {
             *g
         };
         let superseded = || request.plot_key != 0 && lock(&self.views).get(&key).is_some_and(|&g| g != generation);
-        let info = self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
+        let info =
+            self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         let total = info.channels.len();
-        let channels: Vec<usize> = if view.channels.is_empty() { (0..total).collect() } else { view.channels.iter().map(|&c| c as usize).collect() };
+        let channels: Vec<usize> = if view.channels.is_empty() {
+            (0..total).collect()
+        } else {
+            view.channels.iter().map(|&c| c as usize).collect()
+        };
         if view.end <= view.start || view.width == 0 {
             return Err(LiveError::invalid("a view needs start < end and a width"));
         }
@@ -1281,9 +1508,15 @@ impl Device for LiveDevice {
         if ops.is_empty()
             && let Some(i) = self.source_index(&request.tap)
             && let Some(shared) = self.current_shared()
-            && let Some(min_max) = lock(&shared.sources[i].overview).columns(&channels, view.start..view.end, view.width as usize)
+            && let Some(min_max) =
+                lock(&shared.sources[i].overview).columns(&channels, view.start..view.end, view.width as usize)
         {
-            return Ok(session::EnvelopeFrame { content: Some(session::envelope_frame::Content::Columns(dspk_stream::protocol::wire::Columns { min_max, complete: true })) });
+            return Ok(session::EnvelopeFrame {
+                content: Some(session::envelope_frame::Content::Columns(dspk_stream::protocol::wire::Columns {
+                    min_max,
+                    complete: true,
+                })),
+            });
         }
         // With viewer ops: the chain runs from a little before the range, so its filters settle
         let warmup = if ops.is_empty() { 0 } else { ((VIEW_WARMUP_SECONDS * rate) as u64).min(view.start) };
@@ -1324,7 +1557,9 @@ impl Device for LiveDevice {
         for r in 0..rows {
             cut.extend_from_slice(&values[r * len + skip..r * len + skip + keep]);
         }
-        Ok(session::EnvelopeFrame { content: Some(session::envelope_frame::Content::Columns(columns(&cut, rows, keep, view.width as usize))) })
+        Ok(session::EnvelopeFrame {
+            content: Some(session::envelope_frame::Content::Columns(columns(&cut, rows, keep, view.width as usize))),
+        })
     }
 
     fn log(&self, request: wire::GetLog) -> wire::LogEntries {
@@ -1339,10 +1574,15 @@ impl Device for LiveDevice {
             let mut inner = lock(&self.inner);
             Self::require_director(&mut inner, caller)?;
         }
-        let authority = self.authority.get().ok_or_else(|| LiveError::internal("this device does not pair (no authority)"))?;
+        let authority =
+            self.authority.get().ok_or_else(|| LiveError::internal("this device does not pair (no authority)"))?;
         let permission = if control { Permission::Control } else { Permission::Read };
         let code = authority.new_pairing_code(permission).map_err(|e| LiveError::internal(e.to_string()))?;
-        self.log(wire::LogLevel::Info, "device", format!("{} made a pairing code ({})", caller.name, if control { "may direct" } else { "watch only" }));
+        self.log(
+            wire::LogLevel::Info,
+            "device",
+            format!("{} made a pairing code ({})", caller.name, if control { "may direct" } else { "watch only" }),
+        );
         Ok(wire::PairingCode { code: code.display(), expires_unix: code.expires_unix })
     }
 
@@ -1354,6 +1594,9 @@ impl Device for LiveDevice {
             }
             logged.insert(caller.name.clone(), Instant::now());
         }
-        self.session_log("clock", json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns}));
+        self.session_log(
+            "clock",
+            json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns}),
+        );
     }
 }

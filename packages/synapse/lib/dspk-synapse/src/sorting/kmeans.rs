@@ -42,11 +42,11 @@ pub struct KMeansResult {
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::{buffer, reduce};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::{buffer, reduce};
 
 use super::kernels::points::{closest_update_kernel, cluster_sums_kernel, nearest_centre_kernel};
-use super::points::{block_sums, device_sum, DevicePoints, SUM_BLOCK};
+use super::points::{DevicePoints, SUM_BLOCK, block_sums, device_sum};
 
 /// Points each unit of the cluster sums adds before the host adds the splits in `f64`.
 const SUM_SPLIT: usize = 4096;
@@ -132,7 +132,13 @@ fn closest_after(client: &Client, points: &DevicePoints, closest: &Handle, candi
 
 /// Greedy k-means++ (sklearn): each new centre is the best of `2 + ln k` candidates drawn by
 /// squared distance. `unreached` holds `n` values of `f32::MAX`.
-pub(crate) fn kmeans_plus_plus(client: &Client, points: &DevicePoints, k: usize, unreached: &Handle, rng: &mut Rng) -> Vec<f32> {
+pub(crate) fn kmeans_plus_plus(
+    client: &Client,
+    points: &DevicePoints,
+    k: usize,
+    unreached: &Handle,
+    rng: &mut Rng,
+) -> Vec<f32> {
     let n = points.n;
     let trials = 2 + (k as f64).ln() as usize;
     let first = (rng.next_u64() as usize) % n;
@@ -185,7 +191,12 @@ fn assign(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out
 
 /// `(sums [k, d], counts [k])` of the points per label (`label[i] < k`; other labels are left
 /// out), split on the device, added in `f64`. Downloads `splits · k · (d + 1)` values.
-pub fn execute_cluster_sums(client: &Client, points: &DevicePoints, label: &Handle, k: usize) -> (Vec<f64>, Vec<usize>) {
+pub fn execute_cluster_sums(
+    client: &Client,
+    points: &DevicePoints,
+    label: &Handle,
+    k: usize,
+) -> (Vec<f64>, Vec<usize>) {
     let (n, d) = (points.n, points.d);
     let splits = n.div_ceil(SUM_SPLIT).max(1);
     let (sums, counts) = (buffer::empty::<f32>(client, splits * k * d), buffer::empty::<u32>(client, splits * k));
@@ -207,7 +218,10 @@ pub fn execute_cluster_sums(client: &Client, points: &DevicePoints, label: &Hand
             splits as u32,
         );
     }
-    let (sums, counts) = (buffer::download_prefix::<f32>(client, sums, splits * k * d), buffer::download_prefix::<u32>(client, counts, splits * k));
+    let (sums, counts) = (
+        buffer::download_prefix::<f32>(client, sums, splits * k * d),
+        buffer::download_prefix::<u32>(client, counts, splits * k),
+    );
     let mut total = vec![0.0f64; k * d];
     let mut count = vec![0usize; k];
     for s in 0..splits {
@@ -223,7 +237,14 @@ pub fn execute_cluster_sums(client: &Client, points: &DevicePoints, label: &Hand
 
 /// One Lloyd run from `centers`: the final centres, their inertia, and the assignment (on the
 /// device).
-fn lloyd(client: &Client, points: &DevicePoints, k: usize, mut centers: Vec<f32>, max_iter: usize, tol_abs: f64) -> (Vec<f32>, f64, Assignment) {
+fn lloyd(
+    client: &Client,
+    points: &DevicePoints,
+    k: usize,
+    mut centers: Vec<f32>,
+    max_iter: usize,
+    tol_abs: f64,
+) -> (Vec<f32>, f64, Assignment) {
     let (n, d) = (points.n, points.d);
     let assignment = Assignment { label: buffer::empty::<u32>(client, n), dist: buffer::empty::<f32>(client, n) };
     for _ in 0..max_iter.max(1) {
@@ -262,7 +283,14 @@ fn lloyd(client: &Client, points: &DevicePoints, k: usize, mut centers: Vec<f32>
 }
 
 /// k-means of host points `x` (`[n, d]` row-major) into `k` clusters (`k ≤ n`), uploaded once.
-pub fn cluster_kmeans(client: &Client, x: &[f32], n: usize, d: usize, k: usize, options: &KMeansOptions) -> KMeansResult {
+pub fn cluster_kmeans(
+    client: &Client,
+    x: &[f32],
+    n: usize,
+    d: usize,
+    k: usize,
+    options: &KMeansOptions,
+) -> KMeansResult {
     execute_kmeans(client, &DevicePoints::upload(client, x, n, d), k, options)
 }
 
@@ -284,7 +312,8 @@ pub fn execute_kmeans_with_progress(
     // sklearn: tol scaled by the mean variance of the features (rows of the feature-major points)
     let (mean, std) = (buffer::empty::<f32>(client, d), buffer::empty::<f32>(client, d));
     reduce::row_mean_std::<f32>(client, &points.handle, &mean, &std, d, n);
-    let mean_var = buffer::download_prefix::<f32>(client, std, d).iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / d.max(1) as f64;
+    let mean_var = buffer::download_prefix::<f32>(client, std, d).iter().map(|&s| (s as f64).powi(2)).sum::<f64>()
+        / d.max(1) as f64;
     let tol_abs = options.tol * mean_var;
 
     let unreached = buffer::upload(client, &vec![f32::MAX; n]);
@@ -357,13 +386,23 @@ mod tests {
     }
 
     /// One Lloyd run from `centers`; returns the final centres, labels, inertia.
-    fn lloyd_host(x: &[f32], n: usize, d: usize, k: usize, mut centers: Vec<f32>, max_iter: usize, tol_abs: f64) -> KMeansResult {
+    fn lloyd_host(
+        x: &[f32],
+        n: usize,
+        d: usize,
+        k: usize,
+        mut centers: Vec<f32>,
+        max_iter: usize,
+        tol_abs: f64,
+    ) -> KMeansResult {
         let mut labels = vec![0usize; n];
         let mut dist = vec![0.0f64; n];
         for _ in 0..max_iter.max(1) {
             for i in 0..n {
                 let xi = &x[i * d..(i + 1) * d];
-                let (best, bd) = (0..k).map(|c| (c, sq_dist(xi, &centers[c * d..(c + 1) * d]))).fold((0, f64::INFINITY), |b, c| if c.1 < b.1 { c } else { b });
+                let (best, bd) = (0..k)
+                    .map(|c| (c, sq_dist(xi, &centers[c * d..(c + 1) * d])))
+                    .fold((0, f64::INFINITY), |b, c| if c.1 < b.1 { c } else { b });
                 labels[i] = best;
                 dist[i] = bd;
             }
@@ -389,7 +428,8 @@ mod tests {
                     new_centers[c * d..(c + 1) * d].copy_from_slice(&x[p * d..(p + 1) * d]);
                 }
             }
-            let shift: f64 = (0..k).map(|c| sq_dist(&centers[c * d..(c + 1) * d], &new_centers[c * d..(c + 1) * d])).sum();
+            let shift: f64 =
+                (0..k).map(|c| sq_dist(&centers[c * d..(c + 1) * d], &new_centers[c * d..(c + 1) * d])).sum();
             centers = new_centers;
             if shift <= tol_abs {
                 break;
@@ -399,7 +439,9 @@ mod tests {
         let mut inertia = 0.0;
         for i in 0..n {
             let xi = &x[i * d..(i + 1) * d];
-            let (best, bd) = (0..k).map(|c| (c, sq_dist(xi, &centers[c * d..(c + 1) * d]))).fold((0, f64::INFINITY), |b, c| if c.1 < b.1 { c } else { b });
+            let (best, bd) = (0..k)
+                .map(|c| (c, sq_dist(xi, &centers[c * d..(c + 1) * d])))
+                .fold((0, f64::INFINITY), |b, c| if c.1 < b.1 { c } else { b });
             labels[i] = best;
             inertia += bd;
         }
@@ -453,7 +495,9 @@ mod tests {
     #[test]
     fn separates_three_blobs() {
         let Ok(target) = ComputeTarget::from_env() else { return };
-        let r = target.run(Fit(three_blobs(), 90, 2, 3, KMeansOptions { seed: 7, ..Default::default() })).expect("target run");
+        let r = target
+            .run(Fit(three_blobs(), 90, 2, 3, KMeansOptions { seed: 7, ..Default::default() }))
+            .expect("target run");
         for block in 0..3 {
             let l = r.labels[block * 30];
             assert!(r.labels[block * 30..(block + 1) * 30].iter().all(|&v| v == l), "block {block}");
@@ -471,11 +515,17 @@ mod tests {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (state >> 8) as f32 / (1u32 << 24) as f32 - 0.5
         };
-        let x: Vec<f32> = (0..n).flat_map(|i| (0..d).map(|f| ((i % k) * 7 + f) as f32 + next()).collect::<Vec<_>>()).collect();
+        let x: Vec<f32> =
+            (0..n).flat_map(|i| (0..d).map(|f| ((i % k) * 7 + f) as f32 + next()).collect::<Vec<_>>()).collect();
         let options = KMeansOptions { seed: 3, ..Default::default() };
         let want = kmeans_host(&x, n, d, k, &options);
         let got = target.run(Fit(x, n, d, k, options)).expect("target run");
-        assert!((got.inertia - want.inertia).abs() <= 1e-3 * want.inertia, "inertia {} vs {}", got.inertia, want.inertia);
+        assert!(
+            (got.inertia - want.inertia).abs() <= 1e-3 * want.inertia,
+            "inertia {} vs {}",
+            got.inertia,
+            want.inertia
+        );
         // Same partition (centre order may differ when an f32 weight tips a draw)
         let mut map = vec![usize::MAX; k];
         for (&g, &w) in got.labels.iter().zip(&want.labels) {

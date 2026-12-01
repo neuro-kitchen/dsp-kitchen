@@ -50,7 +50,8 @@ pub fn spikes_in_feature_polygon(
     read: impl Fn(std::ops::Range<u64>, &mut [f32]) -> dspk_core::DspResult<()>,
 ) -> dspk_core::DspResult<Vec<u64>> {
     let chunk = (sorting.sample_rate.round() as u64).max(before + after + 1);
-    let times: Vec<u64> = sorting.unit_times(unit).into_iter().filter(|&t| t >= before && t + after <= total_samples).collect();
+    let times: Vec<u64> =
+        sorting.unit_times(unit).into_iter().filter(|&t| t >= before && t + after <= total_samples).collect();
     let mut kept = Vec::new();
     let mut i = 0;
     while i < times.len() {

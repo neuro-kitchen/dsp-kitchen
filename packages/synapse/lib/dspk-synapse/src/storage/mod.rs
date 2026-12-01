@@ -12,8 +12,8 @@ pub mod sorting_zarr;
 
 use std::path::Path;
 
+use crate::io::{SortingFormat, detect_sorting};
 use dspk_core::{DspError, DspResult};
-use crate::io::{detect_sorting, SortingFormat};
 
 use crate::core::SortingOutput;
 

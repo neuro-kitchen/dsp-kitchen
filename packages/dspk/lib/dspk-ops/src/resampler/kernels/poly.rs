@@ -1,9 +1,9 @@
 use cubecl::prelude::*;
 use dspk_core::compute::{channel_position, element_position, sample_position};
 
+use crate::core::edge::EDGE_ZEROS;
 use crate::core::kernels::store_lanes;
 use crate::core::read_extended;
-use crate::core::edge::EDGE_ZEROS;
 
 /// `output[c, m] = input[c, phase + m · step]` (keep every `step`-th sample).
 #[cube(launch)]
@@ -75,7 +75,8 @@ pub fn upfirdn_kernel<F: Float>(
                     acc += taps[u32::cast_from(j) as usize] * input[base + u32::cast_from(s) as usize];
                 } else if comptime!(edge != EDGE_ZEROS) {
                     let ext = u32::cast_from(s + i32::cast_from(ext_pad));
-                    acc += taps[u32::cast_from(j) as usize] * read_extended::<F>(input, base, in_len, ext_pad, ext, edge);
+                    acc +=
+                        taps[u32::cast_from(j) as usize] * read_extended::<F>(input, base, in_len, ext_pad, ext, edge);
                 }
                 j += up_i;
                 s -= 1i32;
@@ -137,7 +138,8 @@ fn upfirdn_vector_at<F: Float, N: Size>(
                 acc += table[u32::cast_from(d) as usize] * Vector::new(input[base + u32::cast_from(s) as usize]);
             } else if comptime!(edge != EDGE_ZEROS) {
                 let ext = u32::cast_from(s + i32::cast_from(ext_pad));
-                acc += table[u32::cast_from(d) as usize] * Vector::new(read_extended::<F>(input, base, in_len, ext_pad, ext, edge));
+                acc += table[u32::cast_from(d) as usize]
+                    * Vector::new(read_extended::<F>(input, base, in_len, ext_pad, ext, edge));
             }
             s -= 1i32;
         }
@@ -196,7 +198,19 @@ pub fn upfirdn_vector_unaligned_kernel<F: Float, N: Size>(
         let n = N::value() as u32;
         let row = v / units_per_row;
         let m = (v % units_per_row) * n;
-        let acc = upfirdn_vector_at::<F, N>(input, table, (row * in_len) as usize, m, in_len, num_taps, up, down, start, ext_pad, edge);
+        let acc = upfirdn_vector_at::<F, N>(
+            input,
+            table,
+            (row * in_len) as usize,
+            m,
+            in_len,
+            num_taps,
+            up,
+            down,
+            start,
+            ext_pad,
+            edge,
+        );
         store_lanes::<F, N>(output, (row * out_len + m) as usize, acc, u32::min(n, out_len - m));
     }
 }

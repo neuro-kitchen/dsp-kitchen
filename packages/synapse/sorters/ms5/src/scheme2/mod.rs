@@ -31,9 +31,9 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use dspk_core::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{DeviceRows, TopComponents, TopComponentsOptions};
-use dspk_core::compute::LaunchGeometry;
 use dspk_synapse::features::ChannelNeighbourhoods;
 
 use self::kernels::{project_classifier_kernel, second_nearest_kernel};
@@ -228,7 +228,11 @@ impl Classifiers {
             let components = (0..d * pca.k).map(|e| pca.components[(e % pca.k) * d + e / pca.k]).collect();
             ChannelFit { nm, k: pca.k, labels, offsets, mean: pca.mean, components, features }
         };
-        let fits: Vec<ChannelFit> = if params.parallel { (0..m).into_par_iter().map(fit_channel).collect() } else { (0..m).map(fit_channel).collect() };
+        let fits: Vec<ChannelFit> = if params.parallel {
+            (0..m).into_par_iter().map(fit_channel).collect()
+        } else {
+            (0..m).map(fit_channel).collect()
+        };
         for fit in fits {
             mean_off.push(means.len() as u32);
             comp_off.push(components.len() as u32);

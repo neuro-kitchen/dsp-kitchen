@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
 use super::site::{Position3D, SensorSite};
 use dspk_core::{DspError, DspResult};
+use serde::{Deserialize, Serialize};
 
 /// Physical sensor array geometry layout (e.g. multi-electrode arrays, acoustic arrays).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11,10 +11,7 @@ pub struct SensorLayout {
 
 impl SensorLayout {
     pub fn new(name: impl Into<String>, contacts: Vec<SensorSite>) -> Self {
-        Self {
-            name: name.into(),
-            contacts,
-        }
+        Self { name: name.into(), contacts }
     }
 
     pub fn total_channels(&self) -> usize {
@@ -34,10 +31,7 @@ impl SensorLayout {
         self.contacts
             .iter()
             .find(|c| c.channel_id == channel_id)
-            .ok_or(DspError::InvalidChannel {
-                channel: channel_id,
-                total: self.contacts.len(),
-            })
+            .ok_or(DspError::InvalidChannel { channel: channel_id, total: self.contacts.len() })
     }
 
     pub fn get_contact(&self, channel_id: usize) -> DspResult<&SensorSite> {

@@ -1,5 +1,5 @@
-use cubecl::prelude::*;
 use crate::core::DspFloat;
+use cubecl::prelude::*;
 
 /// Distances below this (in the units of the positions) are raised to it, so coincident electrodes
 /// do not get infinite inverse-distance weights.
@@ -53,10 +53,7 @@ impl SurfaceLaplacian {
             }
         }
 
-        Self {
-            num_channels,
-            matrix,
-        }
+        Self { num_channels, matrix }
     }
 
     /// Constructs a distance-weighted Hjorth Surface Laplacian from arbitrary 2D electrode coordinates
@@ -89,10 +86,7 @@ impl SurfaceLaplacian {
             }
         }
 
-        Self {
-            num_channels,
-            matrix,
-        }
+        Self { num_channels, matrix }
     }
 
     /// Applies the Surface Laplacian on the CPU to `data` (`[channels, samples]`).

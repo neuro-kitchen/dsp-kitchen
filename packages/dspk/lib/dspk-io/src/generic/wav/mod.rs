@@ -103,7 +103,8 @@ pub fn read_layout(len: u64, mut read_at: impl FnMut(u64, &mut [u8]) -> std::io:
                 fmt = Some((tag, channels, rate, bits, sub));
             }
             b"data" => {
-                let (tag, channels, rate, bits, sub) = fmt.ok_or_else(|| bad("its data chunk comes before its fmt chunk"))?;
+                let (tag, channels, rate, bits, sub) =
+                    fmt.ok_or_else(|| bad("its data chunk comes before its fmt chunk"))?;
                 let format = sample_format(sub.unwrap_or(tag), bits)?;
                 if channels == 0 || rate <= 0.0 {
                     return Err(bad("no channels or no sample rate"));
@@ -111,7 +112,13 @@ pub fn read_layout(len: u64, mut read_at: impl FnMut(u64, &mut [u8]) -> std::io:
                 let frame = (channels * format.bytes()) as u64;
                 // A recorder stopped early leaves the declared size longer than the file
                 let size = size.min(len - body);
-                return Ok(WavLayout { channels, sample_rate_hz: rate, format, data_offset: body, samples: size / frame });
+                return Ok(WavLayout {
+                    channels,
+                    sample_rate_hz: rate,
+                    format,
+                    data_offset: body,
+                    samples: size / frame,
+                });
             }
             _ => {}
         }
@@ -123,7 +130,11 @@ pub fn read_layout(len: u64, mut read_at: impl FnMut(u64, &mut [u8]) -> std::io:
 
 /// The sample format of WAV format tag `tag` at `bits` per sample.
 fn sample_format(tag: u16, bits: u16) -> DspResult<SampleFormat> {
-    let unsupported = |what: String| DspError::UnsupportedFormat(format!("{what} WAV is not read yet: convert it to 8-, 16-, 24- or 32-bit PCM, or 32-bit float"));
+    let unsupported = |what: String| {
+        DspError::UnsupportedFormat(format!(
+            "{what} WAV is not read yet: convert it to 8-, 16-, 24- or 32-bit PCM, or 32-bit float"
+        ))
+    };
     match (tag, bits) {
         (1, 8) => Ok(SampleFormat::U8),
         (1, 16) => Ok(SampleFormat::I16),
@@ -249,7 +260,11 @@ mod tests {
             }
             fn read_at(&self, at: u64, out: &mut [u8]) -> std::io::Result<()> {
                 let at = at as usize;
-                out.copy_from_slice(self.0.get(at..at + out.len()).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?);
+                out.copy_from_slice(
+                    self.0
+                        .get(at..at + out.len())
+                        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?,
+                );
                 Ok(())
             }
         }

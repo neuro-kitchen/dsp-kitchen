@@ -195,8 +195,8 @@ impl<'a> WindowLoader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::window::ChunkSchedule;
     use crate::MemoryRecording;
+    use crate::window::ChunkSchedule;
 
     fn recording() -> MemoryRecording {
         let data = (0..2).flat_map(|c| (0..100).map(move |t| (c * 1000 + t) as f32)).collect();
@@ -227,11 +227,12 @@ mod tests {
         let rec = recording();
         let sched = ChunkSchedule::full_recording(100, 30, 5, 5);
         let mut borrowed = Vec::new();
-        WindowLoader::new(&rec).stream(sched.windows(), |_, buf| {
-            borrowed.push(buf.to_vec());
-            Ok(())
-        })
-        .unwrap();
+        WindowLoader::new(&rec)
+            .stream(sched.windows(), |_, buf| {
+                borrowed.push(buf.to_vec());
+                Ok(())
+            })
+            .unwrap();
         let mut owned = Vec::new();
         WindowLoader::new(&rec)
             .stream_owned_while(sched.windows(), |win, buf| {

@@ -16,7 +16,9 @@ const CHANNELS: usize = 3;
 const SAMPLES: usize = 12_000;
 
 fn signal(seed: usize) -> Vec<f32> {
-    (0..CHANNELS * SAMPLES).map(|i| ((i % SAMPLES) as f32 * 0.021 + seed as f32).sin() * 80.0 + ((i * 7919 + seed) % 1013) as f32 * 0.03).collect()
+    (0..CHANNELS * SAMPLES)
+        .map(|i| ((i % SAMPLES) as f32 * 0.021 + seed as f32).sin() * 80.0 + ((i * 7919 + seed) % 1013) as f32 * 0.03)
+        .collect()
 }
 
 fn chain() -> Vec<PipelineStage> {
@@ -34,7 +36,8 @@ fn chain() -> Vec<PipelineStage> {
 }
 
 fn run(client: &Client, stages: Vec<PipelineStage>, x: &[f32]) -> Vec<f32> {
-    let mut ws = PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(stages), CHANNELS, SAMPLES, FS).unwrap();
+    let mut ws =
+        PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(stages), CHANNELS, SAMPLES, FS).unwrap();
     let out = ws.process_handle(&buffer::upload(client, x), SAMPLES);
     buffer::download_prefix(client, out, CHANNELS * SAMPLES)
 }
@@ -55,9 +58,14 @@ impl ComputeTask for FusedEqualsOneByOne {
         for (i, (f, o)) in fused.iter().zip(&one_by_one).enumerate() {
             // The same operations; `x · a + b` may be contracted differently in one kernel than in
             // another: within a few roundings of the signal's scale
-            assert!((f - o).abs() <= 8.0 * f32::EPSILON * scale, "{} sample {i}: fused {f}, one by one {o}", client.name());
+            assert!(
+                (f - o).abs() <= 8.0 * f32::EPSILON * scale,
+                "{} sample {i}: fused {f}, one by one {o}",
+                client.name()
+            );
         }
-        let ws = PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(chain()), CHANNELS, SAMPLES, FS).unwrap();
+        let ws = PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(chain()), CHANNELS, SAMPLES, FS)
+            .unwrap();
         assert_eq!(ws.launches(), 4, "band-pass, one fused run, Teager-Kaiser, the lone scale");
     }
 }
@@ -75,7 +83,9 @@ struct ReplayEqualsRun;
 impl ComputeTask for ReplayEqualsRun {
     type Output = ();
     fn run(self, client: Client) {
-        let mut ws = PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(chain()), CHANNELS, SAMPLES, FS).unwrap();
+        let mut ws =
+            PipelineWorkspace::<f32>::new(client.clone(), Pipeline::with_stages(chain()), CHANNELS, SAMPLES, FS)
+                .unwrap();
         let input = buffer::upload(&client, &signal(1));
         let captured = match ws.capture(&input, SAMPLES) {
             Ok(c) => c,

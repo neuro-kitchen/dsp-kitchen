@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use clap::Parser;
 use gpui_kit::component::TitleBar;
-use gpui_kit::{px, size, App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui_kit::{App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 
 use data::preferences::Session;
 use data::recording::{Dataset, SourceSet, SpikeEventStore};
@@ -93,7 +93,9 @@ fn main() -> Result<()> {
     // settings.toml and keybindings.toml, the two files the user edits
     let settings_path = if args.no_session { None } else { Session::settings_path() };
     let keys_path = if args.no_session { None } else { Session::keybindings_path() };
-    for notice in settings_path.as_deref().map(|p| data::settings::Settings::load_into(&mut session, p)).unwrap_or_default() {
+    for notice in
+        settings_path.as_deref().map(|p| data::settings::Settings::load_into(&mut session, p)).unwrap_or_default()
+    {
         eprintln!("{notice}");
     }
     if let Some(path) = &keys_path {
@@ -153,7 +155,8 @@ fn main() -> Result<()> {
             ..TitleBar::window_options()
         };
         let s = store.clone();
-        let (_, root) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::DspApp::new(s, window, cx))).expect("failed to open the main window");
+        let (_, root) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::DspApp::new(s, window, cx)))
+            .expect("failed to open the main window");
         cx.activate(true);
 
         match (synthetic, file) {
@@ -174,7 +177,12 @@ fn snapshot(args: &Args, path: &std::path::Path) -> Result<()> {
         (None, None) => anyhow::bail!("--snapshot needs --file or --synthetic"),
     };
     let entry = match &args.source {
-        Some(name) => sources.entries().iter().find(|e| &e.name == name || &e.id == name).ok_or_else(|| anyhow::anyhow!("no source {name}"))?.clone(),
+        Some(name) => sources
+            .entries()
+            .iter()
+            .find(|e| &e.name == name || &e.id == name)
+            .ok_or_else(|| anyhow::anyhow!("no source {name}"))?
+            .clone(),
         None => sources.default_entry().clone(),
     };
     let (w, h) = (1200u32, 600u32);
@@ -186,9 +194,15 @@ fn snapshot(args: &Args, path: &std::path::Path) -> Result<()> {
     view.set_canvas(w, h, 1.0);
     let dataset = sources.get(&entry.id);
     let window = |t: f64| ((t - dataset.start_time_sec) * dataset.sample_rate).max(0.0) as u64;
-    let (start, end) = (window(timeline.window_start_sec), window(timeline.window_start_sec + timeline.visible_window_sec));
+    let (start, end) =
+        (window(timeline.window_start_sec), window(timeline.window_start_sec + timeline.visible_window_sec));
     dataset.signal().prepare(start, end)?;
-    let req = view.render_request(&timeline, dataset.signal().clone(), Arc::new(SpikeEventStore::default()), ui::theme::palette::Palette::DARK);
+    let req = view.render_request(
+        &timeline,
+        dataset.signal().clone(),
+        Arc::new(SpikeEventStore::default()),
+        ui::theme::palette::Palette::DARK,
+    );
     let (frame, scale) = WaveformRenderer::default().render_scaled(&req);
     view.amp_scale = scale;
     println!("Source {} · scale bar {}", dataset.name, view.scale_bar_label());

@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::navigation::route::Workspace;
 use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::explore::trace::view::TimeView;
-use crate::navigation::route::Workspace;
 
 /// Recent recordings kept.
 const RECENT: usize = 10;
@@ -228,7 +228,11 @@ impl Session {
     /// The saved session; else the Slint app's recent files; else an empty one.
     pub fn load(path: Option<&Path>) -> Self {
         let read = |p: &Path| std::fs::read_to_string(p).ok();
-        if let Some(s) = path.and_then(read).and_then(|t| serde_json::from_str::<Session>(&t).ok()).filter(|s| s.version == Self::VERSION) {
+        if let Some(s) = path
+            .and_then(read)
+            .and_then(|t| serde_json::from_str::<Session>(&t).ok())
+            .filter(|s| s.version == Self::VERSION)
+        {
             return s;
         }
         let slint = path.and_then(|p| p.parent()).map(|d| d.join("session.json"));
@@ -321,7 +325,9 @@ mod tests {
 
     #[test]
     fn the_accent_is_saved_as_hex_and_old_values_read() {
-        let read = |json: &str| serde_json::from_str::<Session>(&format!("{{\"version\": 1, \"accent\": {json}}}")).unwrap().accent;
+        let read = |json: &str| {
+            serde_json::from_str::<Session>(&format!("{{\"version\": 1, \"accent\": {json}}}")).unwrap().accent
+        };
         assert_eq!(read("\"#2b7f86\""), Some(kitchen_ui::Rgb(0x2b7f86)));
         assert_eq!(read("2850694"), Some(kitchen_ui::Rgb(0x2b7f86)), "a number still reads");
         assert_eq!(read("\"#c6f26b\""), None, "lime is the app's own accent");
@@ -338,7 +344,8 @@ mod tests {
     #[test]
     fn test_first_run_takes_the_slint_apps_recent_files() {
         let dir = scratch("slint");
-        std::fs::write(dir.join("session.json"), r#"{"version": 3, "recent": ["/data/x.bin"], "active": "Time"}"#).unwrap();
+        std::fs::write(dir.join("session.json"), r#"{"version": 3, "recent": ["/data/x.bin"], "active": "Time"}"#)
+            .unwrap();
         let s = Session::load(Some(&dir.join("workbench.json")));
         assert_eq!(s.recent, vec![PathBuf::from("/data/x.bin")]);
         assert_eq!(s.workspace, Workspace::Explore);

@@ -4,11 +4,11 @@
 
 use std::time::Duration;
 
-use dspk_device::{serve, DeviceConfig, LiveDevice};
-use dspk_io::live::{Generator, GeneratorParams, SessionLog, RAW_ZARR};
+use dspk_device::{DeviceConfig, LiveDevice, serve};
+use dspk_io::live::{Generator, GeneratorParams, RAW_ZARR, SessionLog};
 use dspk_stream::live::quic::DeviceClient;
 use dspk_stream::live::wire;
-use dspk_stream::transport::{live_client_config, Authority, ClientIdentity, Permission, ServerTrust};
+use dspk_stream::transport::{Authority, ClientIdentity, Permission, ServerTrust, live_client_config};
 
 const NAME: &str = "localhost";
 const WAIT: Duration = Duration::from_secs(20);
@@ -36,12 +36,17 @@ async fn a_recording_from_configure_to_disk() {
 
     // Enrolled as pairing would: a director and a viewer
     let authority = Authority::open_or_create(&data.join("authority")).unwrap();
-    let director_id = ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
-    let viewer_id = ClientIdentity::from_pem(authority.enroll("viewer", Permission::Read).unwrap().pem.as_bytes()).unwrap();
+    let director_id =
+        ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
+    let viewer_id =
+        ClientIdentity::from_pem(authority.enroll("viewer", Permission::Read).unwrap().pem.as_bytes()).unwrap();
 
     // No certificate: refused
     let anyone = live_client_config(&ServerTrust::DangerAcceptAnyCertificate, None).unwrap();
-    assert!(tokio::time::timeout(WAIT, DeviceClient::connect(addr, NAME, anyone)).await.map(|r| r.is_err()).unwrap_or(true), "no certificate, no connection");
+    assert!(
+        tokio::time::timeout(WAIT, DeviceClient::connect(addr, NAME, anyone)).await.map(|r| r.is_err()).unwrap_or(true),
+        "no certificate, no connection"
+    );
 
     let director = client(addr, &director_id).await;
     let viewer = client(addr, &viewer_id).await;
@@ -57,7 +62,15 @@ async fn a_recording_from_configure_to_disk() {
     let chain = r#"{"dspk_pipeline": 1, "live": {"block_ms": 10},
         "nodes": {"in": {"op": "read"}, "hp": {"op": "iir", "band": "highpass", "cutoff": [5], "mode": "forward", "tap": "hp"}},
         "edges": [["in", "hp"]]}"#;
-    let code = director.request_coded(wire::live_request::Kind::Configure(wire::ConfigureChain { spec_json: chain.into(), dry_run: false })).await.unwrap().unwrap_err().code;
+    let code = director
+        .request_coded(wire::live_request::Kind::Configure(wire::ConfigureChain {
+            spec_json: chain.into(),
+            dry_run: false,
+        }))
+        .await
+        .unwrap()
+        .unwrap_err()
+        .code;
     assert_eq!(code, wire::ErrorCode::NotDirector);
     let status = director.request_control().await.unwrap();
     assert_eq!(status.director, "director");
@@ -71,7 +84,13 @@ async fn a_recording_from_configure_to_disk() {
     let mut raw = viewer.subscribe("gen", &[]).await.unwrap();
     let mut hp = viewer.subscribe("hp", &[0]).await.unwrap();
     let mut view = viewer
-        .subscribe_view(wire::SubscribeView { tap: "gen".into(), plot_key: 1, channels: vec![], columns_per_second: 100.0, processing: None })
+        .subscribe_view(wire::SubscribeView {
+            tap: "gen".into(),
+            plot_key: 1,
+            channels: vec![],
+            columns_per_second: 100.0,
+            processing: None,
+        })
         .await
         .unwrap();
     let status = director.start(true, "e2e", "test").await.unwrap();

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::Args;
 
-use super::recording::{save, Format};
+use super::recording::{Format, save};
 
 #[derive(Args, Debug)]
 pub struct ConvertArgs {
@@ -28,7 +28,7 @@ pub struct ConvertArgs {
 
 pub fn run(args: &ConvertArgs) -> anyhow::Result<()> {
     if args.curated {
-        use dspk_synapse::curation::{apply, phy::export_phy, Curation, SortingData};
+        use dspk_synapse::curation::{Curation, SortingData, apply, phy::export_phy};
         let base = SortingData::load(&args.input)?;
         let log = Curation::load(&args.input)?;
         let clusters = export_phy(&args.input, &apply(&base, &log.ops), &args.output)?;
@@ -39,13 +39,21 @@ pub fn run(args: &ConvertArgs) -> anyhow::Result<()> {
     println!("Read {} ({}, {:.0} Hz)", args.input.display(), sorting.sorter_name, sorting.sample_rate_hz);
     save(&sorting, &args.output, args.to)?;
     if let Some(recording) = &args.session {
-        let nwb = matches!(args.to, Some(Format::Nwb)) || (args.to.is_none() && args.output.to_string_lossy().trim_end_matches('/').ends_with(".nwb.zarr"));
+        let nwb = matches!(args.to, Some(Format::Nwb))
+            || (args.to.is_none() && args.output.to_string_lossy().trim_end_matches('/').ends_with(".nwb.zarr"));
         anyhow::ensure!(nwb, "--session needs an NWB output (.nwb.zarr or --to nwb)");
         use dspk_session::derived::session_meta::{from_nwb_zarr, read, write_nwb_zarr};
         let meta = from_nwb_zarr(recording).over(&read(recording));
         let n = write_nwb_zarr(&args.output, &meta)?;
         let missing: Vec<&str> = meta.missing_required().iter().map(|f| f.label).collect();
-        println!("Session: {n} fields written{}", if missing.is_empty() { String::new() } else { format!(" (still missing, NWB requires them: {})", missing.join(", ")) });
+        println!(
+            "Session: {n} fields written{}",
+            if missing.is_empty() {
+                String::new()
+            } else {
+                format!(" (still missing, NWB requires them: {})", missing.join(", "))
+            }
+        );
     }
     Ok(())
 }

@@ -13,8 +13,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The live package refers to dspk_stream.v1 types: point them at the module already generated
     // (`protocol::wire`) instead of generating them a second time.
     let live = protox::compile([LIVE_PROTO], [PROTO_DIR])?;
-    prost_build::Config::new()
-        .extern_path(".dspk_stream.v1", "crate::protocol::wire")
-        .compile_fds(live)?;
+    prost_build::Config::new().extern_path(".dspk_stream.v1", "crate::protocol::wire").compile_fds(live)?;
     Ok(())
 }

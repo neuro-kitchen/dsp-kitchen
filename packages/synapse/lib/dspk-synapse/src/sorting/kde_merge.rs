@@ -63,14 +63,11 @@ impl KdeMergeOptions {
 /// Clusters `points` (`[n, dim]` row-major) by KDE valley merging (see the module docs).
 pub fn cluster_kde_merge(points: &[f32], n: usize, dim: usize, options: &KdeMergeOptions) -> KdeMergeResult {
     let (features, num_spikes, num_features) = (points, n, dim);
-    let (initial_k, dip_threshold, min_cluster_size) = (options.initial_k, options.dip_threshold, options.min_cluster_size);
+    let (initial_k, dip_threshold, min_cluster_size) =
+        (options.initial_k, options.dip_threshold, options.min_cluster_size);
     assert_eq!(features.len(), num_spikes * num_features);
     if num_spikes == 0 || num_features == 0 {
-        return KdeMergeResult {
-            labels: Vec::new(),
-            num_clusters: 0,
-            centroids: Vec::new(),
-        };
+        return KdeMergeResult { labels: Vec::new(), num_clusters: 0, centroids: Vec::new() };
     }
 
     let k0 = initial_k.clamp(1, (num_spikes / min_cluster_size.max(2)).max(1));
@@ -172,11 +169,7 @@ pub fn cluster_kde_merge(points: &[f32], n: usize, dim: usize, options: &KdeMerg
 
     compact_labels(&mut labels);
     let (centroids, counts) = compute_centroids(features, &labels, num_spikes, num_features);
-    KdeMergeResult {
-        labels,
-        num_clusters: counts.len(),
-        centroids,
-    }
+    KdeMergeResult { labels, num_clusters: counts.len(), centroids }
 }
 
 /// Evaluates the 1D valley/dip depth between `0.0` (centroid A) and `dist` (centroid B)
@@ -287,12 +280,7 @@ fn compact_labels(labels: &mut [i32]) {
     }
 }
 
-fn compute_centroids(
-    features: &[f32],
-    labels: &[i32],
-    n: usize,
-    d: usize,
-) -> (Vec<f32>, Vec<usize>) {
+fn compute_centroids(features: &[f32], labels: &[i32], n: usize, d: usize) -> (Vec<f32>, Vec<usize>) {
     let max_l = labels.iter().copied().max().unwrap_or(-1);
     if max_l < 0 {
         return (Vec::new(), Vec::new());
@@ -354,7 +342,12 @@ mod tests {
         }
 
         // Start with K0 = 9 over-clustered parcels; unimodal sub-parcels merge down to 3
-        let res = cluster_kde_merge(&features, n, d, &KdeMergeOptions { initial_k: 9, dip_threshold: 1.5, min_cluster_size: 5 });
+        let res = cluster_kde_merge(
+            &features,
+            n,
+            d,
+            &KdeMergeOptions { initial_k: 9, dip_threshold: 1.5, min_cluster_size: 5 },
+        );
         assert_eq!(res.num_clusters, 3, "expected 3 clusters, got {}", res.num_clusters);
     }
 }

@@ -4,9 +4,9 @@ use std::path::Path;
 
 use dspk_core::{DspResult, RationalTime, RecordingSource, SampleRate, SignalUnit};
 
-use super::acquisition::{is_nwb_zarr, list_series, NwbZarrRecording, SeriesEntry};
-use dspk_io::core::sources::{SourceEntry, SourceKind};
+use super::acquisition::{NwbZarrRecording, SeriesEntry, is_nwb_zarr, list_series};
 use dspk_io::core::Format;
+use dspk_io::core::sources::{SourceEntry, SourceKind};
 
 pub struct Nwb;
 
@@ -37,7 +37,11 @@ impl Format for Nwb {
                 let unit = read_unit(&s);
                 Ok(SourceEntry {
                     name: s.path.rsplit('/').next().unwrap_or(&s.path).to_string(),
-                    kind: if s.neurodata_type == "ElectricalSeries" { SourceKind::Electrical } else { SourceKind::from_unit(&unit) },
+                    kind: if s.neurodata_type == "ElectricalSeries" {
+                        SourceKind::Electrical
+                    } else {
+                        SourceKind::from_unit(&unit)
+                    },
                     channels: s.channels,
                     samples: s.samples,
                     sample_rate: SampleRate::new(s.rate)?,

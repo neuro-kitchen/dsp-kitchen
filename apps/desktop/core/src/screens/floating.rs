@@ -8,17 +8,18 @@ use std::path::PathBuf;
 use dspk_io::SourceEntry;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    div, px,
 };
 
-use crate::data::store::{duration, file_label, AppEvent, Floating, Store};
+use crate::data::store::{AppEvent, Floating, Store, duration, file_label};
+use crate::ui::widgets::{MenuSelect, icon_button, row};
 use dspk_session::command::SessionCommand;
-use dspk_session::epoch::{EpochDoc, EPOCH_KINDS};
-use crate::ui::widgets::{icon_button, row, MenuSelect};
+use dspk_session::epoch::{EPOCH_KINDS, EpochDoc};
 
 /// Card width (logical px).
 const CARD_W: f32 = 380.;
@@ -62,7 +63,13 @@ impl FloatingLayer {
             let ph = ph.to_string();
             cx.new(|cx| InputState::new(window, cx).placeholder(ph))
         };
-        let (name, start, end, notes, place) = (input(cx, "e.g. tone 1"), input(cx, "s"), input(cx, "s"), input(cx, "Anything to remember"), input(cx, "s"));
+        let (name, start, end, notes, place) = (
+            input(cx, "e.g. tone 1"),
+            input(cx, "s"),
+            input(cx, "s"),
+            input(cx, "Anything to remember"),
+            input(cx, "s"),
+        );
         let subs = vec![cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
             if matches!(e, AppEvent::Floating | AppEvent::Document(_) | AppEvent::RecordingChanged) {
                 cx.notify();
@@ -95,7 +102,9 @@ impl FloatingLayer {
 
     /// The editor's values as an epoch (`base`'s recording and id).
     fn epoch_from_inputs(&self, base: &EpochDoc, cx: &App) -> Result<EpochDoc, String> {
-        let num = |i: &Entity<InputState>, what: &str| i.read(cx).value().trim().parse::<f64>().map_err(|_| format!("{what}: not a number of seconds"));
+        let num = |i: &Entity<InputState>, what: &str| {
+            i.read(cx).value().trim().parse::<f64>().map_err(|_| format!("{what}: not a number of seconds"))
+        };
         Ok(EpochDoc {
             name: self.name.read(cx).value().trim().to_string(),
             kind: EPOCH_KINDS[self.kind].0.to_string(),
@@ -121,12 +130,23 @@ impl FloatingLayer {
         cx.notify();
     }
 
-    fn epoch_card(&mut self, index: usize, epoch: &EpochDoc, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn epoch_card(
+        &mut self,
+        index: usize,
+        epoch: &EpochDoc,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         if self.epoch_for.as_ref() != Some(epoch) {
             self.epoch_for = Some(epoch.clone());
             self.error = None;
             self.kind = EPOCH_KINDS.iter().position(|(k, _)| *k == epoch.kind).unwrap_or(EPOCH_KINDS.len() - 1);
-            let (n, a, b, notes) = (epoch.name.clone(), format!("{:.3}", epoch.start_sec), format!("{:.3}", epoch.end_sec), epoch.notes.clone());
+            let (n, a, b, notes) = (
+                epoch.name.clone(),
+                format!("{:.3}", epoch.start_sec),
+                format!("{:.3}", epoch.end_sec),
+                epoch.notes.clone(),
+            );
             self.name.update(cx, |i, cx| i.set_value(n, window, cx));
             self.start.update(cx, |i, cx| i.set_value(a, window, cx));
             self.end.update(cx, |i, cx| i.set_value(b, window, cx));
@@ -134,15 +154,20 @@ impl FloatingLayer {
         }
         let muted = cx.theme().muted_foreground;
         let me = cx.entity().downgrade();
-        let kinds = MenuSelect::new("epoch-kind", EPOCH_KINDS.iter().map(|(k, _)| SharedString::from(*k)).collect(), Some(self.kind), {
-            let me = me.clone();
-            move |i, _, cx| {
-                let _ = me.update(cx, |l, cx| {
-                    l.kind = i;
-                    cx.notify();
-                });
-            }
-        });
+        let kinds = MenuSelect::new(
+            "epoch-kind",
+            EPOCH_KINDS.iter().map(|(k, _)| SharedString::from(*k)).collect(),
+            Some(self.kind),
+            {
+                let me = me.clone();
+                move |i, _, cx| {
+                    let _ = me.update(cx, |l, cx| {
+                        l.kind = i;
+                        cx.notify();
+                    });
+                }
+            },
+        );
         let (base, base2) = (epoch.clone(), epoch.clone());
         let saved = self.store.read(cx).doc.epochs.iter().any(|e| e.id == epoch.id && !epoch.id.is_empty());
         v_flex()
@@ -154,7 +179,12 @@ impl FloatingLayer {
             .child(row("End (s)", div().w_full().child(Input::new(&self.end).small())))
             .child(row("Notes", div().w_full().child(Input::new(&self.notes).small())))
             .children(self.error.clone().map(|e| div().text_xs().text_color(cx.theme().danger).child(e)))
-            .child(div().text_xs().text_color(muted).child("Saved in the session and in the recording's .dspk.zarr store (epochs group)."))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Saved in the session and in the recording's .dspk.zarr store (epochs group)."),
+            )
             .child(
                 h_flex()
                     .gap_1()
@@ -166,23 +196,34 @@ impl FloatingLayer {
                     })
                     .when(saved, |d| {
                         let (me, id) = (me.clone(), base2.id.clone());
-                        d.child(Button::new("epoch-delete").outline().small().label("Delete").on_click(move |_, _, cx| {
-                            let _ = me.update(cx, |l, cx| {
-                                let _ = l.store.update(cx, |s, cx| s.execute(SessionCommand::RemoveEpoch { id: id.clone() }, cx));
-                                l.close(index, cx);
-                            });
-                        }))
+                        d.child(Button::new("epoch-delete").outline().small().label("Delete").on_click(
+                            move |_, _, cx| {
+                                let _ = me.update(cx, |l, cx| {
+                                    let _ = l.store.update(cx, |s, cx| {
+                                        s.execute(SessionCommand::RemoveEpoch { id: id.clone() }, cx)
+                                    });
+                                    l.close(index, cx);
+                                });
+                            },
+                        ))
                     }),
             )
             .into_any_element()
     }
 
-    fn metadata_card(&mut self, path: &PathBuf, source: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn metadata_card(
+        &mut self,
+        path: &PathBuf,
+        source: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let s = self.store.read(cx);
         let open = s.recording.as_ref().is_some_and(|r| r.path.as_deref() == Some(path.as_path()));
         // What its reader knows (SpikeGLX's start time…), for the session form
-        let reader: std::collections::BTreeMap<String, String> = s.sources().filter(|_| open).map(|ss| ss.get(source).signal().info().metadata.clone()).unwrap_or_default();
+        let reader: std::collections::BTreeMap<String, String> =
+            s.sources().filter(|_| open).map(|ss| ss.get(source).signal().info().metadata.clone()).unwrap_or_default();
         let entries: Result<Vec<SourceEntry>, String> = if open {
             Ok(s.sources().map(|ss| ss.entries().to_vec()).unwrap_or_default())
         } else {
@@ -192,7 +233,8 @@ impl FloatingLayer {
                     // Read the file's sources once, off the UI thread
                     self.sources.insert(path.clone(), Err("Reading…".into()));
                     let p = path.clone();
-                    let work = cx.background_spawn(async move { crate::plugin::sources(&p).map_err(|e| e.to_string()) });
+                    let work =
+                        cx.background_spawn(async move { crate::plugin::sources(&p).map_err(|e| e.to_string()) });
                     let p = path.clone();
                     self._work.push(cx.spawn(async move |this, cx| {
                         let r = work.await;
@@ -214,7 +256,12 @@ impl FloatingLayer {
             self.place.update(cx, |i, cx| i.set_value(v, window, cx));
         }
         let size = std::fs::metadata(path).map(|m| m.len()).ok();
-        let fact = |k: &'static str, v: String| h_flex().gap_2().child(div().w(px(110.)).text_xs().text_color(muted).child(k)).child(div().flex_1().min_w_0().text_xs().child(v));
+        let fact = |k: &'static str, v: String| {
+            h_flex()
+                .gap_2()
+                .child(div().w(px(110.)).text_xs().text_color(muted).child(k))
+                .child(div().flex_1().min_w_0().text_xs().child(v))
+        };
         let mut body = v_flex().gap_1().child(fact("File", dspk_session::paths::short_path(&path)));
         if let Some(b) = size {
             body = body.child(fact("Size", format!("{:.1} MB", b as f64 / 1e6)));
@@ -224,7 +271,9 @@ impl FloatingLayer {
                 for e in list {
                     let mark = if e.id == source { " (shown)" } else { "" };
                     body = body
-                        .child(div().pt_1().text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{}{mark}", e.name)))
+                        .child(
+                            div().pt_1().text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{}{mark}", e.name)),
+                        )
                         .child(fact("Channels", e.channels.to_string()))
                         .child(fact("Rate", format!("{} Hz", e.sample_rate.rate_hz())))
                         .child(fact("Length", format!("{} ({} samples)", duration(e.duration_sec()), e.samples)))
@@ -236,7 +285,15 @@ impl FloatingLayer {
             Err(e) => body = body.child(div().text_xs().text_color(muted).child(e.clone())),
         }
         if let Some(l) = layout {
-            body = body.child(fact("Layout", format!("{} {}s · {} labelled channels", l.groups.len(), l.group_kind.to_lowercase(), l.labels.iter().flatten().count())));
+            body = body.child(fact(
+                "Layout",
+                format!(
+                    "{} {}s · {} labelled channels",
+                    l.groups.len(),
+                    l.group_kind.to_lowercase(),
+                    l.labels.iter().flatten().count()
+                ),
+            ));
         }
         body = body.child(fact("Epochs", epochs.to_string()));
         let (store, p, src) = (self.store.clone(), path.clone(), source.to_string());
@@ -252,9 +309,13 @@ impl FloatingLayer {
                     match text.parse::<f64>() {
                         Ok(t) => {
                             let source = Some(src.clone()).filter(|s| !s.is_empty());
-                            let _ = store.update(cx, |s, cx| s.execute(SessionCommand::PlaceRecording { path: p.clone(), source, start_sec: t }, cx));
+                            let _ = store.update(cx, |s, cx| {
+                                s.execute(SessionCommand::PlaceRecording { path: p.clone(), source, start_sec: t }, cx)
+                            });
                         }
-                        Err(_) => store.update(cx, |s, cx| s.set_status(format!("{text:?} is not a number of seconds"), cx)),
+                        Err(_) => {
+                            store.update(cx, |s, cx| s.set_status(format!("{text:?} is not a number of seconds"), cx))
+                        }
                     }
                 })),
         )
@@ -273,16 +334,26 @@ impl Render for FloatingLayer {
         let mut cards = Vec::new();
         for (i, f) in items.iter().enumerate() {
             let (title, body) = match f {
-                Floating::Epoch(e) => (if e.id.is_empty() { "New epoch".to_string() } else { format!("Epoch · {}", e.name) }, self.epoch_card(i, e, window, cx)),
-                Floating::Metadata { path, source } => (format!("{} · metadata", file_label(path)), self.metadata_card(path, source, window, cx)),
+                Floating::Epoch(e) => (
+                    if e.id.is_empty() { "New epoch".to_string() } else { format!("Epoch · {}", e.name) },
+                    self.epoch_card(i, e, window, cx),
+                ),
+                Floating::Metadata { path, source } => {
+                    (format!("{} · metadata", file_label(path)), self.metadata_card(path, source, window, cx))
+                }
             };
-            let (x, y) = self.positions.get(&i).copied().unwrap_or((window.viewport_size().width.as_f32() / 2.0 - CARD_W / 2.0 + i as f32 * 28.0, 120.0 + i as f32 * 28.0));
+            let (x, y) = self.positions.get(&i).copied().unwrap_or((
+                window.viewport_size().width.as_f32() / 2.0 - CARD_W / 2.0 + i as f32 * 28.0,
+                120.0 + i as f32 * 28.0,
+            ));
             let me = cx.entity().downgrade();
             let close = {
                 let me = me.clone();
-                icon_button(SharedString::from(format!("floating-close-{i}")), IconName::Close, "Close").xsmall().on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |l, cx| l.close(i, cx));
-                })
+                icon_button(SharedString::from(format!("floating-close-{i}")), IconName::Close, "Close")
+                    .xsmall()
+                    .on_click(move |_, _, cx| {
+                        let _ = me.update(cx, |l, cx| l.close(i, cx));
+                    })
             };
             let grab_me = me.clone();
             cards.push(
@@ -308,7 +379,15 @@ impl Render for FloatingLayer {
                             .cursor_grab()
                             .border_b_1()
                             .border_color(t.border)
-                            .child(div().flex_1().min_w_0().truncate().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(title),
+                            )
                             .child(close)
                             .on_drag(CardDrag(i), move |d: &CardDrag, offset, _, cx| {
                                 let o = (offset.x.as_f32(), offset.y.as_f32());
@@ -316,7 +395,13 @@ impl Render for FloatingLayer {
                                 cx.new(|_| d.clone())
                             }),
                     )
-                    .child(div().id(SharedString::from(format!("floating-body-{i}"))).p_3().overflow_y_scroll().child(body)),
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("floating-body-{i}")))
+                            .p_3()
+                            .overflow_y_scroll()
+                            .child(body),
+                    ),
             );
         }
         div()

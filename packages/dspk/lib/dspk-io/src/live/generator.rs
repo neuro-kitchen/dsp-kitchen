@@ -3,10 +3,12 @@
 
 use std::time::{Duration, Instant};
 
-use dspk_core::{ChannelInfo, DspError, DspResult, RecordingSource, SampleFormat, SignalUnit, SyntheticParams, SyntheticRecording};
+use dspk_core::{
+    ChannelInfo, DspError, DspResult, RecordingSource, SampleFormat, SignalUnit, SyntheticParams, SyntheticRecording,
+};
 use serde::{Deserialize, Serialize};
 
-use super::{block_samples, encode_stored, sample_time_ns, unix_now_ns, LiveBlock, LiveEvent, LiveLayout, LiveSource};
+use super::{LiveBlock, LiveEvent, LiveLayout, LiveSource, block_samples, encode_stored, sample_time_ns, unix_now_ns};
 
 /// How long a generator can run: the procedural recording is made this long (samples are computed
 /// on demand, so its length costs nothing).
@@ -72,7 +74,10 @@ pub struct Generator {
 impl Generator {
     pub fn new(name: impl Into<String>, params: &GeneratorParams) -> DspResult<Self> {
         if !matches!(params.format, SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32) {
-            return Err(DspError::InvalidConfig(format!("generator format {}: int16, int32, float16 or float32", params.format.name())));
+            return Err(DspError::InvalidConfig(format!(
+                "generator format {}: int16, int32, float16 or float32",
+                params.format.name()
+            )));
         }
         if params.channels == 0 || params.block_ms <= 0.0 {
             return Err(DspError::InvalidConfig("a generator needs channels and a positive block length".into()));
@@ -93,7 +98,9 @@ impl Generator {
             ..Default::default()
         })?;
         let gain = if matches!(params.format, SampleFormat::F16 | SampleFormat::F32) { 1.0 } else { params.gain_uv };
-        let channels = (0..params.channels).map(|i| ChannelInfo { name: format!("ch{i}"), gain, offset: 0.0, unit: SignalUnit::Microvolt }).collect();
+        let channels = (0..params.channels)
+            .map(|i| ChannelInfo { name: format!("ch{i}"), gain, offset: 0.0, unit: SignalUnit::Microvolt })
+            .collect();
         let sample_rate = signal.info().sample_rate;
         let layout = LiveLayout { name: name.into(), channels, sample_rate, format: params.format };
         Ok(Self { block: block_samples(params.block_ms, sample_rate), layout, signal, next: 0, started: None })

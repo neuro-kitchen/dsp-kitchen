@@ -38,7 +38,11 @@ pub const DEFAULT_PARALLEL_WRITES: bool = true;
 
 impl Default for ZarrOptions {
     fn default() -> Self {
-        Self { chunk_samples: DEFAULT_CHUNK_SAMPLES, compression: DEFAULT_ZARR_COMPRESSION, parallel: DEFAULT_PARALLEL_WRITES }
+        Self {
+            chunk_samples: DEFAULT_CHUNK_SAMPLES,
+            compression: DEFAULT_ZARR_COMPRESSION,
+            parallel: DEFAULT_PARALLEL_WRITES,
+        }
     }
 }
 
@@ -49,8 +53,18 @@ pub struct ZarrWriter(());
 
 #[cfg(any(not(feature = "zarr"), target_family = "wasm"))]
 impl ZarrWriter {
-    pub fn create(path: &std::path::Path, _channels: usize, _samples: u64, _sample_rate_hz: f64, _unit: &dspk_core::SignalUnit, _options: &ZarrOptions) -> dspk_core::DspResult<Self> {
-        Err(dspk_core::DspError::UnsupportedFormat(format!("{}: Zarr stores cannot be written in this build", path.display())))
+    pub fn create(
+        path: &std::path::Path,
+        _channels: usize,
+        _samples: u64,
+        _sample_rate_hz: f64,
+        _unit: &dspk_core::SignalUnit,
+        _options: &ZarrOptions,
+    ) -> dspk_core::DspResult<Self> {
+        Err(dspk_core::DspError::UnsupportedFormat(format!(
+            "{}: Zarr stores cannot be written in this build",
+            path.display()
+        )))
     }
 
     pub fn set_channel_names(&mut self, _names: &[String]) -> dspk_core::DspResult<()> {

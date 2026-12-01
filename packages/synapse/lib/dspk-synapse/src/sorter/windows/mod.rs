@@ -49,12 +49,17 @@ pub struct DeviceWindows<'a> {
 }
 
 impl<'a> DeviceWindows<'a> {
-    pub fn new(source: &'a dyn RecordingSource, mut workspace: PipelineWorkspace<f32>, aligner: Option<Box<dyn WindowAligner + 'a>>) -> Self {
+    pub fn new(
+        source: &'a dyn RecordingSource,
+        mut workspace: PipelineWorkspace<f32>,
+        aligner: Option<Box<dyn WindowAligner + 'a>>,
+    ) -> Self {
         let info = source.info();
         // Stored reads only pay off for integer formats, and not every source implements them
         let probe = |format: SampleFormat| source.read_stored(&[0], 0..1, &mut vec![0u8; format.bytes()]).is_ok();
-        let stored = (info.format != SampleFormat::F32 && info.samples > 0 && info.channel_count() > 0 && probe(info.format))
-            .then_some(info.format);
+        let stored =
+            (info.format != SampleFormat::F32 && info.samples > 0 && info.channel_count() > 0 && probe(info.format))
+                .then_some(info.format);
         if stored.is_some() {
             let (gains, offsets): (Vec<f32>, Vec<f32>) = info.channels.iter().map(|c| (c.gain, c.offset)).unzip();
             workspace.set_stored_scaling(&gains, &offsets);
@@ -76,7 +81,11 @@ impl<'a> DeviceWindows<'a> {
     /// Calls `f(window, prepared)` for every window of `windows` in order (`prepared`: the
     /// `[channels, window.read_len()]` preprocessed window on the device, valid until the next
     /// call), until `f` returns `false`.
-    pub fn for_each_while(&mut self, windows: &[HaloWindow], mut f: impl FnMut(&HaloWindow, &Handle) -> DspResult<bool>) -> DspResult<()> {
+    pub fn for_each_while(
+        &mut self,
+        windows: &[HaloWindow],
+        mut f: impl FnMut(&HaloWindow, &Handle) -> DspResult<bool>,
+    ) -> DspResult<()> {
         let Self { loader, stored, workspace, aligner, cache, cached_bytes } = self;
         let key_of = |w: &HaloWindow| (w.index, w.read_global.start, w.read_global.end);
         let mut idx = 0usize;
@@ -105,12 +114,30 @@ impl<'a> DeviceWindows<'a> {
             match *stored {
                 Some(format) => loader.stream_stored_owned_while(slice, |window, bytes| {
                     let handle = workspace.process_owned_stored_chunk_in_vram(bytes, format, window.read_len())?;
-                    keep = finish_window(window, handle, workspace.client(), workspace.channels(), aligner, cache, cached_bytes, &mut f)?;
+                    keep = finish_window(
+                        window,
+                        handle,
+                        workspace.client(),
+                        workspace.channels(),
+                        aligner,
+                        cache,
+                        cached_bytes,
+                        &mut f,
+                    )?;
                     Ok(keep)
                 })?,
                 None => loader.stream_owned_while(slice, |window, raw| {
                     let handle = workspace.process_owned_chunk_in_vram(raw, window.read_len());
-                    keep = finish_window(window, handle, workspace.client(), workspace.channels(), aligner, cache, cached_bytes, &mut f)?;
+                    keep = finish_window(
+                        window,
+                        handle,
+                        workspace.client(),
+                        workspace.channels(),
+                        aligner,
+                        cache,
+                        cached_bytes,
+                        &mut f,
+                    )?;
                     Ok(keep)
                 })?,
             }

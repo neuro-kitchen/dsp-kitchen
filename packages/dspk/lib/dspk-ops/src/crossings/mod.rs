@@ -67,7 +67,13 @@ pub struct CrossingOptions {
 impl CrossingOptions {
     /// One level for every channel, released at the same level, rising.
     pub fn new(level: f32) -> Self {
-        Self { levels: vec![level], releases: Vec::new(), direction: Direction::Rising, min_duration_samples: 0, refractory_samples: 0 }
+        Self {
+            levels: vec![level],
+            releases: Vec::new(),
+            direction: Direction::Rising,
+            min_duration_samples: 0,
+            refractory_samples: 0,
+        }
     }
 
     /// The sides to watch: each a sign and per-channel levels and releases in signed space
@@ -77,7 +83,9 @@ impl CrossingOptions {
             match v.len() {
                 1 => Ok(vec![v[0]; channels]),
                 n if n == channels => Ok(v.to_vec()),
-                n => Err(invalid(format!("crossings: {n} {what} for {channels} channels (give one, or one per channel)"))),
+                n => Err(invalid(format!(
+                    "crossings: {n} {what} for {channels} channels (give one, or one per channel)"
+                ))),
             }
         };
         let levels = spread(&self.levels, "levels")?;
@@ -92,7 +100,9 @@ impl CrossingOptions {
                 Direction::Both => (r.abs() > l.abs(), "in magnitude at most"),
             };
             if bad {
-                return Err(invalid(format!("crossings: channel {ch}: the release ({r}) must be {rule} the level ({l})")));
+                return Err(invalid(format!(
+                    "crossings: channel {ch}: the release ({r}) must be {rule} the level ({l})"
+                )));
             }
         }
         let side = |sign: f32, magnitude: bool| {
@@ -211,7 +221,13 @@ impl CrossingTracker {
             } else if st.on {
                 st.on = false;
                 if at - st.onset >= self.min_duration {
-                    self.events.push(CrossingEvent { channel: ch, onset: st.onset, offset: Some(at), peak_sample: st.peak_at, peak_value: sign * st.peak });
+                    self.events.push(CrossingEvent {
+                        channel: ch,
+                        onset: st.onset,
+                        offset: Some(at),
+                        peak_sample: st.peak_at,
+                        peak_value: sign * st.peak,
+                    });
                     st.ready_at = at + self.refractory;
                 }
             }
@@ -240,7 +256,10 @@ impl CrossingTracker {
                     }
                 }
                 stretches.clear();
-                let bounds: Vec<u32> = std::iter::once(scan.start as u32).chain(crossings.iter().map(|c| c.0)).chain(std::iter::once(scan.end as u32)).collect();
+                let bounds: Vec<u32> = std::iter::once(scan.start as u32)
+                    .chain(crossings.iter().map(|c| c.0))
+                    .chain(std::iter::once(scan.end as u32))
+                    .collect();
                 for w in bounds.windows(2) {
                     let mut best = (-3.0e38f32, w[0]);
                     for t in w[0]..w[1] {
@@ -266,7 +285,9 @@ impl CrossingTracker {
     /// the events still open).
     pub fn take_events(&mut self) -> Vec<CrossingEvent> {
         let mut events = std::mem::take(&mut self.events);
-        events.sort_by(|a, b| (a.onset, a.channel).cmp(&(b.onset, b.channel)).then(a.peak_value.total_cmp(&b.peak_value)));
+        events.sort_by(|a, b| {
+            (a.onset, a.channel).cmp(&(b.onset, b.channel)).then(a.peak_value.total_cmp(&b.peak_value))
+        });
         events
     }
 
@@ -275,17 +296,30 @@ impl CrossingTracker {
         for side in &self.sides {
             for (ch, st) in side.state.iter().enumerate() {
                 if st.on {
-                    self.events.push(CrossingEvent { channel: ch, onset: st.onset, offset: None, peak_sample: st.peak_at, peak_value: side.sign * st.peak });
+                    self.events.push(CrossingEvent {
+                        channel: ch,
+                        onset: st.onset,
+                        offset: None,
+                        peak_sample: st.peak_at,
+                        peak_value: side.sign * st.peak,
+                    });
                 }
             }
         }
-        self.events.sort_by(|a, b| (a.onset, a.channel).cmp(&(b.onset, b.channel)).then(a.peak_value.total_cmp(&b.peak_value)));
+        self.events.sort_by(|a, b| {
+            (a.onset, a.channel).cmp(&(b.onset, b.channel)).then(a.peak_value.total_cmp(&b.peak_value))
+        });
         self.events
     }
 }
 
 /// Threshold-crossing events of every channel of a `[channels, samples]` buffer in memory.
-pub fn detect_crossings(rows: &[f32], channels: usize, samples: usize, options: &CrossingOptions) -> OpsResult<Vec<CrossingEvent>> {
+pub fn detect_crossings(
+    rows: &[f32],
+    channels: usize,
+    samples: usize,
+    options: &CrossingOptions,
+) -> OpsResult<Vec<CrossingEvent>> {
     if rows.len() != channels * samples {
         return Err(invalid(format!("crossings: {} values for {channels} × {samples}", rows.len())));
     }
@@ -383,7 +417,15 @@ mod tests {
 
     #[test]
     fn bad_options_are_refused() {
-        assert!(detect_crossings(&[0.0; 4], 2, 2, &CrossingOptions { levels: vec![1.0, 2.0, 3.0], ..CrossingOptions::new(0.0) }).is_err());
+        assert!(
+            detect_crossings(
+                &[0.0; 4],
+                2,
+                2,
+                &CrossingOptions { levels: vec![1.0, 2.0, 3.0], ..CrossingOptions::new(0.0) }
+            )
+            .is_err()
+        );
         let mut o = CrossingOptions::new(5.0);
         o.releases = vec![6.0];
         assert!(detect_crossings(&[0.0; 4], 2, 2, &o).is_err(), "a rising release above the level");

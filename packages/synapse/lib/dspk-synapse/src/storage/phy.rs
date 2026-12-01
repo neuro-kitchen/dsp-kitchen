@@ -5,14 +5,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use dspk_core::{DspError, DspResult};
 use crate::io::phy::{ClusterId, ClusterTables, PhyFolder, PhyParams};
 use crate::io::probe::SensorLayout;
 use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
+use dspk_core::{DspError, DspResult};
 
 use crate::core::{
-    dense_waveform, pack_templates, unpack_template, RecordingMeta, SortedUnit, SortingOutput,
-    UnitQualityLabel, WaveformTemplate,
+    RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, dense_waveform, pack_templates,
+    unpack_template,
 };
 use crate::metrics::QualityCriteria;
 use crate::sorting::similarity::compute_template_similarity_matrix;
@@ -21,8 +21,17 @@ use crate::sorting::similarity::compute_template_similarity_matrix;
 const SIMILARITY_MAX_LAG: usize = 5;
 
 /// `cluster_info.tsv` columns written for a [`SortingOutput`].
-const INFO_COLUMNS: [&str; 9] =
-    ["cluster_id", "ch", "firing_rate", "snr", "isi_viol", "presence_ratio", "amplitude_cutoff", "composite_score", "group"];
+const INFO_COLUMNS: [&str; 9] = [
+    "cluster_id",
+    "ch",
+    "firing_rate",
+    "snr",
+    "isi_viol",
+    "presence_ratio",
+    "amplitude_cutoff",
+    "composite_score",
+    "group",
+];
 
 /// Computes `similar_templates` from the templates when the folder has none.
 pub fn fill_similarity(folder: &mut PhyFolder) {
@@ -42,7 +51,12 @@ pub fn from_sorting_output(so: &SortingOutput) -> PhyFolder {
     let (spike_times, clusters, amplitudes, locations) = so.flattened_spikes();
     let spike_clusters: Vec<ClusterId> = clusters.iter().map(|&c| c.max(0) as ClusterId).collect();
     let channels = so.probe.as_ref().map(|p| p.total_channels()).unwrap_or_else(|| {
-        so.units.iter().filter_map(|u| u.template.as_ref()).flat_map(|t| t.channel_ids.iter().copied()).max().map_or(0, |c| c + 1)
+        so.units
+            .iter()
+            .filter_map(|u| u.template.as_ref())
+            .flat_map(|t| t.channel_ids.iter().copied())
+            .max()
+            .map_or(0, |c| c + 1)
     });
     let (templates, templates_std, templates_se) = match pack_templates(
         so.units.iter().map(|u| (u.unit_id, u.template.as_ref())),
@@ -202,8 +216,12 @@ pub fn to_sorting_output(folder: &PhyFolder) -> SortingOutput {
         })
         .collect();
 
-    let probe =
-        SensorLayout::from_channel_arrays("phy_probe", &folder.channel_map, &folder.channel_positions, &folder.channel_shanks);
+    let probe = SensorLayout::from_channel_arrays(
+        "phy_probe",
+        &folder.channel_map,
+        &folder.channel_positions,
+        &folder.channel_shanks,
+    );
 
     let recording_meta = RecordingMeta {
         dat_path: folder.params.dat_path.clone(),
@@ -260,8 +278,8 @@ pub fn load_spikes(path: &Path) -> DspResult<PhyFolder> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_io::container::npy::write_npy;
     use crate::io::probe::{Position3D, SensorSite};
+    use dspk_io::container::npy::write_npy;
     use std::path::PathBuf;
 
     fn scratch(name: &str) -> PathBuf {
@@ -315,10 +333,24 @@ mod tests {
             SensorSite::new(0, Position3D::new(0.0, 0.0, 0.0), 0),
             SensorSite::new(1, Position3D::new(0.0, 20.0, 0.0), 0),
         ];
-        let orig = SortingOutput::new("test_sorter", 30_000.0, 10_000, Some(SensorLayout::new("2ch", contacts)), vec![unit], None);
+        let orig = SortingOutput::new(
+            "test_sorter",
+            30_000.0,
+            10_000,
+            Some(SensorLayout::new("2ch", contacts)),
+            vec![unit],
+            None,
+        );
 
         save_phy_folder(&orig, &dir).unwrap();
-        for f in ["spike_times.npy", "spike_clusters.npy", "templates.npy", "params.py", "cluster_info.tsv", "cluster_group.tsv"] {
+        for f in [
+            "spike_times.npy",
+            "spike_clusters.npy",
+            "templates.npy",
+            "params.py",
+            "cluster_info.tsv",
+            "cluster_group.tsv",
+        ] {
             assert!(dir.join(f).exists(), "{f}");
         }
         let loaded = load_phy_folder(&dir).unwrap();

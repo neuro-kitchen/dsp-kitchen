@@ -6,10 +6,10 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::{element_position, LaunchGeometry};
+use dspk_core::compute::{LaunchGeometry, element_position};
 use dspk_ops::core::buffer;
-use dspk_synapse::features::NO_CHANNEL;
 use dspk_synapse::features::ChannelNeighbourhoods;
+use dspk_synapse::features::NO_CHANNEL;
 
 /// One unit per element `(j, s, k)` of `out` (`[events, width, max_neighbours]`): sample
 /// `ev_samples[j] − n_before + s` of the `k`-th neighbourhood channel of `ev_channels[j]` (`table`,
@@ -92,7 +92,9 @@ impl PeakWaveforms {
             return;
         }
         assert!(
-            samples.iter().all(|&t| t as usize >= self.n_before && t as usize + self.width - self.n_before <= n_samples),
+            samples
+                .iter()
+                .all(|&t| t as usize >= self.n_before && t as usize + self.width - self.n_before <= n_samples),
             "waveform windows must lie inside the trace"
         );
         let total = n * self.row_len();

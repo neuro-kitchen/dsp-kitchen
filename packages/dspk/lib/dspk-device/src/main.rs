@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use clap::Parser;
-use dspk_device::{serve, DeviceConfig, LiveDevice, DEFAULT_PORT};
+use dspk_device::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
 use dspk_io::live::GeneratorParams;
 
 #[derive(Parser)]
@@ -46,8 +46,17 @@ async fn main() -> anyhow::Result<()> {
     let config = match (&args.config, args.generator) {
         (Some(path), _) => DeviceConfig::from_file(path)?,
         (None, true) => {
-            let params = GeneratorParams { channels: args.channels, sample_rate_hz: args.rate, seed: args.seed, ..Default::default() };
-            DeviceConfig::generator(args.data.clone(), args.listen.unwrap_or(SocketAddr::from(([127, 0, 0, 1], DEFAULT_PORT))), params)
+            let params = GeneratorParams {
+                channels: args.channels,
+                sample_rate_hz: args.rate,
+                seed: args.seed,
+                ..Default::default()
+            };
+            DeviceConfig::generator(
+                args.data.clone(),
+                args.listen.unwrap_or(SocketAddr::from(([127, 0, 0, 1], DEFAULT_PORT))),
+                params,
+            )
         }
         (None, false) => anyhow::bail!("give --config device.toml, or --generator"),
     };

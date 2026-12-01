@@ -108,7 +108,9 @@ impl SortingData {
     /// The sorting `name` from its files, read whole into memory (`files`: path inside the
     /// `.sorting.zarr` folder, bytes): what a browser page picked.
     pub fn load_files(name: &str, files: Vec<(String, Vec<u8>)>) -> DspResult<Self> {
-        let sources = files.into_iter().map(|(path, bytes)| (path, Arc::new(dspk_io::MemoryBytes(bytes)) as Arc<dyn dspk_io::ByteSource>));
+        let sources = files
+            .into_iter()
+            .map(|(path, bytes)| (path, Arc::new(dspk_io::MemoryBytes(bytes)) as Arc<dyn dspk_io::ByteSource>));
         let store: Arc<dyn zarrs::storage::ReadableStorageTraits> = Arc::new(dspk_io::ByteSourceStore::new(sources));
         Self::load_store(&store, name)
     }
@@ -129,7 +131,9 @@ impl SortingData {
             .enumerate()
             .map(|(i, u)| {
                 let (extent, template) = match &store.templates_mean {
-                    Some(t) if t.shape.len() == 3 && i < t.shape[0] => template_extent(&t.data, t.shape[1], t.shape[2], i, u.primary_channel),
+                    Some(t) if t.shape.len() == 3 && i < t.shape[0] => {
+                        template_extent(&t.data, t.shape[1], t.shape[2], i, u.primary_channel)
+                    }
                     _ => (Extent { before: half, after: half, channels: vec![u.primary_channel] }, Vec::new()),
                 };
                 let row = store.templates_mean.as_ref().filter(|t| t.shape.len() == 3 && i < t.shape[0]).map(|_| i);
@@ -140,8 +144,15 @@ impl SortingData {
         let mut order: Vec<usize> = (0..store.spike_times.len()).collect();
         order.sort_by_key(|&i| store.spike_times[i]);
         let times = order.iter().map(|&i| store.spike_times[i]).collect();
-        let unit_of = order.iter().map(|&i| by_id.get(&store.spike_clusters.get(i).copied().unwrap_or(-1)).map(|&u| u as u32)).collect();
-        let amplitudes = if store.amplitudes.len() == store.spike_times.len() { order.iter().map(|&i| store.amplitudes[i]).collect() } else { Vec::new() };
+        let unit_of = order
+            .iter()
+            .map(|&i| by_id.get(&store.spike_clusters.get(i).copied().unwrap_or(-1)).map(|&u| u as u32))
+            .collect();
+        let amplitudes = if store.amplitudes.len() == store.spike_times.len() {
+            order.iter().map(|&i| store.amplitudes[i]).collect()
+        } else {
+            Vec::new()
+        };
         let channels = store.templates_mean.as_ref().and_then(|t| t.shape.get(1).copied());
         let path = path.to_path_buf();
         let sorter = m.sorter_name.clone();
@@ -154,8 +165,24 @@ impl SortingData {
                 positions[site.channel_id] = Some((site.position.x_um, site.position.y_um));
             }
         }
-        let templates = store.templates_mean.filter(|t| t.shape.len() == 3).map(|t| Arc::new(Templates { channels: t.shape[1], samples: t.shape[2], data: t.data }));
-        let mut s = Self { path, sorter, sample_rate: rate, times, unit_of, amplitudes, units, by_id, channels, by_unit: Vec::new(), positions, templates };
+        let templates = store
+            .templates_mean
+            .filter(|t| t.shape.len() == 3)
+            .map(|t| Arc::new(Templates { channels: t.shape[1], samples: t.shape[2], data: t.data }));
+        let mut s = Self {
+            path,
+            sorter,
+            sample_rate: rate,
+            times,
+            unit_of,
+            amplitudes,
+            units,
+            by_id,
+            channels,
+            by_unit: Vec::new(),
+            positions,
+            templates,
+        };
         s.index_units();
         s
     }
@@ -200,12 +227,21 @@ impl SortingData {
         let (mut sx, mut sy, mut sw) = (0.0f32, 0.0f32, 0.0f32);
         for (k, &c) in unit.extent.channels.iter().enumerate() {
             let Some((x, y)) = self.positions.get(c).copied().flatten() else { continue };
-            let w = unit.template.get(k).map_or(1.0, |r| r.iter().copied().fold(f32::NEG_INFINITY, f32::max) - r.iter().copied().fold(f32::INFINITY, f32::min)).max(0.0);
+            let w = unit
+                .template
+                .get(k)
+                .map_or(1.0, |r| {
+                    r.iter().copied().fold(f32::NEG_INFINITY, f32::max)
+                        - r.iter().copied().fold(f32::INFINITY, f32::min)
+                })
+                .max(0.0);
             sx += x * w;
             sy += y * w;
             sw += w;
         }
-        (sw > 0.0).then(|| (sx / sw, sy / sw)).or_else(|| self.positions.get(unit.info.primary_channel).copied().flatten())
+        (sw > 0.0)
+            .then(|| (sx / sw, sy / sw))
+            .or_else(|| self.positions.get(unit.info.primary_channel).copied().flatten())
     }
 
     /// `kilosort4 · 287 units · 133 544 spikes`
@@ -255,12 +291,18 @@ fn template_extent(data: &[f32], channels: usize, samples: usize, u: usize, prim
     let mut by_ptp: Vec<(usize, f32)> = (0..channels).map(|c| (c, ptp(c))).filter(|(_, p)| p.is_finite()).collect();
     by_ptp.sort_by(|a, b| b.1.total_cmp(&a.1));
     let largest = by_ptp.first().map_or(0.0, |&(_, p)| p);
-    let mut picked: Vec<usize> = by_ptp.iter().take_while(|&&(_, p)| p >= EXTENT_CHANNEL_FRACTION * largest).take(EXTENT_MAX_CHANNELS).map(|&(c, _)| c).collect();
+    let mut picked: Vec<usize> = by_ptp
+        .iter()
+        .take_while(|&&(_, p)| p >= EXTENT_CHANNEL_FRACTION * largest)
+        .take(EXTENT_MAX_CHANNELS)
+        .map(|&(c, _)| c)
+        .collect();
     let primary = if primary < channels { primary } else { picked.first().copied().unwrap_or(0) };
     if !picked.contains(&primary) {
         picked.insert(0, primary);
     }
-    let peak = row(primary).iter().enumerate().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).map_or(samples / 2, |(i, _)| i);
+    let peak =
+        row(primary).iter().enumerate().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).map_or(samples / 2, |(i, _)| i);
     let template = picked.iter().map(|&c| row(c).to_vec()).collect();
     (Extent { before: peak as u64, after: (samples - peak) as u64, channels: picked }, template)
 }
@@ -268,7 +310,11 @@ fn template_extent(data: &[f32], channels: usize, samples: usize, u: usize, prim
 /// Counts of inter-spike intervals of sorted `times` (samples at `rate` Hz) in bins of `bin_ms`
 /// from 0 to `max_ms` (dspk-synapse's `compute_isi_histogram`).
 pub fn compute_isi_histogram(times: &[u64], rate: f64, max_ms: f64, bin_ms: f64) -> Vec<u32> {
-    crate::metrics::firing::compute_isi_histogram(times, rate, bin_ms, max_ms).1.into_iter().map(|c| c.min(u32::MAX as u64) as u32).collect()
+    crate::metrics::firing::compute_isi_histogram(times, rate, bin_ms, max_ms)
+        .1
+        .into_iter()
+        .map(|c| c.min(u32::MAX as u64) as u32)
+        .collect()
 }
 
 /// Autocorrelogram of sorted `times`: counts of lags in `[-half_ms, half_ms]` in bins of `bin_ms`
@@ -317,7 +363,8 @@ pub fn compare(a: &SortingData, b: &SortingData, tolerance_ms: f64) -> Vec<(usiz
             *slot = (ub, score);
         }
     }
-    let mut out: Vec<(usize, usize, f32)> = a.alive().filter_map(|u| best.get(&(u as u32)).map(|&(v, sc)| (u, v as usize, sc))).collect();
+    let mut out: Vec<(usize, usize, f32)> =
+        a.alive().filter_map(|u| best.get(&(u as u32)).map(|&(v, sc)| (u, v as usize, sc))).collect();
     out.sort_by(|x, y| y.2.total_cmp(&x.2));
     out
 }
@@ -362,7 +409,20 @@ pub mod testing {
             })
             .collect();
         let by_id = units.iter().enumerate().map(|(i, u)| (u.info.unit_id as i32, i)).collect();
-        let mut s = SortingData { path: "/x.sorting.zarr".into(), sorter: "test".into(), sample_rate: 1000.0, times, unit_of, amplitudes: Vec::new(), units, by_id, channels: None, by_unit: Vec::new(), positions: Vec::new(), templates: None };
+        let mut s = SortingData {
+            path: "/x.sorting.zarr".into(),
+            sorter: "test".into(),
+            sample_rate: 1000.0,
+            times,
+            unit_of,
+            amplitudes: Vec::new(),
+            units,
+            by_id,
+            channels: None,
+            by_unit: Vec::new(),
+            positions: Vec::new(),
+            templates: None,
+        };
         s.index_units();
         s
     }
@@ -381,7 +441,10 @@ mod tests {
         assert_eq!(s.mismatch(32, 30_000.0).as_deref(), Some("it was sorted on 91 channels, the recording has 32"));
         s.channels = Some(384);
         let why = s.mismatch(32, 24_414.0625).unwrap();
-        assert!(why.contains("30000 Hz, the recording is 24414 Hz") && why.contains("384 channels, the recording has 32"), "{why}");
+        assert!(
+            why.contains("30000 Hz, the recording is 24414 Hz") && why.contains("384 channels, the recording has 32"),
+            "{why}"
+        );
     }
 
     #[test]

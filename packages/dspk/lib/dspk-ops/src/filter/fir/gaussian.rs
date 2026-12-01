@@ -1,7 +1,7 @@
+use super::conv::execute_fir_centered;
+use crate::core::{DspFloat, EdgeMode, buffer, cast_f32};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use super::conv::execute_fir_centered;
-use crate::core::{buffer, cast_f32, DspFloat, EdgeMode};
 
 /// Edge handling of Gaussian smoothing, matching `scipy.ndimage.gaussian_filter1d` (`mode="reflect"`).
 pub const GAUSSIAN_DEFAULT_EDGE: EdgeMode = EdgeMode::Reflect;
@@ -30,9 +30,7 @@ pub fn gaussian_kernel_1d(sigma_samples: f32, truncate_sigma: f32) -> (Vec<f32>,
     }
     let inv_two_sigma2 = 1.0 / (2.0 * sigma * sigma);
     let r = radius as isize;
-    let mut taps: Vec<f32> = (-r..=r)
-        .map(|k| (-(k as f32).powi(2) * inv_two_sigma2).exp())
-        .collect();
+    let mut taps: Vec<f32> = (-r..=r).map(|k| (-(k as f32).powi(2) * inv_two_sigma2).exp()).collect();
     let sum: f32 = taps.iter().sum();
     if sum > 0.0 {
         for t in &mut taps {
@@ -53,12 +51,16 @@ pub fn gaussian_smooth_1d(signal: &[f32], sigma_samples: f32) -> Vec<f32> {
     let r = radius as isize;
     // scipy "reflect" (d c b a | a b c d | d c b a), one reflection deep, then held at the far end
     let reflect = |p: isize| -> usize {
-        let q = if p < 0 { -p - 1 } else if p >= n { 2 * n - 1 - p } else { p };
+        let q = if p < 0 {
+            -p - 1
+        } else if p >= n {
+            2 * n - 1 - p
+        } else {
+            p
+        };
         q.clamp(0, n - 1) as usize
     };
-    (0..n)
-        .map(|i| taps.iter().enumerate().map(|(k, &w)| signal[reflect(i + k as isize - r)] * w).sum())
-        .collect()
+    (0..n).map(|i| taps.iter().enumerate().map(|(k, &w)| signal[reflect(i + k as isize - r)] * w).sum()).collect()
 }
 
 /// Multi-channel zero-phase Gaussian smoothing on the device via [`execute_fir_centered`].

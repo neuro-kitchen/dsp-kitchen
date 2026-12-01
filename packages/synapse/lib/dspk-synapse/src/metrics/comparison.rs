@@ -9,8 +9,8 @@
 //!    two [`SortingOutput`]s, plus greedy best-match assignment (not Hungarian: a unit can lose a better global pairing) and per-unit
 //!    Accuracy, Precision, Recall, False Positive Rate, and False Negative Rate.
 
-use serde::{Deserialize, Serialize};
 use crate::core::SortingOutput;
+use serde::{Deserialize, Serialize};
 
 /// Pairwise comparison metrics between a reference spike train $A$ and a tested spike train $B$.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -70,11 +70,7 @@ pub struct SortingComparison {
 
 /// Matches two spike trains (`train_a` and `train_b`, in sample indices) within `+-tolerance_samples`
 /// using a 1-to-1 two-pointer algorithm and computes Agreement, Precision, Recall, FPR, and FNR.
-pub fn compare_spike_trains(
-    train_a: &[u64],
-    train_b: &[u64],
-    tolerance_samples: u64,
-) -> PairwiseTrainMatch {
+pub fn compare_spike_trains(train_a: &[u64], train_b: &[u64], tolerance_samples: u64) -> PairwiseTrainMatch {
     let mut a = train_a.to_vec();
     let mut b = train_b.to_vec();
     if !a.windows(2).all(|w| w[0] <= w[1]) {
@@ -125,21 +121,9 @@ pub fn compare_spike_trains(
     let fn_count = n_a.saturating_sub(matches);
     let fp_count = n_b.saturating_sub(matches);
     let union = (n_a + n_b).saturating_sub(matches);
-    let agreement = if union > 0 {
-        (matches as f32) / (union as f32)
-    } else {
-        0.0
-    };
-    let precision = if n_b > 0 {
-        (matches as f32) / (n_b as f32)
-    } else {
-        0.0
-    };
-    let recall = if n_a > 0 {
-        (matches as f32) / (n_a as f32)
-    } else {
-        0.0
-    };
+    let agreement = if union > 0 { (matches as f32) / (union as f32) } else { 0.0 };
+    let precision = if n_b > 0 { (matches as f32) / (n_b as f32) } else { 0.0 };
+    let recall = if n_a > 0 { (matches as f32) / (n_a as f32) } else { 0.0 };
 
     PairwiseTrainMatch {
         num_spikes_a: n_a,
@@ -184,11 +168,8 @@ pub fn compare_sortings(
     }
 
     // Greedy maximum-weight bipartite matching in descending order of agreement_score
-    pair_metrics.sort_by(|x, y| {
-        y.2.agreement_score
-            .partial_cmp(&x.2.agreement_score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    pair_metrics
+        .sort_by(|x, y| y.2.agreement_score.partial_cmp(&x.2.agreement_score).unwrap_or(std::cmp::Ordering::Equal));
 
     let mut used_a = vec![false; k_a];
     let mut used_b = vec![false; k_b];
@@ -201,20 +182,14 @@ pub fn compare_sortings(
         if !used_a[ia] && !used_b[ib] {
             used_a[ia] = true;
             used_b[ib] = true;
-            matched_units.push(UnitMatchSummary {
-                unit_id_a: unit_ids_a[ia],
-                unit_id_b: unit_ids_b[ib],
-                metrics: m,
-            });
+            matched_units.push(UnitMatchSummary { unit_id_a: unit_ids_a[ia], unit_id_b: unit_ids_b[ib], metrics: m });
         }
     }
 
     let mut well_detected_units_a = Vec::new();
     let mut missed_units_a = Vec::new();
     for (ia, &uid_a) in unit_ids_a.iter().enumerate() {
-        let best_score = (0..k_b)
-            .map(|ib| agreement_matrix[ia * k_b + ib])
-            .fold(0.0f32, f32::max);
+        let best_score = (0..k_b).map(|ib| agreement_matrix[ia * k_b + ib]).fold(0.0f32, f32::max);
         if best_score >= agreement_threshold {
             well_detected_units_a.push(uid_a);
         } else {
@@ -224,9 +199,7 @@ pub fn compare_sortings(
 
     let mut false_positive_units_b = Vec::new();
     for (ib, &uid_b) in unit_ids_b.iter().enumerate() {
-        let best_score = (0..k_a)
-            .map(|ia| agreement_matrix[ia * k_b + ib])
-            .fold(0.0f32, f32::max);
+        let best_score = (0..k_a).map(|ia| agreement_matrix[ia * k_b + ib]).fold(0.0f32, f32::max);
         if best_score < agreement_threshold {
             false_positive_units_b.push(uid_b);
         }
@@ -235,11 +208,7 @@ pub fn compare_sortings(
     let mean_matched_agreement = if matched_units.is_empty() {
         0.0
     } else {
-        matched_units
-            .iter()
-            .map(|u| u.metrics.agreement_score)
-            .sum::<f32>()
-            / (matched_units.len() as f32)
+        matched_units.iter().map(|u| u.metrics.agreement_score).sum::<f32>() / (matched_units.len() as f32)
     };
 
     SortingComparison {

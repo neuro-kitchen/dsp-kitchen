@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand};
 use dspk_pipeline::PipelineSpec;
 
-use crate::style::{paint, DIM, OK, VALUE};
+use crate::style::{DIM, OK, VALUE, paint};
 
 #[derive(Args, Debug)]
 pub struct SpecArgs {
@@ -37,8 +37,16 @@ pub fn run(args: &SpecArgs) -> anyhow::Result<()> {
             }
             if !quiet {
                 println!("{}", spec.to_json());
-                let names: Vec<&str> = std::iter::once(chain.read.0).chain(chain.stages.iter().map(|(id, _)| *id)).chain([chain.write.0]).collect();
-                anstream::eprintln!("{} {}  {}", paint(OK, "✓"), paint(VALUE, path.display()), paint(DIM, names.join(" → ")));
+                let names: Vec<&str> = std::iter::once(chain.read.0)
+                    .chain(chain.stages.iter().map(|(id, _)| *id))
+                    .chain([chain.write.0])
+                    .collect();
+                anstream::eprintln!(
+                    "{} {}  {}",
+                    paint(OK, "✓"),
+                    paint(VALUE, path.display()),
+                    paint(DIM, names.join(" → "))
+                );
             }
         }
         SpecCommand::Schema => println!("{}", PipelineSpec::json_schema()),

@@ -16,13 +16,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use futures_util::StreamExt as _;
 use prost::Message as _;
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast as _;
+use wasm_bindgen::closure::Closure;
 
 use crate::error::{StreamError, StreamResult};
 use crate::pair::{ClientPairing, PairReply, WebHello, WebWelcome};
 use crate::protocol::wire;
-use crate::remote::{lock, Link};
+use crate::remote::{Link, lock};
 
 type Answer = Result<wire::Response, String>;
 
@@ -130,7 +130,9 @@ impl Link for WebLink {
     /// may not wait, and a build without threads has no workers).
     fn request(&self, kind: wire::request::Kind) -> StreamResult<wire::response::Kind> {
         if cfg!(not(target_feature = "atomics")) {
-            return Err(StreamError::protocol("a recording on the server is read from a worker: this build of the page has none"));
+            return Err(StreamError::protocol(
+                "a recording on the server is read from a worker: this build of the page has none",
+            ));
         }
         let slot = Arc::new(Slot::default());
         self.send(kind, Waiter::Worker(slot.clone()))?;
@@ -145,7 +147,11 @@ impl Link for WebLink {
 
     fn spawn(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> StreamResult<()> {
         #[cfg(target_feature = "atomics")]
-        return wasm_thread::Builder::new().name(name.into()).spawn(work).map(|_| ()).map_err(|e| StreamError::protocol(format!("no web worker: {e}")));
+        return wasm_thread::Builder::new()
+            .name(name.into())
+            .spawn(work)
+            .map(|_| ())
+            .map_err(|e| StreamError::protocol(format!("no web worker: {e}")));
         #[cfg(not(target_feature = "atomics"))]
         {
             let _ = (name, work);
@@ -182,7 +188,10 @@ pub async fn connect(url: &str, hello: Hello) -> StreamResult<(Arc<WebLink>, Opt
             let id = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
             let waiting = lock(&link.pending).remove(&id);
             if let Some(waiting) = waiting {
-                waiting.deliver(wire::Response::decode(&bytes[4..]).map_err(|e| format!("the server's answer could not be read: {e}")));
+                waiting.deliver(
+                    wire::Response::decode(&bytes[4..])
+                        .map_err(|e| format!("the server's answer could not be read: {e}")),
+                );
             }
         }
     });
@@ -227,7 +236,10 @@ pub async fn connect(url: &str, hello: Hello) -> StreamResult<(Arc<WebLink>, Opt
             token = Some(pairing.finish(reply)?.token);
         }
     }
-    let welcome: WebWelcome = serde_json::from_str(&next_text().await.map_err(|_| StreamError::protocol("the server did not let the page in"))?).map_err(json)?;
+    let welcome: WebWelcome = serde_json::from_str(
+        &next_text().await.map_err(|_| StreamError::protocol("the server did not let the page in"))?,
+    )
+    .map_err(json)?;
 
     let (out, mut frames) = futures_channel::mpsc::unbounded::<Vec<u8>>();
     let link = Arc::new(WebLink { out, pending: Mutex::default(), next: AtomicU32::new(1), welcome });
@@ -254,19 +266,34 @@ fn js_error(e: wasm_bindgen::JsValue) -> StreamError {
 }
 
 /// Calls `object.name(args…)` and awaits the promise it returns.
-async fn call(object: &wasm_bindgen::JsValue, name: &str, args: &[wasm_bindgen::JsValue]) -> StreamResult<wasm_bindgen::JsValue> {
-    let f: js_sys::Function = js_sys::Reflect::get(object, &name.into()).map_err(js_error)?.dyn_into().map_err(|_| StreamError::protocol(format!("{name} is not a function")))?;
+async fn call(
+    object: &wasm_bindgen::JsValue,
+    name: &str,
+    args: &[wasm_bindgen::JsValue],
+) -> StreamResult<wasm_bindgen::JsValue> {
+    let f: js_sys::Function = js_sys::Reflect::get(object, &name.into())
+        .map_err(js_error)?
+        .dyn_into()
+        .map_err(|_| StreamError::protocol(format!("{name} is not a function")))?;
     let array = js_sys::Array::new();
     for a in args {
         array.push(a);
     }
-    let promise: js_sys::Promise = f.apply(object, &array).map_err(js_error)?.dyn_into().map_err(|_| StreamError::protocol(format!("{name} gave no promise")))?;
+    let promise: js_sys::Promise = f
+        .apply(object, &array)
+        .map_err(js_error)?
+        .dyn_into()
+        .map_err(|_| StreamError::protocol(format!("{name} gave no promise")))?;
     wasm_bindgen_futures::JsFuture::from(promise).await.map_err(js_error)
 }
 
 fn console_log(text: &str) {
     let console = web_sys::window().and_then(|w| js_sys::Reflect::get(&w, &"console".into()).ok());
-    if let Some(f) = console.as_ref().and_then(|c| js_sys::Reflect::get(c, &"log".into()).ok()).and_then(|f| f.dyn_into::<js_sys::Function>().ok()) {
+    if let Some(f) = console
+        .as_ref()
+        .and_then(|c| js_sys::Reflect::get(c, &"log".into()).ok())
+        .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+    {
         let _ = f.call1(console.as_ref().unwrap_or(&wasm_bindgen::JsValue::NULL), &text.into());
     }
 }
@@ -274,8 +301,14 @@ fn console_log(text: &str) {
 /// Connects the best way the browser and the network allow: WebTransport when the server offers
 /// it (`info`, from `dspk-serve.json`) and the loader has its shim (`window.dspkTransport`), else
 /// the WebSocket at `ws_url`. Returns the connection, and the new token when the page paired.
-pub async fn connect_best(ws_url: &str, info: Option<&crate::pair::ServeInfo>, hello: Hello) -> StreamResult<(Arc<WebLink>, Option<String>)> {
-    let shim = web_sys::window().and_then(|w| js_sys::Reflect::get(&w, &"dspkTransport".into()).ok()).filter(|t| !t.is_undefined());
+pub async fn connect_best(
+    ws_url: &str,
+    info: Option<&crate::pair::ServeInfo>,
+    hello: Hello,
+) -> StreamResult<(Arc<WebLink>, Option<String>)> {
+    let shim = web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &"dspkTransport".into()).ok())
+        .filter(|t| !t.is_undefined());
     if let (Some(shim), Some(port)) = (shim, info.and_then(|i| i.webtransport_port)) {
         let location = web_sys::window().map(|w| w.location());
         let host = location.and_then(|l| l.hostname().ok()).unwrap_or_else(|| "127.0.0.1".into());
@@ -291,7 +324,10 @@ pub async fn connect_best(ws_url: &str, info: Option<&crate::pair::ServeInfo>, h
     connect(ws_url, hello).await
 }
 
-async fn over_webtransport(session: wasm_bindgen::JsValue, hello: Hello) -> StreamResult<(Arc<WebLink>, Option<String>)> {
+async fn over_webtransport(
+    session: wasm_bindgen::JsValue,
+    hello: Hello,
+) -> StreamResult<(Arc<WebLink>, Option<String>)> {
     let control = js_sys::Reflect::get(&session, &"control".into()).map_err(js_error)?;
     let send = |text: String| {
         let control = control.clone();
@@ -299,7 +335,12 @@ async fn over_webtransport(session: wasm_bindgen::JsValue, hello: Hello) -> Stre
     };
     let next = || {
         let control = control.clone();
-        async move { call(&control, "next", &[]).await?.as_string().ok_or_else(|| StreamError::protocol("the server closed the connection")) }
+        async move {
+            call(&control, "next", &[])
+                .await?
+                .as_string()
+                .ok_or_else(|| StreamError::protocol("the server closed the connection"))
+        }
     };
     let json = |e: serde_json::Error| StreamError::protocol(e.to_string());
     let mut token = None;
@@ -315,7 +356,9 @@ async fn over_webtransport(session: wasm_bindgen::JsValue, hello: Hello) -> Stre
             token = Some(pairing.finish(reply)?.token);
         }
     }
-    let welcome: WebWelcome = serde_json::from_str(&next().await.map_err(|_| StreamError::protocol("the server did not let the page in"))?).map_err(json)?;
+    let welcome: WebWelcome =
+        serde_json::from_str(&next().await.map_err(|_| StreamError::protocol("the server did not let the page in"))?)
+            .map_err(json)?;
     let (out, mut frames) = futures_channel::mpsc::unbounded::<Vec<u8>>();
     let link = Arc::new(WebLink { out, pending: Mutex::default(), next: AtomicU32::new(1), welcome });
     // Each frame (4-byte id, then the request) on a stream of its own, answered in any order
@@ -332,7 +375,8 @@ async fn over_webtransport(session: wasm_bindgen::JsValue, hello: Hello) -> Stre
                 let copy = js_sys::Uint8Array::new_with_length((frame.len() - 4) as u32);
                 copy.copy_from(&frame[4..]);
                 let answer = match call(&session, "request", &[copy.into()]).await {
-                    Ok(reply) => wire::Response::decode(js_sys::Uint8Array::new(&reply).to_vec().as_slice()).map_err(|e| format!("the server's answer could not be read: {e}")),
+                    Ok(reply) => wire::Response::decode(js_sys::Uint8Array::new(&reply).to_vec().as_slice())
+                        .map_err(|e| format!("the server's answer could not be read: {e}")),
                     Err(e) => {
                         console_log(&format!("dspk: a WebTransport request failed: {e}"));
                         Err(e.to_string())

@@ -5,8 +5,8 @@ use std::path::Path;
 use dspk_core::{DspResult, RecordingSource};
 
 use super::{is_wav_name, open_wav};
-use crate::core::sources::{require_main, single_source, SourceEntry};
 use crate::core::Format;
+use crate::core::sources::{SourceEntry, require_main, single_source};
 
 pub struct Wav;
 

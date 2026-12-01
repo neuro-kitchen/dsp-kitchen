@@ -46,7 +46,14 @@ fn refractory<'py>(py: Python<'py>, (s, refractory): (RefractoryStats, bool)) ->
 /// (`isi_violations_ratio`), `rate_pct`, `per_second`, `firing_rate_hz`, `spikes`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn isi_violations<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample_rate: f64, threshold_ms: f64, min_isi_ms: f64) -> PyResult<Dict<'py>> {
+pub fn isi_violations<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    total_samples: u64,
+    sample_rate: f64,
+    threshold_ms: f64,
+    min_isi_ms: f64,
+) -> PyResult<Dict<'py>> {
     let r = m::compute_isi_violations(train.as_slice()?, total_samples, sample_rate, threshold_ms, min_isi_ms);
     let out = PyDict::new(py);
     out.set_item("violations", r.violation_count)?;
@@ -61,7 +68,13 @@ pub fn isi_violations<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, to
 /// Inter-spike-interval histogram: `(bin_edges_ms, counts)` over `[0, max_ms]` in `bin_ms` bins.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn isi_histogram<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, sample_rate: f64, bin_ms: f64, max_ms: f64) -> PyResult<Dict<'py>> {
+pub fn isi_histogram<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    sample_rate: f64,
+    bin_ms: f64,
+    max_ms: f64,
+) -> PyResult<Dict<'py>> {
     let (edges, counts) = m::compute_isi_histogram(train.as_slice()?, sample_rate, bin_ms, max_ms);
     let out = PyDict::new(py);
     out.set_item("bin_ms", edges.into_pyarray(py))?;
@@ -72,7 +85,13 @@ pub fn isi_histogram<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, sam
 /// Fraction of `bin_s` bins where the unit fires more than `mean_rate_ratio` × its mean rate.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn presence_ratio(train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample_rate: f64, bin_s: f64, mean_rate_ratio: f64) -> PyResult<f64> {
+pub fn presence_ratio(
+    train: PyReadonlyArray1<'_, u64>,
+    total_samples: u64,
+    sample_rate: f64,
+    bin_s: f64,
+    mean_rate_ratio: f64,
+) -> PyResult<f64> {
     Ok(m::compute_presence_ratio(train.as_slice()?, total_samples, sample_rate, bin_s, mean_rate_ratio))
 }
 
@@ -80,8 +99,16 @@ pub fn presence_ratio(train: PyReadonlyArray1<'_, u64>, total_samples: u64, samp
 /// (NaN with too few spikes).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn amplitude_cutoff(amplitudes: PyReadonlyArray1<'_, f32>, bins: usize, smoothing_bins: f64, min_ratio: f64) -> PyResult<f64> {
-    Ok(m::compute_amplitude_cutoff(amplitudes.as_slice()?, &m::AmplitudeCutoffOptions { num_bins: bins, smoothing_bins, min_ratio }))
+pub fn amplitude_cutoff(
+    amplitudes: PyReadonlyArray1<'_, f32>,
+    bins: usize,
+    smoothing_bins: f64,
+    min_ratio: f64,
+) -> PyResult<f64> {
+    Ok(m::compute_amplitude_cutoff(
+        amplitudes.as_slice()?,
+        &m::AmplitudeCutoffOptions { num_bins: bins, smoothing_bins, min_ratio },
+    ))
 }
 
 /// Spike pairs (not only consecutive ones) at most `refractory_samples` apart.
@@ -94,7 +121,13 @@ pub fn refractory_violations(train: PyReadonlyArray1<'_, u64>, refractory_sample
 /// Refractory-period contamination (Llobet et al. 2022).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn llobet_contamination(train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample_rate: f64, refractory_ms: f64, censored_ms: f64) -> PyResult<f64> {
+pub fn llobet_contamination(
+    train: PyReadonlyArray1<'_, u64>,
+    total_samples: u64,
+    sample_rate: f64,
+    refractory_ms: f64,
+    censored_ms: f64,
+) -> PyResult<f64> {
     Ok(m::compute_llobet_contamination(train.as_slice()?, total_samples, sample_rate, refractory_ms, censored_ms))
 }
 
@@ -146,41 +179,104 @@ pub fn isolation_distance(features_: PyReadonlyArray2<'_, f32>, labels: Vec<usiz
 /// Auto-correlogram (zero lag excluded): `lags_ms`, `counts`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn autocorrelogram<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, sample_rate: f64, bin_ms: f32, window_ms: f32) -> PyResult<Dict<'py>> {
+pub fn autocorrelogram<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    sample_rate: f64,
+    bin_ms: f32,
+    window_ms: f32,
+) -> PyResult<Dict<'py>> {
     correlogram(py, m::compute_autocorrelogram(&sorted(train.as_slice()?), sample_rate, bin_ms, window_ms))
 }
 
 /// Cross-correlogram of `b` around `a` (lags `t_b − t_a`): `lags_ms`, `counts`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn crosscorrelogram<'py>(py: Python<'py>, a: PyReadonlyArray1<'_, u64>, b: PyReadonlyArray1<'_, u64>, sample_rate: f64, bin_ms: f32, window_ms: f32) -> PyResult<Dict<'py>> {
-    correlogram(py, m::compute_crosscorrelogram(&sorted(a.as_slice()?), &sorted(b.as_slice()?), sample_rate, bin_ms, window_ms))
+pub fn crosscorrelogram<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArray1<'_, u64>,
+    b: PyReadonlyArray1<'_, u64>,
+    sample_rate: f64,
+    bin_ms: f32,
+    window_ms: f32,
+) -> PyResult<Dict<'py>> {
+    correlogram(
+        py,
+        m::compute_crosscorrelogram(&sorted(a.as_slice()?), &sorted(b.as_slice()?), sample_rate, bin_ms, window_ms),
+    )
 }
 
 fn refractory_options(bin_ms: f32, window_ms: f32, ratio: f64, probability: f64) -> RefractoryOptions {
-    RefractoryOptions { bin_ms, window_ms, acg_ratio: ratio, acg_probability: probability, ccg_ratio: ratio, ccg_probability: probability, ..Default::default() }
+    RefractoryOptions {
+        bin_ms,
+        window_ms,
+        acg_ratio: ratio,
+        acg_probability: probability,
+        ccg_ratio: ratio,
+        ccg_probability: probability,
+        ..Default::default()
+    }
 }
 
 /// Whether a unit's auto-correlogram looks refractory (Kilosort4's test): `ratio`,
 /// `probability`, `baseline`, `refractory`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn acg_refractory<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, sample_rate: f64, bin_ms: f32, window_ms: f32, ratio: f64, probability: f64) -> PyResult<Dict<'py>> {
-    refractory(py, m::compute_acg_refractory(&sorted(train.as_slice()?), sample_rate, &refractory_options(bin_ms, window_ms, ratio, probability)))
+pub fn acg_refractory<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    sample_rate: f64,
+    bin_ms: f32,
+    window_ms: f32,
+    ratio: f64,
+    probability: f64,
+) -> PyResult<Dict<'py>> {
+    refractory(
+        py,
+        m::compute_acg_refractory(
+            &sorted(train.as_slice()?),
+            sample_rate,
+            &refractory_options(bin_ms, window_ms, ratio, probability),
+        ),
+    )
 }
 
 /// Whether two units' cross-correlogram looks refractory (they are likely one unit): as
 /// [`acg_refractory`].
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn ccg_refractory<'py>(py: Python<'py>, a: PyReadonlyArray1<'_, u64>, b: PyReadonlyArray1<'_, u64>, sample_rate: f64, bin_ms: f32, window_ms: f32, ratio: f64, probability: f64) -> PyResult<Dict<'py>> {
-    refractory(py, m::compute_ccg_refractory(&sorted(a.as_slice()?), &sorted(b.as_slice()?), sample_rate, &refractory_options(bin_ms, window_ms, ratio, probability)))
+pub fn ccg_refractory<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArray1<'_, u64>,
+    b: PyReadonlyArray1<'_, u64>,
+    sample_rate: f64,
+    bin_ms: f32,
+    window_ms: f32,
+    ratio: f64,
+    probability: f64,
+) -> PyResult<Dict<'py>> {
+    refractory(
+        py,
+        m::compute_ccg_refractory(
+            &sorted(a.as_slice()?),
+            &sorted(b.as_slice()?),
+            sample_rate,
+            &refractory_options(bin_ms, window_ms, ratio, probability),
+        ),
+    )
 }
 
 /// Gaussian-smoothed instantaneous firing rate: `time_s`, `rate_hz`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn firing_rate<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample_rate: f64, bin_ms: f64, sigma_ms: f64) -> PyResult<Dict<'py>> {
+pub fn firing_rate<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    total_samples: u64,
+    sample_rate: f64,
+    bin_ms: f64,
+    sigma_ms: f64,
+) -> PyResult<Dict<'py>> {
     let c = m::compute_instantaneous_firing_rate(train.as_slice()?, total_samples, sample_rate, bin_ms, sigma_ms);
     let out = PyDict::new(py);
     out.set_item("time_s", c.time_bin_centers_sec.into_pyarray(py))?;
@@ -193,7 +289,16 @@ pub fn firing_rate<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, total
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-pub fn bursts<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample_rate: f64, bin_ms: f64, sigma_ms: f64, threshold_hz: f32, min_duration_ms: f64) -> PyResult<Dict<'py>> {
+pub fn bursts<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    total_samples: u64,
+    sample_rate: f64,
+    bin_ms: f64,
+    sigma_ms: f64,
+    threshold_hz: f32,
+    min_duration_ms: f64,
+) -> PyResult<Dict<'py>> {
     let curve = m::compute_instantaneous_firing_rate(train.as_slice()?, total_samples, sample_rate, bin_ms, sigma_ms);
     let epochs = m::detect_burst_epochs(&curve, threshold_hz, min_duration_ms);
     let out = PyDict::new(py);
@@ -206,8 +311,21 @@ pub fn bursts<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, total_samp
 /// Peri-stimulus time histogram: `time_ms`, `rate_hz` (mean over trials), `se_hz`, `trials`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn psth<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, stimulus_samples: PyReadonlyArray1<'_, u64>, sample_rate: f64, pre_ms: f64, post_ms: f64, bin_ms: f64) -> PyResult<Dict<'py>> {
-    let r = m::compute_psth(train.as_slice()?, stimulus_samples.as_slice()?, sample_rate, &m::PsthOptions { pre_ms, post_ms, bin_ms });
+pub fn psth<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    stimulus_samples: PyReadonlyArray1<'_, u64>,
+    sample_rate: f64,
+    pre_ms: f64,
+    post_ms: f64,
+    bin_ms: f64,
+) -> PyResult<Dict<'py>> {
+    let r = m::compute_psth(
+        train.as_slice()?,
+        stimulus_samples.as_slice()?,
+        sample_rate,
+        &m::PsthOptions { pre_ms, post_ms, bin_ms },
+    );
     let out = PyDict::new(py);
     out.set_item("time_ms", r.time_bins_ms.into_pyarray(py))?;
     out.set_item("rate_hz", r.mean_rate_hz.into_pyarray(py))?;
@@ -236,7 +354,15 @@ pub fn stimulus_average<'py>(
     let a = data.as_array();
     let (channels, samples) = (a.nrows(), a.ncols());
     let flat: Vec<f32> = a.iter().copied().collect();
-    let sta = m::compute_stimulus_triggered_average(&flat, channels, samples, stimulus_samples.as_slice()?, pre_samples, post_samples, sample_rate);
+    let sta = m::compute_stimulus_triggered_average(
+        &flat,
+        channels,
+        samples,
+        stimulus_samples.as_slice()?,
+        pre_samples,
+        post_samples,
+        sample_rate,
+    );
     let meps = m::quantify_mep(&sta, &m::MepOptions { response_start_ms, response_end_ms, threshold_sigma });
     let shape = (sta.num_channels, sta.num_samples);
     let out = PyDict::new(py);
@@ -256,8 +382,22 @@ pub fn stimulus_average<'py>(
 /// `firing_rate`, `snr`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn composite_score<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, amplitudes: PyReadonlyArray1<'_, f32>, snr: f64, total_samples: u64, sample_rate: f64) -> PyResult<Dict<'py>> {
-    let s = m::compute_composite_score(&sorted(train.as_slice()?), amplitudes.as_slice()?, snr, total_samples, sample_rate, &CompositeScoreOptions::default());
+pub fn composite_score<'py>(
+    py: Python<'py>,
+    train: PyReadonlyArray1<'_, u64>,
+    amplitudes: PyReadonlyArray1<'_, f32>,
+    snr: f64,
+    total_samples: u64,
+    sample_rate: f64,
+) -> PyResult<Dict<'py>> {
+    let s = m::compute_composite_score(
+        &sorted(train.as_slice()?),
+        amplitudes.as_slice()?,
+        snr,
+        total_samples,
+        sample_rate,
+        &CompositeScoreOptions::default(),
+    );
     let out = PyDict::new(py);
     out.set_item("score", s.score)?;
     out.set_item("type_1", s.type_1)?;
@@ -270,7 +410,14 @@ pub fn composite_score<'py>(py: Python<'py>, train: PyReadonlyArray1<'_, u64>, a
 /// Spread of a unit's firing rate (Hz) between the `low` and `high` percentiles of `bin_s` bins.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn firing_range(train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample_rate: f64, bin_s: f64, low: f64, high: f64) -> PyResult<f64> {
+pub fn firing_range(
+    train: PyReadonlyArray1<'_, u64>,
+    total_samples: u64,
+    sample_rate: f64,
+    bin_s: f64,
+    low: f64,
+    high: f64,
+) -> PyResult<f64> {
     Ok(m::compute_firing_range(train.as_slice()?, total_samples, sample_rate, bin_s, (low, high)))
 }
 
@@ -278,7 +425,12 @@ pub fn firing_range(train: PyReadonlyArray1<'_, u64>, total_samples: u64, sample
 /// `false_positives`, `agreement`, `precision`, `recall`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn compare_trains<'py>(py: Python<'py>, a: PyReadonlyArray1<'_, u64>, b: PyReadonlyArray1<'_, u64>, tolerance_samples: u64) -> PyResult<Dict<'py>> {
+pub fn compare_trains<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArray1<'_, u64>,
+    b: PyReadonlyArray1<'_, u64>,
+    tolerance_samples: u64,
+) -> PyResult<Dict<'py>> {
     let r = m::compare_spike_trains(&sorted(a.as_slice()?), &sorted(b.as_slice()?), tolerance_samples);
     let out = PyDict::new(py);
     out.set_item("matches", r.num_matches)?;
@@ -295,38 +447,130 @@ pub fn compare_trains<'py>(py: Python<'py>, a: PyReadonlyArray1<'_, u64>, b: PyR
 /// the units of `a` found with at least `threshold` agreement (`well_detected`).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.metrics")]
 #[pyfunction]
-pub fn compare_sortings<'py>(py: Python<'py>, a: &Sorting, b: &Sorting, delta_ms: f64, threshold: f32) -> PyResult<Dict<'py>> {
+pub fn compare_sortings<'py>(
+    py: Python<'py>,
+    a: &Sorting,
+    b: &Sorting,
+    delta_ms: f64,
+    threshold: f32,
+) -> PyResult<Dict<'py>> {
     let c = py.detach(|| m::compare_sortings(&a.inner, &b.inner, delta_ms, threshold));
     let out = PyDict::new(py);
     let shape = (c.unit_ids_a.len(), c.unit_ids_b.len());
-    out.set_item("agreement", Array2::from_shape_vec(shape, c.agreement_matrix.clone()).map_err(invalid)?.into_pyarray(py))?;
+    out.set_item(
+        "agreement",
+        Array2::from_shape_vec(shape, c.agreement_matrix.clone()).map_err(invalid)?.into_pyarray(py),
+    )?;
     out.set_item("unit_ids_a", c.unit_ids_a.clone())?;
     out.set_item("unit_ids_b", c.unit_ids_b.clone())?;
-    out.set_item("matched", c.matched_units.iter().map(|u| (u.unit_id_a, u.unit_id_b, u.metrics.agreement_score)).collect::<Vec<_>>())?;
+    out.set_item(
+        "matched",
+        c.matched_units.iter().map(|u| (u.unit_id_a, u.unit_id_b, u.metrics.agreement_score)).collect::<Vec<_>>(),
+    )?;
     out.set_item("well_detected", c.well_detected_units_a.clone())?;
     Ok(out)
 }
 
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_ISI_THRESHOLD_MS", f64, m::DEFAULT_ISI_THRESHOLD_MS);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_ISI_THRESHOLD_MS",
+    f64,
+    m::DEFAULT_ISI_THRESHOLD_MS
+);
 pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_PSTH_PRE_MS", f64, m::DEFAULT_PSTH_PRE_MS);
 pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_PSTH_POST_MS", f64, m::DEFAULT_PSTH_POST_MS);
 pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_PSTH_BIN_MS", f64, m::DEFAULT_PSTH_BIN_MS);
 pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_MIN_ISI_MS", f64, m::DEFAULT_MIN_ISI_MS);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_PRESENCE_BIN_S", f64, m::DEFAULT_PRESENCE_BIN_SEC);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_PRESENCE_MEAN_RATE_RATIO", f64, m::DEFAULT_PRESENCE_MEAN_FR_RATIO);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_CORRELOGRAM_BIN_MS", f32, m::DEFAULT_CORRELOGRAM_BIN_MS);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_CORRELOGRAM_WINDOW_MS", f32, m::DEFAULT_CORRELOGRAM_WINDOW_MS);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_MATCH_DELTA_MS", f64, m::DEFAULT_MATCH_DELTA_MS);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_AGREEMENT_THRESHOLD", f32, m::DEFAULT_AGREEMENT_THRESHOLD);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "AMPLITUDE_CUTOFF_BINS", usize, m::firing::AMPLITUDE_CUTOFF_BINS);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "AMPLITUDE_CUTOFF_SMOOTHING", f64, m::firing::AMPLITUDE_CUTOFF_SMOOTHING);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "AMPLITUDE_CUTOFF_MIN_RATIO", f64, m::firing::AMPLITUDE_CUTOFF_MIN_RATIO);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_REFRACTORY_BIN_MS", f32, RefractoryOptions::default().bin_ms);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_REFRACTORY_WINDOW_MS", f32, RefractoryOptions::default().window_ms);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_ACG_RATIO", f64, RefractoryOptions::default().acg_ratio);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_ACG_PROBABILITY", f64, RefractoryOptions::default().acg_probability);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_CCG_RATIO", f64, RefractoryOptions::default().ccg_ratio);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.metrics", "DEFAULT_CCG_PROBABILITY", f64, RefractoryOptions::default().ccg_probability);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_PRESENCE_BIN_S",
+    f64,
+    m::DEFAULT_PRESENCE_BIN_SEC
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_PRESENCE_MEAN_RATE_RATIO",
+    f64,
+    m::DEFAULT_PRESENCE_MEAN_FR_RATIO
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_CORRELOGRAM_BIN_MS",
+    f32,
+    m::DEFAULT_CORRELOGRAM_BIN_MS
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_CORRELOGRAM_WINDOW_MS",
+    f32,
+    m::DEFAULT_CORRELOGRAM_WINDOW_MS
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_MATCH_DELTA_MS",
+    f64,
+    m::DEFAULT_MATCH_DELTA_MS
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_AGREEMENT_THRESHOLD",
+    f32,
+    m::DEFAULT_AGREEMENT_THRESHOLD
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "AMPLITUDE_CUTOFF_BINS",
+    usize,
+    m::firing::AMPLITUDE_CUTOFF_BINS
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "AMPLITUDE_CUTOFF_SMOOTHING",
+    f64,
+    m::firing::AMPLITUDE_CUTOFF_SMOOTHING
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "AMPLITUDE_CUTOFF_MIN_RATIO",
+    f64,
+    m::firing::AMPLITUDE_CUTOFF_MIN_RATIO
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_REFRACTORY_BIN_MS",
+    f32,
+    RefractoryOptions::default().bin_ms
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_REFRACTORY_WINDOW_MS",
+    f32,
+    RefractoryOptions::default().window_ms
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_ACG_RATIO",
+    f64,
+    RefractoryOptions::default().acg_ratio
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_ACG_PROBABILITY",
+    f64,
+    RefractoryOptions::default().acg_probability
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_CCG_RATIO",
+    f64,
+    RefractoryOptions::default().ccg_ratio
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.metrics",
+    "DEFAULT_CCG_PROBABILITY",
+    f64,
+    RefractoryOptions::default().ccg_probability
+);
 
 pub(crate) fn register(md: &Bound<'_, PyModule>) -> PyResult<()> {
     md.add("DEFAULT_ISI_THRESHOLD_MS", m::DEFAULT_ISI_THRESHOLD_MS)?;

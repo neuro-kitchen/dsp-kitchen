@@ -9,7 +9,15 @@ use dspk_ops::core::DspFloat;
 /// Best template per sample by explained variance at its average norm, `V = 2·μ·c − μ²` (`c` the
 /// score): `vmax[t]`, `best[t]` (template) and `amp[t] = c`. One unit per sample.
 #[cube(launch)]
-pub fn best_template_kernel<F: Float>(s: &[F], mu: &[F], vmax: &mut [F], best: &mut [u32], amp: &mut [F], n: u32, samples: u32) {
+pub fn best_template_kernel<F: Float>(
+    s: &[F],
+    mu: &[F],
+    vmax: &mut [F],
+    best: &mut [u32],
+    amp: &mut [F],
+    n: u32,
+    samples: u32,
+) {
     let t = element_position() as u32;
     if t < samples {
         let mut bv = F::min_value();
@@ -37,7 +45,16 @@ pub fn best_template_kernel<F: Float>(s: &[F], mu: &[F], vmax: &mut [F], best: &
 /// the maximum of `vmax` over `t ± pool` (on ties the earliest), else 0. One unit per sample.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
-pub fn mark_peaks_kernel<F: DspFloat>(vmax: &[F], amp: &[F], peak: &mut [F], samples: u32, pool: u32, lo: u32, hi: u32, th: F) {
+pub fn mark_peaks_kernel<F: DspFloat>(
+    vmax: &[F],
+    amp: &[F],
+    peak: &mut [F],
+    samples: u32,
+    pool: u32,
+    lo: u32,
+    hi: u32,
+    th: F,
+) {
     let t = element_position() as u32;
     if t < samples {
         let v = vmax[t as usize];
@@ -129,14 +146,22 @@ pub fn subtract_data_kernel<F: Float>(
         let half = nt / 2u32;
         if t + tau >= half && t + tau - half < samples {
             let i = best[t as usize];
-            x[(ch * samples + t + tau - half) as usize] -= amp[t as usize] * w[((i * channels + ch) * nt + tau) as usize];
+            x[(ch * samples + t + tau - half) as usize] -=
+                amp[t as usize] * w[((i * channels + ch) * nt + tau) as usize];
         }
     }
 }
 
 /// Spikes of a round: `out_best[k] = best[times[k]]`, `out_amp[k] = amp[times[k]]`. One unit per spike.
 #[cube(launch)]
-pub fn gather_spikes_kernel<F: Float>(times: &[u32], best: &[u32], amp: &[F], out_best: &mut [u32], out_amp: &mut [F], spikes: u32) {
+pub fn gather_spikes_kernel<F: Float>(
+    times: &[u32],
+    best: &[u32],
+    amp: &[F],
+    out_best: &mut [u32],
+    out_amp: &mut [F],
+    spikes: u32,
+) {
     let k = element_position() as u32;
     if k < spikes {
         let t = times[k as usize];
@@ -208,6 +233,7 @@ pub fn gather_features_kernel<F: Float>(
         let ch = chans[(k * nc + c) as usize];
         let t = times[k as usize];
         let i = best[k as usize];
-        out[unit as usize] = b[((ch * np + p) * samples + t) as usize] + amp[k as usize] * u[((i * channels + ch) * np + p) as usize];
+        out[unit as usize] =
+            b[((ch * np + p) * samples + t) as usize] + amp[k as usize] * u[((i * channels + ch) * np + p) as usize];
     }
 }

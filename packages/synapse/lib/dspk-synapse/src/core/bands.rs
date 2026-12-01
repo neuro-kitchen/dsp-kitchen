@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use dspk_ops::filter::FilterSpec;
+use serde::{Deserialize, Serialize};
 
 /// Standard electrophysiology frequency bands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

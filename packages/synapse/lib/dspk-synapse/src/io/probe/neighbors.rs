@@ -3,11 +3,7 @@
 use super::SensorLayout;
 
 /// Finds the `k` nearest neighboring channel IDs to `target_channel` using Euclidean distance.
-pub fn find_k_nearest_neighbors(
-    layout: &SensorLayout,
-    target_channel: usize,
-    k: usize,
-) -> Vec<usize> {
+pub fn find_k_nearest_neighbors(layout: &SensorLayout, target_channel: usize, k: usize) -> Vec<usize> {
     let target_site = match layout.get_site(target_channel) {
         Ok(site) => site,
         Err(_) => return Vec::new(),
@@ -44,7 +40,8 @@ pub fn precompute_knn_table(layout: &SensorLayout, num_channels: usize, k: usize
     let k = k.max(1);
     let mut table = vec![0u32; num_channels * k];
     for ch in 0..num_channels {
-        let nbrs: Vec<usize> = find_k_nearest_neighbors(layout, ch, k).into_iter().filter(|&c| c < num_channels).collect();
+        let nbrs: Vec<usize> =
+            find_k_nearest_neighbors(layout, ch, k).into_iter().filter(|&c| c < num_channels).collect();
         let row = &mut table[ch * k..(ch + 1) * k];
         for (idx, slot) in row.iter_mut().enumerate() {
             *slot = nbrs.get(idx).copied().unwrap_or(ch) as u32;

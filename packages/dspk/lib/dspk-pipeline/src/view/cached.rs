@@ -41,7 +41,15 @@ impl CachedSource {
     /// `samples` of `channels` (channel-major, `bytes` per value) through the cache: `read` reads
     /// the given channels and sample range into a channel-major buffer; `kind` names what is read
     /// (stored or scaled).
-    fn cached(&self, kind: &str, channels: &[usize], samples: Range<u64>, bytes: usize, out: &mut [u8], read: impl Fn(&[usize], Range<u64>, &mut [u8]) -> DspResult<()>) -> DspResult<()> {
+    fn cached(
+        &self,
+        kind: &str,
+        channels: &[usize],
+        samples: Range<u64>,
+        bytes: usize,
+        out: &mut [u8],
+        read: impl Fn(&[usize], Range<u64>, &mut [u8]) -> DspResult<()>,
+    ) -> DspResult<()> {
         let n = (samples.end - samples.start) as usize;
         let info = self.inner.info();
         let total = info.samples;
@@ -49,7 +57,10 @@ impl CachedSource {
         if n == 0 || channels.is_empty() {
             return Ok(());
         }
-        if (channels.len() * n * bytes) as u64 > MAX_CACHED_BYTES || samples.end > total || channels.iter().any(|&c| c >= total_ch) {
+        if (channels.len() * n * bytes) as u64 > MAX_CACHED_BYTES
+            || samples.end > total
+            || channels.iter().any(|&c| c >= total_ch)
+        {
             return read(channels, samples, out);
         }
         // Share all-channel blocks across different view channel subsets (e.g. Traces + Heatmap)
@@ -160,9 +171,16 @@ mod tests {
     fn reads_through_the_cache_equal_reads_of_the_recording() {
         let (channels, samples) = (3usize, 300_000usize);
         let data: Vec<f32> = (0..channels * samples).map(|i| (i as f32 * 0.37).sin() * 100.0).collect();
-        let inner: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("cached", data, channels, 30_000.0).unwrap());
+        let inner: Arc<dyn RecordingSource> =
+            Arc::new(MemoryRecording::new("cached", data, channels, 30_000.0).unwrap());
         let cached = CachedSource::new(inner.clone(), "test-cached-1".into());
-        for (chs, range) in [(vec![0usize, 2], 1000u64..90_000u64), (vec![1], 65_530..65_600), (vec![0, 2], 50_000..140_000), (vec![2, 0, 1], 299_000..300_000), (vec![0, 2], 1000..90_000)] {
+        for (chs, range) in [
+            (vec![0usize, 2], 1000u64..90_000u64),
+            (vec![1], 65_530..65_600),
+            (vec![0, 2], 50_000..140_000),
+            (vec![2, 0, 1], 299_000..300_000),
+            (vec![0, 2], 1000..90_000),
+        ] {
             let n = (range.end - range.start) as usize;
             let (mut a, mut b) = (vec![0f32; chs.len() * n], vec![0f32; chs.len() * n]);
             inner.read(&chs, range.clone(), &mut a).unwrap();
@@ -193,7 +211,10 @@ mod tests {
 
         let (channels, samples) = (4usize, 300_000usize);
         let data: Vec<f32> = (0..channels * samples).map(|i| (i as f32 * 0.13).cos() * 50.0).collect();
-        let inner = Arc::new(CountingSource { inner: MemoryRecording::new("counting", data, channels, 30_000.0).unwrap(), reads: Mutex::default() });
+        let inner = Arc::new(CountingSource {
+            inner: MemoryRecording::new("counting", data, channels, 30_000.0).unwrap(),
+            reads: Mutex::default(),
+        });
         let prefix = format!("test-cached-2-{}", std::process::id());
         let cached = CachedSource::new(inner.clone(), prefix.clone());
 

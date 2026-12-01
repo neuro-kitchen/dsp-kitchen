@@ -5,8 +5,8 @@
 //! compressed source decodes its chunk once: opened sources keep decoded chunks in their chunk
 //! cache (`dspk_io::CachedRecording`), so moving along a trace does not decode a chunk again.
 
-use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Sender};
 
 use crate::data::recording::Dataset;
 
@@ -90,7 +90,15 @@ mod tests {
         let done_tx = std::sync::Mutex::new(done_tx);
         let reply: HoverReply = Arc::new(move |seq, text| done_tx.lock().unwrap().send((seq, text)).unwrap());
         let reader = HoverReader::spawn();
-        let req = |seq, channel, sample| HoverRequest { seq, dataset: ds.clone(), channel, sample, prefix: "x · ".into(), unit: "µV".into(), reply: reply.clone() };
+        let req = |seq, channel, sample| HoverRequest {
+            seq,
+            dataset: ds.clone(),
+            channel,
+            sample,
+            prefix: "x · ".into(),
+            unit: "µV".into(),
+            reply: reply.clone(),
+        };
         reader.request(req(1, 1, 3));
         assert_eq!(done_rx.recv_timeout(Duration::from_secs(5)).unwrap(), (1, format!("x · {} µV", fmt_amount(13.0))));
         reader.request(req(2, 0, 4));

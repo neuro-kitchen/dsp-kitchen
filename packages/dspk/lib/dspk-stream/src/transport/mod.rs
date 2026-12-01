@@ -17,14 +17,18 @@ mod web_live;
 
 pub use auth::{Authority, ClientIdentity, ClientRecord, Enrollment, Peer, Permission};
 
-pub use client::{Session, SignalReceiver};
 pub use crate::remote::{RemoteSignal, RemoteSource};
+pub use client::{Session, SignalReceiver};
 pub use remote_signal::SessionLink;
 pub use server::{
-    checked_view, serve_recording, serve_session, Device, OpenRecording, Pacing, RecordingOpener, ViewProcessor, ServeOptions, Server, REFUSED_CLIENT, DEFAULT_FRAME_SEC, DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_REQUEST_BYTES, DEFAULT_QUEUE_FRAMES,
-    MAX_VIEW_COLUMNS, MAX_VIEW_VALUES,
+    DEFAULT_FRAME_SEC, DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_REQUEST_BYTES, DEFAULT_QUEUE_FRAMES, Device,
+    MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, OpenRecording, Pacing, REFUSED_CLIENT, RecordingOpener, ServeOptions, Server,
+    ViewProcessor, checked_view, serve_recording, serve_session,
 };
-pub use tls::{client_config, client_config_with, server_config, server_config_with_clients, server_config_with_pairing, ServerIdentity, ServerTls, ServerTrust};
+pub use tls::{
+    ServerIdentity, ServerTls, ServerTrust, client_config, client_config_with, server_config,
+    server_config_with_clients, server_config_with_pairing,
+};
 #[cfg(feature = "live")]
 pub use tls::{live_client_config, server_config_live};
 
@@ -46,7 +50,12 @@ mod tests {
             "echo"
         }
 
-        fn call(&self, method: &str, body: &[u8], context: &crate::plugin::PluginContext) -> crate::StreamResult<Vec<u8>> {
+        fn call(
+            &self,
+            method: &str,
+            body: &[u8],
+            context: &crate::plugin::PluginContext,
+        ) -> crate::StreamResult<Vec<u8>> {
             let path = String::from_utf8_lossy(body).into_owned();
             let resolve = context.resolve.as_ref().ok_or_else(|| crate::StreamError::Server("no files".into()))?;
             resolve(&path)?;
@@ -66,7 +75,11 @@ mod tests {
     }
 
     /// A server on an ephemeral port serving `source` to every client, and a trust for it.
-    fn start(source: Arc<dyn RecordingSource>, pyramid: Option<Arc<Pyramid>>, options: ServeOptions) -> (SocketAddr, quinn::ClientConfig) {
+    fn start(
+        source: Arc<dyn RecordingSource>,
+        pyramid: Option<Arc<Pyramid>>,
+        options: ServeOptions,
+    ) -> (SocketAddr, quinn::ClientConfig) {
         let tls = server_config(&ServerIdentity::SelfSigned { names: vec![LOCALHOST.into()] }).unwrap();
         let server = Server::bind("127.0.0.1:0".parse().unwrap(), tls.config).unwrap();
         let addr = server.local_addr().unwrap();
@@ -141,18 +154,37 @@ mod tests {
         let info = recording().info().clone();
         let mut big = info.clone();
         big.samples = u64::MAX / 2;
-        let request = wire::ViewRequest { channels: vec![0, 1, 2, 3], start: 0, end: big.samples, width: MAX_VIEW_COLUMNS, processing: None, ..Default::default() };
+        let request = wire::ViewRequest {
+            channels: vec![0, 1, 2, 3],
+            start: 0,
+            end: big.samples,
+            width: MAX_VIEW_COLUMNS,
+            processing: None,
+            ..Default::default()
+        };
         assert!(checked_view(&request, &big).is_ok(), "4 channels × 65536 columns is within the limit");
         let mut many = info;
         many.channels = (0..1024).map(|_| many.channels[0].clone()).collect();
         many.samples = u64::MAX / 2;
-        let request = wire::ViewRequest { channels: (0..1024).collect(), start: 0, end: many.samples, width: MAX_VIEW_COLUMNS, processing: None, ..Default::default() };
+        let request = wire::ViewRequest {
+            channels: (0..1024).collect(),
+            start: 0,
+            end: many.samples,
+            width: MAX_VIEW_COLUMNS,
+            processing: None,
+            ..Default::default()
+        };
         assert!(checked_view(&request, &many).is_err(), "1024 × 65536 values is over the limit");
     }
 
     /// A server requiring client certificates from its authority, on an ephemeral port.
     fn start_with_clients(authority: Arc<Authority>, anonymous: bool) -> SocketAddr {
-        let tls = server_config_with_clients(&authority, &ServerIdentity::SelfSigned { names: vec![LOCALHOST.into()] }, anonymous).unwrap();
+        let tls = server_config_with_clients(
+            &authority,
+            &ServerIdentity::SelfSigned { names: vec![LOCALHOST.into()] },
+            anonymous,
+        )
+        .unwrap();
         let server = Server::bind("127.0.0.1:0".parse().unwrap(), tls.config).unwrap().with_authority(authority);
         let addr = server.local_addr().unwrap();
         let source: Arc<dyn RecordingSource> = recording();
@@ -172,19 +204,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let authority = Arc::new(Authority::open_or_create(&dir.join("server")).unwrap());
         let addr = start_with_clients(authority.clone(), false);
-        let alice = ClientIdentity::from_pem(authority.enroll("alice", Permission::Read).unwrap().pem.as_bytes()).unwrap();
+        let alice =
+            ClientIdentity::from_pem(authority.enroll("alice", Permission::Read).unwrap().pem.as_bytes()).unwrap();
         let trust = ServerTrust::from_identity(&alice);
 
-        let session = Session::connect(addr, LOCALHOST, client_config_with(&trust, Some(&alice)).unwrap()).await.unwrap();
+        let session =
+            Session::connect(addr, LOCALHOST, client_config_with(&trust, Some(&alice)).unwrap()).await.unwrap();
         assert_eq!(session.recording().unwrap().channel_count(), 4);
         session.close().await;
 
         assert!(Session::connect(addr, LOCALHOST, client_config(&trust).unwrap()).await.is_err(), "no certificate");
         let other = Authority::open_or_create(&dir.join("other")).unwrap();
-        let mallory = ClientIdentity::from_pem(other.enroll("mallory", Permission::Control).unwrap().pem.as_bytes()).unwrap();
-        assert!(Session::connect(addr, LOCALHOST, client_config_with(&trust, Some(&mallory)).unwrap()).await.is_err(), "another authority");
+        let mallory =
+            ClientIdentity::from_pem(other.enroll("mallory", Permission::Control).unwrap().pem.as_bytes()).unwrap();
+        assert!(
+            Session::connect(addr, LOCALHOST, client_config_with(&trust, Some(&mallory)).unwrap()).await.is_err(),
+            "another authority"
+        );
         authority.revoke("alice").unwrap();
-        assert!(Session::connect(addr, LOCALHOST, client_config_with(&trust, Some(&alice)).unwrap()).await.is_err(), "revoked");
+        assert!(
+            Session::connect(addr, LOCALHOST, client_config_with(&trust, Some(&alice)).unwrap()).await.is_err(),
+            "revoked"
+        );
 
         // Anonymous access, when the server allows it: read only, no certificate needed
         let open = start_with_clients(authority.clone(), true);
@@ -202,8 +243,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let authority = Arc::new(Authority::open_or_create(&dir).unwrap());
         let names = vec![LOCALHOST.to_string()];
-        let tls = super::tls::server_config_with_pairing(&authority, &ServerIdentity::SelfSigned { names: names.clone() }, false).unwrap();
-        let server = Server::bind("127.0.0.1:0".parse().unwrap(), tls.config).unwrap().with_authority(authority.clone()).with_pairing(names.clone(), false);
+        let tls = super::tls::server_config_with_pairing(
+            &authority,
+            &ServerIdentity::SelfSigned { names: names.clone() },
+            false,
+        )
+        .unwrap();
+        let server = Server::bind("127.0.0.1:0".parse().unwrap(), tls.config)
+            .unwrap()
+            .with_authority(authority.clone())
+            .with_pairing(names.clone(), false);
         let addr = server.local_addr().unwrap();
         let source: Arc<dyn RecordingSource> = recording();
         tokio::spawn(async move {
@@ -225,11 +274,26 @@ mod tests {
 
         // The identity it got opens a session, trusting the server's CA it was given
         let identity = ClientIdentity::from_pem(paired.identity_pem.as_bytes()).unwrap();
-        let session = Session::connect(addr, LOCALHOST, client_config_with(&ServerTrust::from_identity(&identity), Some(&identity)).unwrap()).await.unwrap();
+        let session = Session::connect(
+            addr,
+            LOCALHOST,
+            client_config_with(&ServerTrust::from_identity(&identity), Some(&identity)).unwrap(),
+        )
+        .await
+        .unwrap();
         assert_eq!(session.recording().unwrap().channel_count(), 4);
         session.close().await;
         authority.revoke("laptop").unwrap();
-        assert!(Session::connect(addr, LOCALHOST, client_config_with(&ServerTrust::from_identity(&identity), Some(&identity)).unwrap()).await.is_err(), "revoked");
+        assert!(
+            Session::connect(
+                addr,
+                LOCALHOST,
+                client_config_with(&ServerTrust::from_identity(&identity), Some(&identity)).unwrap()
+            )
+            .await
+            .is_err(),
+            "revoked"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -278,7 +342,10 @@ mod tests {
         let config = client_config(&ServerTrust::Certificates(vec![tls.certificate])).unwrap();
         let mut session = Session::connect(addr, LOCALHOST, config).await.unwrap();
         assert!(session.server().has_files && session.recording().is_none());
-        assert!(session.view(&View { channels: vec![0], start: 0, end: 10, width: 4 }).await.is_err(), "nothing open yet");
+        assert!(
+            session.view(&View { channels: vec![0], start: 0, end: 10, width: 4 }).await.is_err(),
+            "nothing open yet"
+        );
 
         let top = session.list_files("").await.unwrap();
         let names: Vec<&str> = top.entries.iter().map(|e| e.name.as_str()).collect();
@@ -306,8 +373,14 @@ mod tests {
 
         // Plugins: a call reaches the plugin with the data root (checked) and the open recording
         let reply = session.plugin_call("echo", "describe", b"mouse1/rec.ap.bin".to_vec()).await.unwrap();
-        assert_eq!(String::from_utf8(reply).unwrap(), "describe mouse1/rec.ap.bin: under the root, recording of 4 channels");
-        assert!(session.plugin_call("echo", "describe", b"../outside".to_vec()).await.is_err(), "paths stay under the root");
+        assert_eq!(
+            String::from_utf8(reply).unwrap(),
+            "describe mouse1/rec.ap.bin: under the root, recording of 4 channels"
+        );
+        assert!(
+            session.plugin_call("echo", "describe", b"../outside".to_vec()).await.is_err(),
+            "paths stay under the root"
+        );
         assert!(session.plugin_call("nobody", "x", Vec::new()).await.is_err(), "no such plugin");
         session.close().await;
         let _ = std::fs::remove_dir_all(&base);
@@ -327,10 +400,16 @@ mod tests {
 
         // A longer recording: a read of all of it is three requests (65,536 samples each at most)
         let long_samples = 150_000usize;
-        let long: Arc<MemoryRecording> =
-            Arc::new(MemoryRecording::new("long", (0..2 * long_samples).map(|i| ((i * 31) % 997) as f32).collect(), 2, 1000.0).unwrap());
+        let long: Arc<MemoryRecording> = Arc::new(
+            MemoryRecording::new("long", (0..2 * long_samples).map(|i| ((i * 31) % 997) as f32).collect(), 2, 1000.0)
+                .unwrap(),
+        );
         let (long_addr, long_config) = start(long.clone(), None, ServeOptions::default());
-        let long_signal = RemoteSignal::new(Arc::new(Session::connect(long_addr, LOCALHOST, long_config).await.unwrap()), tokio::runtime::Handle::current()).unwrap();
+        let long_signal = RemoteSignal::new(
+            Arc::new(Session::connect(long_addr, LOCALHOST, long_config).await.unwrap()),
+            tokio::runtime::Handle::current(),
+        )
+        .unwrap();
         let long_got = tokio::task::spawn_blocking(move || {
             let mut got = vec![0.0f32; 2 * long_samples];
             long_signal.read(&[1, 0], 0..long_samples as u64, &mut got).unwrap();

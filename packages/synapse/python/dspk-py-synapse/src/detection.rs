@@ -60,9 +60,23 @@ fn events<'py>(py: Python<'py>, mut ev: Vec<SpikeEvent>) -> PyResult<Dict<'py>> 
 #[pyfunction]
 #[pyo3(signature = (data, sample_rate, threshold, polarity, refractory_ms, spacing, sigmas=None))]
 #[allow(clippy::too_many_arguments)]
-pub fn threshold<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, sample_rate: f64, threshold: f32, polarity: &str, refractory_ms: f64, spacing: &str, sigmas: Option<PyReadonlyArray1<'_, f32>>) -> PyResult<Dict<'py>> {
+pub fn threshold<'py>(
+    py: Python<'py>,
+    data: PyReadonlyArray2<'_, f32>,
+    sample_rate: f64,
+    threshold: f32,
+    polarity: &str,
+    refractory_ms: f64,
+    spacing: &str,
+    sigmas: Option<PyReadonlyArray1<'_, f32>>,
+) -> PyResult<Dict<'py>> {
     let (x, c, n) = matrix(&data);
-    let settings = syn::ThresholdSpikeDetector { threshold_factor: threshold, refractory_ms, polarity: self::polarity(polarity)?, distance_rule: rule(spacing)? };
+    let settings = syn::ThresholdSpikeDetector {
+        threshold_factor: threshold,
+        refractory_ms,
+        polarity: self::polarity(polarity)?,
+        distance_rule: rule(spacing)?,
+    };
     let ev = match sigmas {
         Some(s) => {
             let s = s.as_slice()?.to_vec();
@@ -79,7 +93,14 @@ pub fn threshold<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, sample_r
 /// Teager–Kaiser energy (NEO) detection: energy peaks beyond `threshold · σ(energy)` per channel.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.detection")]
 #[pyfunction]
-pub fn neo<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, sample_rate: f64, threshold: f32, refractory_ms: f64, spacing: &str) -> PyResult<Dict<'py>> {
+pub fn neo<'py>(
+    py: Python<'py>,
+    data: PyReadonlyArray2<'_, f32>,
+    sample_rate: f64,
+    threshold: f32,
+    refractory_ms: f64,
+    spacing: &str,
+) -> PyResult<Dict<'py>> {
     let (x, c, n) = matrix(&data);
     let settings = syn::NeoSpikeDetector { threshold_factor: threshold, refractory_ms, distance_rule: rule(spacing)? };
     let ev = py.detach(|| syn::detect_spikes_neo(&x, c, n, sample_rate, &settings));
@@ -91,9 +112,22 @@ pub fn neo<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, sample_rate: f
 #[gen_stub_pyfunction(module = "dspk._native.synapse.detection")]
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-pub fn matched_filter<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, sample_rate: f64, prototype: PyReadonlyArray1<'_, f32>, threshold: f32, refractory_ms: f64, spacing: &str) -> PyResult<Dict<'py>> {
+pub fn matched_filter<'py>(
+    py: Python<'py>,
+    data: PyReadonlyArray2<'_, f32>,
+    sample_rate: f64,
+    prototype: PyReadonlyArray1<'_, f32>,
+    threshold: f32,
+    refractory_ms: f64,
+    spacing: &str,
+) -> PyResult<Dict<'py>> {
     let (x, c, n) = matrix(&data);
-    let settings = syn::MatchedFilterSpikeDetector { prototype: prototype.as_slice()?.to_vec(), threshold_factor: threshold, refractory_ms, distance_rule: rule(spacing)? };
+    let settings = syn::MatchedFilterSpikeDetector {
+        prototype: prototype.as_slice()?.to_vec(),
+        threshold_factor: threshold,
+        refractory_ms,
+        distance_rule: rule(spacing)?,
+    };
     let ev = py.detach(|| syn::detect_spikes_matched_filter(&x, c, n, sample_rate, &settings));
     events(py, ev)
 }
@@ -108,7 +142,11 @@ pub fn prototype<'py>(py: Python<'py>, samples: usize) -> Bound<'py, numpy::PyAr
 /// Detection height per channel: `threshold · σ`, `inf` where σ is not positive.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.detection")]
 #[pyfunction]
-pub fn heights<'py>(py: Python<'py>, sigmas: PyReadonlyArray1<'_, f32>, threshold: f32) -> PyResult<Bound<'py, numpy::PyArray1<f32>>> {
+pub fn heights<'py>(
+    py: Python<'py>,
+    sigmas: PyReadonlyArray1<'_, f32>,
+    threshold: f32,
+) -> PyResult<Bound<'py, numpy::PyArray1<f32>>> {
     Ok(syn::detection_heights(sigmas.as_slice()?, threshold).into_pyarray(py))
 }
 
@@ -117,12 +155,22 @@ pub fn heights<'py>(py: Python<'py>, sigmas: PyReadonlyArray1<'_, f32>, threshol
 /// `amplitudes`, and `participating` (channel lists).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.detection")]
 #[pyfunction]
-pub fn deduplicate<'py>(py: Python<'py>, samples: PyReadonlyArray1<'_, u64>, channels: PyReadonlyArray1<'_, u32>, amplitudes: PyReadonlyArray1<'_, f32>, probe: &Probe, radius_um: f32, window_samples: u64) -> PyResult<Dict<'py>> {
+pub fn deduplicate<'py>(
+    py: Python<'py>,
+    samples: PyReadonlyArray1<'_, u64>,
+    channels: PyReadonlyArray1<'_, u32>,
+    amplitudes: PyReadonlyArray1<'_, f32>,
+    probe: &Probe,
+    radius_um: f32,
+    window_samples: u64,
+) -> PyResult<Dict<'py>> {
     let (s, c, a) = (samples.as_slice()?, channels.as_slice()?, amplitudes.as_slice()?);
     if s.len() != c.len() || s.len() != a.len() {
         return Err(invalid("samples, channels and amplitudes differ in length"));
     }
-    let ev: Vec<SpikeEvent> = (0..s.len()).map(|i| SpikeEvent { channel_id: c[i] as usize, sample_index: s[i], peak_amplitude_uv: a[i] }).collect();
+    let ev: Vec<SpikeEvent> = (0..s.len())
+        .map(|i| SpikeEvent { channel_id: c[i] as usize, sample_index: s[i], peak_amplitude_uv: a[i] })
+        .collect();
     let d = py.detach(|| syn::deduplicate_spikes_spatial(&ev, &probe.inner, radius_um, window_samples));
     let out = PyDict::new(py);
     out.set_item("samples", d.iter().map(|e| e.sample_index).collect::<Vec<_>>().into_pyarray(py))?;
@@ -186,7 +234,9 @@ pub fn detect_recording<'py>(
     let target = dspk_py_core::runtime::target(runtime)?;
     let source = recording.source();
     let layout = probe.inner.clone();
-    let result = py.detach(|| StreamingDetector::new(config).run_with(target, source.as_ref(), &pipeline, &layout)).map_err(to_py)?;
+    let result = py
+        .detach(|| StreamingDetector::new(config).run_with(target, source.as_ref(), &pipeline, &layout))
+        .map_err(to_py)?;
     let summary = PyDict::new(py);
     summary.set_item("sigmas_uv", result.channel_sigmas_uv.clone().into_pyarray(py))?;
     summary.set_item("raw_crossings", result.total_raw_crossings)?;
@@ -223,14 +273,69 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_THRESHOLD", f32, syn::ThresholdSpikeDetector::default().threshold_factor);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_RECORDING_THRESHOLD", f32, StreamingDetectionConfig::default().threshold_factor);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_REFRACTORY_MS", f64, StreamingDetectionConfig::default().refractory_ms);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_RADIUS_UM", f32, StreamingDetectionConfig::default().spatial_radius_um);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_K_NEIGHBORS", usize, StreamingDetectionConfig::default().k_neighbors);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_PRE_MS", f64, StreamingDetectionConfig::default().pre_ms);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_POST_MS", f64, StreamingDetectionConfig::default().post_ms);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_BATCH_S", f64, StreamingDetectionConfig::default().batch_duration_sec);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_CALIBRATION_S", f64, StreamingDetectionConfig::default().calibration_duration_sec);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_CALIBRATION_CHUNKS", usize, StreamingDetectionConfig::default().calibration_chunks);
-pyo3_stub_gen::module_variable!("dspk._native.synapse.detection", "DEFAULT_NEO_THRESHOLD", f32, syn::NeoSpikeDetector::default().threshold_factor);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_THRESHOLD",
+    f32,
+    syn::ThresholdSpikeDetector::default().threshold_factor
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_RECORDING_THRESHOLD",
+    f32,
+    StreamingDetectionConfig::default().threshold_factor
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_REFRACTORY_MS",
+    f64,
+    StreamingDetectionConfig::default().refractory_ms
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_RADIUS_UM",
+    f32,
+    StreamingDetectionConfig::default().spatial_radius_um
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_K_NEIGHBORS",
+    usize,
+    StreamingDetectionConfig::default().k_neighbors
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_PRE_MS",
+    f64,
+    StreamingDetectionConfig::default().pre_ms
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_POST_MS",
+    f64,
+    StreamingDetectionConfig::default().post_ms
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_BATCH_S",
+    f64,
+    StreamingDetectionConfig::default().batch_duration_sec
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_CALIBRATION_S",
+    f64,
+    StreamingDetectionConfig::default().calibration_duration_sec
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_CALIBRATION_CHUNKS",
+    usize,
+    StreamingDetectionConfig::default().calibration_chunks
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.synapse.detection",
+    "DEFAULT_NEO_THRESHOLD",
+    f32,
+    syn::NeoSpikeDetector::default().threshold_factor
+);

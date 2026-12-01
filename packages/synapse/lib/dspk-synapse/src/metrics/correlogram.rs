@@ -45,12 +45,7 @@ pub fn compute_autocorrelogram(
     let mut counts = vec![0u64; num_bins];
     let n = sorted_samples.len();
     if n < 2 || sample_rate_hz <= 0.0 {
-        return Correlogram {
-            bin_centers_ms,
-            counts,
-            bin_size_ms: bin_ms,
-            window_ms: (half_bins as f32) * bin_ms,
-        };
+        return Correlogram { bin_centers_ms, counts, bin_size_ms: bin_ms, window_ms: (half_bins as f32) * bin_ms };
     }
 
     let ms_per_sample = 1000.0 / sample_rate_hz;
@@ -68,12 +63,7 @@ pub fn compute_autocorrelogram(
         }
     }
 
-    Correlogram {
-        bin_centers_ms,
-        counts,
-        bin_size_ms: bin_ms,
-        window_ms: (half_bins as f32) * bin_ms,
-    }
+    Correlogram { bin_centers_ms, counts, bin_size_ms: bin_ms, window_ms: (half_bins as f32) * bin_ms }
 }
 
 /// Computes the Cross-Correlogram (CCG) between reference train `samples_a` and target train `samples_b`
@@ -97,12 +87,7 @@ pub fn compute_crosscorrelogram(
 
     let mut counts = vec![0u64; num_bins];
     if sorted_samples_a.is_empty() || sorted_samples_b.is_empty() || sample_rate_hz <= 0.0 {
-        return Correlogram {
-            bin_centers_ms,
-            counts,
-            bin_size_ms: bin_ms,
-            window_ms: (half_bins as f32) * bin_ms,
-        };
+        return Correlogram { bin_centers_ms, counts, bin_size_ms: bin_ms, window_ms: (half_bins as f32) * bin_ms };
     }
 
     let ms_per_sample = 1000.0 / sample_rate_hz;
@@ -130,12 +115,7 @@ pub fn compute_crosscorrelogram(
         }
     }
 
-    Correlogram {
-        bin_centers_ms,
-        counts,
-        bin_size_ms: bin_ms,
-        window_ms: (half_bins as f32) * bin_ms,
-    }
+    Correlogram { bin_centers_ms, counts, bin_size_ms: bin_ms, window_ms: (half_bins as f32) * bin_ms }
 }
 
 #[cfg(test)]

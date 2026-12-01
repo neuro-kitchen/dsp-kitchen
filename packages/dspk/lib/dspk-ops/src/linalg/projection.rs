@@ -8,8 +8,8 @@ use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::center_rows_kernel;
-use super::matmul::{matmul, MatrixView};
-use crate::core::{buffer, cast_f32, DspFloat, Scratch};
+use super::matmul::{MatrixView, matmul};
+use crate::core::{DspFloat, Scratch, buffer, cast_f32};
 
 /// Projection weights `[channels, components]` and channel means on the device (from
 /// [`crate::linalg::PcaModel::to_device`] or [`crate::linalg::PpcaModel::to_device`]), reused across
@@ -25,7 +25,13 @@ pub struct DeviceProjection {
 
 impl DeviceProjection {
     /// Uploads row-major `weights` (`[channels, components]`) and `mean` (`channels`) as `F`.
-    pub fn upload<F: DspFloat>(client: &Client, weights: &[f32], mean: &[f32], channels: usize, components: usize) -> Self {
+    pub fn upload<F: DspFloat>(
+        client: &Client,
+        weights: &[f32],
+        mean: &[f32],
+        channels: usize,
+        components: usize,
+    ) -> Self {
         assert_eq!(weights.len(), channels * components, "weights size mismatch");
         assert_eq!(mean.len(), channels, "mean size mismatch");
         Self {
@@ -68,7 +74,8 @@ impl DeviceProjection {
                 total as u32,
             );
         }
-        let weights = MatrixView::row_major(&self.weights, self.channels * self.components, self.channels, self.components);
+        let weights =
+            MatrixView::row_major(&self.weights, self.channels * self.components, self.channels, self.components);
         let x = MatrixView::row_major(&centred, total, self.channels, samples);
         matmul::<F>(client, &weights.transposed(), &x, output, self.components * samples);
     }

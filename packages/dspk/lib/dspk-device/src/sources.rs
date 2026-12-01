@@ -19,7 +19,8 @@ pub fn open_source(config: &SourceConfig) -> DspResult<Box<dyn LiveSource>> {
             Box::new(SensorSource::new(listener, layout))
         }
         SourceConfig::Replay { name, path, looped, block_ms } => {
-            let recording = dspk_io::open(path).map_err(|e| DspError::Io(format!("replay {name}: {}: {e}", path.display())))?;
+            let recording =
+                dspk_io::open(path).map_err(|e| DspError::Io(format!("replay {name}: {}: {e}", path.display())))?;
             let mut paced = Paced::new(Arc::from(recording), *block_ms, *looped);
             paced.rename(name);
             Box::new(paced)

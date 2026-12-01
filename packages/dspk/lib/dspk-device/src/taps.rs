@@ -3,11 +3,11 @@
 //! A client that falls behind loses frames (its queue is full); the device never waits for it, and
 //! the frame counter's gap tells the client.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use dspk_core::SampleFormat;
-use dspk_stream::live::{wire, LiveError, LiveResult, Pushed, Subscription, SUBSCRIPTION_QUEUE};
+use dspk_stream::live::{LiveError, LiveResult, Pushed, SUBSCRIPTION_QUEUE, Subscription, wire};
 use dspk_stream::protocol::wire as session;
 use tokio::sync::mpsc;
 
@@ -30,7 +30,13 @@ pub enum TapData<'a> {
 pub trait ViewProcessor: Send {
     /// The processed values (channel-major) of a block of the tap (every channel, channel-major),
     /// their first sample, count and channels; `None` while nothing came out yet (a delay).
-    fn process(&mut self, values: &[f32], channels: usize, samples: usize, first_sample: u64) -> Option<(u64, usize, usize, Vec<f32>)>;
+    fn process(
+        &mut self,
+        values: &[f32],
+        channels: usize,
+        samples: usize,
+        first_sample: u64,
+    ) -> Option<(u64, usize, usize, Vec<f32>)>;
 }
 
 struct ViewState {
@@ -83,7 +89,10 @@ impl TapHub {
         let total = info.channels.len();
         let picked: Vec<usize> = channels.iter().map(|&c| c as usize).collect();
         if let Some(bad) = picked.iter().find(|&&c| c >= total) {
-            return Err(LiveError::invalid(format!("tap {}: channel {bad} does not exist ({total} channels)", info.name)));
+            return Err(LiveError::invalid(format!(
+                "tap {}: channel {bad} does not exist ({total} channels)",
+                info.name
+            )));
         }
         Ok(picked)
     }
@@ -92,19 +101,35 @@ impl TapHub {
         let info = self.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         let channels = Self::check_channels(&info, &request.channels)?;
         let (sender, frames) = mpsc::channel(SUBSCRIPTION_QUEUE);
-        self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).push(Subscriber { tap: info.name.clone(), channels, sender, sequence: 0, view: None });
+        self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).push(Subscriber {
+            tap: info.name.clone(),
+            channels,
+            sender,
+            sequence: 0,
+            view: None,
+        });
         Ok(Subscription { info, plot_key: 0, frames })
     }
 
     /// A live view of a tap; with `processor`, of the tap through the viewer's ops (its output
     /// channels are `rows`).
-    pub fn subscribe_view(&self, request: &wire::SubscribeView, processor: Option<(Box<dyn ViewProcessor>, usize)>) -> LiveResult<Subscription> {
+    pub fn subscribe_view(
+        &self,
+        request: &wire::SubscribeView,
+        processor: Option<(Box<dyn ViewProcessor>, usize)>,
+    ) -> LiveResult<Subscription> {
         let info = self.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         if info.kind != wire::TapKind::Samples as i32 {
-            return Err(LiveError::invalid(format!("tap {} carries events: subscribe to it, views are of signals", info.name)));
+            return Err(LiveError::invalid(format!(
+                "tap {} carries events: subscribe to it, views are of signals",
+                info.name
+            )));
         }
         if !(request.columns_per_second > 0.0 && request.columns_per_second <= MAX_COLUMNS_PER_SECOND) {
-            return Err(LiveError::invalid(format!("columns_per_second {}: between 0 and {MAX_COLUMNS_PER_SECOND}", request.columns_per_second)));
+            return Err(LiveError::invalid(format!(
+                "columns_per_second {}: between 0 and {MAX_COLUMNS_PER_SECOND}",
+                request.columns_per_second
+            )));
         }
         let mut channels = Self::check_channels(&info, &request.channels)?;
         let rate = info.rate_hz.as_ref().map_or(0.0, |r| r.numerator as f64 / r.denominator.max(1) as f64);
@@ -117,7 +142,14 @@ impl TapHub {
             p
         });
         let (sender, frames) = mpsc::channel(SUBSCRIPTION_QUEUE);
-        let view = ViewState { plot_key: request.plot_key, processor, samples_per_column, column: None, min: vec![f32::INFINITY; rows], max: vec![f32::NEG_INFINITY; rows] };
+        let view = ViewState {
+            plot_key: request.plot_key,
+            processor,
+            samples_per_column,
+            column: None,
+            min: vec![f32::INFINITY; rows],
+            max: vec![f32::NEG_INFINITY; rows],
+        };
         let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
         // A plot subscribes again (zoomed): the new one replaces the old
         subs.retain(|s| s.view.as_ref().is_none_or(|v| v.plot_key != request.plot_key));
@@ -126,7 +158,16 @@ impl TapHub {
     }
 
     /// Hands one block of `tap` (`channels` rows of `samples`) to its subscribers.
-    pub fn publish(&self, tap: &str, channels: usize, first_sample: u64, samples: usize, source_time_ns: u64, lost_before: u64, data: TapData<'_>) {
+    pub fn publish(
+        &self,
+        tap: &str,
+        channels: usize,
+        first_sample: u64,
+        samples: usize,
+        source_time_ns: u64,
+        lost_before: u64,
+        data: TapData<'_>,
+    ) {
         let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
         if !subs.iter().any(|s| s.tap == tap) {
             return;
@@ -164,7 +205,14 @@ impl TapHub {
                         None => (all.as_slice(), channels, samples, first_sample),
                     };
                     view_columns(view, vals, ch, n, first, &sub.channels).map(|(first, covered, columns)| {
-                        Pushed::View(wire::LiveViewFrame { tap: 0, sequence: sub.sequence, first_sample: first, samples: covered, sent_unix_ns: now, columns: Some(columns) })
+                        Pushed::View(wire::LiveViewFrame {
+                            tap: 0,
+                            sequence: sub.sequence,
+                            first_sample: first,
+                            samples: covered,
+                            sent_unix_ns: now,
+                            columns: Some(columns),
+                        })
                     })
                 }
             };
@@ -219,7 +267,12 @@ fn scaled(data: &TapData<'_>, channels: usize, samples: usize) -> Vec<f32> {
             let row = samples * format.bytes();
             let mut out = vec![0.0f32; channels * samples];
             for c in 0..channels {
-                format.decode(&bytes[c * row..(c + 1) * row], &mut out[c * samples..(c + 1) * samples], gains[c], offsets[c]);
+                format.decode(
+                    &bytes[c * row..(c + 1) * row],
+                    &mut out[c * samples..(c + 1) * samples],
+                    gains[c],
+                    offsets[c],
+                );
             }
             out
         }
@@ -230,7 +283,14 @@ fn scaled(data: &TapData<'_>, channels: usize, samples: usize) -> Vec<f32> {
 
 /// Feeds a block into a view; returns the columns it completed (their first sample, the samples
 /// they cover, and the [min, max] rows).
-fn view_columns(view: &mut ViewState, values: &[f32], channels: usize, samples: usize, first_sample: u64, picked: &[usize]) -> Option<(u64, u64, session::Columns)> {
+fn view_columns(
+    view: &mut ViewState,
+    values: &[f32],
+    channels: usize,
+    samples: usize,
+    first_sample: u64,
+    picked: &[usize],
+) -> Option<(u64, u64, session::Columns)> {
     if values.len() != channels * samples {
         return None;
     }
@@ -284,7 +344,9 @@ mod tests {
             name: name.into(),
             kind: wire::TapKind::Samples as i32,
             direction: wire::TapDirection::Out as i32,
-            channels: (0..channels).map(|i| session::Channel { name: format!("ch{i}"), gain: 1.0, ..Default::default() }).collect(),
+            channels: (0..channels)
+                .map(|i| session::Channel { name: format!("ch{i}"), gain: 1.0, ..Default::default() })
+                .collect(),
             rate_hz: Some(session::Ratio { numerator: 1000, denominator: 1 }),
             format: session::SampleFormat::F32 as i32,
             ..Default::default()
@@ -296,10 +358,22 @@ mod tests {
         let hub = TapHub::default();
         hub.set_taps(vec![info("x", 2)]);
         let mut raw = hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![1] }).unwrap();
-        let mut view = hub.subscribe_view(&wire::SubscribeView { tap: "x".into(), plot_key: 7, channels: vec![], columns_per_second: 100.0, processing: None }, None).unwrap();
+        let mut view = hub
+            .subscribe_view(
+                &wire::SubscribeView {
+                    tap: "x".into(),
+                    plot_key: 7,
+                    channels: vec![],
+                    columns_per_second: 100.0,
+                    processing: None,
+                },
+                None,
+            )
+            .unwrap();
         // 10 samples per column; two blocks of 15
         for k in 0..2u64 {
-            let values: Vec<f32> = (0..2).flat_map(|c| (0..15).map(move |t| (c * 100 + k as usize * 15 + t) as f32)).collect();
+            let values: Vec<f32> =
+                (0..2).flat_map(|c| (0..15).map(move |t| (c * 100 + k as usize * 15 + t) as f32)).collect();
             hub.publish("x", 2, k * 15, 15, 0, 0, TapData::Values(&values));
         }
         let Some(Pushed::Frame(f)) = raw.frames.recv().await else { panic!() };

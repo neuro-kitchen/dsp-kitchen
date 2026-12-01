@@ -39,6 +39,10 @@ impl SourceOpener for SynapseOpener {
 /// The probe's shanks as groups and its sites as labels (`dspk_synapse::io::probe`:
 /// `shank_groups`, `site_labels`), in the app's layout type.
 pub fn layout_of(probe: &SensorLayout) -> ChannelLayout {
-    let groups = probe.shank_groups().into_iter().map(|g| ChannelGroup { name: g.shank.to_string(), channels: g.channels }).collect();
+    let groups = probe
+        .shank_groups()
+        .into_iter()
+        .map(|g| ChannelGroup { name: g.shank.to_string(), channels: g.channels })
+        .collect();
     ChannelLayout { group_kind: "Shank".into(), groups, labels: probe.site_labels() }
 }

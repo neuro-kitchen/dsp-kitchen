@@ -4,11 +4,11 @@
 //! $$\hat{V}_k(x, y, z, \alpha) = \frac{\alpha}{\sqrt{(x - x_k)^2 + (y - y_k)^2 + (z - z_k)^2}}$$
 //! using damped Gauss-Newton (Levenberg-Marquardt) iterations initialized at the Center-of-Mass.
 
-use crate::io::probe::SensorLayout;
-use crate::extraction::SnippetBatch;
-use crate::core::PeakLocalizer;
-use dspk_ops::math::peak_to_peak;
 use super::center_of_mass::localize_spike_center_of_mass;
+use crate::core::PeakLocalizer;
+use crate::extraction::SnippetBatch;
+use crate::io::probe::SensorLayout;
+use dspk_ops::math::peak_to_peak;
 
 /// Solves a $4 \times 4$ linear system $A \mathbf{x} = \mathbf{b}$ via Gaussian elimination with partial pivoting.
 fn solve_4x4(mut a: [[f64; 4]; 4], mut b: [f64; 4]) -> Option<[f64; 4]> {
@@ -62,11 +62,7 @@ pub fn localize_spike_monopolar(
 
     for (&ch, &amp) in channel_ids.iter().zip(ptp_amplitudes.iter()) {
         if let Ok(s) = layout.get_site(ch) {
-            sites.push([
-                s.position.x_um as f64,
-                s.position.y_um as f64,
-                s.position.z_um as f64,
-            ]);
+            sites.push([s.position.x_um as f64, s.position.y_um as f64, s.position.z_um as f64]);
             obs.push(amp.max(1e-3) as f64);
         }
     }
@@ -130,12 +126,7 @@ pub fn localize_spike_monopolar(
             let pred = alpha / r;
             let res = v_obs - pred;
 
-            let j = [
-                -alpha * dx / r3,
-                -alpha * dy / r3,
-                -alpha * dz / r3,
-                1.0 / r,
-            ];
+            let j = [-alpha * dx / r3, -alpha * dy / r3, -alpha * dz / r3, 1.0 / r];
 
             for r_idx in 0..4 {
                 jtr[r_idx] += j[r_idx] * res;
@@ -200,8 +191,7 @@ impl PeakLocalizer for MonopolarTriangulator {
                 ptp_buf[k] = peak_to_peak(batch.channel_slice(i, k));
             }
             let ch_ids = batch.spike_channel_ids(i);
-            let (coords, _alpha) =
-                localize_spike_monopolar(ch_ids, &ptp_buf, layout, self.max_iterations);
+            let (coords, _alpha) = localize_spike_monopolar(ch_ids, &ptp_buf, layout, self.max_iterations);
             out.push(coords);
         }
         Ok(out)
@@ -232,23 +222,8 @@ mod tests {
         }
 
         let (est_pos, _est_alpha) = localize_spike_monopolar(&ch_ids, &amps, &layout, 50);
-        assert!(
-            (est_pos[0] - true_pos[0]).abs() < 1.5,
-            "x: {} vs {}",
-            est_pos[0],
-            true_pos[0]
-        );
-        assert!(
-            (est_pos[1] - true_pos[1]).abs() < 1.5,
-            "y: {} vs {}",
-            est_pos[1],
-            true_pos[1]
-        );
-        assert!(
-            (est_pos[2] - true_pos[2]).abs() < 2.0,
-            "z: {} vs {}",
-            est_pos[2],
-            true_pos[2]
-        );
+        assert!((est_pos[0] - true_pos[0]).abs() < 1.5, "x: {} vs {}", est_pos[0], true_pos[0]);
+        assert!((est_pos[1] - true_pos[1]).abs() < 1.5, "y: {} vs {}", est_pos[1], true_pos[1]);
+        assert!((est_pos[2] - true_pos[2]).abs() < 2.0, "z: {} vs {}", est_pos[2], true_pos[2]);
     }
 }

@@ -10,11 +10,11 @@ use dspk_io::MergedRecording;
 use dspk_ops::core::EdgeMode;
 use dspk_ops::filter::FilterMode;
 use dspk_ops::resampler::poly::RESAMPLE_POLY_HALF_LEN_PER_RATE;
-use dspk_ops::resampler::{resample_poly_len, FirWindow, ResampleFilter};
+use dspk_ops::resampler::{FirWindow, ResampleFilter, resample_poly_len};
 use dspk_ops::{Pipeline, PipelineStage};
 
-use crate::spec::{ExecMode, Input, Node, OutputFormat, PipelineSpec, Upload};
 use crate::PipelineError;
+use crate::spec::{ExecMode, Input, Node, OutputFormat, PipelineSpec, Upload};
 
 /// How the chain runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,13 @@ impl Resample {
         let g = gcd(up, down);
         let (up, down) = (up / g, down / g);
         let half_len = RESAMPLE_POLY_HALF_LEN_PER_RATE * up.max(down);
-        Self { up, down, filter: ResampleFilter::Window(FirWindow::Kaiser { beta }), edge, reach: half_len.div_ceil(up) + 1 }
+        Self {
+            up,
+            down,
+            filter: ResampleFilter::Window(FirWindow::Kaiser { beta }),
+            edge,
+            reach: half_len.div_ceil(up) + 1,
+        }
     }
 }
 
@@ -114,7 +120,11 @@ impl Prepared {
         // window is padded), else float32
         let uploaded: u64 = if self.stored_upload {
             let bytes = self.stored_format.bytes() as u64;
-            self.schedule.windows().iter().map(|w| dspk_ops::math::stored_word_bytes((w.read_len() as u64 * nch * bytes) as usize) as u64).sum()
+            self.schedule
+                .windows()
+                .iter()
+                .map(|w| dspk_ops::math::stored_word_bytes((w.read_len() as u64 * nch * bytes) as usize) as u64)
+                .sum()
         } else {
             read * 4
         };
@@ -170,7 +180,9 @@ pub(crate) fn prepare(
     let Node::Read { path: input, inputs, source, channels: picked, start, stop } = chain.read.1 else {
         unreachable!("chain starts with read")
     };
-    let Node::Write { path: output, format, compression, chunk_samples: zarr_chunk, parallel } = chain.write.1 else { unreachable!("chain ends with write") };
+    let Node::Write { path: output, format, compression, chunk_samples: zarr_chunk, parallel } = chain.write.1 else {
+        unreachable!("chain ends with write")
+    };
     let parallel = parallel.unwrap_or(dspk_io::DEFAULT_PARALLEL_WRITES);
     let zarr = match format {
         OutputFormat::Zarr => {
@@ -187,7 +199,9 @@ pub(crate) fn prepare(
             options
         }
         OutputFormat::Raw | OutputFormat::Events if compression.is_some() || zarr_chunk.is_some() => {
-            return Err(PipelineError::Invalid("write: compression and chunk_samples apply to zarr output only".into()));
+            return Err(PipelineError::Invalid(
+                "write: compression and chunk_samples apply to zarr output only".into(),
+            ));
         }
         OutputFormat::Raw | OutputFormat::Events => dspk_io::ZarrOptions { parallel, ..Default::default() },
     };
@@ -266,8 +280,14 @@ pub(crate) fn prepare(
     };
     match (&planned.crossings, format) {
         (Some(_), OutputFormat::Events) | (None, OutputFormat::Raw | OutputFormat::Zarr) => {}
-        (Some(_), _) => return Err(PipelineError::Invalid("a crossings node gives events: write them with format = \"events\"".into())),
-        (None, _) => return Err(PipelineError::Invalid("write: format = \"events\" needs a crossings node before it".into())),
+        (Some(_), _) => {
+            return Err(PipelineError::Invalid(
+                "a crossings node gives events: write them with format = \"events\"".into(),
+            ));
+        }
+        (None, _) => {
+            return Err(PipelineError::Invalid("write: format = \"events\" needs a crossings node before it".into()));
+        }
     }
     let stage_ids = stages.clone();
     let pipeline = Pipeline::with_stages(stages.into_iter().map(|(_, s)| s).collect());
@@ -287,12 +307,18 @@ pub(crate) fn prepare(
         // Independent windows aligned to `down`, with the stages' context plus the resampling
         // filter's reach: each output sample sees the input a whole-recording run would
         if spec.execution.mode == ExecMode::Stream {
-            return Err(PipelineError::Invalid("execution.mode = \"stream\" is not possible with resample: use \"windows\" or \"auto\"".into()));
+            return Err(PipelineError::Invalid(
+                "execution.mode = \"stream\" is not possible with resample: use \"windows\" or \"auto\"".into(),
+            ));
         }
         if range.start % r.down as u64 != 0 {
-            return Err(PipelineError::Invalid(format!("read: start {} must be a multiple of the resample's down ({})", range.start, r.down)));
+            return Err(PipelineError::Invalid(format!(
+                "read: start {} must be a multiple of the resample's down ({})",
+                range.start, r.down
+            )));
         }
-        let (left, right) = pipeline.settling_with(sample_rate, tol).map_err(|e| PipelineError::Invalid(e.to_string()))?;
+        let (left, right) =
+            pipeline.settling_with(sample_rate, tol).map_err(|e| PipelineError::Invalid(e.to_string()))?;
         let align = |x: usize| x.div_ceil(r.down) * r.down;
         mode = ExecutedMode::Windows { left: align(left + r.reach), right: align(right + r.reach) };
         chunk = align(chunk);
@@ -346,7 +372,9 @@ fn select_channels(picked: Option<&[usize]>, count: usize) -> Result<Vec<usize>,
     let mut seen = vec![false; count];
     for &c in picked {
         if c >= count {
-            return Err(PipelineError::Invalid(format!("read: channel {c} does not exist (the recording has {count})")));
+            return Err(PipelineError::Invalid(format!(
+                "read: channel {c} does not exist (the recording has {count})"
+            )));
         }
         if std::mem::replace(&mut seen[c], true) {
             return Err(PipelineError::Invalid(format!("read: channel {c} is listed twice")));
@@ -358,7 +386,9 @@ fn select_channels(picked: Option<&[usize]>, count: usize) -> Result<Vec<usize>,
 fn select_range(start: Option<u64>, stop: Option<u64>, total: u64) -> Result<std::ops::Range<u64>, PipelineError> {
     let (start, stop) = (start.unwrap_or(0), stop.unwrap_or(total));
     if start >= stop || stop > total {
-        return Err(PipelineError::Invalid(format!("read: samples {start}..{stop} are not a non-empty range within 0..{total}")));
+        return Err(PipelineError::Invalid(format!(
+            "read: samples {start}..{stop} are not a non-empty range within 0..{total}"
+        )));
     }
     Ok(start..stop)
 }
@@ -370,9 +400,9 @@ fn resolve_upload(requested: Upload, format: SampleFormat) -> Result<bool, Pipel
     match requested {
         Upload::Auto => Ok(integer),
         Upload::Scaled => Ok(false),
-        Upload::Stored if matches!(format, SampleFormat::F16 | SampleFormat::F64) => {
-            Err(PipelineError::Invalid(format!("execution.upload = \"stored\": {} recordings cannot be scaled on the device", format.name())))
-        }
+        Upload::Stored if matches!(format, SampleFormat::F16 | SampleFormat::F64) => Err(PipelineError::Invalid(
+            format!("execution.upload = \"stored\": {} recordings cannot be scaled on the device", format.name()),
+        )),
         Upload::Stored => Ok(true),
     }
 }
@@ -380,9 +410,16 @@ fn resolve_upload(requested: Upload, format: SampleFormat) -> Result<bool, Pipel
 /// `stream` needs every filter forward (zero-phase needs future samples) and no stencil stage
 /// (median, Gaussian, Teager–Kaiser, FIR read neighbours across window edges and carry no state;
 /// for FIR, window mode with its halo is exact).
-fn resolve_mode(requested: ExecMode, pipeline: &Pipeline, sample_rate: f64, tol: f64) -> Result<ExecutedMode, PipelineError> {
+fn resolve_mode(
+    requested: ExecMode,
+    pipeline: &Pipeline,
+    sample_rate: f64,
+    tol: f64,
+) -> Result<ExecutedMode, PipelineError> {
     let blocker = pipeline.stages().iter().find_map(|stage| match stage {
-        PipelineStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward => Some("a zero-phase (forward_backward) filter"),
+        PipelineStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward => {
+            Some("a zero-phase (forward_backward) filter")
+        }
         PipelineStage::Median { .. } => Some("a median stage"),
         PipelineStage::Fir { .. } => Some("a fir stage"),
         PipelineStage::GaussianSmooth { .. } => Some("a gaussian_smooth stage"),
@@ -390,7 +427,8 @@ fn resolve_mode(requested: ExecMode, pipeline: &Pipeline, sample_rate: f64, tol:
         _ => None,
     });
     let windows = || {
-        let (left, right) = pipeline.settling_with(sample_rate, tol).map_err(|e| PipelineError::Invalid(e.to_string()))?;
+        let (left, right) =
+            pipeline.settling_with(sample_rate, tol).map_err(|e| PipelineError::Invalid(e.to_string()))?;
         Ok(ExecutedMode::Windows { left, right })
     };
     match (requested, blocker) {

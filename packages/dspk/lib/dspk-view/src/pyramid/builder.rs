@@ -7,8 +7,8 @@
 //! is a plain front-to-back build (as for a file pyramid).
 
 use std::ops::Range;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use dspk_core::RecordingSource;
 
@@ -45,7 +45,14 @@ impl Default for PyramidBuilder {
 
 impl PyramidBuilder {
     /// Starts filling (once), nearest sample `focus` first; later calls only move the focus.
-    pub fn run(&self, source: Arc<dyn RecordingSource>, pyramid: Arc<Pyramid>, focus: u64, cancel: Arc<AtomicBool>, on_progress: OnProgress) {
+    pub fn run(
+        &self,
+        source: Arc<dyn RecordingSource>,
+        pyramid: Arc<Pyramid>,
+        focus: u64,
+        cancel: Arc<AtomicBool>,
+        on_progress: OnProgress,
+    ) {
         self.focus.store(focus, Ordering::Relaxed);
         if self.started.swap(true, Ordering::Relaxed) {
             return;
@@ -53,11 +60,13 @@ impl PyramidBuilder {
         let focus = self.focus.clone();
         // In a browser built with threads the builder is a web worker (`wasm_thread`); without
         // them the standard library reports it cannot start one, and the warning below says so
-        #[cfg(all(target_family = "wasm", target_feature = "atomics"))]
-        use wasm_thread as thread;
         #[cfg(not(all(target_family = "wasm", target_feature = "atomics")))]
         use std::thread;
-        let spawned = thread::Builder::new().name("minmax-pyramid".into()).spawn(move || fill(source.as_ref(), &pyramid, &focus, &cancel, &*on_progress));
+        #[cfg(all(target_family = "wasm", target_feature = "atomics"))]
+        use wasm_thread as thread;
+        let spawned = thread::Builder::new()
+            .name("minmax-pyramid".into())
+            .spawn(move || fill(source.as_ref(), &pyramid, &focus, &cancel, &*on_progress));
         if let Err(e) = spawned {
             tracing::warn!("could not start building the min/max pyramid: {e}");
         }
@@ -79,11 +88,19 @@ fn order(total: u64, chunk: u64, focus: u64) -> Vec<Range<u64>> {
     index.into_iter().map(|i| i * chunk..((i + 1) * chunk).min(total)).collect()
 }
 
-fn fill(source: &dyn RecordingSource, pyramid: &Pyramid, focus: &AtomicU64, cancel: &AtomicBool, on_progress: &dyn Fn(Progress)) {
+fn fill(
+    source: &dyn RecordingSource,
+    pyramid: &Pyramid,
+    focus: &AtomicU64,
+    cancel: &AtomicBool,
+    on_progress: &dyn Fn(Progress),
+) {
     let info = source.info();
     let total = info.samples;
     let chunk = ((info.sample_rate_hz() * CHUNK_SEC) as u64).max(1);
-    let done_of = |plan: &[Range<u64>]| plan.iter().filter(|r| pyramid.covers(r.start, r.end)).map(|r| r.end - r.start).sum::<u64>();
+    let done_of = |plan: &[Range<u64>]| {
+        plan.iter().filter(|r| pyramid.covers(r.start, r.end)).map(|r| r.end - r.start).sum::<u64>()
+    };
     let mut current = focus.load(Ordering::Relaxed);
     let mut plan = order(total, chunk, if current == NONE { 0 } else { current });
     loop {
@@ -132,7 +149,13 @@ mod tests {
         let reports = Arc::new(Mutex::new(Vec::new()));
         let r = reports.clone();
         let s = PyramidBuilder::default();
-        s.run(source.clone(), pyramid.clone(), 5000, Arc::new(AtomicBool::new(false)), Arc::new(move |p| r.lock().unwrap().push(p)));
+        s.run(
+            source.clone(),
+            pyramid.clone(),
+            5000,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(move |p| r.lock().unwrap().push(p)),
+        );
         for _ in 0..500 {
             if reports.lock().unwrap().last().is_some_and(|p: &Progress| p.done == p.total) {
                 break;

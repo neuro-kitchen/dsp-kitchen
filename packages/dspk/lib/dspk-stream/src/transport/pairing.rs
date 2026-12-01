@@ -20,11 +20,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::auth::{now_unix, Authority, ClientIdentity, Permission};
-pub use crate::pair::{parse_code, ClientPairing, ClientPairingToken, PairHello, PairKey, PairReply, PairToken, PairedToken};
-use crate::pair::{mac, mac_ok, ID_CLIENT, ID_SERVER};
-use spake2::{Ed25519Group, Identity, Password, Spake2};
+use super::auth::{Authority, ClientIdentity, Permission, now_unix};
 use crate::error::{StreamError, StreamResult};
+pub use crate::pair::{
+    ClientPairing, ClientPairingToken, PairHello, PairKey, PairReply, PairToken, PairedToken, parse_code,
+};
+use crate::pair::{ID_CLIENT, ID_SERVER, mac, mac_ok};
+use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 /// How long a code works (minutes).
 pub const CODE_MINUTES: u64 = 10;
@@ -95,14 +97,18 @@ impl Authority {
 
     fn read_codes(&self) -> StreamResult<Codes> {
         match std::fs::read_to_string(self.codes_path()) {
-            Ok(t) => serde_json::from_str(&t).map_err(|e| StreamError::Server(format!("{}: {e}", self.codes_path().display()))),
+            Ok(t) => serde_json::from_str(&t)
+                .map_err(|e| StreamError::Server(format!("{}: {e}", self.codes_path().display()))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Codes::default()),
             Err(e) => Err(e.into()),
         }
     }
 
     fn write_codes(&self, codes: &Codes) -> StreamResult<()> {
-        super::auth::replace_private(&self.codes_path(), serde_json::to_string_pretty(codes).map_err(|e| StreamError::Server(e.to_string()))?.as_bytes())
+        super::auth::replace_private(
+            &self.codes_path(),
+            serde_json::to_string_pretty(codes).map_err(|e| StreamError::Server(e.to_string()))?.as_bytes(),
+        )
     }
 
     /// A new pairing code for a computer with `permission`, valid [`CODE_MINUTES`] minutes.
@@ -116,7 +122,13 @@ impl Authority {
                 break id;
             }
         };
-        let code = PairingCode { id, secret: random_digits(8)?, permission, expires_unix: now + CODE_MINUTES * 60, tries_left: CODE_TRIES };
+        let code = PairingCode {
+            id,
+            secret: random_digits(8)?,
+            permission,
+            expires_unix: now + CODE_MINUTES * 60,
+            tries_left: CODE_TRIES,
+        };
         codes.codes.push(code.clone());
         self.write_codes(&codes)?;
         Ok(code)
@@ -130,7 +142,9 @@ impl Authority {
         codes.codes.retain(|c| c.expires_unix > now && c.tries_left > 0);
         let Some(code) = codes.codes.iter_mut().find(|c| c.id == id) else {
             self.write_codes(&codes)?;
-            return Err(StreamError::Server("no such pairing code, or it has expired: make a new one on the server".into()));
+            return Err(StreamError::Server(
+                "no such pairing code, or it has expired: make a new one on the server".into(),
+            ));
         };
         code.tries_left -= 1;
         let taken = code.clone();
@@ -141,7 +155,18 @@ impl Authority {
     /// The live codes, without their secrets: what an operator may see to decide what to cancel.
     pub fn pairing_codes(&self) -> StreamResult<Vec<LiveCode>> {
         let now = now_unix();
-        Ok(self.read_codes()?.codes.into_iter().filter(|c| c.expires_unix > now && c.tries_left > 0).map(|c| LiveCode { id: c.id, permission: c.permission, expires_unix: c.expires_unix, tries_left: c.tries_left }).collect())
+        Ok(self
+            .read_codes()?
+            .codes
+            .into_iter()
+            .filter(|c| c.expires_unix > now && c.tries_left > 0)
+            .map(|c| LiveCode {
+                id: c.id,
+                permission: c.permission,
+                expires_unix: c.expires_unix,
+                tries_left: c.tries_left,
+            })
+            .collect())
     }
 
     /// Cancels the live code named `id`, or every code (`None`): a code that may have been seen
@@ -190,7 +215,11 @@ impl Authority {
         if super::auth::check_name(&hello.name).is_err() {
             return Err(error("a computer's name is letters, digits, '-', '_' or '.'"));
         }
-        let (state, outbound) = Spake2::<Ed25519Group>::start_b(&Password::new(code.secret.as_bytes()), &Identity::new(ID_CLIENT), &Identity::new(ID_SERVER));
+        let (state, outbound) = Spake2::<Ed25519Group>::start_b(
+            &Password::new(code.secret.as_bytes()),
+            &Identity::new(ID_CLIENT),
+            &Identity::new(ID_SERVER),
+        );
         let key = state.finish(&hello.spake).map_err(|_| error("pairing failed"))?;
         Ok((ServerPairing { key, name: hello.name.clone(), code }, PairReply::Spake { spake: outbound }))
     }
@@ -263,7 +292,9 @@ impl ClientPairing {
         let spake = match reply {
             PairReply::Spake { spake } => spake,
             PairReply::Error { reason } => return Err(StreamError::Server(reason)),
-            PairReply::Paired { .. } | PairReply::Token { .. } => return Err(StreamError::Server("the server answered out of turn".into())),
+            PairReply::Paired { .. } | PairReply::Token { .. } => {
+                return Err(StreamError::Server("the server answered out of turn".into()));
+            }
         };
         let shared = self.state.finish(&spake).map_err(|_| StreamError::Server("pairing failed".into()))?;
         let key_pair = rcgen::KeyPair::generate().map_err(|e| StreamError::Tls(e.to_string()))?;
@@ -279,7 +310,11 @@ impl ClientPairingKey {
     pub fn finish(self, reply: PairReply) -> StreamResult<Paired> {
         match reply {
             PairReply::Paired { certificate_pem, ca_pem, names, permission, mac: tag } => {
-                if !mac_ok(&self.shared, &[b"server", certificate_pem.as_bytes(), ca_pem.as_bytes(), names.join(",").as_bytes()], &tag) {
+                if !mac_ok(
+                    &self.shared,
+                    &[b"server", certificate_pem.as_bytes(), ca_pem.as_bytes(), names.join(",").as_bytes()],
+                    &tag,
+                ) {
                     return Err(StreamError::Server("the server could not prove it knows the code: not paired".into()));
                 }
                 let identity_pem = format!("{certificate_pem}{}{ca_pem}", self.key_pair.serialize_pem());
@@ -287,7 +322,9 @@ impl ClientPairingKey {
                 Ok(Paired { ca_fingerprint: identity.ca_fingerprint(), identity_pem, names, permission })
             }
             PairReply::Error { reason } => Err(StreamError::Server(reason)),
-            PairReply::Spake { .. } | PairReply::Token { .. } => Err(StreamError::Server("the server answered out of turn".into())),
+            PairReply::Spake { .. } | PairReply::Token { .. } => {
+                Err(StreamError::Server("the server answered out of turn".into()))
+            }
         }
     }
 }
@@ -331,7 +368,11 @@ async fn receive_json<M: for<'de> Deserialize<'de>>(stream: &mut quinn::RecvStre
 
 /// The server's side of a pairing connection: one stream, [`PairHello`] → [`PairReply`] →
 /// [`PairKey`] → [`PairReply`].
-pub(crate) async fn serve_pairing(authority: &Authority, names: &[String], connection: &quinn::Connection) -> StreamResult<()> {
+pub(crate) async fn serve_pairing(
+    authority: &Authority,
+    names: &[String],
+    connection: &quinn::Connection,
+) -> StreamResult<()> {
     let exchange = async {
         let (mut send, mut recv) = connection.accept_bi().await?;
         let hello: PairHello = receive_json(&mut recv).await?;
@@ -366,7 +407,8 @@ pub(crate) async fn serve_pairing(authority: &Authority, names: &[String], conne
 /// is made here and never sent.
 pub async fn pair(addr: std::net::SocketAddr, code: &str, name: &str) -> StreamResult<Paired> {
     let (client, hello) = ClientPairing::start(code, name)?;
-    let mut endpoint = quinn::Endpoint::client((if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" }).parse().expect("an address"))?;
+    let mut endpoint =
+        quinn::Endpoint::client((if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" }).parse().expect("an address"))?;
     endpoint.set_default_client_config(super::tls::pairing_client_config()?);
     let connection = endpoint.connect(addr, "dspk-pairing")?.await?;
     let (mut send, mut recv) = connection.open_bi().await?;
@@ -453,7 +495,10 @@ mod tests {
         let identity = ClientIdentity::from_pem(paired.identity_pem.as_bytes()).unwrap();
         assert_eq!(paired.ca_fingerprint, identity.ca_fingerprint());
         let clients = authority.clients().unwrap();
-        assert_eq!(clients.iter().map(|c| (c.name.as_str(), c.permission)).collect::<Vec<_>>(), [("laptop", Permission::Control)]);
+        assert_eq!(
+            clients.iter().map(|c| (c.name.as_str(), c.permission)).collect::<Vec<_>>(),
+            [("laptop", Permission::Control)]
+        );
         assert!(authority.pairing_codes().unwrap().is_empty(), "the code is spent");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -501,9 +546,19 @@ mod tests {
         let code = authority.new_pairing_code(Permission::Read).unwrap();
         let (client, _) = ClientPairing::start(&code.display(), "laptop").unwrap();
         // An impostor answers with its own SPAKE2 message for another secret, then a certificate
-        let (_, forged) = Spake2::<Ed25519Group>::start_b(&Password::new(b"00000000"), &Identity::new(ID_CLIENT), &Identity::new(ID_SERVER));
+        let (_, forged) = Spake2::<Ed25519Group>::start_b(
+            &Password::new(b"00000000"),
+            &Identity::new(ID_CLIENT),
+            &Identity::new(ID_SERVER),
+        );
         let (client, _) = client.key(PairReply::Spake { spake: forged }).unwrap();
-        let reply = PairReply::Paired { certificate_pem: "x".into(), ca_pem: "y".into(), names: vec![], permission: Permission::Control, mac: vec![0; 32] };
+        let reply = PairReply::Paired {
+            certificate_pem: "x".into(),
+            ca_pem: "y".into(),
+            names: vec![],
+            permission: Permission::Control,
+            mac: vec![0; 32],
+        };
         assert!(client.finish(reply).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }

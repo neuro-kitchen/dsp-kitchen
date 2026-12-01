@@ -10,9 +10,9 @@ use std::ops::Range;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_ops::core::buffer;
-use dspk_ops::peaks::{find_peak_candidates, Polarity};
+use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
-use super::exclusive::{locally_exclusive, Candidate};
+use super::exclusive::{Candidate, locally_exclusive};
 
 /// Peak sign (upstream `peak_sign`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,7 +57,15 @@ pub struct LocallyExclusiveDetector {
 impl LocallyExclusiveDetector {
     /// `positions`: `(x, y)` µm per channel; `noise_levels`: per channel, the trace's unit;
     /// `exclude_sweep`: samples.
-    pub fn new(client: &Client, positions: &[[f32; 2]], noise_levels: &[f64], detect_threshold: f64, radius_um: f32, exclude_sweep: usize, sign: PeakSign) -> Self {
+    pub fn new(
+        client: &Client,
+        positions: &[[f32; 2]],
+        noise_levels: &[f64],
+        detect_threshold: f64,
+        radius_um: f32,
+        exclude_sweep: usize,
+        sign: PeakSign,
+    ) -> Self {
         let channels = positions.len();
         assert_eq!(noise_levels.len(), channels, "one noise level per channel");
         let thresholds: Vec<f64> = noise_levels.iter().map(|n| n * detect_threshold).collect();
@@ -86,7 +94,14 @@ impl LocallyExclusiveDetector {
     /// Peaks of the `[channels, samples]` device trace whose local sample lies in `emit`
     /// (`global_offset`: global sample of local sample 0), in sample order. Candidates within
     /// [`Self::margin`] of `emit` compete too.
-    pub fn detect(&self, client: &Client, trace: &Handle, samples: usize, emit: Range<usize>, global_offset: u64) -> Vec<Peak> {
+    pub fn detect(
+        &self,
+        client: &Client,
+        trace: &Handle,
+        samples: usize,
+        emit: Range<usize>,
+        global_offset: u64,
+    ) -> Vec<Peak> {
         let m = self.channels;
         if m == 0 || emit.is_empty() {
             return Vec::new();
@@ -97,7 +112,12 @@ impl LocallyExclusiveDetector {
         for ch in 0..m {
             let (idx, vals) = found.channel(ch);
             for (&t, &v) in idx.iter().zip(vals) {
-                let c = Candidate { sample: t as u64, row: ch as u32, score: (v as f64).abs() / self.thresholds[ch], tiebreak: 0 };
+                let c = Candidate {
+                    sample: t as u64,
+                    row: ch as u32,
+                    score: (v as f64).abs() / self.thresholds[ch],
+                    tiebreak: 0,
+                };
                 cands.push((c, v));
             }
         }

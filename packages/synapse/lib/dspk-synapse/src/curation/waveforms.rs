@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use dspk_core::{DspResult, RecordingInfo, RecordingSource};
 
-use super::sorting::{SortingData, DEFAULT_HALF_WIDTH_MS};
+use super::sorting::{DEFAULT_HALF_WIDTH_MS, SortingData};
 
 /// Waveforms are read from windows spread over **the span the sorting covers** (its first spike
 /// to its last: a sorting of the first 200 s of a 47 min recording finds its spikes there), each
@@ -38,10 +38,13 @@ impl Snippets {
     /// many unsorted ones, on `channel`, from `windows` (read from the view's signal: the
     /// processed preview when the view has ops, what the sorter saw).
     pub fn read(sorting: &SortingData, windows: &Windows, units: &[usize], channel: usize, per_unit: usize) -> Self {
-        let (before, after) = units
-            .first()
-            .and_then(|&u| sorting.units.get(u))
-            .map_or_else(|| { let h = (DEFAULT_HALF_WIDTH_MS * 1e-3 * sorting.sample_rate) as u64; (h, h) }, |u| (u.extent.before, u.extent.after));
+        let (before, after) = units.first().and_then(|&u| sorting.units.get(u)).map_or_else(
+            || {
+                let h = (DEFAULT_HALF_WIDTH_MS * 1e-3 * sorting.sample_rate) as u64;
+                (h, h)
+            },
+            |u| (u.extent.before, u.extent.after),
+        );
         let cap = per_unit.div_ceil(windows.starts.len().max(1)).max(1);
         let wanted = |u: Option<u32>| match u {
             Some(u) => units.contains(&(u as usize)),
@@ -93,7 +96,14 @@ impl Snippets {
         let snippets: Vec<crate::WaveformSnippet> = self
             .rows
             .iter()
-            .map(|(_, t, w)| crate::WaveformSnippet { primary_channel: self.channel, center_sample: *t, subsample_offset: 0.0, channel_ids: vec![self.channel], num_samples: n, waveform: w.clone() })
+            .map(|(_, t, w)| crate::WaveformSnippet {
+                primary_channel: self.channel,
+                center_sample: *t,
+                subsample_offset: 0.0,
+                channel_ids: vec![self.channel],
+                num_samples: n,
+                waveform: w.clone(),
+            })
             .collect();
         let (_, rows) = crate::features::extract_waveform_pca(&client, &snippets, 2)?;
         Some(rows.into_iter().map(|r| [r.first().copied().unwrap_or(0.0), r.get(1).copied().unwrap_or(0.0)]).collect())
@@ -171,7 +181,8 @@ impl PcaBasis {
             return [0.0, 0.0];
         }
         let x = row.iter().zip(&self.mean).map(|(&v, m)| v as f64 - m);
-        let (a, b) = x.zip(self.pc1.iter().zip(&self.pc2)).fold((0.0, 0.0), |(a, b), (v, (p, q))| (a + v * p, b + v * q));
+        let (a, b) =
+            x.zip(self.pc1.iter().zip(&self.pc2)).fold((0.0, 0.0), |(a, b), (v, (p, q))| (a + v * p, b + v * q));
         [a as f32, b as f32]
     }
 }
@@ -199,7 +210,11 @@ impl Windows {
     ///
     /// `span`: where the windows go (a sorting's spikes: [`SortingData::span`]); `None`, the whole
     /// recording.
-    pub fn read_with(info: &RecordingInfo, span: Option<std::ops::Range<u64>>, read: impl Fn(&[usize], std::ops::Range<u64>, &mut [f32]) -> DspResult<()>) -> Self {
+    pub fn read_with(
+        info: &RecordingInfo,
+        span: Option<std::ops::Range<u64>>,
+        read: impl Fn(&[usize], std::ops::Range<u64>, &mut [f32]) -> DspResult<()>,
+    ) -> Self {
         let (total, channels) = (info.samples, info.channels.len());
         let span = span.map_or(0..total, |s| s.start.min(total)..s.end.min(total).max(s.start.min(total)));
         let (first, extent) = (span.start, span.end - span.start);
@@ -292,7 +307,8 @@ mod tests {
         assert!(f[0][0] > 4.0 && f[0][1].abs() < 1e-6, "{f:?}");
         assert!(f[1][0].abs() < 1e-6 && (f[1][1] - 3.0).abs() < 1e-6, "{f:?}");
         // A template of another length projects to 0
-        let g = Snippets { channel: 0, before: 1, after: 2, rows: vec![(None, 0, vec![1.0, 1.0, 1.0])] }.template_features(&[1.0], &b);
+        let g = Snippets { channel: 0, before: 1, after: 2, rows: vec![(None, 0, vec![1.0, 1.0, 1.0])] }
+            .template_features(&[1.0], &b);
         assert_eq!(g[0][0], 0.0);
     }
 }

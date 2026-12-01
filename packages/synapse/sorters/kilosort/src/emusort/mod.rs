@@ -18,11 +18,12 @@ use dspk_synapse::io::probe::SensorLayout;
 
 use dspk_synapse::NeuralBand;
 
-use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
-use crate::runner::{run_plan, Kilosort4Result, RunPlan};
+use crate::runner::{Kilosort4Result, RunPlan, run_plan};
 use crate::{
-    CentreOptions, ClipOptions, ClipScaling, ClusteringOptions, GlobalMergeOptions, Kilosort4Config, LearnOptions, TemplateMergeOptions,
+    CentreOptions, ClipOptions, ClipScaling, ClusteringOptions, GlobalMergeOptions, Kilosort4Config, LearnOptions,
+    TemplateMergeOptions,
 };
+use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 
 /// Sorter name of an EMUsort run in [`dspk_synapse::core::SortingOutput`].
 pub const EMUSORT_SORTER: &str = "emusort";
@@ -189,7 +190,12 @@ impl EmusortConfig {
 
     /// EMUsort settings from the shared settings `ks` and EMUsort's own, all given explicitly
     /// (for bindings that hold the shared settings in one place).
-    pub fn from_kilosort4(ks: Kilosort4Config, remove_channel_delays: bool, remove_spike_outliers: bool, hdbscan_min_cluster_size: usize) -> Self {
+    pub fn from_kilosort4(
+        ks: Kilosort4Config,
+        remove_channel_delays: bool,
+        remove_spike_outliers: bool,
+        hdbscan_min_cluster_size: usize,
+    ) -> Self {
         let Kilosort4Config {
             nt,
             nt_ms,
@@ -299,7 +305,7 @@ pub fn emusort_provenance() -> Provenance {
     }
 }
 
-pub use crate::delays::{delays_from_cross_correlation, ChannelAligner, ChannelDelayEstimator, DELAY_TILE_SAMPLES};
+pub use crate::delays::{ChannelAligner, ChannelDelayEstimator, DELAY_TILE_SAMPLES, delays_from_cross_correlation};
 
 impl RunPlan {
     /// EMUsort's run at `sample_rate_hz`: Kilosort4's stages with `config`'s settings, channel
@@ -328,7 +334,12 @@ impl Emusort {
     }
 
     /// Runs EMUsort over `source` on `client`'s device runtime.
-    pub fn run(&self, client: &Client, source: &dyn RecordingSource, probe: &SensorLayout) -> DspResult<Kilosort4Result> {
+    pub fn run(
+        &self,
+        client: &Client,
+        source: &dyn RecordingSource,
+        probe: &SensorLayout,
+    ) -> DspResult<Kilosort4Result> {
         self.run_with_progress(client, source, probe, &dspk_core::NoProgress)
     }
 
@@ -363,7 +374,15 @@ mod tests {
         // The runner's settings carry EMUsort's values, and round-trip
         let ks = c.kilosort4();
         assert_eq!((ks.n_pcs, ks.do_car, ks.bandpass_high_hz), (9, false, Some(5000.0)));
-        assert_eq!(EmusortConfig::from_kilosort4(ks, c.remove_channel_delays, c.remove_spike_outliers, c.hdbscan_min_cluster_size), c);
+        assert_eq!(
+            EmusortConfig::from_kilosort4(
+                ks,
+                c.remove_channel_delays,
+                c.remove_spike_outliers,
+                c.hdbscan_min_cluster_size
+            ),
+            c
+        );
         assert_eq!(c.learn_options().outlier_min_cluster_size, Some(20));
     }
 
@@ -372,10 +391,20 @@ mod tests {
         use dspk_core::compute::{ComputeTarget, ComputeTask};
         use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
 
-        let rec = SyntheticRecording::new(SyntheticParams { channels: 4, duration_sec: 1.0, sample_rate_hz: 30_000.0, ..Default::default() })
-            .expect("synthetic recording");
-        let probe = SensorLayout::from_channel_arrays("4ch", &[0, 1, 2, 3], &[[0.0, 0.0], [0.0, 25.0], [0.0, 50.0], [0.0, 75.0]], &[0, 0, 0, 0])
-            .expect("probe layout");
+        let rec = SyntheticRecording::new(SyntheticParams {
+            channels: 4,
+            duration_sec: 1.0,
+            sample_rate_hz: 30_000.0,
+            ..Default::default()
+        })
+        .expect("synthetic recording");
+        let probe = SensorLayout::from_channel_arrays(
+            "4ch",
+            &[0, 1, 2, 3],
+            &[[0.0, 0.0], [0.0, 25.0], [0.0, 50.0], [0.0, 75.0]],
+            &[0, 0, 0, 0],
+        )
+        .expect("probe layout");
         let mut config = EmusortConfig::default();
         config.batch_size = 1000;
         config.nskip = 1;
@@ -391,7 +420,10 @@ mod tests {
         }
 
         if let Ok(target) = ComputeTarget::from_env() {
-            let res = target.run(Task(&rec, &probe, &config)).expect("compute target should run").expect("EMUsort should succeed");
+            let res = target
+                .run(Task(&rec, &probe, &config))
+                .expect("compute target should run")
+                .expect("EMUsort should succeed");
             assert!(res.fitted.schedule.len() > 0);
             assert_eq!(res.fitted.channel_delays.as_ref().map(|d| d.delays.len()), Some(4));
             assert_eq!(res.to_sorting_output(Some(probe.clone())).sorter_name, EMUSORT_SORTER);

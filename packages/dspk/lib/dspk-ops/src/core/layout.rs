@@ -17,7 +17,14 @@ use crate::core::buffer;
 ///
 /// # Panics
 /// When a channel in `order` is not below `channels`.
-pub fn execute_gather_channels<F: DspFloat>(client: &Client, input: &Handle, output: &Handle, channels: usize, samples: usize, order: &[usize]) {
+pub fn execute_gather_channels<F: DspFloat>(
+    client: &Client,
+    input: &Handle,
+    output: &Handle,
+    channels: usize,
+    samples: usize,
+    order: &[usize],
+) {
     assert!(order.iter().all(|&c| c < channels), "gather_channels: a channel of {order:?} is not below {channels}");
     let total = order.len() * samples;
     if total == 0 {
@@ -29,7 +36,15 @@ pub fn execute_gather_channels<F: DspFloat>(client: &Client, input: &Handle, out
 
 /// [`execute_gather_channels`] with the order already on the device (`rows`: `out_channels` `u32`
 /// indices, each below `channels`; not checked here), e.g. uploaded once for many windows.
-pub fn execute_gather_rows<F: DspFloat>(client: &Client, input: &Handle, rows: &Handle, output: &Handle, channels: usize, out_channels: usize, samples: usize) {
+pub fn execute_gather_rows<F: DspFloat>(
+    client: &Client,
+    input: &Handle,
+    rows: &Handle,
+    output: &Handle,
+    channels: usize,
+    out_channels: usize,
+    samples: usize,
+) {
     let total = out_channels * samples;
     if total == 0 {
         return;
@@ -126,7 +141,15 @@ mod tests {
 /// Samples `offset .. offset + len` of each of `rows` rows (`in_row_len` long, channel-major) of
 /// `input`, into `output` as a compact `[rows, len]` buffer: part of a block, on the device, with
 /// no alignment rule on `offset` (a kernel argument, not a buffer offset).
-pub fn crop_rows<F: DspFloat>(client: &Client, input: &Handle, output: &Handle, rows: usize, in_row_len: usize, offset: usize, len: usize) {
+pub fn crop_rows<F: DspFloat>(
+    client: &Client,
+    input: &Handle,
+    output: &Handle,
+    rows: usize,
+    in_row_len: usize,
+    offset: usize,
+    len: usize,
+) {
     let total = rows * len;
     if total == 0 {
         return;

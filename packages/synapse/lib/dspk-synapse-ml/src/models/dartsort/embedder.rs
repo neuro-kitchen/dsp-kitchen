@@ -6,9 +6,7 @@ use dspk_core::{ComputeTarget, DspError, DspResult};
 use dspk_synapse::{FeatureEmbedder, SnippetBatch};
 
 use crate::manifest::TensorIoSpec;
-use crate::runtime::{
-    OnnxRuntimeSession, RuntimeTensor, validate_tensor_port,
-};
+use crate::runtime::{OnnxRuntimeSession, RuntimeTensor, validate_tensor_port};
 
 pub const DARTSORT_VAE_MODEL_ID: &str = "dartsort/spatiotemporal-vae-v1";
 
@@ -25,23 +23,14 @@ impl DartsortVaeEmbedder {
         let (manifest, path) = crate::runtime::pull_model(DARTSORT_VAE_MODEL_ID)?;
         let compute_target = target.checked().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let session = OnnxRuntimeSession::from_file(&path, compute_target)?;
-        Ok(Self {
-            session,
-            io_spec: manifest.io_spec,
-        })
+        Ok(Self { session, io_spec: manifest.io_spec })
     }
 
     /// Loads a DARTsort VAE `.onnx` model from disk.
-    pub fn from_onnx_file(
-        path: impl AsRef<Path>,
-        target: ComputeTarget,
-    ) -> DspResult<Self> {
+    pub fn from_onnx_file(path: impl AsRef<Path>, target: ComputeTarget) -> DspResult<Self> {
         let compute_target = target.checked().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let session = OnnxRuntimeSession::from_file(path, compute_target)?;
-        Ok(Self {
-            session,
-            io_spec: None,
-        })
+        Ok(Self { session, io_spec: None })
     }
 }
 

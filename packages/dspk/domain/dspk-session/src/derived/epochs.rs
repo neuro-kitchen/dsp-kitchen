@@ -10,8 +10,11 @@
 use std::path::{Path, PathBuf};
 
 use dspk_core::{DspError, DspResult};
-use dspk_io::container::zarr::{has_array, open_rw_store, read_array, read_node_attributes, read_node_json, write_array_f64, write_array_u64, write_group};
-use serde_json::{json, Map, Value};
+use dspk_io::container::zarr::{
+    has_array, open_rw_store, read_array, read_node_attributes, read_node_json, write_array_f64, write_array_u64,
+    write_group,
+};
+use serde_json::{Map, Value, json};
 
 use crate::epoch::EpochDoc;
 
@@ -24,7 +27,8 @@ pub fn save(recording: &Path, epochs: &[EpochDoc]) -> DspResult<PathBuf> {
     let dir = super::ensure(recording, &[])?;
     let group = dir.join("epochs");
     if group.exists() {
-        std::fs::remove_dir_all(&group).map_err(|e| DspError::Io(format!("{}: {e}", crate::paths::short_path(&group))))?;
+        std::fs::remove_dir_all(&group)
+            .map_err(|e| DspError::Io(format!("{}: {e}", crate::paths::short_path(&group))))?;
     }
     let store = open_rw_store(&dir)?;
     let list = |f: fn(&EpochDoc) -> String| Value::Array(epochs.iter().map(|e| json!(f(e))).collect());
@@ -36,8 +40,24 @@ pub fn save(recording: &Path, epochs: &[EpochDoc]) -> DspResult<PathBuf> {
     attrs.insert("notes".into(), list(|e| e.notes.clone()));
     write_group(&store, &dir, "/epochs", attrs)?;
     let n = [epochs.len()];
-    write_array_f64(&store, &dir, "/epochs/start_s", &epochs.iter().map(|e| e.start_sec).collect::<Vec<_>>(), &n, &["epochs"], Map::new())?;
-    write_array_f64(&store, &dir, "/epochs/end_s", &epochs.iter().map(|e| e.end_sec).collect::<Vec<_>>(), &n, &["epochs"], Map::new())?;
+    write_array_f64(
+        &store,
+        &dir,
+        "/epochs/start_s",
+        &epochs.iter().map(|e| e.start_sec).collect::<Vec<_>>(),
+        &n,
+        &["epochs"],
+        Map::new(),
+    )?;
+    write_array_f64(
+        &store,
+        &dir,
+        "/epochs/end_s",
+        &epochs.iter().map(|e| e.end_sec).collect::<Vec<_>>(),
+        &n,
+        &["epochs"],
+        Map::new(),
+    )?;
     Ok(dir)
 }
 
@@ -49,8 +69,11 @@ pub fn load(recording: &Path) -> DspResult<Vec<EpochDoc>> {
         return read_zarr(&legacy_path(recording), recording);
     }
     let attrs = read_node_attributes(&dir, "/epochs").unwrap_or_default();
-    let text = |key: &str, i: usize| attrs.get(key).and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or_default().to_string();
-    let (start, end) = (read_array::<f64>(&dir, "/epochs/start_s")?.data, read_array::<f64>(&dir, "/epochs/end_s")?.data);
+    let text = |key: &str, i: usize| {
+        attrs.get(key).and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or_default().to_string()
+    };
+    let (start, end) =
+        (read_array::<f64>(&dir, "/epochs/start_s")?.data, read_array::<f64>(&dir, "/epochs/end_s")?.data);
     Ok(start
         .iter()
         .zip(&end)
@@ -89,8 +112,24 @@ pub fn write_zarr(path: &Path, epochs: &[EpochDoc]) -> DspResult<()> {
     write_group(&store, path, "/", root)?;
     let us = |s: f64| (s * 1e6).round().max(0.0) as u64;
     let n = epochs.len();
-    write_array_u64(&store, path, "/start_us", &epochs.iter().map(|e| us(e.start_sec)).collect::<Vec<_>>(), &[n], &["epochs"], Map::new())?;
-    write_array_u64(&store, path, "/end_us", &epochs.iter().map(|e| us(e.end_sec)).collect::<Vec<_>>(), &[n], &["epochs"], Map::new())?;
+    write_array_u64(
+        &store,
+        path,
+        "/start_us",
+        &epochs.iter().map(|e| us(e.start_sec)).collect::<Vec<_>>(),
+        &[n],
+        &["epochs"],
+        Map::new(),
+    )?;
+    write_array_u64(
+        &store,
+        path,
+        "/end_us",
+        &epochs.iter().map(|e| us(e.end_sec)).collect::<Vec<_>>(),
+        &[n],
+        &["epochs"],
+        Map::new(),
+    )?;
     Ok(())
 }
 
@@ -101,7 +140,9 @@ pub fn read_zarr(path: &Path, recording: &Path) -> DspResult<Vec<EpochDoc>> {
     }
     let root = read_node_json(path, "/").unwrap_or(Value::Null);
     let attrs = root.get("attributes").unwrap_or(&root);
-    let text = |key: &str, i: usize| attrs.get(key).and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or_default().to_string();
+    let text = |key: &str, i: usize| {
+        attrs.get(key).and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or_default().to_string()
+    };
     let (start, end) = (read_array::<u64>(path, "/start_us")?.data, read_array::<u64>(path, "/end_us")?.data);
     Ok(start
         .iter()
@@ -128,7 +169,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dspk_epochs_{}", std::process::id()));
         let rec = dir.join("rec.bin");
         std::fs::create_dir_all(&dir).unwrap();
-        let e = EpochDoc { id: "e1".into(), recording: rec.clone(), name: "tone".into(), kind: "stimulus".into(), start_sec: 1.25, end_sec: 2.5, notes: "60 dB".into() };
+        let e = EpochDoc {
+            id: "e1".into(),
+            recording: rec.clone(),
+            name: "tone".into(),
+            kind: "stimulus".into(),
+            start_sec: 1.25,
+            end_sec: 2.5,
+            notes: "60 dB".into(),
+        };
         // An older store is read while there is no table
         assert_eq!(legacy_path(&rec), dir.join("rec.epochs.zarr"));
         write_zarr(&legacy_path(&rec), std::slice::from_ref(&e)).unwrap();

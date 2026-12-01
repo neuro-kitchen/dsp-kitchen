@@ -48,9 +48,7 @@ enum Action {
         out: Option<PathBuf>,
     },
     /// Refuse a client from its next connection on
-    Revoke {
-        name: String,
-    },
+    Revoke { name: String },
     /// The clients enrolled, active and revoked
     List,
     /// Make a one-time pairing code: on the other computer, `dspk pair <host:port> <code>` gets
@@ -70,7 +68,8 @@ enum Action {
 
 pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
     let dir = auth_dir(args.auth_dir.as_deref());
-    let authority = Authority::open_or_create(&dir).with_context(|| format!("opening the authority in {}", dir.display()))?;
+    let authority =
+        Authority::open_or_create(&dir).with_context(|| format!("opening the authority in {}", dir.display()))?;
     match &args.action {
         Action::Enroll { name, control, out } => {
             let permission = if *control { Permission::Control } else { Permission::Read };
@@ -79,7 +78,11 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
                 // To standard output only; the messages go to stderr
                 let enrollment = authority.enroll(name, permission)?;
                 print!("{}", enrollment.pem);
-                eprintln!("Enrolled {name} ({permission}), certificate {}; valid until {}", &enrollment.record.fingerprint[..16], enrollment.record.expires_year);
+                eprintln!(
+                    "Enrolled {name} ({permission}), certificate {}; valid until {}",
+                    &enrollment.record.fingerprint[..16],
+                    enrollment.record.expires_year
+                );
                 eprintln!("The identity (with its private key) went to standard output: keep it private (chmod 600)");
                 return Ok(());
             }
@@ -91,7 +94,10 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
             enrollment.write(&out).with_context(|| format!("writing {}", out.display()))?;
             println!("Enrolled {name} ({permission}), certificate {}", &enrollment.record.fingerprint[..16]);
             println!("Its file: {} (certificate, private key, the server's authority; mode 0600)", out.display());
-            println!("Give this file to the client {name:?} over a private channel; it connects with `dspk remote <address> --identity {} info`", out.display());
+            println!(
+                "Give this file to the client {name:?} over a private channel; it connects with `dspk remote <address> --identity {} info`",
+                out.display()
+            );
             println!("Valid until {}; `dspk clients revoke {name}` refuses it sooner", enrollment.record.expires_year);
         }
         Action::Revoke { name } => {
@@ -101,7 +107,12 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
         Action::Pair { control } => {
             let permission = if *control { Permission::Control } else { Permission::Read };
             let code = authority.new_pairing_code(permission)?;
-            println!("Pairing code: {}   ({permission}; once, {} minutes, {} tries)", code.display(), dspk_stream::transport::pairing::CODE_MINUTES, dspk_stream::transport::pairing::CODE_TRIES);
+            println!(
+                "Pairing code: {}   ({permission}; once, {} minutes, {} tries)",
+                code.display(),
+                dspk_stream::transport::pairing::CODE_MINUTES,
+                dspk_stream::transport::pairing::CODE_TRIES
+            );
             println!("On the other computer: dspk pair <host:port> {}", code.display());
         }
         Action::Codes { cancel } => {
@@ -124,7 +135,14 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
             }
             for c in clients {
                 let state = if c.active() { "active" } else { "revoked" };
-                println!("{:<24} {:<8} {:<8} certificate {}  valid until {}", c.name, c.permission, state, &c.fingerprint[..16], c.expires_year);
+                println!(
+                    "{:<24} {:<8} {:<8} certificate {}  valid until {}",
+                    c.name,
+                    c.permission,
+                    state,
+                    &c.fingerprint[..16],
+                    c.expires_year
+                );
             }
         }
     }

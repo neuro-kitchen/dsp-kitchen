@@ -7,9 +7,7 @@ use dspk_synapse::UnitQualityLabel;
 use serde::{Deserialize, Serialize};
 
 use crate::manifest::TensorIoSpec;
-use crate::runtime::{
-    OnnxRuntimeSession, RuntimeTensor, validate_tensor_port,
-};
+use crate::runtime::{OnnxRuntimeSession, RuntimeTensor, validate_tensor_port};
 
 pub const UNITREFINE_CURATION_MODEL_ID: &str = "unitrefine/curation-v1";
 pub const UNITREFINE_BOMBCELL_MODEL_ID: &str = "unitrefine/bombcell-metrics-v1";
@@ -35,23 +33,14 @@ impl UnitRefineClassifier {
         let (manifest, path) = crate::runtime::pull_model(UNITREFINE_CURATION_MODEL_ID)?;
         let compute_target = target.checked().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let session = OnnxRuntimeSession::from_file(&path, compute_target)?;
-        Ok(Self {
-            session,
-            io_spec: manifest.io_spec,
-        })
+        Ok(Self { session, io_spec: manifest.io_spec })
     }
 
     /// Loads a UnitRefine `.onnx` model from disk.
-    pub fn from_onnx_file(
-        path: impl AsRef<Path>,
-        target: ComputeTarget,
-    ) -> DspResult<Self> {
+    pub fn from_onnx_file(path: impl AsRef<Path>, target: ComputeTarget) -> DspResult<Self> {
         let compute_target = target.checked().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let session = OnnxRuntimeSession::from_file(path, compute_target)?;
-        Ok(Self {
-            session,
-            io_spec: None,
-        })
+        Ok(Self { session, io_spec: None })
     }
 
     /// Classifies a `[num_units, num_features]` quality metrics matrix into
@@ -102,10 +91,7 @@ impl UnitRefineClassifier {
                 UnitQualityLabel::Noise
             };
 
-            results.push(UnitCurationResult {
-                label,
-                probabilities: probs,
-            });
+            results.push(UnitCurationResult { label, probabilities: probs });
         }
         Ok(results)
     }

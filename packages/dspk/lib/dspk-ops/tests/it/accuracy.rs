@@ -42,11 +42,15 @@ fn iir_designs_hold_float32_accuracy_across_orders_and_cutoffs() {
     let mut over = Vec::new();
     for &order in &ORDERS {
         for &ratio in &RATIOS {
-            for (band_name, band) in [("lowpass", FilterBand::Lowpass(ratio * FS)), ("highpass", FilterBand::Highpass(ratio * FS))] {
+            for (band_name, band) in
+                [("lowpass", FilterBand::Lowpass(ratio * FS)), ("highpass", FilterBand::Highpass(ratio * FS))]
+            {
                 let Ok(sos) = FilterSpec::butterworth(order, band).design(FS) else { continue };
                 if !stable_in_f32(&sos) {
                     // Reported, and an error up to order 8 (beyond, the sweep shows where it stops)
-                    table.push(format!("{band_name:>8} order {order:>2} at {ratio:>7.1e}: a section rounded to float32 is unstable"));
+                    table.push(format!(
+                        "{band_name:>8} order {order:>2} at {ratio:>7.1e}: a section rounded to float32 is unstable"
+                    ));
                     if order <= 8 {
                         over.push(format!("{band_name} order {order} at {ratio}: unstable in float32"));
                     }
@@ -58,11 +62,15 @@ fn iir_designs_hold_float32_accuracy_across_orders_and_cutoffs() {
                 for client in &clients {
                     let fb = &run_device(client, &sos, FilterMode::ForwardBackward, FilterStart::Rest, &x, 1)[0];
                     let steady = &run_device(client, &sos, FilterMode::Forward, FilterStart::SteadyState, &x, 1)[0];
-                    let (e_fb, e_steady) = (max_abs_diff(fb, &expected_fb) / scale, max_abs_diff(steady, &expected_steady) / scale);
+                    let (e_fb, e_steady) =
+                        (max_abs_diff(fb, &expected_fb) / scale, max_abs_diff(steady, &expected_steady) / scale);
                     let db = |e: f64| 20.0 * e.max(1e-12).log10();
                     table.push(format!("{:>8} order {order:>2} at {ratio:>7.1e}: zero-phase {e_fb:.2e} ({:>6.1} dB), steady {e_steady:.2e} ({:>6.1} dB)", band_name, db(e_fb), db(e_steady)));
                     if order <= 8 && (e_fb > LIMIT_TO_ORDER_8 || e_steady > LIMIT_TO_ORDER_8) {
-                        over.push(format!("{} {band_name} order {order} at {ratio}: {e_fb:.2e} / {e_steady:.2e}", client.name()));
+                        over.push(format!(
+                            "{} {band_name} order {order} at {ratio}: {e_fb:.2e} / {e_steady:.2e}",
+                            client.name()
+                        ));
                     }
                 }
             }

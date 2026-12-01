@@ -28,14 +28,14 @@ use cubecl::prelude::Client;
 use cubecl::server::Handle;
 use dspk_core::{ComputeTarget, DspError, DspResult, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_ops::core::buffer;
-use dspk_ops::math::{pointwise_op, PointwiseRun};
+use dspk_ops::math::{PointwiseRun, pointwise_op};
 use dspk_ops::pipeline::PipelineWorkspace;
 use dspk_ops::{Pipeline, PipelineStage};
-use dspk_view::envelope::fold::{finish, merge, EMPTY};
-use dspk_view::{envelope_launch_mapped, Columns, OnProgress, PointwiseMap, Progress, Pyramid};
+use dspk_view::envelope::fold::{EMPTY, finish, merge};
+use dspk_view::{Columns, OnProgress, PointwiseMap, Progress, Pyramid, envelope_launch_mapped};
 use web_time::Instant;
 
-use super::budget::{next_id, size_class, DeviceBudget, Holder};
+use super::budget::{DeviceBudget, Holder, next_id, size_class};
 use super::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES};
 
 /// Samples a block's read range is rounded out to (both ends): two chains over one window with
@@ -302,7 +302,8 @@ impl Preview {
         // source can give them: asked once, on one sample. Float64 (wgpu has none) and sources
         // without stored reads are scaled on the host and sent as float32
         let mut probe = vec![0u8; group.len().min(1) * info.format.bytes()];
-        let stored = !matches!(info.format, SampleFormat::F16 | SampleFormat::F64) && (info.samples == 0 || source.read_stored(&group[..group.len().min(1)], 0..1, &mut probe).is_ok());
+        let stored = !matches!(info.format, SampleFormat::F16 | SampleFormat::F64)
+            && (info.samples == 0 || source.read_stored(&group[..group.len().min(1)], 0..1, &mut probe).is_ok());
         Self::with_input(source, Input::Recording { stored, cache: None }, group, stages)
     }
 
@@ -313,7 +314,12 @@ impl Preview {
         Self::with_input(source, Input::Prefix(prefix), group, stages)
     }
 
-    fn with_input(source: Arc<dyn RecordingSource>, input: Input, group: Vec<usize>, stages: Vec<PipelineStage>) -> DspResult<Self> {
+    fn with_input(
+        source: Arc<dyn RecordingSource>,
+        input: Input,
+        group: Vec<usize>,
+        stages: Vec<PipelineStage>,
+    ) -> DspResult<Self> {
         let rate = source.info().sample_rate_hz();
         let full = Pipeline::with_stages(stages.clone());
         let halo = full.settling(rate)?;
@@ -321,7 +327,11 @@ impl Preview {
         for stage in full.stages() {
             if let PipelineStage::ReorderChannels { order } = stage {
                 if order.len() != out_channels.len() || order.iter().any(|&i| i >= out_channels.len()) {
-                    return Err(DspError::InvalidConfig(format!("a reorder of {} channels over {}", order.len(), out_channels.len())));
+                    return Err(DspError::InvalidConfig(format!(
+                        "a reorder of {} channels over {}",
+                        order.len(),
+                        out_channels.len()
+                    )));
                 }
                 out_channels = order.iter().map(|&i| out_channels[i]).collect();
             }
@@ -330,10 +340,20 @@ impl Preview {
         let keep = stages.iter().rposition(|s| pointwise_op(s).is_none()).map_or(0, |i| i + 1);
         let trailing = stages[keep..].iter().filter_map(pointwise_op).collect();
         let pipeline = Pipeline::with_stages(stages[..keep].to_vec());
-        let state = State { workspace: None, block: None, columns: Vec::new(), trailing: None, columns_complete: true, timings: PreviewTimings::default() };
+        let state = State {
+            workspace: None,
+            block: None,
+            columns: Vec::new(),
+            trailing: None,
+            columns_complete: true,
+            timings: PreviewTimings::default(),
+        };
         // A branch shares its prefix's budget; its recipe is the prefix's then its own stages
         let (budget, recipe) = match &input {
-            Input::Prefix(p) => (p.budget.clone(), (p.recipe.0.clone(), p.recipe.1.clone(), p.recipe.2.iter().chain(&stages).cloned().collect())),
+            Input::Prefix(p) => (
+                p.budget.clone(),
+                (p.recipe.0.clone(), p.recipe.1.clone(), p.recipe.2.iter().chain(&stages).cloned().collect()),
+            ),
             Input::Recording { .. } => (DeviceBudget::global(), (source.clone(), group.clone(), stages.clone())),
         };
         let mut preview = Self {
@@ -503,7 +523,8 @@ impl Preview {
         let pages = pyramid.pages();
         let page_samples = pyramid.page_samples();
         let total = pyramid.samples();
-        let fit = (builder.max_values / builder.group.len().max(1)).saturating_sub(builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize) as u64;
+        let fit = (builder.max_values / builder.group.len().max(1))
+            .saturating_sub(builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize) as u64;
         let max_pages = (fit / page_samples).max(1);
 
         loop {
@@ -529,13 +550,19 @@ impl Preview {
             let Some(first_page) = next_page else { break };
             // Batch consecutive unbuilt pages up to `max_pages`
             let mut last_page = first_page;
-            while last_page + 1 < pages && (last_page + 1 - first_page) < max_pages && !pyramid.page_built(last_page + 1) {
+            while last_page + 1 < pages
+                && (last_page + 1 - first_page) < max_pages
+                && !pyramid.page_built(last_page + 1)
+            {
                 last_page += 1;
             }
             let seg_start = pyramid.page_range(first_page).start;
             let seg_end = pyramid.page_range(last_page).end;
             let seg_samples = (seg_end - seg_start) as usize;
-            let need = (Self::BUFFERS_PER_BLOCK as usize * builder.group.len() * size_class(seg_samples + builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize) * 4) as u64;
+            let need = (Self::BUFFERS_PER_BLOCK as usize
+                * builder.group.len()
+                * size_class(seg_samples + builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize)
+                * 4) as u64;
 
             // Yield while a zoomed-in view is actively drawing or VRAM is tight (never discarding
             // pages already committed to the mmapped file)
@@ -545,7 +572,10 @@ impl Preview {
                     stop = true;
                     break;
                 }
-                let viewing = VIEW_AT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed().as_secs_f64() < YIELD_TO_VIEWS_SECS);
+                let viewing = VIEW_AT
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_some_and(|t| t.elapsed().as_secs_f64() < YIELD_TO_VIEWS_SECS);
                 if !viewing && budget.fits(need, Some(&client)) {
                     break;
                 }
@@ -555,7 +585,9 @@ impl Preview {
                 break;
             }
             let total_buckets = (seg_end - seg_start).div_ceil(base) as usize;
-            let Ok(part) = cubecl::future::block_on(builder.reduce_buckets_async(seg_start..seg_end, base, total_buckets)) else {
+            let Ok(part) =
+                cubecl::future::block_on(builder.reduce_buckets_async(seg_start..seg_end, base, total_buckets))
+            else {
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 continue;
             };
@@ -605,12 +637,19 @@ impl Preview {
             self.block_async(range.clone(), false).await?;
             let (client, rows, read) = {
                 let state = self.state.lock().unwrap();
-                let b = state.block.as_ref().filter(|b| b.range.start <= range.start && range.end <= b.range.end).ok_or_else(|| DspError::ComputeError("the builder block was replaced".into()))?;
+                let b = state
+                    .block
+                    .as_ref()
+                    .filter(|b| b.range.start <= range.start && range.end <= b.range.end)
+                    .ok_or_else(|| DspError::ComputeError("the builder block was replaced".into()))?;
                 (b.client.clone(), b.device.clone(), b.read.clone())
             };
             return self.reduce(client, rows, read, range, columns, count).await;
         }
-        let tile = self.tile_samples().ok_or_else(|| DspError::InvalidConfig("the chain's settling halo alone fills a preview tile".into()))? as u64;
+        let tile = self
+            .tile_samples()
+            .ok_or_else(|| DspError::InvalidConfig("the chain's settling halo alone fills a preview tile".into()))?
+            as u64;
         let client = Self::client()?;
         let mut timings = PreviewTimings::default();
         let mut acc = vec![EMPTY; nch * count];
@@ -644,7 +683,8 @@ impl Preview {
 
     /// Whether a window of `samples` is processed exactly now: in one block or in a few tiles.
     fn exact_now(&self, samples: u64) -> bool {
-        self.fits_one_block(samples) || self.tile_samples().is_some_and(|t| samples.div_ceil(t as u64) as usize <= PREVIEW_MAX_TILES)
+        self.fits_one_block(samples)
+            || self.tile_samples().is_some_and(|t| samples.div_ceil(t as u64) as usize <= PREVIEW_MAX_TILES)
     }
 
     /// The budget this preview is charged to.
@@ -737,7 +777,9 @@ impl Preview {
     /// Interior samples of one tile (a tile holds them, the chain's halo and the read grid's
     /// rounding within [`PREVIEW_MAX_VALUES`]), or `None` when those alone fill a tile.
     fn tile_samples(&self) -> Option<usize> {
-        (self.max_values / self.group.len().max(1)).checked_sub(self.halo.0 + self.halo.1 + 2 * READ_GRID as usize).filter(|&t| t > 0)
+        (self.max_values / self.group.len().max(1))
+            .checked_sub(self.halo.0 + self.halo.1 + 2 * READ_GRID as usize)
+            .filter(|&t| t > 0)
     }
 
     fn block_values(&self, samples: u64) -> usize {
@@ -794,8 +836,11 @@ impl Preview {
         // Stored values are scaled on the device; values already scaled on the host pass through
         let info = self.source.info();
         let stored = matches!(self.input, Input::Recording { stored: true, .. });
-        let (gains, offsets): (Vec<f32>, Vec<f32>) =
-            if stored { self.group.iter().map(|&c| (info.channels[c].gain, info.channels[c].offset)).unzip() } else { (vec![1.0; self.group.len()], vec![0.0; self.group.len()]) };
+        let (gains, offsets): (Vec<f32>, Vec<f32>) = if stored {
+            self.group.iter().map(|&c| (info.channels[c].gain, info.channels[c].offset)).unzip()
+        } else {
+            (vec![1.0; self.group.len()], vec![0.0; self.group.len()])
+        };
         ws.set_stored_scaling(&gains, &offsets);
         Ok((ws, n))
     }
@@ -811,12 +856,19 @@ impl Preview {
             return None;
         }
         let mut state = self.state.lock().unwrap();
-        Some(state.trailing.get_or_insert_with(|| Arc::new(PointwiseRun::upload::<f32>(client, &self.trailing))).clone())
+        Some(
+            state.trailing.get_or_insert_with(|| Arc::new(PointwiseRun::upload::<f32>(client, &self.trailing))).clone(),
+        )
     }
 
     /// `group`'s samples from `source` over `read` as the device takes them: stored values as they
     /// are, else float32 scaled on the host (scaling 1, 0 on the device).
-    fn read_host_input(source: &dyn RecordingSource, group: &[usize], stored: bool, read: &Range<u64>) -> DspResult<(Vec<u8>, SampleFormat)> {
+    fn read_host_input(
+        source: &dyn RecordingSource,
+        group: &[usize],
+        stored: bool,
+        read: &Range<u64>,
+    ) -> DspResult<(Vec<u8>, SampleFormat)> {
         let (n, nch) = ((read.end - read.start) as usize, group.len());
         if stored {
             let format = source.info().format;
@@ -824,7 +876,9 @@ impl Preview {
             source.read_stored(group, read.clone(), &mut bytes).map(|_| (bytes, format))
         } else {
             let mut values = vec![0.0f32; nch * n];
-            source.read(group, read.clone(), &mut values).map(|_| (values.iter().flat_map(|v| v.to_le_bytes()).collect(), SampleFormat::F32))
+            source
+                .read(group, read.clone(), &mut values)
+                .map(|_| (values.iter().flat_map(|v| v.to_le_bytes()).collect(), SampleFormat::F32))
         }
     }
 
@@ -835,7 +889,10 @@ impl Preview {
     }
 
     #[cfg(not(target_family = "wasm"))]
-    fn spawn_prefetch(&self, next_after: Range<u64>) -> Option<(Range<u64>, std::thread::JoinHandle<DspResult<(Vec<u8>, SampleFormat)>>)> {
+    fn spawn_prefetch(
+        &self,
+        next_after: Range<u64>,
+    ) -> Option<(Range<u64>, std::thread::JoinHandle<DspResult<(Vec<u8>, SampleFormat)>>)> {
         let Input::Recording { stored, cache } = &self.input else { return None };
         let key = (Arc::as_ptr(&self.source) as *const () as usize, self.group.clone(), next_after.clone());
         if cache.as_ref().is_some_and(|c| c.has(&key)) {
@@ -852,7 +909,14 @@ impl Preview {
     /// The chain's input rows over `read` on the device (`[group, read]`): a prefix's output
     /// cropped there, the cached upload of this window, or the recording read (or taken from
     /// `preread`) and uploaded now (kept in the cache when the preview has one, `keep`).
-    async fn device_input(&self, ws: &mut PipelineWorkspace<f32>, read: &Range<u64>, keep: bool, preread: Option<DspResult<(Vec<u8>, SampleFormat)>>, timings: &mut PreviewTimings) -> DspResult<Handle> {
+    async fn device_input(
+        &self,
+        ws: &mut PipelineWorkspace<f32>,
+        read: &Range<u64>,
+        keep: bool,
+        preread: Option<DspResult<(Vec<u8>, SampleFormat)>>,
+        timings: &mut PreviewTimings,
+    ) -> DspResult<Handle> {
         let n = (read.end - read.start) as usize;
         match &self.input {
             Input::Prefix(prefix) => {
@@ -888,7 +952,14 @@ impl Preview {
 
     /// Runs the chain (without its trailing pointwise ops) over `read`: the processed rows, in a
     /// buffer of their own (the workspace's are reused by the next block).
-    async fn process(&self, ws: &mut PipelineWorkspace<f32>, read: &Range<u64>, keep: bool, preread: Option<DspResult<(Vec<u8>, SampleFormat)>>, timings: &mut PreviewTimings) -> DspResult<Handle> {
+    async fn process(
+        &self,
+        ws: &mut PipelineWorkspace<f32>,
+        read: &Range<u64>,
+        keep: bool,
+        preread: Option<DspResult<(Vec<u8>, SampleFormat)>>,
+        timings: &mut PreviewTimings,
+    ) -> DspResult<Handle> {
         let (n, nch) = ((read.end - read.start) as usize, self.group.len());
         let input = self.device_input(ws, read, keep, preread, timings).await?;
         // Fixed launch choices: a preview never stops to benchmark kernels for a window size it
@@ -921,7 +992,10 @@ impl Preview {
     /// This preview's output rows (after its trailing ops) over `range` exactly, on the device
     /// (`[out rows, range]`): what a branch reads as its input. Boxed: a prefix may itself be a
     /// branch of another prefix (the async functions call each other through it).
-    fn rows_on_device(&self, range: Range<u64>) -> std::pin::Pin<Box<dyn std::future::Future<Output = DspResult<Handle>> + Send + '_>> {
+    fn rows_on_device(
+        &self,
+        range: Range<u64>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = DspResult<Handle>> + Send + '_>> {
         Box::pin(self.rows_on_device_inner(range))
     }
 
@@ -929,12 +1003,23 @@ impl Preview {
         self.block_async(range.clone(), false).await?;
         let (client, rows, read) = {
             let state = self.state.lock().unwrap();
-            let b = state.block.as_ref().filter(|b| b.range.start <= range.start && range.end <= b.range.end).ok_or_else(|| DspError::ComputeError("the prefix's block was replaced while it was read".into()))?;
+            let b =
+                state.block.as_ref().filter(|b| b.range.start <= range.start && range.end <= b.range.end).ok_or_else(
+                    || DspError::ComputeError("the prefix's block was replaced while it was read".into()),
+                )?;
             (b.client.clone(), b.device.clone(), b.read.clone())
         };
         let (nch, len) = (self.group.len(), (range.end - range.start) as usize);
         let cropped = buffer::empty::<f32>(&client, nch * len);
-        dspk_ops::core::layout::crop_rows::<f32>(&client, &rows, &cropped, nch, (read.end - read.start) as usize, (range.start - read.start) as usize, len);
+        dspk_ops::core::layout::crop_rows::<f32>(
+            &client,
+            &rows,
+            &cropped,
+            nch,
+            (read.end - read.start) as usize,
+            (range.start - read.start) as usize,
+            len,
+        );
         Ok(match self.trailing_run(&client) {
             Some(run) => {
                 let out = buffer::empty::<f32>(&client, nch * len);
@@ -951,7 +1036,9 @@ impl Preview {
     /// `false`. In a browser nothing may wait for the device: there a block that was not made
     /// ready first is an error.
     fn with_block<R>(&self, range: Range<u64>, slack: bool, f: impl FnOnce(&Block) -> R) -> DspResult<R> {
-        let holds = |b: &Block| b.data.as_ref().is_some_and(|(region, _)| region.start <= range.start && range.end <= region.end);
+        let holds = |b: &Block| {
+            b.data.as_ref().is_some_and(|(region, _)| region.start <= range.start && range.end <= region.end)
+        };
         // One block made at a time per preview (two threads asking for one window make it once)
         let _making = self.making.lock().unwrap();
         if let Some(b) = self.state.lock().unwrap().block.as_ref().filter(|b| holds(b)) {
@@ -959,10 +1046,18 @@ impl Preview {
             return Ok(f(b));
         }
         *VIEW_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-        cubecl::future::reader::try_read_sync(self.warm_async(range.clone(), slack))
-            .ok_or_else(|| DspError::ComputeError("the processed block was not made ready before it was read (a browser cannot wait for the device)".into()))??;
+        cubecl::future::reader::try_read_sync(self.warm_async(range.clone(), slack)).ok_or_else(|| {
+            DspError::ComputeError(
+                "the processed block was not made ready before it was read (a browser cannot wait for the device)"
+                    .into(),
+            )
+        })??;
         let state = self.state.lock().unwrap();
-        let b = state.block.as_ref().filter(|b| holds(b)).ok_or_else(|| DspError::ComputeError("the processed block was replaced while it was read".into()))?;
+        let b = state
+            .block
+            .as_ref()
+            .filter(|b| holds(b))
+            .ok_or_else(|| DspError::ComputeError("the processed block was replaced while it was read".into()))?;
         Ok(f(b))
     }
 
@@ -1013,7 +1108,8 @@ impl Preview {
         self.block_async(range.clone(), slack).await?;
         let (handle, client, read, want) = {
             let state = self.state.lock().unwrap();
-            let Some(b) = state.block.as_ref().filter(|b| b.range.start <= range.start && range.end <= b.range.end) else {
+            let Some(b) = state.block.as_ref().filter(|b| b.range.start <= range.start && range.end <= b.range.end)
+            else {
                 return Err(DspError::ComputeError("the processed block was replaced while it was made".into()));
             };
             if b.data.as_ref().is_some_and(|(region, _)| region.start <= range.start && range.end <= region.end) {
@@ -1023,7 +1119,11 @@ impl Preview {
         };
         // Only what is read comes back (and half of it more on each side for pans), not the block
         let len = range.end - range.start;
-        let region = if slack { range.start.saturating_sub(len / 2).max(want.start)..(range.end + len / 2).min(want.end) } else { range.clone() };
+        let region = if slack {
+            range.start.saturating_sub(len / 2).max(want.start)..(range.end + len / 2).min(want.end)
+        } else {
+            range.clone()
+        };
         let t = Instant::now();
         let data = self.download_region(&client, &handle, &read, &region).await?;
         let mut state = self.state.lock().unwrap();
@@ -1038,14 +1138,28 @@ impl Preview {
     /// Samples `region` of every row of a block's device buffer (rows over `read`), after the
     /// chain's trailing ops, channel-major: cropped on the device and read back in one transfer
     /// of `rows × region` values.
-    async fn download_region(&self, client: &Client, rows: &Handle, read: &Range<u64>, region: &Range<u64>) -> DspResult<Vec<f32>> {
+    async fn download_region(
+        &self,
+        client: &Client,
+        rows: &Handle,
+        read: &Range<u64>,
+        region: &Range<u64>,
+    ) -> DspResult<Vec<f32>> {
         let (nch, n) = (self.group.len(), (read.end - read.start) as usize);
         let m = (region.end - region.start) as usize;
         if nch == 0 || m == 0 {
             return Ok(Vec::new());
         }
         let cropped = buffer::empty::<f32>(client, nch * m);
-        dspk_ops::core::layout::crop_rows::<f32>(client, rows, &cropped, nch, n, (region.start - read.start) as usize, m);
+        dspk_ops::core::layout::crop_rows::<f32>(
+            client,
+            rows,
+            &cropped,
+            nch,
+            n,
+            (region.start - read.start) as usize,
+            m,
+        );
         let out = match self.trailing_run(client) {
             Some(run) => {
                 let out = buffer::empty::<f32>(client, nch * m);
@@ -1059,13 +1173,25 @@ impl Preview {
 
     /// Reduces rows over `read` (`rows`, on `client`) to `columns` over the interior `valid`, the
     /// chain's trailing ops applied on the way, and reads the columns back (before `finish`).
-    async fn reduce(&self, client: Client, rows: Handle, read: Range<u64>, valid: Range<u64>, columns: Columns, width: usize) -> DspResult<Vec<[f32; 2]>> {
+    async fn reduce(
+        &self,
+        client: Client,
+        rows: Handle,
+        read: Range<u64>,
+        valid: Range<u64>,
+        columns: Columns,
+        width: usize,
+    ) -> DspResult<Vec<[f32; 2]>> {
         let nch = self.group.len();
         let n = (read.end - read.start) as usize;
         let run = self.trailing_run(&client);
         let map = run.as_ref().map(|r| PointwiseMap { codes: r.codes(), params: r.params(), count: r.count() });
-        let Some(out) = envelope_launch_mapped::<f32>(&client, &rows, nch, n, read.start, valid, columns, map)? else { return Ok(vec![EMPTY; nch * width]) };
-        let pairs = buffer::download_prefix_async::<f32>(&client, out, nch * width * 2).await.map_err(DspError::ComputeError)?;
+        let Some(out) = envelope_launch_mapped::<f32>(&client, &rows, nch, n, read.start, valid, columns, map)? else {
+            return Ok(vec![EMPTY; nch * width]);
+        };
+        let pairs = buffer::download_prefix_async::<f32>(&client, out, nch * width * 2)
+            .await
+            .map_err(DspError::ComputeError)?;
         Ok(pairs.as_chunks::<2>().0.to_vec())
     }
 
@@ -1127,7 +1253,12 @@ impl Preview {
         self.columns_async_with_cancel(range, width, None).await
     }
 
-    async fn columns_async_with_cancel(&self, range: Range<u64>, width: usize, cancel: Option<&AtomicBool>) -> DspResult<Vec<[f32; 2]>> {
+    async fn columns_async_with_cancel(
+        &self,
+        range: Range<u64>,
+        width: usize,
+        cancel: Option<&AtomicBool>,
+    ) -> DspResult<Vec<[f32; 2]>> {
         if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
             return Err(DspError::ComputeError("a newer view replaced this one".into()));
         }
@@ -1173,112 +1304,131 @@ impl Preview {
         *VIEW_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         let nch = self.group.len();
         let columns = Columns::Even { start: range.start, len, width };
-        let mut acc = if one_block {
-            self.block_async(range.clone(), true).await?;
-            if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-                return Err(DspError::ComputeError("a newer view replaced this one".into()));
-            }
-            let (client, rows, read) = {
-                let state = self.state.lock().unwrap();
-                let b = state.block.as_ref().filter(|b| b.range.start <= range.start && range.end <= b.range.end).ok_or_else(|| DspError::ComputeError("the processed block was replaced while it was reduced".into()))?;
-                (b.client.clone(), b.device.clone(), b.read.clone())
-            };
-            let t = Instant::now();
-            let acc = self.reduce(client, rows, read, range.clone(), columns, width).await?;
-            self.state.lock().unwrap().timings.readback = ms(t);
-            acc
-        } else {
-            let tile = self.tile_samples().ok_or_else(|| DspError::InvalidConfig("the chain's settling halo alone fills a preview tile".into()))? as u64;
-            // Room for two tiles in flight (one reduced while the next runs) and their workspace
-            let first = self.read_range(&(range.start..(range.start + tile).min(range.end)));
-            let client = Self::client()?;
-            self.make_room(&first, 1, Some(&client));
-            let mut timings = PreviewTimings::default();
-            let mut acc = vec![EMPTY; nch * width];
-            // The tile launched last, whose columns are read back after the next one is launched
-            let mut pending: Option<(Client, Handle, Range<u64>, Range<u64>)> = None;
-            #[cfg(not(target_family = "wasm"))]
-            let mut prefetched: Option<(Range<u64>, std::thread::JoinHandle<DspResult<(Vec<u8>, SampleFormat)>>)> = None;
-            let mut start = range.start;
-            loop {
-                let next = (start < range.end).then(|| start..(start + tile).min(range.end));
-                // This view zoomed or panned since: what this computes is not drawn, stop here
-                if cancel.is_some_and(|c| c.load(Ordering::Relaxed))
-                    || self.latest.lock().unwrap().iter().any(|(w, r)| *w == width && *r != range)
-                {
-                    tracing::debug!(?range, width, "a processed view stopped: a newer request of the same view replaced it");
+        let mut acc =
+            if one_block {
+                self.block_async(range.clone(), true).await?;
+                if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                     return Err(DspError::ComputeError("a newer view replaced this one".into()));
                 }
-                if let Some(want) = &next {
-                    let read = self.read_range(want);
-                    // Room for this tile before anything of it is allocated; with no room for two
-                    // in flight, the last one is read back first
-                    self.make_room(&read, 1, Some(&client));
-                    let two = 2 * Self::BUFFERS_PER_BLOCK * self.block_bytes(&read);
-                    if !self.budget.fits(two, Some(&client))
-                        && let Some((c, rows, read, valid)) = pending.take()
+                let (client, rows, read) = {
+                    let state = self.state.lock().unwrap();
+                    let b = state
+                        .block
+                        .as_ref()
+                        .filter(|b| b.range.start <= range.start && range.end <= b.range.end)
+                        .ok_or_else(|| {
+                        DspError::ComputeError("the processed block was replaced while it was reduced".into())
+                    })?;
+                    (b.client.clone(), b.device.clone(), b.read.clone())
+                };
+                let t = Instant::now();
+                let acc = self.reduce(client, rows, read, range.clone(), columns, width).await?;
+                self.state.lock().unwrap().timings.readback = ms(t);
+                acc
+            } else {
+                let tile = self.tile_samples().ok_or_else(|| {
+                    DspError::InvalidConfig("the chain's settling halo alone fills a preview tile".into())
+                })? as u64;
+                // Room for two tiles in flight (one reduced while the next runs) and their workspace
+                let first = self.read_range(&(range.start..(range.start + tile).min(range.end)));
+                let client = Self::client()?;
+                self.make_room(&first, 1, Some(&client));
+                let mut timings = PreviewTimings::default();
+                let mut acc = vec![EMPTY; nch * width];
+                // The tile launched last, whose columns are read back after the next one is launched
+                let mut pending: Option<(Client, Handle, Range<u64>, Range<u64>)> = None;
+                #[cfg(not(target_family = "wasm"))]
+                let mut prefetched: Option<(
+                    Range<u64>,
+                    std::thread::JoinHandle<DspResult<(Vec<u8>, SampleFormat)>>,
+                )> = None;
+                let mut start = range.start;
+                loop {
+                    let next = (start < range.end).then(|| start..(start + tile).min(range.end));
+                    // This view zoomed or panned since: what this computes is not drawn, stop here
+                    if cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+                        || self.latest.lock().unwrap().iter().any(|(w, r)| *w == width && *r != range)
                     {
-                        let t = Instant::now();
-                        let part = self.reduce(c, rows, read, valid, columns, width).await?;
-                        timings.readback += ms(t);
-                        for (a, p) in acc.iter_mut().zip(part) {
-                            *a = merge(*a, p);
+                        tracing::debug!(
+                            ?range,
+                            width,
+                            "a processed view stopped: a newer request of the same view replaced it"
+                        );
+                        return Err(DspError::ComputeError("a newer view replaced this one".into()));
+                    }
+                    if let Some(want) = &next {
+                        let read = self.read_range(want);
+                        // Room for this tile before anything of it is allocated; with no room for two
+                        // in flight, the last one is read back first
+                        self.make_room(&read, 1, Some(&client));
+                        let two = 2 * Self::BUFFERS_PER_BLOCK * self.block_bytes(&read);
+                        if !self.budget.fits(two, Some(&client))
+                            && let Some((c, rows, read, valid)) = pending.take()
+                        {
+                            let t = Instant::now();
+                            let part = self.reduce(c, rows, read, valid, columns, width).await?;
+                            timings.readback += ms(t);
+                            for (a, p) in acc.iter_mut().zip(part) {
+                                *a = merge(*a, p);
+                            }
                         }
-                    }
-                    #[cfg(not(target_family = "wasm"))]
-                    let preread = match prefetched.take() {
-                        Some((r, handle)) if r == read => Some(handle.join().unwrap_or_else(|_| Err(DspError::ComputeError("prefetch thread panicked".into())))),
-                        _ => None,
-                    };
-                    #[cfg(target_family = "wasm")]
-                    let preread = None;
-                    let (mut ws, capacity) = {
-                        let mut state = self.state.lock().unwrap();
-                        self.workspace(&mut state, (read.end - read.start) as usize)?
-                    };
-                    let processed = self.process(&mut ws, &read, false, preread, &mut timings).await;
-                    let client = ws.client().clone();
-                    self.state.lock().unwrap().workspace = Some((ws, capacity));
-                    let launched = (client, processed?, read, want.clone());
-                    // Start reading the subsequent tile on a background thread before blocking on
-                    // the previous tile's GPU reduction.
-                    #[cfg(not(target_family = "wasm"))]
-                    if want.end < range.end && !cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-                        let after = want.end..(want.end + tile).min(range.end);
-                        prefetched = self.spawn_prefetch(self.read_range(&after));
-                    }
-                    // The previous tile's columns, while this one runs on the device
-                    if let Some((client, rows, read, valid)) = pending.replace(launched) {
-                        let t = Instant::now();
-                        let part = self.reduce(client, rows, read, valid, columns, width).await?;
-                        timings.readback += ms(t);
-                        for (a, p) in acc.iter_mut().zip(part) {
-                            *a = merge(*a, p);
+                        #[cfg(not(target_family = "wasm"))]
+                        let preread =
+                            match prefetched.take() {
+                                Some((r, handle)) if r == read => Some(handle.join().unwrap_or_else(|_| {
+                                    Err(DspError::ComputeError("prefetch thread panicked".into()))
+                                })),
+                                _ => None,
+                            };
+                        #[cfg(target_family = "wasm")]
+                        let preread = None;
+                        let (mut ws, capacity) = {
+                            let mut state = self.state.lock().unwrap();
+                            self.workspace(&mut state, (read.end - read.start) as usize)?
+                        };
+                        let processed = self.process(&mut ws, &read, false, preread, &mut timings).await;
+                        let client = ws.client().clone();
+                        self.state.lock().unwrap().workspace = Some((ws, capacity));
+                        let launched = (client, processed?, read, want.clone());
+                        // Start reading the subsequent tile on a background thread before blocking on
+                        // the previous tile's GPU reduction.
+                        #[cfg(not(target_family = "wasm"))]
+                        if want.end < range.end && !cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                            let after = want.end..(want.end + tile).min(range.end);
+                            prefetched = self.spawn_prefetch(self.read_range(&after));
                         }
-                    }
-                    timings.tiles += 1;
-                    start = want.end;
-                } else {
-                    if let Some((client, rows, read, valid)) = pending.take() {
-                        let t = Instant::now();
-                        let part = self.reduce(client, rows, read, valid, columns, width).await?;
-                        timings.readback += ms(t);
-                        for (a, p) in acc.iter_mut().zip(part) {
-                            *a = merge(*a, p);
+                        // The previous tile's columns, while this one runs on the device
+                        if let Some((client, rows, read, valid)) = pending.replace(launched) {
+                            let t = Instant::now();
+                            let part = self.reduce(client, rows, read, valid, columns, width).await?;
+                            timings.readback += ms(t);
+                            for (a, p) in acc.iter_mut().zip(part) {
+                                *a = merge(*a, p);
+                            }
                         }
+                        timings.tiles += 1;
+                        start = want.end;
+                    } else {
+                        if let Some((client, rows, read, valid)) = pending.take() {
+                            let t = Instant::now();
+                            let part = self.reduce(client, rows, read, valid, columns, width).await?;
+                            timings.readback += ms(t);
+                            for (a, p) in acc.iter_mut().zip(part) {
+                                *a = merge(*a, p);
+                            }
+                        }
+                        break;
                     }
-                    break;
                 }
-            }
-            if measuring() {
-                timings.device_reserved = client.memory_report(cubecl::MemoryScope::Device).usage().bytes_reserved;
-            }
-            let mut state = self.state.lock().unwrap();
-            state.timings = timings;
-            self.charge(&mut state);
-            drop(state);
-            acc
-        };
+                if measuring() {
+                    timings.device_reserved = client.memory_report(cubecl::MemoryScope::Device).usage().bytes_reserved;
+                }
+                let mut state = self.state.lock().unwrap();
+                state.timings = timings;
+                self.charge(&mut state);
+                drop(state);
+                acc
+            };
         finish(&mut acc);
         self.state.lock().unwrap().put_columns(range, width, acc.clone());
         Ok(acc)
@@ -1293,7 +1443,12 @@ impl Preview {
     /// [`Self::columns`] with cooperative cancellation: updates `latest` before waiting on
     /// `making` so an in-flight stale request stops immediately, and serves pyramid/cached
     /// columns without acquiring `making`.
-    pub fn columns_cancellable(&self, range: Range<u64>, width: usize, cancel: Option<&AtomicBool>) -> DspResult<Vec<[f32; 2]>> {
+    pub fn columns_cancellable(
+        &self,
+        range: Range<u64>,
+        width: usize,
+        cancel: Option<&AtomicBool>,
+    ) -> DspResult<Vec<[f32; 2]>> {
         if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
             return Err(DspError::ComputeError("a newer view replaced this one".into()));
         }
@@ -1417,10 +1572,16 @@ pub struct ViewPlan {
 /// the last processing step: they may drop). Resampling and crossings are not previewed (the view
 /// shows the signal before them). `base_dir`: where a remap's channel-map file is read.
 pub fn view_plan(ops: &[&crate::Node], group: Vec<usize>, base_dir: &std::path::Path) -> Result<ViewPlan, String> {
-    use crate::chain::{plan_chain, refusals_text, Purpose, Step};
-    let nodes: Vec<(String, crate::Node)> = ops.iter().enumerate().map(|(i, n)| (format!("op {}", i + 1), (*n).clone())).collect();
+    use crate::chain::{Purpose, Step, plan_chain, refusals_text};
+    let nodes: Vec<(String, crate::Node)> =
+        ops.iter().enumerate().map(|(i, n)| (format!("op {}", i + 1), (*n).clone())).collect();
     let plan = plan_chain(&nodes, &group, Purpose::View, Some(base_dir)).map_err(|r| refusals_text(&r))?;
-    let fits = plan.steps.iter().enumerate().filter_map(|(i, s)| if let Step::Whiten(fit) = &s.step { Some((i, *fit)) } else { None }).collect();
+    let fits = plan
+        .steps
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| if let Step::Whiten(fit) = &s.step { Some((i, *fit)) } else { None })
+        .collect();
     let steps = plan.stages(|_, channels| PipelineStage::SpatialWhitening(crate::unfitted_whitening(channels)));
     Ok(ViewPlan { group: plan.read.clone(), steps, shown: plan.shown(), fits })
 }

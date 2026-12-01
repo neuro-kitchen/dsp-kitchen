@@ -11,25 +11,25 @@
 //! constructors (`bandpass`, `notch`, …), which chain filters without leaving the device.
 
 pub mod design;
-pub mod iir;
 pub mod fir;
+pub mod iir;
 pub mod non_linear;
 pub mod template;
 
 // Convenient flat re-exports for common workflows
-pub use design::{FilterBand, FilterDesign, OpsError, FilterMode, FilterSpec, FilterStart, Section, Sos};
-pub use iir::{DeviceFilter, PassLayout, execute_filter};
+pub use design::{FilterBand, FilterDesign, FilterMode, FilterSpec, FilterStart, OpsError, Section, Sos};
 pub use fir::{
-    execute_fir, execute_fir_centered,
-    execute_gaussian_smooth, gaussian_kernel_1d, gaussian_smooth_1d, PreparedFir, FIR_DEFAULT_EDGE, GAUSSIAN_DEFAULT_EDGE,
+    FIR_DEFAULT_EDGE, GAUSSIAN_DEFAULT_EDGE, PreparedFir, execute_fir, execute_fir_centered, execute_gaussian_smooth,
+    gaussian_kernel_1d, gaussian_smooth_1d,
 };
+pub use iir::{DeviceFilter, PassLayout, execute_filter};
 pub use non_linear::{execute_median, execute_median_9p, execute_teager_kaiser};
 pub use template::TemplateFilter;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::{buffer, EdgeMode};
+    use crate::core::{EdgeMode, buffer};
     use cubecl::prelude::*;
 
     /// Host reference: running median with zero padding (`scipy.signal.medfilt`).
@@ -37,7 +37,8 @@ mod tests {
         let r = width as isize / 2;
         (0..x.len() as isize)
             .map(|t| {
-                let mut w: Vec<f32> = (t - r..=t + r).map(|p| if p < 0 || p >= x.len() as isize { 0.0 } else { x[p as usize] }).collect();
+                let mut w: Vec<f32> =
+                    (t - r..=t + r).map(|p| if p < 0 || p >= x.len() as isize { 0.0 } else { x[p as usize] }).collect();
                 w.sort_by(f32::total_cmp);
                 w[w.len() / 2]
             })
@@ -46,7 +47,8 @@ mod tests {
 
     fn median_widths(client: &Client) {
         let samples = 40;
-        let x: Vec<f32> = (0..samples).map(|i| ((i * 37 % 11) as f32) - 5.0 + if i == 20 { 500.0 } else { 0.0 }).collect();
+        let x: Vec<f32> =
+            (0..samples).map(|i| ((i * 37 % 11) as f32) - 5.0 + if i == 20 { 500.0 } else { 0.0 }).collect();
         let input = buffer::upload(client, &x);
         for width in [1usize, 3, 7, 9, 15] {
             let output = buffer::empty::<f32>(client, samples);

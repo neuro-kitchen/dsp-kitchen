@@ -102,7 +102,11 @@ pub fn gives_events(view: &ViewDoc) -> bool {
 
 /// Writes several chains of one recording in one read of it (a branched spec: chains that start
 /// with the same ops share those nodes in the spec); `outputs[i]` is chain `i`'s file.
-pub fn write_branches(chains: Vec<ViewDoc>, outputs: Vec<PathBuf>, send: impl Fn(JobMessage) + Send + 'static) -> Cancel {
+pub fn write_branches(
+    chains: Vec<ViewDoc>,
+    outputs: Vec<PathBuf>,
+    send: impl Fn(JobMessage) + Send + 'static,
+) -> Cancel {
     let cancel = Cancel::default();
     let Some(first) = chains.first().cloned() else {
         send(JobMessage::Failed("nothing to write".into()));
@@ -112,7 +116,14 @@ pub fn write_branches(chains: Vec<ViewDoc>, outputs: Vec<PathBuf>, send: impl Fn
     let mut edges = Vec::new();
     nodes.insert(
         "read".to_string(),
-        dspk_pipeline::Node::Read { path: Some(first.recording.path.clone()), inputs: None, source: first.recording.source.clone(), channels: first.recording.channels.clone(), start: None, stop: None },
+        dspk_pipeline::Node::Read {
+            path: Some(first.recording.path.clone()),
+            inputs: None,
+            source: first.recording.source.clone(),
+            channels: first.recording.channels.clone(),
+            start: None,
+            stop: None,
+        },
     );
     // Shared first ops become shared nodes (keyed by the ops so far)
     let mut ids: std::collections::HashMap<String, String> = std::collections::HashMap::new();
@@ -134,10 +145,25 @@ pub fn write_branches(chains: Vec<ViewDoc>, outputs: Vec<PathBuf>, send: impl Fn
             last = id;
         }
         let w = format!("write{}", i + 1);
-        nodes.insert(w.clone(), dspk_pipeline::Node::Write { path: out.clone(), format: OutputFormat::Zarr, compression: None, chunk_samples: None, parallel: None });
+        nodes.insert(
+            w.clone(),
+            dspk_pipeline::Node::Write {
+                path: out.clone(),
+                format: OutputFormat::Zarr,
+                compression: None,
+                chunk_samples: None,
+                parallel: None,
+            },
+        );
         edges.push((last, w));
     }
-    let spec = PipelineSpec { dspk_pipeline: dspk_pipeline::SPEC_VERSION, name: Some(format!("{} branches", chains.len())), nodes, edges, execution: Default::default() };
+    let spec = PipelineSpec {
+        dspk_pipeline: dspk_pipeline::SPEC_VERSION,
+        name: Some(format!("{} branches", chains.len())),
+        nodes,
+        edges,
+        execution: Default::default(),
+    };
     let c = cancel.clone();
     let done = outputs[0].clone();
     std::thread::spawn(move || {
@@ -173,7 +199,9 @@ pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) 
     cancel.with_child(child);
     let send: Arc<dyn Fn(JobMessage) + Send + Sync> = Arc::new(send);
     let last = Arc::new(Mutex::new(String::new()));
-    let follow = |pipe: Option<Box<dyn std::io::Read + Send>>, send: Arc<dyn Fn(JobMessage) + Send + Sync>, last: Arc<Mutex<String>>| {
+    let follow = |pipe: Option<Box<dyn std::io::Read + Send>>,
+                  send: Arc<dyn Fn(JobMessage) + Send + Sync>,
+                  last: Arc<Mutex<String>>| {
         std::thread::spawn(move || {
             let Some(pipe) = pipe else { return };
             let mut reader = BufReader::new(pipe);
@@ -236,7 +264,11 @@ fn json_progress(line: &str) -> Option<JsonLine> {
             let (step, steps, done, total) = (n("step"), n("steps"), n("done"), n("total"));
             let stage = v.get("stage").and_then(serde_json::Value::as_str).unwrap_or("");
             let unit = v.get("unit").and_then(serde_json::Value::as_str).unwrap_or("");
-            let text = if total > 0 { format!("[{step}/{steps}] {stage} {done}/{total} {unit}") } else { format!("[{step}/{steps}] {stage}") };
+            let text = if total > 0 {
+                format!("[{step}/{steps}] {stage} {done}/{total} {unit}")
+            } else {
+                format!("[{step}/{steps}] {stage}")
+            };
             // Steps count equally: the fraction of the whole run
             let fraction = (steps > 0).then(|| {
                 let within = if total > 0 { done.min(total) as f32 / total as f32 } else { 0.0 };
@@ -285,9 +317,16 @@ mod tests {
     fn test_paths_and_ansi() {
         assert_eq!(processed_path(Path::new("/d/rec.bin"), "v2"), PathBuf::from("/d/rec.v2.processed.zarr"));
         assert_eq!(strip_ansi("\u{1b}[32mdone\u{1b}[0m 3 units"), "done 3 units");
-        let line = r#"{"event":"progress","stage":"Finding clips","step":2,"steps":4,"done":10,"total":40,"unit":"windows"}"#;
-        assert_eq!(json_progress(line), Some(JsonLine::Progress("[2/4] Finding clips 10/40 windows".into(), Some(0.3125))));
-        assert_eq!(json_progress(r#"{"event":"error","message":"no probe"}"#), Some(JsonLine::Error("no probe".into())));
+        let line =
+            r#"{"event":"progress","stage":"Finding clips","step":2,"steps":4,"done":10,"total":40,"unit":"windows"}"#;
+        assert_eq!(
+            json_progress(line),
+            Some(JsonLine::Progress("[2/4] Finding clips 10/40 windows".into(), Some(0.3125)))
+        );
+        assert_eq!(
+            json_progress(r#"{"event":"error","message":"no probe"}"#),
+            Some(JsonLine::Error("no probe".into()))
+        );
         assert_eq!(json_progress("plain text"), None);
     }
 }

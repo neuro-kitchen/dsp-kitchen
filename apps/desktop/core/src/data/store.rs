@@ -11,17 +11,17 @@ use web_time::Instant;
 
 use gpui_kit::{AppContext as _, Context, EventEmitter, Task};
 
-use dspk_view::{Progress, SignalBackend};
 use crate::data::jobs::{self, Cancel, JobMessage};
+use crate::data::preferences::Session;
 use crate::data::recording::processed::{Made, ProcessedChains, ProcessedSignal};
 use crate::data::recording::{Dataset, SourceSet, SpikeEventStore};
-use crate::ui::theme::palette::Palette;
-use dspk_session::timeline::TimelineState;
-use crate::screens::explore::trace::view::parse_channel_ranges;
-use crate::data::preferences::Session;
-use dspk_session::command::{apply, Changed, CommandError, SessionCommand};
-use dspk_session::session::{RecordingRef, SessionDoc, Show, ViewDoc};
 use crate::navigation::route::Workspace;
+use crate::screens::explore::trace::view::parse_channel_ranges;
+use crate::ui::theme::palette::Palette;
+use dspk_session::command::{Changed, CommandError, SessionCommand, apply};
+use dspk_session::session::{RecordingRef, SessionDoc, Show, ViewDoc};
+use dspk_session::timeline::TimelineState;
+use dspk_view::{Progress, SignalBackend};
 
 /// Previews kept by chain.
 /// Changes of the session that can be undone.
@@ -375,7 +375,12 @@ impl Store {
 
     /// As [`Self::execute`], one of the commands of a continuous `gesture` (a number dragged):
     /// the gesture's commands, while no other command comes between them, are one undo step.
-    pub fn execute_gesture(&mut self, gesture: &str, cmd: SessionCommand, cx: &mut Context<Self>) -> Result<Changed, CommandError> {
+    pub fn execute_gesture(
+        &mut self,
+        gesture: &str,
+        cmd: SessionCommand,
+        cx: &mut Context<Self>,
+    ) -> Result<Changed, CommandError> {
         let continuing = self.gesture.as_deref() == Some(gesture);
         let depth = self.history.len();
         let result = self.execute(cmd, cx);
@@ -411,7 +416,9 @@ impl Store {
                 // no work yet (the view a recording opens with): Explore then draws it at once
                 // (a view whose chain changed, or a new view at the end of one)
                 let edited = self.doc.views.iter().find(|v| {
-                    !v.ops.is_empty() && self.doc.active_view.as_deref() != Some(v.id.as_str()) && before.view(&v.id).is_none_or(|b| b.ops != v.ops)
+                    !v.ops.is_empty()
+                        && self.doc.active_view.as_deref() != Some(v.id.as_str())
+                        && before.view(&v.id).is_none_or(|b| b.ops != v.ops)
                 });
                 let idle = self.doc.active().is_none_or(|a| a.ops.is_empty());
                 if let Some(id) = edited.filter(|_| idle).map(|v| v.id.clone()) {
@@ -436,7 +443,11 @@ impl Store {
             return;
         };
         let before = std::mem::replace(&mut self.doc, doc);
-        if redo { self.history.push(before.clone()) } else { self.future.push(before.clone()) }
+        if redo {
+            self.history.push(before.clone())
+        } else {
+            self.future.push(before.clone())
+        }
         self.save_document();
         for change in diff(&before, &self.doc) {
             self.changed(&change, cx);
@@ -451,7 +462,8 @@ impl Store {
     /// Writes the epochs file of every recording whose epochs changed.
     fn write_epochs(&mut self, before: &SessionDoc, cx: &mut Context<Self>) {
         let of = |d: &SessionDoc, r: &Path| d.epochs.iter().filter(|e| e.recording == r).cloned().collect::<Vec<_>>();
-        let mut paths: Vec<PathBuf> = before.epochs.iter().chain(&self.doc.epochs).map(|e| e.recording.clone()).collect();
+        let mut paths: Vec<PathBuf> =
+            before.epochs.iter().chain(&self.doc.epochs).map(|e| e.recording.clone()).collect();
         paths.sort();
         paths.dedup();
         for r in paths {
@@ -495,7 +507,15 @@ impl Store {
             .filter_map(|e| Some((e.onset_s, e.offset_s?)))
             .filter(|(a, b)| b > a)
             .enumerate()
-            .map(|(i, (a, b))| dspk_session::epoch::EpochDoc { id: String::new(), recording: set.recording.clone(), name: format!("{} {}", set.name, i + 1), kind: "response".into(), start_sec: a, end_sec: b, notes: String::new() })
+            .map(|(i, (a, b))| dspk_session::epoch::EpochDoc {
+                id: String::new(),
+                recording: set.recording.clone(),
+                name: format!("{} {}", set.name, i + 1),
+                kind: "response".into(),
+                start_sec: a,
+                end_sec: b,
+                notes: String::new(),
+            })
             .collect();
         let n = epochs.len();
         if self.execute(SessionCommand::SetEpochs { epochs }, cx).is_ok() {
@@ -521,7 +541,13 @@ impl Store {
     /// what was read crosses to the UI thread, where the session takes what it lacks.
     fn load_extras(&mut self, path: &Path, cx: &mut Context<Self>) {
         let start = self.sources().map_or(0.0, |s| s.get(&s.default_entry().id.clone()).start_time_sec);
-        let known: Vec<PathBuf> = self.doc.event_sets.iter().map(|s| s.table.clone()).filter(|t| !self.event_tables.contains_key(t)).collect();
+        let known: Vec<PathBuf> = self
+            .doc
+            .event_sets
+            .iter()
+            .map(|s| s.table.clone())
+            .filter(|t| !self.event_tables.contains_key(t))
+            .collect();
         let read = cx.background_spawn({
             let path = path.to_path_buf();
             async move { RecordingExtras::read(&path, start, known) }
@@ -542,10 +568,19 @@ impl Store {
         }
         self.load_event_sets(path, extras.tables, cx);
         // The tables of the sets just added
-        let missing: Vec<PathBuf> = self.doc.event_sets.iter().map(|s| s.table.clone()).filter(|t| !self.event_tables.contains_key(t)).collect();
+        let missing: Vec<PathBuf> = self
+            .doc
+            .event_sets
+            .iter()
+            .map(|s| s.table.clone())
+            .filter(|t| !self.event_tables.contains_key(t))
+            .collect();
         if !missing.is_empty() {
             let read = cx.background_spawn(async move {
-                missing.into_iter().filter_map(|t| crate::data::events::read(&t).ok().map(|e| (t, e))).collect::<Vec<_>>()
+                missing
+                    .into_iter()
+                    .filter_map(|t| crate::data::events::read(&t).ok().map(|e| (t, e)))
+                    .collect::<Vec<_>>()
             });
             cx.spawn(async move |this, cx| {
                 let read = read.await;
@@ -575,7 +610,12 @@ impl Store {
 
     /// The epochs saved next to `path` and those the file holds (`found`, read off the UI thread)
     /// that the session does not have yet.
-    fn load_epochs(&mut self, path: &Path, found: Result<Vec<dspk_session::epoch::EpochDoc>, String>, cx: &mut Context<Self>) {
+    fn load_epochs(
+        &mut self,
+        path: &Path,
+        found: Result<Vec<dspk_session::epoch::EpochDoc>, String>,
+        cx: &mut Context<Self>,
+    ) {
         let found = match found {
             Ok(found) => found,
             Err(e) => {
@@ -583,7 +623,11 @@ impl Store {
                 Vec::new()
             }
         };
-        let same = |a: &dspk_session::epoch::EpochDoc, b: &dspk_session::epoch::EpochDoc| a.recording == b.recording && (a.start_sec - b.start_sec).abs() < 1e-9 && (a.end_sec - b.end_sec).abs() < 1e-9;
+        let same = |a: &dspk_session::epoch::EpochDoc, b: &dspk_session::epoch::EpochDoc| {
+            a.recording == b.recording
+                && (a.start_sec - b.start_sec).abs() < 1e-9
+                && (a.end_sec - b.end_sec).abs() < 1e-9
+        };
         let mut new: Vec<dspk_session::epoch::EpochDoc> = Vec::new();
         for mut e in found {
             if self.doc.epochs.iter().chain(&new).any(|d| same(d, &e)) {
@@ -610,7 +654,10 @@ impl Store {
 
     /// Opens a floating window (one of each kind and target).
     pub fn open_floating(&mut self, f: Floating, cx: &mut Context<Self>) {
-        self.floating.retain(|x| std::mem::discriminant(x) != std::mem::discriminant(&f) || matches!((x, &f), (Floating::Metadata { path: a, .. }, Floating::Metadata { path: b, .. }) if a != b));
+        self.floating.retain(|x| {
+            std::mem::discriminant(x) != std::mem::discriminant(&f)
+                || matches!((x, &f), (Floating::Metadata { path: a, .. }, Floating::Metadata { path: b, .. }) if a != b)
+        });
         self.floating.push(f);
         cx.emit(AppEvent::Floating);
         cx.notify();
@@ -643,7 +690,8 @@ impl Store {
             if let Some(id) = self.doc.views.iter().find(|v| shows(v)).map(|v| v.id.clone()) {
                 let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
             } else {
-                let recording = RecordingRef { path: path.to_path_buf(), source: Some(source.to_string()), channels: None };
+                let recording =
+                    RecordingRef { path: path.to_path_buf(), source: Some(source.to_string()), channels: None };
                 let _ = self.execute(SessionCommand::OpenView { recording, name: None }, cx);
             }
         }
@@ -685,7 +733,10 @@ impl Store {
         if v.display.show != Show::Processed || !self.on_open_recording(v, source) {
             return None;
         }
-        self.previews.get(&v.id).map(|p| p.clone() as Arc<dyn SignalBackend>).or_else(|| self.remote_previews.get(&v.id).cloned())
+        self.previews
+            .get(&v.id)
+            .map(|p| p.clone() as Arc<dyn SignalBackend>)
+            .or_else(|| self.remote_previews.get(&v.id).cloned())
     }
 
     /// The session view showing `source` of the open recording with all its channels (made when
@@ -694,7 +745,11 @@ impl Store {
         let rec = self.recording.as_ref()?;
         let path = rec.path.clone()?;
         let default = rec.sources.default_entry().id.clone();
-        let shows = |v: &ViewDoc| v.recording.path == path && v.recording.source.as_deref().unwrap_or(&default) == source && v.recording.channels.is_none();
+        let shows = |v: &ViewDoc| {
+            v.recording.path == path
+                && v.recording.source.as_deref().unwrap_or(&default) == source
+                && v.recording.channels.is_none()
+        };
         if let Some(v) = self.doc.views.iter().find(|v| shows(v)) {
             return Some(v.id.clone());
         }
@@ -711,8 +766,17 @@ impl Store {
     /// all channels, its default name, no plugin data. Views with work stay (the Pipeline shows them).
     pub fn close_view_if_untouched(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(v) = self.doc.view(id) else { return };
-        let direct = self.doc.graph.input(id).and_then(|i| self.doc.graph.node(i)).is_some_and(|n| matches!(n.kind, dspk_session::graph::NodeKind::Source { .. }));
-        let untouched = direct && v.ops.is_empty() && v.recording.channels.is_none() && v.name == dspk_session::session::view_name(&v.recording) && v.plugins.is_empty();
+        let direct = self
+            .doc
+            .graph
+            .input(id)
+            .and_then(|i| self.doc.graph.node(i))
+            .is_some_and(|n| matches!(n.kind, dspk_session::graph::NodeKind::Source { .. }));
+        let untouched = direct
+            && v.ops.is_empty()
+            && v.recording.channels.is_none()
+            && v.name == dspk_session::session::view_name(&v.recording)
+            && v.plugins.is_empty();
         if untouched {
             let _ = self.execute(SessionCommand::CloseView { view: id.to_string() }, cx);
         }
@@ -725,7 +789,10 @@ impl Store {
         if v.display.show != Show::Processed {
             return None;
         }
-        self.previews.get(view).map(|p| p.clone() as Arc<dyn SignalBackend>).or_else(|| self.remote_previews.get(view).cloned())
+        self.previews
+            .get(view)
+            .map(|p| p.clone() as Arc<dyn SignalBackend>)
+            .or_else(|| self.remote_previews.get(view).cloned())
     }
 
     /// Whether the visible window of `samples` samples is previewed processed (else raw).
@@ -740,9 +807,17 @@ impl Store {
         // Processed elsewhere: by this page's engine (a browser's limit) or the server (a
         // computer's); past it the view is drawn raw, and the panel says so
         self.remote_previews.contains_key(&v.id).then(|| {
-            let channels = v.recording.channels.as_ref().map_or_else(|| self.sources().map_or(0, |s| s.entry(source).channels), Vec::len);
+            let channels = v
+                .recording
+                .channels
+                .as_ref()
+                .map_or_else(|| self.sources().map_or(0, |s| s.entry(source).channels), Vec::len);
             use dspk_pipeline::view::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES_BROWSER, PREVIEW_MAX_VALUES_DEVICE};
-            let max = if crate::platform::remote::runs_alone() { PREVIEW_MAX_VALUES_BROWSER } else { PREVIEW_MAX_VALUES_DEVICE };
+            let max = if crate::platform::remote::runs_alone() {
+                PREVIEW_MAX_VALUES_BROWSER
+            } else {
+                PREVIEW_MAX_VALUES_DEVICE
+            };
             channels as u64 * samples <= (max * PREVIEW_MAX_TILES) as u64
         })
     }
@@ -773,12 +848,16 @@ impl Store {
         // holds (the ops go with each view). Any other recording is drawn as stored, and the
         // status says so (an empty plot would not)
         if let Err(e) = dspk_core::ComputeTarget::from_env() {
-            let ops: Vec<String> = v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect();
+            let ops: Vec<String> =
+                v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect();
             match crate::data::remote::processed(ds.signal(), v.recording.channels.clone().unwrap_or_default(), ops) {
                 Some(p) => {
                     self.remote_previews.insert(id.to_string(), p);
                 }
-                None => self.set_status(format!("{}: shown as stored; its processing is not applied in this page ({e})", v.name), cx),
+                None => self.set_status(
+                    format!("{}: shown as stored; its processing is not applied in this page ({e})", v.name),
+                    cx,
+                ),
             }
             return;
         }
@@ -809,7 +888,8 @@ impl Store {
             Ok(Made::NeedsFit(job)) => {
                 if self.whiten_fitting.insert(job.key.clone()) {
                     self.set_status(format!("{}: fitting the whitening…", v.name), cx);
-                    let (view, name, chains, key) = (id.to_string(), v.name.clone(), self.chains.clone(), job.key.clone());
+                    let (view, name, chains, key) =
+                        (id.to_string(), v.name.clone(), self.chains.clone(), job.key.clone());
                     let task = cx.background_spawn(async move { job.run() });
                     cx.spawn(async move |this, cx| {
                         let result = task.await;
@@ -1038,7 +1118,8 @@ impl Store {
                                 }
                             }
                             for id in s.job_nodes.clone() {
-                                if let Some(NodeRun::Running { line: l, fraction: f, .. }) = s.node_status.get_mut(&id) {
+                                if let Some(NodeRun::Running { line: l, fraction: f, .. }) = s.node_status.get_mut(&id)
+                                {
                                     *l = line.clone();
                                     *f = fraction.or(*f);
                                 }
@@ -1088,14 +1169,25 @@ impl Store {
             self.set_status(format!("{id} is not connected to a recording"), cx);
             return;
         };
-        let v = ViewDoc { id: id.to_string(), drv_id: None, name: id.to_string(), recording, ops, display: Default::default(), plugins: Default::default() };
+        let v = ViewDoc {
+            id: id.to_string(),
+            drv_id: None,
+            name: id.to_string(),
+            recording,
+            ops,
+            display: Default::default(),
+            plugins: Default::default(),
+        };
         self.write_view(v, cx);
     }
 
     /// The write nodes fed by source node `id` (with their chains).
     pub fn writes_of(&self, id: &str) -> Vec<String> {
         let g = &self.doc.graph;
-        g.descendants(id).into_iter().filter(|d| matches!(g.node(d).map(|n| &n.kind), Some(dspk_session::graph::NodeKind::Write {}))).collect()
+        g.descendants(id)
+            .into_iter()
+            .filter(|d| matches!(g.node(d).map(|n| &n.kind), Some(dspk_session::graph::NodeKind::Write {})))
+            .collect()
     }
 
     /// Writes every output of source node `id` in one read of its recording.
@@ -1111,14 +1203,30 @@ impl Store {
         let mut outputs = Vec::new();
         for w in &writes {
             let Some((recording, ops)) = self.doc.graph.chain(w, &self.doc.recipes) else { continue };
-            let v = ViewDoc { id: w.clone(), drv_id: None, name: w.clone(), recording: recording.clone(), ops: ops.clone(), display: Default::default(), plugins: Default::default() };
+            let v = ViewDoc {
+                id: w.clone(),
+                drv_id: None,
+                name: w.clone(),
+                recording: recording.clone(),
+                ops: ops.clone(),
+                display: Default::default(),
+                plugins: Default::default(),
+            };
             if jobs::gives_events(&v) {
                 // Events are found on their own (a branched run writes signals)
                 self.set_status(format!("{w} gives events: run it on its own (double-click it)"), cx);
                 continue;
             }
             outputs.push(jobs::processed_path(&recording.path, w));
-            chains.push(ViewDoc { id: w.clone(), drv_id: None, name: w.clone(), recording, ops, display: Default::default(), plugins: Default::default() });
+            chains.push(ViewDoc {
+                id: w.clone(),
+                drv_id: None,
+                name: w.clone(),
+                recording,
+                ops,
+                display: Default::default(),
+                plugins: Default::default(),
+            });
         }
         let n = chains.len();
         let nodes: std::collections::BTreeSet<String> = writes.iter().flat_map(|w| self.chain_nodes(w)).collect();
@@ -1209,7 +1317,13 @@ impl Store {
                     None => dspk_session::epoch::EventSetDoc::new(recording.clone(), name.clone(), path.clone()),
                 };
                 s.add_event_set(set, cx);
-                let n = s.doc.event_sets.iter().find(|e| e.table == path).and_then(|e| s.events_of(e)).map_or(0, |e| e.len());
+                let n = s
+                    .doc
+                    .event_sets
+                    .iter()
+                    .find(|e| e.table == path)
+                    .and_then(|e| s.events_of(e))
+                    .map_or(0, |e| e.len());
                 s.set_status(format!("{n} events: {}", dspk_session::paths::short_path(&path)), cx);
             },
             cx,
@@ -1320,7 +1434,10 @@ impl Store {
         if !self.session.tune_suggested {
             self.session.tune_suggested = true;
             self.save_session();
-            self.set_status("First run on this device? File → Tune this device makes first runs and previews faster", cx);
+            self.set_status(
+                "First run on this device? File → Tune this device makes first runs and previews faster",
+                cx,
+            );
         }
     }
 
@@ -1374,7 +1491,10 @@ impl Store {
                     cx.emit(AppEvent::PaletteChanged);
                 }
                 cx.emit(AppEvent::SettingsChanged);
-                self.set_status(notices.into_iter().next().unwrap_or_else(|| "Settings applied from settings.toml".into()), cx);
+                self.set_status(
+                    notices.into_iter().next().unwrap_or_else(|| "Settings applied from settings.toml".into()),
+                    cx,
+                );
                 cx.notify();
             }
             Err(e) => self.set_status(format!("Settings not applied: {e}"), cx),
@@ -1409,7 +1529,6 @@ impl Store {
             }
         }
     }
-
 
     pub fn set_explore_docks(&mut self, left: bool, right: bool, bottom: bool) {
         let ex = &mut self.session.explore;
@@ -1640,13 +1759,25 @@ impl Store {
     /// Opens a device's run in progress (`first`: what it holds now) and keeps it growing with
     /// `grow` (a longer snapshot as the run goes on); the view follows the head until the user
     /// scrolls away ([`Self::follow_live`] returns to it).
-    pub fn open_live(&mut self, label: String, first: Dataset, grow: LiveGrow, send: Option<LiveSend>, cx: &mut Context<Self>) {
+    pub fn open_live(
+        &mut self,
+        label: String,
+        first: Dataset,
+        grow: LiveGrow,
+        send: Option<LiveSend>,
+        cx: &mut Context<Self>,
+    ) {
         let mut recording = Recording::new(SourceSet::single(first), None);
         recording.name = label.clone();
         self.install(recording, cx);
         let end = self.timeline.total_duration_sec;
         self.timeline.set_window_range((end - LIVE_WINDOW_SEC).max(0.0), end);
-        self.live = Some(LiveFollow { follow: true, last_end: self.timeline.window_start_sec + self.timeline.visible_window_sec, label, send });
+        self.live = Some(LiveFollow {
+            follow: true,
+            last_end: self.timeline.window_start_sec + self.timeline.visible_window_sec,
+            label,
+            send,
+        });
         self.live_task = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(LIVE_POLL).await;
@@ -1710,7 +1841,8 @@ impl Store {
         self.live_task = None;
         self.stop_clock();
         self.timeline = TimelineState::new(recording.sources.extent_sec());
-        self.selection = recording.sources.entries().iter().map(|e| (e.id.clone(), (0..e.channels).collect())).collect();
+        self.selection =
+            recording.sources.entries().iter().map(|e| (e.id.clone(), (0..e.channels).collect())).collect();
         self.pyramids.clear();
         self.pyramid_clock.clear();
         self.pyramid_ready = None;
@@ -1765,8 +1897,8 @@ impl Store {
             self.timeline = TimelineState::new(1.0);
             self.selection.clear();
             self.pyramids.clear();
-        self.pyramid_clock.clear();
-        self.pyramid_ready = None;
+            self.pyramid_clock.clear();
+            self.pyramid_ready = None;
             self.previews.clear();
             self.remote_previews.clear();
             self.chains = Arc::new(ProcessedChains::new(""));
@@ -1839,7 +1971,10 @@ impl Store {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_secs_f64(Self::READY_NOTICE_SEC + 0.1)).await;
             let _ = this.update(cx, |s, cx| {
-                if s.pyramid_ready.as_ref().is_some_and(|(_, _, at)| at.elapsed().as_secs_f64() >= Self::READY_NOTICE_SEC) {
+                if s.pyramid_ready
+                    .as_ref()
+                    .is_some_and(|(_, _, at)| at.elapsed().as_secs_f64() >= Self::READY_NOTICE_SEC)
+                {
                     s.pyramid_ready = None;
                     cx.emit(AppEvent::PyramidProgress(String::new()));
                 }
@@ -1875,8 +2010,14 @@ impl Store {
             });
         }
         let (id, took, at) = self.pyramid_ready.as_ref()?;
-        (at.elapsed().as_secs_f64() < Self::READY_NOTICE_SEC && self.sources().is_some_and(|s| s.default_entry().id == *id)).then(|| {
-            if *took >= 1.0 { format!("Overview ready · built in {}", duration(*took)) } else { "Overview ready".to_string() }
+        (at.elapsed().as_secs_f64() < Self::READY_NOTICE_SEC
+            && self.sources().is_some_and(|s| s.default_entry().id == *id))
+        .then(|| {
+            if *took >= 1.0 {
+                format!("Overview ready · built in {}", duration(*took))
+            } else {
+                "Overview ready".to_string()
+            }
         })
     }
 
@@ -1889,7 +2030,10 @@ impl Store {
         let info = sources.get(&e.id).signal().info().clone();
         let total_sec = info.samples as f64 / info.sample_rate_hz().max(1e-9);
         let (where_, kept) = if crate::platform::remote::runs_alone() {
-            ("in this browser (nothing is uploaded)", "kept in this browser once complete: the next open of these files is instant")
+            (
+                "in this browser (nothing is uploaded)",
+                "kept in this browser once complete: the next open of these files is instant",
+            )
         } else if cfg!(target_family = "wasm") {
             ("on the server", "kept by the server next to the recording")
         } else {
@@ -1937,7 +2081,8 @@ impl Store {
     pub fn set_selection(&mut self, source: &str, channels: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) {
         let total = self.channels_of(source);
         let mut seen = vec![false; total];
-        let list: Vec<usize> = channels.into_iter().filter(|&c| c < total && !std::mem::replace(&mut seen[c], true)).collect();
+        let list: Vec<usize> =
+            channels.into_iter().filter(|&c| c < total && !std::mem::replace(&mut seen[c], true)).collect();
         self.selection.insert(source.to_string(), list);
         cx.emit(AppEvent::SelectionChanged(source.to_string()));
     }
@@ -2102,7 +2247,9 @@ fn diff(before: &SessionDoc, after: &SessionDoc) -> Vec<Changed> {
 }
 
 fn diff_views(before: &SessionDoc, after: &SessionDoc) -> Vec<Changed> {
-    let ids = |d: &SessionDoc| d.views.iter().map(|v| (v.id.clone(), v.name.clone(), v.recording.clone())).collect::<Vec<_>>();
+    let ids = |d: &SessionDoc| {
+        d.views.iter().map(|v| (v.id.clone(), v.name.clone(), v.recording.clone())).collect::<Vec<_>>()
+    };
     if ids(before) != ids(after) || before.active_view != after.active_view {
         // Chains of the views kept may have changed too
         let mut out = vec![Changed::Views];

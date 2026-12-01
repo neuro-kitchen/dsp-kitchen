@@ -1,11 +1,8 @@
-use super::fold::{fold, EMPTY};
+use super::fold::{EMPTY, fold};
 
 /// Fast min-max envelope decimation for real-time visualization.
 /// For each bucket of samples, emits `[min, max]` to preserve high-frequency spike peaks.
-pub fn min_max_decimate(
-    input_samples: &[f32],
-    target_buckets: usize,
-) -> Vec<f32> {
+pub fn min_max_decimate(input_samples: &[f32], target_buckets: usize) -> Vec<f32> {
     if input_samples.is_empty() || target_buckets == 0 {
         return Vec::new();
     }
@@ -45,9 +42,7 @@ pub fn min_max_decimate_into(input_samples: &[f32], output: &mut [[f32; 2]]) {
 
     for (i, bucket) in output.iter_mut().enumerate() {
         let start = ((i as u64 * n as u64) / buckets as u64) as usize;
-        let end = ((((i + 1) as u64 * n as u64) / buckets as u64) as usize)
-            .max(start + 1)
-            .min(n);
+        let end = ((((i + 1) as u64 * n as u64) / buckets as u64) as usize).max(start + 1).min(n);
         let start = start.min(n - 1);
         *bucket = fold(&input_samples[start..end], EMPTY);
     }
@@ -61,14 +56,14 @@ mod tests {
     fn test_min_max_preserves_peaks() {
         let mut data = vec![0.0f32; 1000];
         data[250] = -150.0; // Spike trough
-        data[255] = 80.0;   // Spike peak
+        data[255] = 80.0; // Spike peak
 
         let decimated = min_max_decimate(&data, 10);
         assert_eq!(decimated.len(), 20); // 10 buckets * 2 (min and max)
-        
+
         let min_overall = decimated.iter().copied().fold(f32::INFINITY, f32::min);
         let max_overall = decimated.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-        
+
         assert_eq!(min_overall, -150.0);
         assert_eq!(max_overall, 80.0);
     }

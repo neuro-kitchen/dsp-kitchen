@@ -20,7 +20,9 @@ impl SensorLayout {
             .into_iter()
             .map(|shank| {
                 let mut sites: Vec<_> = self.contacts.iter().filter(|s| s.shank_id == shank).collect();
-                sites.sort_by(|a, b| a.position.y_um.total_cmp(&b.position.y_um).then(a.position.x_um.total_cmp(&b.position.x_um)));
+                sites.sort_by(|a, b| {
+                    a.position.y_um.total_cmp(&b.position.y_um).then(a.position.x_um.total_cmp(&b.position.x_um))
+                });
                 ShankGroup { shank, channels: sites.iter().map(|s| s.channel_id).collect() }
             })
             .collect()

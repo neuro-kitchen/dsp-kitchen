@@ -53,8 +53,8 @@ impl ModelCatalog {
         if let Ok(doc) = serde_json::from_str::<CatalogDocument>(json) {
             return Ok(Self { models: doc.models });
         }
-        let models: Vec<ModelManifest> =
-            serde_json::from_str(json).map_err(|e| DspError::InvalidConfig(format!("invalid model catalog JSON: {e}")))?;
+        let models: Vec<ModelManifest> = serde_json::from_str(json)
+            .map_err(|e| DspError::InvalidConfig(format!("invalid model catalog JSON: {e}")))?;
         Ok(Self { models })
     }
 
@@ -87,17 +87,11 @@ impl ModelCatalog {
 
     /// Looks up a model manifest by exact `id` (case-insensitive fallback).
     pub fn get(&self, id: &str) -> Option<&ModelManifest> {
-        self.models
-            .iter()
-            .find(|m| m.id == id)
-            .or_else(|| self.models.iter().find(|m| m.id.eq_ignore_ascii_case(id)))
+        self.models.iter().find(|m| m.id == id).or_else(|| self.models.iter().find(|m| m.id.eq_ignore_ascii_case(id)))
     }
 
     /// Filters manifests by model family (case-insensitive).
     pub fn by_family(&self, family: &str) -> Vec<&ModelManifest> {
-        self.models
-            .iter()
-            .filter(|m| m.family.eq_ignore_ascii_case(family))
-            .collect()
+        self.models.iter().filter(|m| m.family.eq_ignore_ascii_case(family)).collect()
     }
 }

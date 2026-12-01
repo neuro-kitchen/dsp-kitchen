@@ -72,7 +72,9 @@ impl SampleFormat {
             SampleFormat::I8 => run::<1>(bytes, out, gain, offset, |b| i8::from_le_bytes(b) as f32),
             SampleFormat::U8 => run::<1>(bytes, out, gain, offset, |b| b[0] as f32),
             // Sign-extended from the third byte's top bit
-            SampleFormat::I24 => run::<3>(bytes, out, gain, offset, |b| (i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f32),
+            SampleFormat::I24 => {
+                run::<3>(bytes, out, gain, offset, |b| (i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f32)
+            }
             SampleFormat::I16 => run::<2>(bytes, out, gain, offset, |b| i16::from_le_bytes(b) as f32),
             SampleFormat::U16 => run::<2>(bytes, out, gain, offset, |b| u16::from_le_bytes(b) as f32),
             SampleFormat::I32 => run::<4>(bytes, out, gain, offset, |b| i32::from_le_bytes(b) as f32),

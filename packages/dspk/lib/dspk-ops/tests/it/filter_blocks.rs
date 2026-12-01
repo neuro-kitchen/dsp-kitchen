@@ -7,8 +7,8 @@ use crate::common;
 
 use common::*;
 use cubecl::prelude::*;
-use dspk_ops::filter::{DeviceFilter, FilterBand, FilterMode, FilterSpec, FilterStart, PassLayout};
 use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::filter::{DeviceFilter, FilterBand, FilterMode, FilterSpec, FilterStart, PassLayout};
 
 const FS: f64 = 30_000.0;
 const CHANNELS: usize = 3;
@@ -69,7 +69,9 @@ impl ComputeTask for Check {
         let scale = max_abs(&x);
         let input = upload(&client, &x);
 
-        for (spec, layout) in specs().into_iter().flat_map(|s| [PassLayout::ChannelMajor, PassLayout::TimeMajor].map(|l| (s.clone(), l))) {
+        for (spec, layout) in
+            specs().into_iter().flat_map(|s| [PassLayout::ChannelMajor, PassLayout::TimeMajor].map(|l| (s.clone(), l)))
+        {
             for block in BLOCKS {
                 for (mode, start) in [
                     (FilterMode::Forward, FilterStart::Rest),
@@ -78,7 +80,8 @@ impl ComputeTask for Check {
                 ] {
                     let spec = spec.clone().with_mode(mode).with_start(start);
                     let sos = spec.design(FS).unwrap();
-                    let filter = DeviceFilter::<f32>::new(&client, &spec, FS).unwrap().with_block_len(block).with_layout(layout);
+                    let filter =
+                        DeviceFilter::<f32>::new(&client, &spec, FS).unwrap().with_block_len(block).with_layout(layout);
                     let output = client.empty(CHANNELS * n * 4);
                     let scratch = client.empty((filter.scratch_len(CHANNELS, n) * 4).max(4));
                     let state = client.empty(CHANNELS * filter.state_len() * 4);
@@ -87,28 +90,43 @@ impl ComputeTask for Check {
                         FilterMode::Forward => sos.filter(&x, start == FilterStart::SteadyState),
                         FilterMode::ForwardBackward => sos.filtfilt(&x, sos.settling_samples(1e-3).min(n - 1)),
                     };
-                    assert_close(&format!("{rt} {spec:?} {layout:?} block {block}"), &read(&client, output), &expected, scale, tolerance(&spec, start));
+                    assert_close(
+                        &format!("{rt} {spec:?} {layout:?} block {block}"),
+                        &read(&client, output),
+                        &expected,
+                        scale,
+                        tolerance(&spec, start),
+                    );
                 }
 
                 // Stateful chunks continue the carried state across block-parallel passes
                 for start in [FilterStart::Rest, FilterStart::SteadyState] {
                     let spec = spec.clone().with_mode(FilterMode::Forward).with_start(start);
                     let sos = spec.design(FS).unwrap();
-                    let filter = DeviceFilter::<f32>::new(&client, &spec, FS).unwrap().with_block_len(block).with_layout(layout);
+                    let filter =
+                        DeviceFilter::<f32>::new(&client, &spec, FS).unwrap().with_block_len(block).with_layout(layout);
                     let state = client.empty(CHANNELS * filter.state_len() * 4);
                     let mut got = vec![0.0f64; CHANNELS * n];
                     for (i, w) in [0usize, 3_001, 7_777, n].windows(2).enumerate() {
                         let len = w[1] - w[0];
                         let chunk: Vec<f64> = x[w[0]..w[1]].to_vec();
                         let output = client.empty(CHANNELS * len * 4);
-                        filter.apply_stateful(&client, &upload(&client, &chunk), &output, &state, CHANNELS, len, i == 0).unwrap();
+                        filter
+                            .apply_stateful(&client, &upload(&client, &chunk), &output, &state, CHANNELS, len, i == 0)
+                            .unwrap();
                         let part = read(&client, output);
                         for c in 0..CHANNELS {
                             got[c * n + w[0]..c * n + w[1]].copy_from_slice(&part[c * len..(c + 1) * len]);
                         }
                     }
                     let expected = sos.filter(&x, start == FilterStart::SteadyState);
-                    assert_close(&format!("{rt} stateful {spec:?} {layout:?} block {block}"), &got, &expected, scale, tolerance(&spec, start));
+                    assert_close(
+                        &format!("{rt} stateful {spec:?} {layout:?} block {block}"),
+                        &got,
+                        &expected,
+                        scale,
+                        tolerance(&spec, start),
+                    );
                 }
             }
         }
@@ -121,7 +139,13 @@ impl ComputeTask for Check {
         let scratch = client.empty((filter.scratch_len(CHANNELS, n) * 4).max(4));
         let state = client.empty(CHANNELS * filter.state_len() * 4);
         filter.apply(&client, &input, &output, &scratch, &state, CHANNELS, n);
-        assert_close(&format!("{rt} autotuned"), &read(&client, output), &sos.filtfilt(&x, sos.settling_samples(1e-3).min(n - 1)), scale, TOLERANCE);
+        assert_close(
+            &format!("{rt} autotuned"),
+            &read(&client, output),
+            &sos.filtfilt(&x, sos.settling_samples(1e-3).min(n - 1)),
+            scale,
+            TOLERANCE,
+        );
     }
 }
 
@@ -161,7 +185,9 @@ fn pinned_choices_match_the_fixed_split() {
             // Each forward-backward pass covers the padded signal; the split is per pass length
             let filter = DeviceFilter::<f32>::new(&client, &spec, FS).unwrap();
             let steps = n + 2 * filter.settling_samples().min(n - 1);
-            let explicit = run(filter.with_block_len(steps.div_ceil(pinned_block_count(CHANNELS))).with_layout(PassLayout::ChannelMajor));
+            let explicit = run(filter
+                .with_block_len(steps.div_ceil(pinned_block_count(CHANNELS)))
+                .with_layout(PassLayout::ChannelMajor));
             assert_eq!(pinned, explicit, "{}", client.name());
         }
     }
@@ -182,7 +208,8 @@ fn passes_longer_than_the_tuned_length_filter_whole() {
             let x = test_signal(TUNE_MAX_STEPS + 50_003, FS);
             let n = x.len();
             let input = upload(&client, &x);
-            let spec = FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)).with_mode(FilterMode::ForwardBackward);
+            let spec =
+                FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)).with_mode(FilterMode::ForwardBackward);
             let run = |filter: DeviceFilter<f32>| {
                 let output = client.empty(CHANNELS * n * 4);
                 let scratch = client.empty((filter.scratch_len(CHANNELS, n) * 4).max(4));
@@ -195,7 +222,8 @@ fn passes_longer_than_the_tuned_length_filter_whole() {
             eprintln!("{}: tuned and filtered {n} samples in {:.1} s", client.name(), t0.elapsed().as_secs_f64());
             let filter = DeviceFilter::<f32>::new(&client, &spec, FS).unwrap();
             let steps = n + 2 * filter.settling_samples().min(n - 1);
-            let fixed = run(filter.with_block_len(steps.div_ceil(PINNED_BLOCK_COUNT)).with_layout(PassLayout::ChannelMajor));
+            let fixed =
+                run(filter.with_block_len(steps.div_ceil(PINNED_BLOCK_COUNT)).with_layout(PassLayout::ChannelMajor));
             let scale = fixed.iter().fold(0.0f64, |m, v| m.max(v.abs()));
             assert_close(&format!("{} tuned", client.name()), &tuned, &fixed[..n], scale, TOLERANCE);
         }
@@ -219,7 +247,13 @@ fn vectorized_layout_matches_time_major() {
             let base = test_signal(5_003, FS);
             let n = base.len();
             for channels in [16usize, 6, 5] {
-                let data: Vec<f32> = (0..channels).flat_map(|c| base.iter().enumerate().map(move |(t, v)| (*v * (1.0 + 0.1 * c as f64) + ((t * 31 + c * 7) % 13) as f64) as f32)).collect();
+                let data: Vec<f32> = (0..channels)
+                    .flat_map(|c| {
+                        base.iter()
+                            .enumerate()
+                            .map(move |(t, v)| (*v * (1.0 + 0.1 * c as f64) + ((t * 31 + c * 7) % 13) as f64) as f32)
+                    })
+                    .collect();
                 let input = client.create_from_slice(f32::as_bytes(&data));
                 let filter_out = |filter: &DeviceFilter<f32>, mode: FilterMode| -> Vec<f32> {
                     let output = client.empty(channels * n * 4);
@@ -229,9 +263,20 @@ fn vectorized_layout_matches_time_major() {
                         let mut got = vec![0.0f32; channels * n];
                         for (i, w) in [0usize, 1_001, 2_777, n].windows(2).enumerate() {
                             let len = w[1] - w[0];
-                            let chunk: Vec<f32> = (0..channels).flat_map(|c| data[c * n + w[0]..c * n + w[1]].to_vec()).collect();
+                            let chunk: Vec<f32> =
+                                (0..channels).flat_map(|c| data[c * n + w[0]..c * n + w[1]].to_vec()).collect();
                             let out = client.empty(channels * len * 4);
-                            filter.apply_stateful(&client, &client.create_from_slice(f32::as_bytes(&chunk)), &out, &state, channels, len, i == 0).unwrap();
+                            filter
+                                .apply_stateful(
+                                    &client,
+                                    &client.create_from_slice(f32::as_bytes(&chunk)),
+                                    &out,
+                                    &state,
+                                    channels,
+                                    len,
+                                    i == 0,
+                                )
+                                .unwrap();
                             let part = f32::from_bytes(&client.read_one_unchecked(out)).to_vec();
                             for c in 0..channels {
                                 got[c * n + w[0]..c * n + w[1]].copy_from_slice(&part[c * len..(c + 1) * len]);
@@ -245,14 +290,26 @@ fn vectorized_layout_matches_time_major() {
                     }
                 };
                 for spec in specs() {
-                    for (mode, start) in [(FilterMode::Forward, FilterStart::Rest), (FilterMode::Forward, FilterStart::SteadyState), (FilterMode::ForwardBackward, FilterStart::Rest)] {
+                    for (mode, start) in [
+                        (FilterMode::Forward, FilterStart::Rest),
+                        (FilterMode::Forward, FilterStart::SteadyState),
+                        (FilterMode::ForwardBackward, FilterStart::Rest),
+                    ] {
                         let spec = spec.clone().with_mode(mode).with_start(start);
                         for block in [usize::MAX, 7, 1_000] {
-                            let make = |layout| DeviceFilter::<f32>::new(&client, &spec, FS).unwrap().with_block_len(block).with_layout(layout);
+                            let make = |layout| {
+                                DeviceFilter::<f32>::new(&client, &spec, FS)
+                                    .unwrap()
+                                    .with_block_len(block)
+                                    .with_layout(layout)
+                            };
                             let scalar = filter_out(&make(PassLayout::TimeMajor), mode);
                             for width in [2usize, 16] {
                                 let vectorized = filter_out(&make(PassLayout::TimeMajorVectorized { width }), mode);
-                                assert!(vectorized == scalar, "{rt} {channels} ch {spec:?} block {block} width {width}");
+                                assert!(
+                                    vectorized == scalar,
+                                    "{rt} {channels} ch {spec:?} block {block} width {width}"
+                                );
                             }
                         }
                     }

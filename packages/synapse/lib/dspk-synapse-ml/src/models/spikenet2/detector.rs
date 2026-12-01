@@ -5,9 +5,7 @@ use std::path::Path;
 use dspk_core::{ComputeTarget, DspError, DspResult};
 
 use crate::manifest::TensorIoSpec;
-use crate::runtime::{
-    OnnxRuntimeSession, RuntimeTensor, validate_tensor_port,
-};
+use crate::runtime::{OnnxRuntimeSession, RuntimeTensor, validate_tensor_port};
 
 pub const SPIKENET2_IED_MODEL_ID: &str = "spikenet2/ieeg-detector-v1";
 
@@ -21,18 +19,11 @@ pub struct SpikeNet2Detector {
 impl SpikeNet2Detector {
     /// Pulls and initializes `spikenet2/ieeg-detector-v1` from [`crate::runtime::pull_model`].
     #[cfg(feature = "hub")]
-    pub fn from_hub(
-        probability_threshold: f32,
-        target: ComputeTarget,
-    ) -> DspResult<Self> {
+    pub fn from_hub(probability_threshold: f32, target: ComputeTarget) -> DspResult<Self> {
         let (manifest, path) = crate::runtime::pull_model(SPIKENET2_IED_MODEL_ID)?;
         let compute_target = target.checked().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let session = OnnxRuntimeSession::from_file(&path, compute_target)?;
-        Ok(Self {
-            session,
-            io_spec: manifest.io_spec,
-            probability_threshold,
-        })
+        Ok(Self { session, io_spec: manifest.io_spec, probability_threshold })
     }
 
     /// Loads a SpikeNet2 `.onnx` model from disk.
@@ -43,11 +34,7 @@ impl SpikeNet2Detector {
     ) -> DspResult<Self> {
         let compute_target = target.checked().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let session = OnnxRuntimeSession::from_file(path, compute_target)?;
-        Ok(Self {
-            session,
-            io_spec: None,
-            probability_threshold,
-        })
+        Ok(Self { session, io_spec: None, probability_threshold })
     }
 
     /// Evaluates `[batch, channels, samples]` windows and returns the positive-class spike

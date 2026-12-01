@@ -109,7 +109,8 @@ pub fn batch() -> Result<Lease, String> {
             return Err("another job is using the GPU".into());
         }
         s.batch = true;
-        let (mut s, _) = CHANGED.wait_timeout_while(s, BATCH_WAIT, |s| s.interactive > 0).unwrap_or_else(|e| e.into_inner());
+        let (mut s, _) =
+            CHANGED.wait_timeout_while(s, BATCH_WAIT, |s| s.interactive > 0).unwrap_or_else(|e| e.into_inner());
         s.batch = true;
     }
     for hook in HOOKS.lock().unwrap_or_else(|e| e.into_inner()).iter() {

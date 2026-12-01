@@ -1,5 +1,5 @@
-use crate::io::probe::{Position3D, SensorLayout};
 pub use crate::core::{DeduplicatedSpike, SpikeEvent};
+use crate::io::probe::{Position3D, SensorLayout};
 
 /// Deduplicates multi-channel spike events across space and time ("locally exclusive" rule, as
 /// SpikeInterface's `locally_exclusive` peak detection).
@@ -39,13 +39,7 @@ pub struct StreamingDedup {
 
 impl StreamingDedup {
     pub fn new(layout: &SensorLayout, radius_um: f32, window_samples: u64) -> Self {
-        Self {
-            positions: SitePositions::new(layout),
-            radius_um,
-            window_samples,
-            pending: Vec::new(),
-            emitted_until: 0,
-        }
+        Self { positions: SitePositions::new(layout), radius_um, window_samples, pending: Vec::new(), emitted_until: 0 }
     }
 
     /// Adds newly detected crossings (global sample indices).
@@ -179,11 +173,7 @@ pub struct DedupNeighbours {
 }
 
 impl DedupNeighbours {
-    pub fn new(
-        client: &cubecl::prelude::Client,
-        layout: &SensorLayout,
-        radius_um: f32,
-    ) -> Self {
+    pub fn new(client: &cubecl::prelude::Client, layout: &SensorLayout, radius_um: f32) -> Self {
         use dspk_ops::core::buffer;
         let positions = SitePositions::new(layout);
         let mut offsets = vec![0u32];
@@ -229,10 +219,10 @@ impl DedupNeighbours {
         spikes: &[SpikeEvent],
         window_samples: u64,
     ) -> Vec<DeduplicatedSpike> {
-        use cubecl::prelude::*;
-        use dspk_ops::core::buffer;
-        use dspk_core::compute::LaunchGeometry;
         use super::kernels::spatial_dedup_survival_kernel;
+        use cubecl::prelude::*;
+        use dspk_core::compute::LaunchGeometry;
+        use dspk_ops::core::buffer;
 
         let mut sorted: Vec<SpikeEvent> =
             spikes.iter().filter(|e| self.positions.get(e.channel_id).is_some()).cloned().collect();

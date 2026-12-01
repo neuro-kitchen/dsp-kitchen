@@ -105,7 +105,10 @@ pub fn locate(version: &str, beside: Option<&Path>) -> Option<PathBuf> {
 
 /// The release folder URL of `version` (under `$DSPK_CLI_SORTER_RELEASE_URL` when set).
 pub fn release_url(version: &str) -> String {
-    let base = std::env::var(RELEASE_URL_ENV).ok().filter(|b| !b.trim().is_empty()).unwrap_or_else(|| RELEASE_BASE_URL.to_string());
+    let base = std::env::var(RELEASE_URL_ENV)
+        .ok()
+        .filter(|b| !b.trim().is_empty())
+        .unwrap_or_else(|| RELEASE_BASE_URL.to_string());
     format!("{}/v{version}", base.trim().trim_end_matches('/'))
 }
 
@@ -123,7 +126,8 @@ pub fn fetch_manifest(version: &str) -> Result<SortersManifest> {
             .text()
             .with_context(|| format!("failed to read {url}"))?,
     };
-    let manifest: SortersManifest = serde_json::from_str(&text).with_context(|| format!("{url} is not a sorter manifest"))?;
+    let manifest: SortersManifest =
+        serde_json::from_str(&text).with_context(|| format!("{url} is not a sorter manifest"))?;
     if manifest.version != version {
         bail!("{url} describes version {}, not {version}", manifest.version);
     }
@@ -134,7 +138,11 @@ pub fn fetch_manifest(version: &str) -> Result<SortersManifest> {
 /// build, verifies its SHA-256 and size, and makes it executable. Returns the installed path.
 pub fn install(version: &str) -> Result<PathBuf> {
     let Some(target) = host_target() else {
-        bail!("no dspk-cli-sorter build is released for {} {}; build it from source (`cargo build -p dspk-cli-sorter`)", std::env::consts::OS, std::env::consts::ARCH);
+        bail!(
+            "no dspk-cli-sorter build is released for {} {}; build it from source (`cargo build -p dspk-cli-sorter`)",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
     };
     let manifest = fetch_manifest(version)?;
     let Some(asset) = manifest.assets.get(target) else {
@@ -143,11 +151,13 @@ pub fn install(version: &str) -> Result<PathBuf> {
     let dest = install_dir(version).join(program_file_name());
     let url = format!("{}/{}", release_url(version), asset.file);
     // kitchen-downloads: committed only when its SHA-256 and size match
-    kitchen_downloads::fetch(&url, &dest, &asset.sha256, asset.size, &mut |_, _| {}, None).map_err(anyhow::Error::msg)?;
+    kitchen_downloads::fetch(&url, &dest, &asset.sha256, asset.size, &mut |_, _| {}, None)
+        .map_err(anyhow::Error::msg)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755)).with_context(|| format!("failed to make {} executable", dest.display()))?;
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))
+            .with_context(|| format!("failed to make {} executable", dest.display()))?;
     }
     Ok(dest)
 }

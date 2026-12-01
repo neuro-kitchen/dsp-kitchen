@@ -7,18 +7,25 @@ use std::time::Duration;
 
 use dspk_core::SampleFormat;
 use dspk_device::config::{RecordingConfig, RingConfig, SourceConfig};
-use dspk_device::{serve, DeviceConfig, LiveDevice};
+use dspk_device::{DeviceConfig, LiveDevice, serve};
 use dspk_io::live::{GeneratorParams, SessionLog};
 use dspk_stream::live::quic::DeviceClient;
 use dspk_stream::live::wire;
 use dspk_stream::protocol::wire as session;
-use dspk_stream::transport::{live_client_config, Authority, ClientIdentity, Permission, ServerTrust};
+use dspk_stream::transport::{Authority, ClientIdentity, Permission, ServerTrust, live_client_config};
 
 const NAME: &str = "localhost";
 const WAIT: Duration = Duration::from_secs(20);
 
 fn config(data: std::path::PathBuf) -> DeviceConfig {
-    let source = |channels, rate: f64, format| GeneratorParams { channels, sample_rate_hz: rate, block_ms: 5.0, format, seed: 3, ..Default::default() };
+    let source = |channels, rate: f64, format| GeneratorParams {
+        channels,
+        sample_rate_hz: rate,
+        block_ms: 5.0,
+        format,
+        seed: 3,
+        ..Default::default()
+    };
     DeviceConfig {
         name: "two-sources".into(),
         data,
@@ -52,7 +59,8 @@ async fn the_second_round() {
     }));
     let (addr, web_addr) = rx.await.unwrap();
     let authority = Authority::open_or_create(&data.join("authority")).unwrap();
-    let id = ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
+    let id =
+        ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
     let d = client(addr, &id).await;
     assert_eq!(d.welcome().device.as_ref().unwrap().sources.len(), 2);
     d.request_control().await.unwrap();
@@ -71,7 +79,13 @@ async fn the_second_round() {
     // A live view through the viewer's ops (rectify the filtered signal)
     let ops = vec![r#"{"op": "rectify"}"#.to_string()];
     let mut view = d
-        .subscribe_view(wire::SubscribeView { tap: "smooth".into(), plot_key: 9, channels: vec![], columns_per_second: 50.0, processing: Some(session::Processing { channels: vec![0, 1], ops }) })
+        .subscribe_view(wire::SubscribeView {
+            tap: "smooth".into(),
+            plot_key: 9,
+            channels: vec![],
+            columns_per_second: 50.0,
+            processing: Some(session::Processing { channels: vec![0, 1], ops }),
+        })
         .await
         .unwrap();
     let mut ppg = d.subscribe("ppg", &[]).await.unwrap();
@@ -96,7 +110,14 @@ async fn the_second_round() {
     assert_eq!(back.data.len(), 100 * 4);
 
     // Views of the past: the newest per plot wins
-    let past = session::ViewRequest { channels: vec![0], start: 0, end: 400, width: 40, processing: None, ..Default::default() };
+    let past = session::ViewRequest {
+        channels: vec![0],
+        start: 0,
+        end: 400,
+        width: 40,
+        processing: None,
+        ..Default::default()
+    };
     let (a, b) = tokio::join!(d.view("ephys", 5, past.clone()), d.view("ephys", 5, past.clone()));
     assert!(a.is_ok() || b.is_ok(), "one of them is answered");
 
@@ -119,7 +140,9 @@ async fn the_second_round() {
         assert_eq!(welcome.client_name, "page");
         let mut request = vec![0u8];
         request.extend_from_slice(&7u32.to_be_bytes());
-        wire::LiveRequest { kind: Some(wire::live_request::Kind::Status(wire::GetStatus {})) }.encode(&mut request).unwrap();
+        wire::LiveRequest { kind: Some(wire::live_request::Kind::Status(wire::GetStatus {})) }
+            .encode(&mut request)
+            .unwrap();
         ws.send(Message::binary(request)).await.unwrap();
         loop {
             let bytes = tokio::time::timeout(WAIT, ws.next()).await.unwrap().unwrap().unwrap().into_data();
@@ -150,7 +173,11 @@ async fn the_second_round() {
     let mut s = dspk_stream::Session::connect(addr, NAME, config).await.unwrap();
     let folder = path.file_name().unwrap().to_string_lossy().to_string();
     let list = s.list_files(&folder).await.unwrap();
-    assert!(list.entries.iter().any(|e| e.name == "raw-ephys.zarr"), "{:?}", list.entries.iter().map(|e| &e.name).collect::<Vec<_>>());
+    assert!(
+        list.entries.iter().any(|e| e.name == "raw-ephys.zarr"),
+        "{:?}",
+        list.entries.iter().map(|e| &e.name).collect::<Vec<_>>()
+    );
     s.open(&format!("{folder}/raw-ephys.zarr"), None).await.unwrap();
     assert!(s.recording().unwrap().samples > 0);
 

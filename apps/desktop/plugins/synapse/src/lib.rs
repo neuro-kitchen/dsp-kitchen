@@ -34,12 +34,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use dspk_app_core::data::store::{AppEvent, Store};
-use dspk_session::session::ViewDoc;
 use dspk_app_core::navigation::route::Workspace;
-use dspk_app_core::plugin::{AppPlugin, Layers, OverlayMark, OverlayUnit, Raster, RasterRow, SourceOpener, TraceOverlay};
+use dspk_app_core::plugin::{
+    AppPlugin, Layers, OverlayMark, OverlayUnit, Raster, RasterRow, SourceOpener, TraceOverlay,
+};
 use dspk_core::RecordingSource;
+use dspk_session::session::ViewDoc;
 use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
-use gpui_kit::{AnyElement, AnyView, App, AppContext as _, Context, Entity, EventEmitter, Global, Subscription, Window};
+use gpui_kit::{
+    AnyElement, AnyView, App, AppContext as _, Context, Entity, EventEmitter, Global, Subscription, Window,
+};
 
 use crate::curation::{Curation, CurationOp};
 use crate::sorting::{Snippets, SortingData};
@@ -61,18 +65,35 @@ pub fn sorting_of(view: &ViewDoc) -> Option<PathBuf> {
 
 /// The sortings made for `view` from the Sorting workspace (its runs), oldest first.
 pub fn runs_of(view: &ViewDoc) -> Vec<PathBuf> {
-    view.plugins.get(ID).and_then(|d| d.get("runs")).and_then(|r| r.as_array()).map(|a| a.iter().filter_map(|p| p.as_str().map(PathBuf::from)).collect()).unwrap_or_default()
+    view.plugins
+        .get(ID)
+        .and_then(|d| d.get("runs"))
+        .and_then(|r| r.as_array())
+        .map(|a| a.iter().filter_map(|p| p.as_str().map(PathBuf::from)).collect())
+        .unwrap_or_default()
 }
 
 /// A curation saved, for Analysis ▸ This session: a short mark of its own (an instant would
 /// last on the timeline until the next activity of its lane).
 fn saved_activity(file: String) {
     let t = kitchen_shell::activity::now();
-    kitchen_shell::activity::record(kitchen_ui::timeline::Activity { start: t, end: t + 2.0, lane: "You".into(), kind: "Curation".into(), title: "Curation saved".into(), assets: vec![file.into()], ..Default::default() });
+    kitchen_shell::activity::record(kitchen_ui::timeline::Activity {
+        start: t,
+        end: t + 2.0,
+        lane: "You".into(),
+        kind: "Curation".into(),
+        title: "Curation saved".into(),
+        assets: vec![file.into()],
+        ..Default::default()
+    });
 }
 
 /// `view`'s plugin data with `sorting` linked (`None`: unlinked) and `run` added to its runs.
-pub fn plugin_data(view: &ViewDoc, sorting: Option<&std::path::Path>, run: Option<&std::path::Path>) -> serde_json::Value {
+pub fn plugin_data(
+    view: &ViewDoc,
+    sorting: Option<&std::path::Path>,
+    run: Option<&std::path::Path>,
+) -> serde_json::Value {
     let mut runs = runs_of(view);
     if let Some(r) = run {
         if !runs.iter().any(|p| p == r) {
@@ -216,18 +237,31 @@ impl SynapseState {
     /// A page served by a server: reads the sorting at `path` (under the server's data root) in
     /// pieces, with its curation log; the server computes its signal views and saves its log.
     fn load_served(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        use dspk_synapse::curation::service::{FilesCall, ReadCall, SortingFiles, PLUGIN, READ_MAX};
+        use dspk_synapse::curation::service::{FilesCall, PLUGIN, READ_MAX, ReadCall, SortingFiles};
         let remote = path.to_string_lossy().replace('\\', "/");
         self.store.update(cx, |s, cx| s.set_status(format!("Reading {remote} from the server…"), cx));
         cx.spawn(async move |this, cx| {
-            let call = |method: &'static str, body: Vec<u8>| dspk_app_core::platform::remote::plugin_call(PLUGIN, method, body);
+            let call = |method: &'static str, body: Vec<u8>| {
+                dspk_app_core::platform::remote::plugin_call(PLUGIN, method, body)
+            };
             let read = async {
-                let listed: SortingFiles = serde_json::from_slice(&call("files", serde_json::to_vec(&FilesCall { path: remote.clone() })?).await?)?;
+                let listed: SortingFiles = serde_json::from_slice(
+                    &call("files", serde_json::to_vec(&FilesCall { path: remote.clone() })?).await?,
+                )?;
                 let mut files = Vec::with_capacity(listed.files.len());
                 for (file, size) in listed.files {
                     let mut bytes = Vec::with_capacity(size as usize);
                     while (bytes.len() as u64) < size {
-                        let piece = call("read", serde_json::to_vec(&ReadCall { path: remote.clone(), file: file.clone(), offset: bytes.len() as u64, len: READ_MAX })?).await?;
+                        let piece = call(
+                            "read",
+                            serde_json::to_vec(&ReadCall {
+                                path: remote.clone(),
+                                file: file.clone(),
+                                offset: bytes.len() as u64,
+                                len: READ_MAX,
+                            })?,
+                        )
+                        .await?;
                         if piece.is_empty() {
                             break;
                         }
@@ -247,7 +281,11 @@ impl SynapseState {
             let read = read.await;
             let name = remote.rsplit('/').next().unwrap_or(&remote).to_string();
             let loaded = match read {
-                Ok((files, log)) => cx.background_executor().spawn(async move { SortingData::load_files(&name, files).map(|d| (d, log)) }).await.map_err(|e| anyhow::anyhow!("{e}")),
+                Ok((files, log)) => cx
+                    .background_executor()
+                    .spawn(async move { SortingData::load_files(&name, files).map(|d| (d, log)) })
+                    .await
+                    .map_err(|e| anyhow::anyhow!("{e}")),
                 Err(e) => Err(e),
             };
             let _ = this.update(cx, |s, cx| {
@@ -265,7 +303,13 @@ impl SynapseState {
     }
 
     /// A sorting read (from disk, or a browser page's files) under `path`, with its curation log.
-    pub fn loaded(&mut self, path: PathBuf, data: SortingData, log: dspk_core::DspResult<Curation>, cx: &mut Context<Self>) {
+    pub fn loaded(
+        &mut self,
+        path: PathBuf,
+        data: SortingData,
+        log: dspk_core::DspResult<Curation>,
+        cx: &mut Context<Self>,
+    ) {
         let summary = data.summary();
         self.sortings.insert(path.clone(), Arc::new(data));
         match log {
@@ -314,7 +358,9 @@ impl SynapseState {
         let via = if cfg!(target_family = "wasm") { "page" } else { "desktop" };
         let mut meta = dspk_synapse::curation::EditMeta::now(via);
         // By the person working; a guest is named by the page's server (its client), or "guest"
-        meta.by = kitchen_shell::people::current().map(|p| p.name).or_else(|| (!self.served.contains(path)).then(|| kitchen_shell::people::GUEST.to_string()));
+        meta.by = kitchen_shell::people::current()
+            .map(|p| p.name)
+            .or_else(|| (!self.served.contains(path)).then(|| kitchen_shell::people::GUEST.to_string()));
         self.curations.entry(path.clone()).or_default().push_with(op, meta);
         self.curated_changed(path, cx);
     }
@@ -338,10 +384,17 @@ impl SynapseState {
             let Some(log) = self.curations.get(path) else { return };
             let meta = log.file().ops.into_iter().map(|e| e.meta).collect();
             let undone = log.undone.clone();
-            let call = dspk_synapse::curation::service::SaveCall { path: path.to_string_lossy().into_owned(), ops: log.ops.clone(), meta, undone };
+            let call = dspk_synapse::curation::service::SaveCall {
+                path: path.to_string_lossy().into_owned(),
+                ops: log.ops.clone(),
+                meta,
+                undone,
+            };
             let (body, path) = (serde_json::to_vec(&call).unwrap_or_default(), path.clone());
             cx.spawn(async move |this, cx| {
-                let saved = dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "save", body).await;
+                let saved =
+                    dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "save", body)
+                        .await;
                 let _ = this.update(cx, |s, cx| {
                     let status = match saved {
                         Ok(_) => {
@@ -368,10 +421,19 @@ impl SynapseState {
             let Some(log) = self.curations.get_mut(path) else { return };
             let file = log.file();
             let bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
-            let status = match dspk_app_core::platform::remote::download(dspk_synapse::curation::CURATION_FILE, &bytes, "application/json") {
+            let status = match dspk_app_core::platform::remote::download(
+                dspk_synapse::curation::CURATION_FILE,
+                &bytes,
+                "application/json",
+            ) {
                 Ok(()) => {
                     log.saved = log.ops.len();
-                    format!("Curation downloaded ({} edits): put {} into {}", log.ops.len(), dspk_synapse::curation::CURATION_FILE, path.display())
+                    format!(
+                        "Curation downloaded ({} edits): put {} into {}",
+                        log.ops.len(),
+                        dspk_synapse::curation::CURATION_FILE,
+                        path.display()
+                    )
                 }
                 Err(e) => format!("Curation not downloaded: {e:#}"),
             };
@@ -478,9 +540,15 @@ impl AppPlugin for SynapsePlugin {
         true
     }
 
-    fn synthetic(&self, channels: usize, sample_rate: f64, duration_sec: f64) -> Option<anyhow::Result<Arc<dyn RecordingSource>>> {
+    fn synthetic(
+        &self,
+        channels: usize,
+        sample_rate: f64,
+        duration_sec: f64,
+    ) -> Option<anyhow::Result<Arc<dyn RecordingSource>>> {
         let units = (channels / SYNTHETIC_CHANNELS_PER_UNIT).clamp(1, SYNTHETIC_MAX_UNITS);
-        let params = SyntheticParams { channels, sample_rate_hz: sample_rate, duration_sec, units, ..Default::default() };
+        let params =
+            SyntheticParams { channels, sample_rate_hz: sample_rate, duration_sec, units, ..Default::default() };
         Some(SyntheticRecording::new(params).map(|r| Arc::new(r) as Arc<dyn RecordingSource>).map_err(Into::into))
     }
 
@@ -492,7 +560,12 @@ impl AppPlugin for SynapsePlugin {
         // The device and its PCA kernels get ready while the user opens a recording, so the
         // first unit clicked in Curation does not wait for them (seconds, cold)
         cx.background_spawn(async {
-            let snippets = Snippets { channel: 0, before: 2, after: 2, rows: (0..8).map(|k| (None, k as u64, vec![k as f32, 1.0, -(k as f32), 0.5])).collect() };
+            let snippets = Snippets {
+                channel: 0,
+                before: 2,
+                after: 2,
+                rows: (0..8).map(|k| (None, k as u64, vec![k as f32, 1.0, -(k as f32), 0.5])).collect(),
+            };
             let _ = snippets.pca2();
         })
         .detach();
@@ -521,15 +594,21 @@ impl AppPlugin for SynapsePlugin {
             .iter()
             .enumerate()
             .map(|(i, u)| {
-                let mut channels: Vec<usize> = u.extent.channels.iter().filter_map(|&c| match map {
-                    Some(m) => m.get(c).copied(),
-                    None => Some(c),
-                }).collect();
+                let mut channels: Vec<usize> = u
+                    .extent
+                    .channels
+                    .iter()
+                    .filter_map(|&c| match map {
+                        Some(m) => m.get(c).copied(),
+                        None => Some(c),
+                    })
+                    .collect();
                 channels.sort_unstable();
                 OverlayUnit { color: palette.unit(i), channels }
             })
             .collect();
-        let (max_before, max_after) = sorting.units.iter().fold((0, 0), |(b, a), u| (b.max(u.extent.before), a.max(u.extent.after)));
+        let (max_before, max_after) =
+            sorting.units.iter().fold((0, 0), |(b, a), u| (b.max(u.extent.before), a.max(u.extent.after)));
         let s0 = (((window_sec.start - start) * rate).max(0.0) as u64).saturating_sub(max_after);
         let s1 = ((window_sec.end - start) * rate).max(0.0) as u64 + max_before;
         let ws = store.workspace;
@@ -576,7 +655,11 @@ impl AppPlugin for SynapsePlugin {
         let row_of: std::collections::HashMap<usize, usize> = order.iter().enumerate().map(|(r, &u)| (u, r)).collect();
         let mut rows: Vec<RasterRow> = order
             .iter()
-            .map(|&u| RasterRow { color: palette.unit(u), label: format!("Unit {}", sorting.units[u].info.unit_id), times: Vec::new() })
+            .map(|&u| RasterRow {
+                color: palette.unit(u),
+                label: format!("Unit {}", sorting.units[u].info.unit_id),
+                times: Vec::new(),
+            })
             .collect();
         let s0 = ((window_sec.start - start) * rate).max(0.0) as u64;
         let s1 = ((window_sec.end - start) * rate).max(0.0) as u64;
@@ -594,8 +677,12 @@ impl AppPlugin for SynapsePlugin {
 
     fn workspace(&self, ws: Workspace, store: &Entity<Store>, window: &mut Window, cx: &mut App) -> Option<AnyView> {
         match ws {
-            Workspace::Sorting => Some(cx.new(|cx| sorting_ws::SortingWorkspace::new(store.clone(), window, cx)).into()),
-            Workspace::Curation => Some(cx.new(|cx| curation_ws::CurationWorkspace::new(store.clone(), window, cx)).into()),
+            Workspace::Sorting => {
+                Some(cx.new(|cx| sorting_ws::SortingWorkspace::new(store.clone(), window, cx)).into())
+            }
+            Workspace::Curation => {
+                Some(cx.new(|cx| curation_ws::CurationWorkspace::new(store.clone(), window, cx)).into())
+            }
             _ => None,
         }
     }
@@ -627,7 +714,15 @@ impl AppPlugin for SynapsePlugin {
             .collect()
     }
 
-    fn aligned(&self, store: &Entity<Store>, events_s: &[f64], pre_ms: f64, post_ms: f64, _: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    fn aligned(
+        &self,
+        store: &Entity<Store>,
+        events_s: &[f64],
+        pre_ms: f64,
+        post_ms: f64,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
         aligned::section(&self.aligned, store, events_s, pre_ms, post_ms, cx)
     }
 
@@ -635,11 +730,22 @@ impl AppPlugin for SynapsePlugin {
         Some(("Sorting", std::rc::Rc::new(|| gpui_kit::component::Icon::new(gpui_kit::assets::IconName::Microscope))))
     }
 
-    fn view_section(&self, store: &Entity<Store>, view: &ViewDoc, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    fn view_section(
+        &self,
+        store: &Entity<Store>,
+        view: &ViewDoc,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
         Some(panel::section(store, view, window, cx))
     }
 
-    fn timeline_section(&self, store: &Entity<Store>, _window: &mut Window, cx: &mut App) -> Option<(&'static str, AnyElement)> {
+    fn timeline_section(
+        &self,
+        store: &Entity<Store>,
+        _window: &mut Window,
+        cx: &mut App,
+    ) -> Option<(&'static str, AnyElement)> {
         Some(("SORTINGS", panel::timeline_section(store, cx)))
     }
 
@@ -654,15 +760,23 @@ impl AppPlugin for SynapsePlugin {
                         dspk_app_core::commands::run_command("file.open_server", window, cx);
                     }
                     Some(view) => panel::pick_and_attach(store, view, cx),
-                    None => store.update(cx, |s, cx| s.set_status("Open a recording first: a sorting belongs to one", cx)),
+                    None => {
+                        store.update(cx, |s, cx| s.set_status("Open a recording first: a sorting belongs to one", cx))
+                    }
                 }
             }),
         )]
     }
 
-    fn server_entry(&self, kind: dspk_app_core::data::remote::wire::FileKind) -> Option<(&'static str, dspk_app_core::plugin::ServerEntryAction)> {
+    fn server_entry(
+        &self,
+        kind: dspk_app_core::data::remote::wire::FileKind,
+    ) -> Option<(&'static str, dspk_app_core::plugin::ServerEntryAction)> {
         (kind == dspk_app_core::data::remote::wire::FileKind::Sorting).then(|| {
-            let action: dspk_app_core::plugin::ServerEntryAction = std::rc::Rc::new(|store: &Entity<Store>, path: String, _: &mut Window, cx: &mut App| panel::open_server_sorting(store, path, cx));
+            let action: dspk_app_core::plugin::ServerEntryAction =
+                std::rc::Rc::new(|store: &Entity<Store>, path: String, _: &mut Window, cx: &mut App| {
+                    panel::open_server_sorting(store, path, cx)
+                });
             ("Curate", action)
         })
     }

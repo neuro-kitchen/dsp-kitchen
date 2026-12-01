@@ -4,5 +4,5 @@
 pub mod isosplit;
 pub mod waveforms;
 
-pub use isosplit::{isocut, isosplit_from_labels, isosplit_si, kmeans2_points, IsosplitOptions};
+pub use isosplit::{IsosplitOptions, isocut, isosplit_from_labels, isosplit_si, kmeans2_points};
 pub use waveforms::PeakWaveforms;

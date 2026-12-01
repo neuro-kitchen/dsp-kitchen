@@ -55,7 +55,10 @@ pub fn total_memory() -> u64 {
     #[cfg(target_family = "wasm")]
     {
         let navigator = js_sys::Reflect::get(&js_sys::global(), &"navigator".into()).ok();
-        let gb = navigator.and_then(|n| js_sys::Reflect::get(&n, &"deviceMemory".into()).ok()).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let gb = navigator
+            .and_then(|n| js_sys::Reflect::get(&n, &"deviceMemory".into()).ok())
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
         (gb * (1u64 << 30) as f64) as u64
     }
     #[cfg(not(target_family = "wasm"))]
@@ -90,7 +93,12 @@ results_dir = ""        # where results fetched from servers go; "" is ~/dspk/re
 "##;
 
 /// What `settings.toml` may hold: (section, key).
-const KNOWN: &[(&str, &[&str])] = &[("appearance", &["theme", "accent", "dark_plots"]), ("start", &["reopen_last"]), ("compute", &["runtime", "memory"]), ("remote", &["results_dir"])];
+const KNOWN: &[(&str, &[&str])] = &[
+    ("appearance", &["theme", "accent", "dark_plots"]),
+    ("start", &["reopen_last"]),
+    ("compute", &["runtime", "memory"]),
+    ("remote", &["results_dir"]),
+];
 
 impl Settings {
     pub fn from_session(s: &Session) -> Self {
@@ -155,13 +163,16 @@ impl Settings {
             None | Some("system") => {}
             Some("dark") => out.theme = Some(true),
             Some("light") => out.theme = Some(false),
-            Some(other) => notices.push(format!("settings.toml: appearance.theme {other:?} is not \"system\", \"dark\" or \"light\"")),
+            Some(other) => notices
+                .push(format!("settings.toml: appearance.theme {other:?} is not \"system\", \"dark\" or \"light\"")),
         }
         match text_of("appearance", "accent", &mut notices).as_deref() {
             None | Some("app") | Some("") => {}
             Some(colour) => match kitchen_ui::Rgb::parse(colour) {
                 Some(rgb) => out.accent = Some(rgb),
-                None => notices.push(format!("settings.toml: appearance.accent {colour:?} is not \"app\" or \"#rrggbb\"")),
+                None => {
+                    notices.push(format!("settings.toml: appearance.accent {colour:?} is not \"app\" or \"#rrggbb\""))
+                }
             },
         }
         out.dark_plots = flag("appearance", "dark_plots", &mut notices);
@@ -174,7 +185,9 @@ impl Settings {
             None | Some("automatic") | Some("") => {}
             Some(size) => match dspk_core::memory::parse_bytes(size) {
                 Some(bytes) => out.memory = Some(bytes.max(256 << 20)),
-                None => notices.push(format!("settings.toml: compute.memory {size:?} is not \"automatic\" or a size such as \"8GiB\"")),
+                None => notices.push(format!(
+                    "settings.toml: compute.memory {size:?} is not \"automatic\" or a size such as \"8GiB\""
+                )),
             },
         }
         match text_of("remote", "results_dir", &mut notices).as_deref() {
@@ -187,14 +200,23 @@ impl Settings {
     /// `current` (the file as it is; empty or unreadable: the commented template) with these
     /// values, comments and order kept.
     pub fn write_into(&self, current: &str) -> String {
-        let mut doc: DocumentMut = current.parse().ok().filter(|_| !current.trim().is_empty()).unwrap_or_else(|| TEMPLATE.parse().expect("the template is TOML"));
+        let mut doc: DocumentMut = current
+            .parse()
+            .ok()
+            .filter(|_| !current.trim().is_empty())
+            .unwrap_or_else(|| TEMPLATE.parse().expect("the template is TOML"));
         let theme = match self.theme {
             None => "system",
             Some(true) => "dark",
             Some(false) => "light",
         };
         set(&mut doc, "appearance", "theme", theme.into());
-        set(&mut doc, "appearance", "accent", self.accent.map(|c| format!("#{:06x}", c.0)).unwrap_or_else(|| "app".into()).into());
+        set(
+            &mut doc,
+            "appearance",
+            "accent",
+            self.accent.map(|c| format!("#{:06x}", c.0)).unwrap_or_else(|| "app".into()).into(),
+        );
         set(&mut doc, "appearance", "dark_plots", self.dark_plots.into());
         set(&mut doc, "start", "reopen_last", self.reopen_last.into());
         set(&mut doc, "compute", "runtime", self.runtime.clone().unwrap_or_else(|| "automatic".into()).into());
@@ -204,7 +226,12 @@ impl Settings {
             Some(b) => format!("{}MiB", b >> 20),
         };
         set(&mut doc, "compute", "memory", memory.into());
-        set(&mut doc, "remote", "results_dir", self.results_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_default().into());
+        set(
+            &mut doc,
+            "remote",
+            "results_dir",
+            self.results_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_default().into(),
+        );
         doc.to_string()
     }
 
@@ -296,13 +323,20 @@ fn parse_keybindings(text: &str) -> (BTreeMap<String, BTreeMap<String, Vec<Strin
 }
 
 /// `a.b = "key"` is read as the command `a.b` (TOML makes it a table inside a table).
-fn flatten(section: &str, prefix: &str, table: &dyn toml_edit::TableLike, out: &mut BTreeMap<String, Vec<String>>, notices: &mut Vec<String>) {
+fn flatten(
+    section: &str,
+    prefix: &str,
+    table: &dyn toml_edit::TableLike,
+    out: &mut BTreeMap<String, Vec<String>>,
+    notices: &mut Vec<String>,
+) {
     for (key, item) in table.iter() {
         let name = if prefix.is_empty() { key.to_string() } else { format!("{prefix}.{key}") };
         if let Some(text) = item.as_str() {
             out.insert(name, if text.is_empty() { Vec::new() } else { vec![text.to_string()] });
         } else if let Some(list) = item.as_array() {
-            let keys: Vec<String> = list.iter().filter_map(|v| v.as_str()).filter(|t| !t.is_empty()).map(str::to_string).collect();
+            let keys: Vec<String> =
+                list.iter().filter_map(|v| v.as_str()).filter(|t| !t.is_empty()).map(str::to_string).collect();
             if keys.len() != list.iter().filter(|v| v.as_str() != Some("")).count() {
                 notices.push(format!("keybindings.toml: [{section}] {name}: every key must be text in quotes"));
             } else {
@@ -321,7 +355,10 @@ fn flatten(section: &str, prefix: &str, table: &dyn toml_edit::TableLike, out: &
 /// names that `defaults` lacks, and one key on two commands, are noticed.
 pub fn resolve(section: &str, defaults: &[(&str, &[&str])], valid: impl Fn(&str) -> bool) -> Keys {
     with_keymap(|k| {
-        let defaults: Keys = defaults.iter().map(|(name, keys)| (name.to_string(), keys.iter().map(|s| s.to_string()).collect())).collect();
+        let defaults: Keys = defaults
+            .iter()
+            .map(|(name, keys)| (name.to_string(), keys.iter().map(|s| s.to_string()).collect()))
+            .collect();
         let empty = BTreeMap::new();
         let file = k.file.get(section).unwrap_or(&empty);
         for name in file.keys() {
@@ -334,7 +371,9 @@ pub fn resolve(section: &str, defaults: &[(&str, &[&str])], valid: impl Fn(&str)
             let keys = match file.get(name) {
                 Some(keys) => match keys.iter().find(|key| !valid(key)) {
                     Some(bad) => {
-                        k.notices.push(format!("keybindings.toml: [{section}] {name}: {bad:?} is not a key; the default is kept"));
+                        k.notices.push(format!(
+                            "keybindings.toml: [{section}] {name}: {bad:?} is not a key; the default is kept"
+                        ));
                         default.clone()
                     }
                     None => keys.clone(),
@@ -349,7 +388,8 @@ pub fn resolve(section: &str, defaults: &[(&str, &[&str])], valid: impl Fn(&str)
                 if let Some(other) = seen.insert(key, name)
                     && other != name
                 {
-                    k.notices.push(format!("keybindings.toml: [{section}] {key:?} is bound to both {other} and {name}"));
+                    k.notices
+                        .push(format!("keybindings.toml: [{section}] {key:?} is bound to both {other} and {name}"));
                 }
             }
         }
@@ -379,7 +419,11 @@ fn default_keybindings(sections: &[(String, Keys)]) -> String {
     for (section, keys) in sections {
         text.push_str(&format!("\n[{section}]\n"));
         // A command id that is also the start of another (`a.b` and `a.b.c`) cannot be a dotted key
-        let bare = |name: &str| name.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')) && !keys.iter().any(|(other, _)| other.starts_with(&format!("{name}.")));
+        let bare = |name: &str| {
+            name.split('.')
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                && !keys.iter().any(|(other, _)| other.starts_with(&format!("{name}.")))
+        };
         for (name, bound) in keys {
             let name = if bare(name) { name.clone() } else { format!("{name:?}") };
             let value = match bound.as_slice() {
@@ -421,7 +465,15 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_keep_the_comments() {
-        let s = Settings { theme: Some(false), accent: Some(kitchen_ui::Rgb(0x2b7f86)), dark_plots: true, reopen_last: true, runtime: Some("cuda".into()), results_dir: Some("/data/results".into()), memory: Some(8 << 30) };
+        let s = Settings {
+            theme: Some(false),
+            accent: Some(kitchen_ui::Rgb(0x2b7f86)),
+            dark_plots: true,
+            reopen_last: true,
+            runtime: Some("cuda".into()),
+            results_dir: Some("/data/results".into()),
+            memory: Some(8 << 30),
+        };
         let text = s.write_into("");
         assert!(text.contains("theme = \"light\"        # \"system\" | \"dark\" | \"light\""), "{text}");
         assert!(text.contains("accent = \"#2b7f86\""), "{text}");
@@ -445,16 +497,23 @@ mod tests {
 
     #[test]
     fn what_is_not_understood_keeps_its_default_and_is_named() {
-        let (s, notices) = Settings::parse("[appearance]\ntheme = \"blue\"\naccent = \"rose\"\ndark_plots = \"yes\"\nfont = 3\n[colours]\n").unwrap();
+        let (s, notices) = Settings::parse(
+            "[appearance]\ntheme = \"blue\"\naccent = \"rose\"\ndark_plots = \"yes\"\nfont = 3\n[colours]\n",
+        )
+        .unwrap();
         assert_eq!(s, Settings::default());
         assert_eq!(notices.len(), 5, "{notices:?}");
-        assert!(notices.iter().any(|n| n.contains("appearance.font")) && notices.iter().any(|n| n.contains("[colours]")));
+        assert!(
+            notices.iter().any(|n| n.contains("appearance.font")) && notices.iter().any(|n| n.contains("[colours]"))
+        );
         assert!(Settings::parse("[appearance\n").is_err());
     }
 
     #[test]
     fn key_bindings_override_defaults_by_command() {
-        let (file, notices) = parse_keybindings("[plot]\nplay_pause = \"p\"\nzoom_in = [\"+\", \"=\"]\npan_back = \"\"\n[commands]\nfile.open = \"ctrl-shift-o\"\n\"view.dark\" = \"f9\"\nbad = 3\n");
+        let (file, notices) = parse_keybindings(
+            "[plot]\nplay_pause = \"p\"\nzoom_in = [\"+\", \"=\"]\npan_back = \"\"\n[commands]\nfile.open = \"ctrl-shift-o\"\n\"view.dark\" = \"f9\"\nbad = 3\n",
+        );
         assert_eq!(notices.len(), 1, "{notices:?}");
         assert_eq!(file["plot"]["play_pause"], vec!["p"]);
         assert_eq!(file["plot"]["zoom_in"], vec!["+", "="]);
@@ -465,7 +524,14 @@ mod tests {
 
     #[test]
     fn the_default_file_reads_back_as_the_defaults() {
-        let sections = vec![("commands".to_string(), vec![("file.open".to_string(), vec!["ctrl-o".to_string()]), ("a.b".to_string(), vec![]), ("a.b.c".to_string(), vec!["f2".to_string(), "f3".to_string()])])];
+        let sections = vec![(
+            "commands".to_string(),
+            vec![
+                ("file.open".to_string(), vec!["ctrl-o".to_string()]),
+                ("a.b".to_string(), vec![]),
+                ("a.b.c".to_string(), vec!["f2".to_string(), "f3".to_string()]),
+            ],
+        )];
         let text = default_keybindings(&sections);
         let (file, notices) = parse_keybindings(&text);
         assert!(notices.is_empty(), "{notices:?}\n{text}");

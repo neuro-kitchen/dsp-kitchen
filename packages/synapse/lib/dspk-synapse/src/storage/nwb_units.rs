@@ -4,14 +4,13 @@
 
 use std::path::Path;
 
-use dspk_core::DspResult;
-use dspk_io::container::npy::NpyArray;
 use crate::io::nwb::NwbUnitsTable;
 use crate::io::templates::TemplateAxisOrder;
+use dspk_core::DspResult;
+use dspk_io::container::npy::NpyArray;
 
 use crate::core::{
-    pack_templates, unpack_template, RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel,
-    WaveformTemplate,
+    RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, pack_templates, unpack_template,
 };
 use crate::metrics::QualityCriteria;
 
@@ -65,7 +64,8 @@ pub fn from_sorting_output(so: &SortingOutput) -> NwbUnitsTable {
 /// applied.
 pub fn to_sorting_output(table: &NwbUnitsTable) -> SortingOutput {
     let fs = table.sample_rate_hz;
-    let unpacked = SortingOutput::unpack_ragged_spikes(&table.ids, &table.spike_times_sec, &table.spike_times_index, fs);
+    let unpacked =
+        SortingOutput::unpack_ragged_spikes(&table.ids, &table.spike_times_sec, &table.spike_times_index, fs);
     let total_samples = table
         .total_samples
         .unwrap_or_else(|| unpacked.iter().filter_map(|(_, s)| s.last().copied()).max().unwrap_or(0));
@@ -76,8 +76,18 @@ pub fn to_sorting_output(table: &NwbUnitsTable) -> SortingOutput {
         .enumerate()
         .map(|(row, (uid, spike_samples))| {
             let spikes = table.spikes_of(row);
-            let amps = table.spike_amplitudes.as_ref().and_then(|a| a.get(spikes.clone())).map(<[f32]>::to_vec).unwrap_or_default();
-            let locs = table.spike_locations.as_ref().and_then(|l| l.get(spikes.clone())).map(<[_]>::to_vec).unwrap_or_default();
+            let amps = table
+                .spike_amplitudes
+                .as_ref()
+                .and_then(|a| a.get(spikes.clone()))
+                .map(<[f32]>::to_vec)
+                .unwrap_or_default();
+            let locs = table
+                .spike_locations
+                .as_ref()
+                .and_then(|l| l.get(spikes.clone()))
+                .map(<[_]>::to_vec)
+                .unwrap_or_default();
             let primary = table.primary_channel.as_ref().and_then(|c| c.get(row).copied());
 
             let template = table.waveform_mean.as_ref().and_then(|arr| match *arr.shape.as_slice() {
@@ -94,13 +104,28 @@ pub fn to_sorting_output(table: &NwbUnitsTable) -> SortingOutput {
                 [n_u, n_s] if row < n_u && n_s > 0 => {
                     let off = row * n_s;
                     let mean = arr.data[off..off + n_s].to_vec();
-                    let std = table.waveform_sd.as_ref().map(|s| s[off..off + n_s].to_vec()).unwrap_or_else(|| vec![1.0; n_s]);
+                    let std = table
+                        .waveform_sd
+                        .as_ref()
+                        .map(|s| s[off..off + n_s].to_vec())
+                        .unwrap_or_else(|| vec![1.0; n_s]);
                     Some(WaveformTemplate::with_count(vec![primary.unwrap_or(0)], n_s, spike_samples.len(), mean, std))
                 }
                 _ => None,
             });
 
-            let mut unit = SortedUnit::from_spikes_with(uid, primary, spike_samples, amps, locs, template, fs, total_samples, None, criteria);
+            let mut unit = SortedUnit::from_spikes_with(
+                uid,
+                primary,
+                spike_samples,
+                amps,
+                locs,
+                template,
+                fs,
+                total_samples,
+                None,
+                criteria,
+            );
             if let Some(&snr) = table.snr.as_ref().and_then(|s| s.get(row)) {
                 unit.snr = snr;
                 unit.quality_label = criteria.classify(unit.num_spikes(), snr, unit.isi_violation_ratio);
@@ -115,7 +140,10 @@ pub fn to_sorting_output(table: &NwbUnitsTable) -> SortingOutput {
     let sorter = table.sorter_name.clone().unwrap_or_else(|| UNNAMED_SORTER.to_string());
     let mut out = SortingOutput::new(sorter, fs, total_samples, table.probe.clone(), units, None);
     if let Some(root) = &table.nwb_root {
-        out = out.with_recording_meta(RecordingMeta { dat_path: Some(root.to_string_lossy().into_owned()), ..Default::default() });
+        out = out.with_recording_meta(RecordingMeta {
+            dat_path: Some(root.to_string_lossy().into_owned()),
+            ..Default::default()
+        });
     }
     out
 }
@@ -153,7 +181,17 @@ mod tests {
         let t_mean = vec![0.0f32; 2 * 25];
         let template = WaveformTemplate::with_count(vec![0, 1], 25, 3, t_mean, vec![1.0; 50]);
 
-        let unit0 = SortedUnit::from_spikes(0, 1, times.clone(), Vec::new(), Vec::new(), Some(template), 20_000.0, 20_001_000, 8.0);
+        let unit0 = SortedUnit::from_spikes(
+            0,
+            1,
+            times.clone(),
+            Vec::new(),
+            Vec::new(),
+            Some(template),
+            20_000.0,
+            20_001_000,
+            8.0,
+        );
         let orig = SortingOutput::new("nwb_sorter", 20_000.0, 20_001_000, None, vec![unit0], None);
 
         save_nwb_units(&orig, &dir).unwrap();

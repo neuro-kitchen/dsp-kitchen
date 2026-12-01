@@ -1,8 +1,8 @@
-use cubecl::prelude::*;
 use super::covariance::covariance_of_host;
-use super::eigen::{symmetric_eigen, EigenOptions};
+use super::eigen::{EigenOptions, symmetric_eigen};
 use super::projection::DeviceProjection;
 use crate::core::DspFloat;
+use cubecl::prelude::*;
 
 /// Fitted Principal Component Analysis model.
 #[derive(Debug, Clone)]
@@ -19,7 +19,13 @@ pub struct PcaModel {
 impl PcaModel {
     /// Fits PCA on host data `[channels, samples]`: covariance and eigendecomposition on the device
     /// in `F`.
-    pub fn fit<F: DspFloat>(client: &Client, data: &[f32], channels: usize, samples: usize, num_components: usize) -> Self {
+    pub fn fit<F: DspFloat>(
+        client: &Client,
+        data: &[f32],
+        channels: usize,
+        samples: usize,
+        num_components: usize,
+    ) -> Self {
         assert!(channels > 0 && samples > 0, "Channels and samples must be > 0");
         let num_components = num_components.min(channels);
         let (cov, mean) = covariance_of_host::<F>(client, data, channels, samples);

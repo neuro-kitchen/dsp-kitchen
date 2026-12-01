@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use dspk_core::{ComputeTarget, MemoryOrder, MemoryRecording, SampleFormat};
 use dspk_ops::filter::design::DEFAULT_SETTLING_TOLERANCE;
 use dspk_ops::pipeline::PipelineWorkspace;
-use dspk_pipeline::{ExecutedMode, PipelineError, PipelineSpec, RunReport, PROVENANCE_SUFFIX};
+use dspk_pipeline::{ExecutedMode, PROVENANCE_SUFFIX, PipelineError, PipelineSpec, RunReport};
 
 /// Runs a single-input spec.
 fn run(spec: &PipelineSpec, dir: &Path) -> Result<RunReport, PipelineError> {
@@ -48,7 +48,8 @@ fn recording() -> MemoryRecording {
 
 fn write_input(dir: &Path) -> MemoryRecording {
     let rec = recording();
-    dspk_io::write_raw(&rec, &dir.join("in.bin"), SampleFormat::F32, MemoryOrder::ChannelMajor, 1.0, 10_000, |_, _| {}).unwrap();
+    dspk_io::write_raw(&rec, &dir.join("in.bin"), SampleFormat::F32, MemoryOrder::ChannelMajor, 1.0, 10_000, |_, _| {})
+        .unwrap();
     rec
 }
 
@@ -152,16 +153,32 @@ fn invalid_specs_are_refused_with_a_reason() {
         assert!(err.contains(want), "expected {want:?}, got {err:?}");
     };
     check("", r#"[["in", "out"], ["in", "out"]]"#, "more than one output");
-    check(r#", "a": {"op": "car"}, "b": {"op": "cmr"}"#, r#"[["in", "a"], ["in", "b"], ["a", "out"]]"#, "more than one output");
+    check(
+        r#", "a": {"op": "car"}, "b": {"op": "cmr"}"#,
+        r#"[["in", "a"], ["in", "b"], ["a", "out"]]"#,
+        "more than one output",
+    );
     check(r#", "a": {"op": "car"}"#, r#"[["in", "out"]]"#, "not on the chain");
     check(r#", "a": {"op": "car"}"#, r#"[["in", "out"], ["a", "out"]]"#, "more than one input");
-    check(r#", "a": {"op": "car"}, "b": {"op": "cmr"}"#, r#"[["in", "out"], ["a", "b"], ["b", "a"]]"#, "not on the chain");
+    check(
+        r#", "a": {"op": "car"}, "b": {"op": "cmr"}"#,
+        r#"[["in", "out"], ["a", "b"], ["b", "a"]]"#,
+        "not on the chain",
+    );
     check("", r#"[["in", "nowhere"]]"#, "no node");
     check(r#", "a": {"op": "car", "strength": 2}"#, r#"[["in", "a"], ["a", "out"]]"#, "unknown field");
-    check(r#", "a": {"op": "iir", "band": "lowpass", "cutof": [10.0]}"#, r#"[["in", "a"], ["a", "out"]]"#, "unknown field");
+    check(
+        r#", "a": {"op": "iir", "band": "lowpass", "cutof": [10.0]}"#,
+        r#"[["in", "a"], ["a", "out"]]"#,
+        "unknown field",
+    );
     let bad_version = r#"{"dspk_pipeline": 2, "nodes": {}, "edges": []}"#;
     assert!(PipelineSpec::from_json(bad_version).unwrap().chain().unwrap_err().to_string().contains("version 2"));
-    let cheby = spec(r#""f": {"op": "iir", "band": "lowpass", "cutoff": [1000.0], "design": "chebyshev1"},"#, r#"[["in", "f"], ["f", "out"]]"#, "");
+    let cheby = spec(
+        r#""f": {"op": "iir", "band": "lowpass", "cutoff": [1000.0], "design": "chebyshev1"},"#,
+        r#"[["in", "f"], ["f", "out"]]"#,
+        "",
+    );
     let err = cheby.chain().unwrap().stages[0].1.stage().unwrap_err();
     assert!(err.to_string().contains("ripple_db"), "{err}");
 }
@@ -179,7 +196,10 @@ fn stream_mode_in_uneven_windows_equals_the_whole_recording() {
         );
         let report = run(&spec, &dir).unwrap();
         assert_eq!(report.mode, ExecutedMode::Stream);
-        assert_eq!((report.channels, report.samples, report.windows), (CHANNELS, SAMPLES as u64, SAMPLES.div_ceil(CHUNK)));
+        assert_eq!(
+            (report.channels, report.samples, report.windows),
+            (CHANNELS, SAMPLES as u64, SAMPLES.div_ceil(CHUNK))
+        );
         let got = read_all(&dir.join("out.bin"));
         let expected = whole_recording(&spec, target, true);
         let err = max_rel_err(&got, &expected);
@@ -199,12 +219,18 @@ fn window_mode_stays_within_the_settling_tolerance() {
             &format!(r#", "execution": {{"chunk_samples": {CHUNK}, "runtime": "{}"}}"#, target.name()),
         );
         let report = run(&spec, &dir).unwrap();
-        let ExecutedMode::Windows { left, right } = report.mode else { panic!("expected windows, got {:?}", report.mode) };
+        let ExecutedMode::Windows { left, right } = report.mode else {
+            panic!("expected windows, got {:?}", report.mode)
+        };
         assert!(left > 2 && right > 2, "zero-phase filter and median need context on both sides");
         let got = read_all(&dir.join("out.bin"));
         let expected = whole_recording(&spec, target, false);
         let err = max_rel_err(&got, &expected);
-        assert!(err <= DEFAULT_SETTLING_TOLERANCE as f32, "{}: windows vs whole recording, max error {err:.2e} of the peak", target.name());
+        assert!(
+            err <= DEFAULT_SETTLING_TOLERANCE as f32,
+            "{}: windows vs whole recording, max error {err:.2e} of the peak",
+            target.name()
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
@@ -246,7 +272,11 @@ fn zarr_write_options_keep_the_values() {
     ];
     for (i, write) in writes.iter().enumerate() {
         let mut zarr = raw.clone();
-        let node = PipelineSpec::from_json(&format!(r#"{{"dspk_pipeline": 1, "nodes": {{"o": {write}}}, "edges": []}}"#)).unwrap().nodes["o"].clone();
+        let node =
+            PipelineSpec::from_json(&format!(r#"{{"dspk_pipeline": 1, "nodes": {{"o": {write}}}, "edges": []}}"#))
+                .unwrap()
+                .nodes["o"]
+                .clone();
         zarr.nodes.insert("out".into(), node);
         let report = run(&zarr, &dir).unwrap();
         assert_eq!(read_all(&report.output), want, "write {i}: {write}");
@@ -282,9 +312,14 @@ fn zarr_output_matches_raw_and_provenance_is_written() {
     assert_eq!(report.provenance, dir.join(format!("out.zarr{PROVENANCE_SUFFIX}")));
     assert_eq!(PipelineSpec::load(&report.provenance).unwrap(), zarr);
     // Beside it, the record of the run: when, what ran it, the input as it was
-    let record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dspk_pipeline::run_record_path(&report.output)).unwrap()).unwrap();
+    let record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dspk_pipeline::run_record_path(&report.output)).unwrap())
+            .unwrap();
     assert_eq!(record["dspk_run"], dspk_pipeline::RUN_RECORD_VERSION);
-    assert!(record["started_at"].as_str().unwrap().ends_with('Z') && record["inputs"][0]["bytes"].as_u64().unwrap() > 0, "{record}");
+    assert!(
+        record["started_at"].as_str().unwrap().ends_with('Z') && record["inputs"][0]["bytes"].as_u64().unwrap() > 0,
+        "{record}"
+    );
     assert_eq!(record["samples"].as_u64(), Some(report.samples));
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -292,9 +327,11 @@ fn zarr_output_matches_raw_and_provenance_is_written() {
 /// The chain over `data` (`[channels, samples]` channel-major) as one chunk, streamed, on `target`.
 fn stream_once(spec: &PipelineSpec, target: ComputeTarget, data: &[f32], channels: usize) -> Vec<f32> {
     let chain = spec.chain().unwrap();
-    let pipeline = dspk_ops::Pipeline::with_stages(chain.stages.iter().map(|(_, n)| n.stage().unwrap().unwrap()).collect());
+    let pipeline =
+        dspk_ops::Pipeline::with_stages(chain.stages.iter().map(|(_, n)| n.stage().unwrap().unwrap()).collect());
     let samples = data.len() / channels;
-    let mut ws = PipelineWorkspace::<f32>::new_stateful(target.client().unwrap(), pipeline, channels, samples, FS).unwrap();
+    let mut ws =
+        PipelineWorkspace::<f32>::new_stateful(target.client().unwrap(), pipeline, channels, samples, FS).unwrap();
     let mut out = vec![0.0f32; data.len()];
     ws.process_chunk(data, samples, &mut out);
     out
@@ -314,12 +351,17 @@ fn a_channel_subset_and_sample_range_equal_the_stages_on_that_slice() {
                            "out": {{"op": "write", "path": "out.bin"}}}},
                 "edges": [["in", "c"], ["c", "hp"], ["hp", "out"]],
                 "execution": {{"chunk_samples": {CHUNK}, "runtime": "{}"}}}}"#,
-            range.start, range.end, target.name()
+            range.start,
+            range.end,
+            target.name()
         ))
         .unwrap();
         let report = run(&spec, &dir).unwrap();
         assert_eq!((report.channels, report.samples), (3, (range.end - range.start) as u64));
-        let slice: Vec<f32> = picked.iter().flat_map(|&c| rec.data()[c * SAMPLES + range.start..c * SAMPLES + range.end].to_vec()).collect();
+        let slice: Vec<f32> = picked
+            .iter()
+            .flat_map(|&c| rec.data()[c * SAMPLES + range.start..c * SAMPLES + range.end].to_vec())
+            .collect();
         let expected = stream_once(&spec, target, &slice, picked.len());
         let err = max_rel_err(&read_all(&dir.join("out.bin")), &expected);
         assert!(err < 1e-6, "{}: subset vs slice, max error {err:.2e}", target.name());
@@ -332,12 +374,24 @@ fn int16_recordings_upload_stored_integers_with_the_same_result() {
     for target in targets() {
         let dir = scratch(&format!("stored_{}", target.name()));
         let rec = recording();
-        dspk_io::write_raw(&rec, &dir.join("in.bin"), SampleFormat::I16, MemoryOrder::TimeMajor, 0.25, 10_000, |_, _| {}).unwrap();
+        dspk_io::write_raw(
+            &rec,
+            &dir.join("in.bin"),
+            SampleFormat::I16,
+            MemoryOrder::TimeMajor,
+            0.25,
+            10_000,
+            |_, _| {},
+        )
+        .unwrap();
         let run_with_upload = |upload: &str, out: &str| {
             let spec = spec(
                 r#""hp": {"op": "iir", "band": "highpass", "cutoff": [300.0], "mode": "forward"},"#,
                 r#"[["in", "hp"], ["hp", "out"]]"#,
-                &format!(r#", "execution": {{"chunk_samples": {CHUNK}, "runtime": "{}", "upload": "{upload}"}}"#, target.name()),
+                &format!(
+                    r#", "execution": {{"chunk_samples": {CHUNK}, "runtime": "{}", "upload": "{upload}"}}"#,
+                    target.name()
+                ),
             );
             let mut spec = spec;
             if let Some(dspk_pipeline::Node::Write { path, .. }) = spec.nodes.get_mut("out") {
@@ -350,7 +404,12 @@ fn int16_recordings_upload_stored_integers_with_the_same_result() {
         assert!(stored.stored_upload && !scaled.stored_upload);
         // int16 = 2 bytes a sample against 4 for float32 (plus at most 3 bytes of word padding a window)
         let windows = stored.windows as u64;
-        assert!(stored.bytes.uploaded <= scaled.bytes.uploaded / 2 + 3 * windows, "{:?} vs {:?}", stored.bytes, scaled.bytes);
+        assert!(
+            stored.bytes.uploaded <= scaled.bytes.uploaded / 2 + 3 * windows,
+            "{:?} vs {:?}",
+            stored.bytes,
+            scaled.bytes
+        );
         assert_eq!(stored.bytes.read, scaled.bytes.read);
         assert_eq!((stored.bytes.downloaded, stored.bytes.written), (scaled.bytes.downloaded, scaled.bytes.written));
         let err = max_rel_err(&read_all(&dir.join("stored.bin")), &read_all(&dir.join("scaled.bin")));
@@ -383,7 +442,10 @@ fn bad_read_options_are_refused() {
 
 #[test]
 fn fir_runs_in_window_mode_and_equals_the_whole_recording() {
-    let taps: Vec<f32> = dspk_ops::resampler::firwin(31, 0.2, dspk_ops::resampler::FirWindow::Hamming).into_iter().map(|t| t as f32).collect();
+    let taps: Vec<f32> = dspk_ops::resampler::firwin(31, 0.2, dspk_ops::resampler::FirWindow::Hamming)
+        .into_iter()
+        .map(|t| t as f32)
+        .collect();
     let taps_json = serde_json::to_string(&taps).unwrap();
     for target in targets() {
         let dir = scratch(&format!("fir_{}", target.name()));
@@ -411,7 +473,17 @@ fn whole_then_resample(stages_spec: &PipelineSpec, target: ComputeTarget, up: us
     let input = dspk_ops::core::buffer::upload(&client, &staged);
     let out_len = dspk_ops::resampler::resample_poly_len(SAMPLES, up, down);
     let out = dspk_ops::core::buffer::empty::<f32>(&client, CHANNELS * out_len);
-    dspk_ops::resampler::execute_resample_poly::<f32>(&client, &input, &out, CHANNELS, SAMPLES, up, down, &Default::default(), dspk_ops::core::EdgeMode::Zeros);
+    dspk_ops::resampler::execute_resample_poly::<f32>(
+        &client,
+        &input,
+        &out,
+        CHANNELS,
+        SAMPLES,
+        up,
+        down,
+        &Default::default(),
+        dspk_ops::core::EdgeMode::Zeros,
+    );
     dspk_ops::core::buffer::download_prefix::<f32>(&client, out, CHANNELS * out_len)
 }
 
@@ -456,7 +528,11 @@ fn resample_is_refused_where_it_cannot_be_exact() {
         *start = Some(100);
     }
     assert!(run(&misaligned, &dir).unwrap_err().to_string().contains("multiple"));
-    let stream = spec(r#""r": {"op": "resample", "up": 1, "down": 2},"#, r#"[["in", "r"], ["r", "out"]]"#, r#", "execution": {"mode": "stream"}"#);
+    let stream = spec(
+        r#""r": {"op": "resample", "up": 1, "down": 2},"#,
+        r#"[["in", "r"], ["r", "out"]]"#,
+        r#", "execution": {"mode": "stream"}"#,
+    );
     assert!(run(&stream, &dir).unwrap_err().to_string().contains("stream"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -490,11 +566,15 @@ fn a_glob_runs_the_pipeline_once_per_file() {
     for (report, name) in reports.iter().zip(["day_a", "day_b", "day_c"]) {
         assert_eq!(report.output, dir.join(format!("out/{name}.bin")));
         // Each output equals that file run on its own; provenance names the concrete file
-        let single = PipelineSpec::from_json(&text(&format!("single_{name}.bin")).replace("day_*.bin", &format!("{name}.bin"))).unwrap();
+        let single =
+            PipelineSpec::from_json(&text(&format!("single_{name}.bin")).replace("day_*.bin", &format!("{name}.bin")))
+                .unwrap();
         run(&single, &dir).unwrap();
         assert_eq!(read_all(&report.output), read_all(&dir.join(format!("single_{name}.bin"))));
         let saved = PipelineSpec::load(&report.provenance).unwrap();
-        let Some(dspk_pipeline::Node::Read { path: Some(p), .. }) = saved.nodes.get("in") else { panic!("provenance read") };
+        let Some(dspk_pipeline::Node::Read { path: Some(p), .. }) = saved.nodes.get("in") else {
+            panic!("provenance read")
+        };
         assert_eq!(p, &dir.join(format!("{name}.bin")));
     }
     let err = dspk_pipeline::run(&PipelineSpec::from_json(&text("same.bin")).unwrap(), &dir).unwrap_err();
@@ -681,14 +761,16 @@ fn remaps_fold_into_the_read() {
     let names: Vec<&str> = out.info().channels.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["B", "A1"]);
     let got = read_all(&dir.join("out.zarr"));
-    let expected: Vec<f32> = [5usize, 3].iter().flat_map(|&c| rec.data()[c * SAMPLES..(c + 1) * SAMPLES].iter().map(|v| v * 2.0)).collect();
+    let expected: Vec<f32> =
+        [5usize, 3].iter().flat_map(|&c| rec.data()[c * SAMPLES..(c + 1) * SAMPLES].iter().map(|v| v * 2.0)).collect();
     assert_eq!(got.len(), expected.len());
     assert!(max_rel_err(&got, &expected) < 1e-6);
     // After the last processing node (a gather on the device before the download): the same
     std::fs::remove_dir_all(dir.join("out.zarr")).unwrap();
     let late = spec(r#"["in", "x2"], ["x2", "m"], ["m", "swap"]"#, "swap");
     assert_eq!(run(&late, &dir).unwrap().channels, 2);
-    let names: Vec<String> = dspk_io::open(&dir.join("out.zarr")).unwrap().info().channels.iter().map(|c| c.name.clone()).collect();
+    let names: Vec<String> =
+        dspk_io::open(&dir.join("out.zarr")).unwrap().info().channels.iter().map(|c| c.name.clone()).collect();
     assert_eq!(names, ["B", "A1"]);
     assert!(max_rel_err(&read_all(&dir.join("out.zarr")), &expected) < 1e-6);
     // Between processing nodes: a reorder runs on the device; dropping there is refused
@@ -706,12 +788,19 @@ fn remaps_fold_into_the_read() {
         ))
         .unwrap()
     };
-    let reversed = middle(r#"[{"from": 3, "to": 0}, {"from": 2, "to": 1}, {"from": 1, "to": 2}, {"from": 0, "to": 3}]"#);
+    let reversed =
+        middle(r#"[{"from": 3, "to": 0}, {"from": 2, "to": 1}, {"from": 1, "to": 2}, {"from": 0, "to": 3}]"#);
     assert_eq!(run(&reversed, &dir).unwrap().channels, 4);
     // CAR is the same whatever the order: the output is the CAR of [2, 3, 0, 5] · 2
     let picked = [2usize, 3, 0, 5];
-    let x: Vec<Vec<f32>> = picked.iter().map(|&c| rec.data()[c * SAMPLES..(c + 1) * SAMPLES].iter().map(|v| v * 2.0).collect()).collect();
-    let expected_car: Vec<f32> = (0..4).flat_map(|c| { let x = &x; (0..SAMPLES).map(move |t| x[c][t] - x.iter().map(|r| r[t]).sum::<f32>() / 4.0) }).collect();
+    let x: Vec<Vec<f32>> =
+        picked.iter().map(|&c| rec.data()[c * SAMPLES..(c + 1) * SAMPLES].iter().map(|v| v * 2.0).collect()).collect();
+    let expected_car: Vec<f32> = (0..4)
+        .flat_map(|c| {
+            let x = &x;
+            (0..SAMPLES).map(move |t| x[c][t] - x.iter().map(|r| r[t]).sum::<f32>() / 4.0)
+        })
+        .collect();
     assert!(max_rel_err(&read_all(&dir.join("mid.bin")), &expected_car) < 1e-5);
     let dropping = middle(r#"[{"from": 3, "to": 0}]"#);
     let err = run(&dropping, &dir).unwrap_err().to_string();
@@ -731,7 +820,8 @@ fn remaps_fold_into_the_read() {
     .unwrap();
     let reports = dspk_pipeline::run(&branched, &dir).unwrap();
     assert_eq!(reports.iter().map(|r| r.channels).collect::<Vec<_>>(), [2, 4]);
-    let few: Vec<f32> = [3usize, 5].iter().flat_map(|&c| rec.data()[c * SAMPLES..(c + 1) * SAMPLES].iter().map(|v| v * 2.0)).collect();
+    let few: Vec<f32> =
+        [3usize, 5].iter().flat_map(|&c| rec.data()[c * SAMPLES..(c + 1) * SAMPLES].iter().map(|v| v * 2.0)).collect();
     assert!(max_rel_err(&read_all(&dir.join("few.zarr")), &few) < 1e-6);
     assert_eq!(dspk_io::open(&dir.join("few.zarr")).unwrap().info().channels[0].name, "c3");
     std::fs::remove_dir_all(&dir).unwrap();
@@ -745,7 +835,11 @@ fn per_sample_ops_and_the_laplacian_of_a_grid() {
     write_input(&dir);
     for target in targets() {
         let exec = format!(r#", "execution": {{"runtime": "{}"}}"#, target.name());
-        let chain = spec(r#""r": {"op": "rectify"}, "l": {"op": "laplacian", "grid": [2, 3]}, "q": {"op": "sqrt"},"#, r#"[["in", "r"], ["r", "l"], ["l", "q"], ["q", "out"]]"#, &exec);
+        let chain = spec(
+            r#""r": {"op": "rectify"}, "l": {"op": "laplacian", "grid": [2, 3]}, "q": {"op": "sqrt"},"#,
+            r#"[["in", "r"], ["r", "l"], ["l", "q"], ["q", "out"]]"#,
+            &exec,
+        );
         run(&chain, &dir).unwrap();
         let got = read_all(&dir.join("out.bin"));
         let expected = whole_recording(&chain, target, false);
@@ -761,11 +855,14 @@ fn per_sample_ops_and_the_laplacian_of_a_grid() {
 /// Covariance of `channels` rows (means removed).
 fn covariance(data: &[f32], channels: usize) -> Vec<f64> {
     let n = data.len() / channels;
-    let means: Vec<f64> = (0..channels).map(|c| data[c * n..(c + 1) * n].iter().map(|&v| v as f64).sum::<f64>() / n as f64).collect();
+    let means: Vec<f64> =
+        (0..channels).map(|c| data[c * n..(c + 1) * n].iter().map(|&v| v as f64).sum::<f64>() / n as f64).collect();
     let mut cov = vec![0.0; channels * channels];
     for a in 0..channels {
         for b in 0..channels {
-            cov[a * channels + b] = (0..n).map(|t| (data[a * n + t] as f64 - means[a]) * (data[b * n + t] as f64 - means[b])).sum::<f64>() / n as f64;
+            cov[a * channels + b] =
+                (0..n).map(|t| (data[a * n + t] as f64 - means[a]) * (data[b * n + t] as f64 - means[b])).sum::<f64>()
+                    / n as f64;
         }
     }
     cov
@@ -779,14 +876,23 @@ fn whitening_is_fitted_before_the_run() {
     write_input(&dir);
     for target in targets() {
         let exec = format!(r#", "execution": {{"runtime": "{}"}}"#, target.name());
-        let chain = spec(r#""f": {"op": "iir", "band": "highpass", "cutoff": [20.0]}, "w": {"op": "whiten"},"#, r#"[["in", "f"], ["f", "w"], ["w", "out"]]"#, &exec);
+        let chain = spec(
+            r#""f": {"op": "iir", "band": "highpass", "cutoff": [20.0]}, "w": {"op": "whiten"},"#,
+            r#"[["in", "f"], ["f", "w"], ["w", "out"]]"#,
+            &exec,
+        );
         run(&chain, &dir).unwrap();
         let got = read_all(&dir.join("out.bin"));
         let cov = covariance(&got, CHANNELS);
         for a in 0..CHANNELS {
             for b in 0..CHANNELS {
                 let want = if a == b { 1.0 } else { 0.0 };
-                assert!((cov[a * CHANNELS + b] - want).abs() < 0.05, "{}: cov[{a}][{b}] = {:.3}", target.name(), cov[a * CHANNELS + b]);
+                assert!(
+                    (cov[a * CHANNELS + b] - want).abs() < 0.05,
+                    "{}: cov[{a}][{b}] = {:.3}",
+                    target.name(),
+                    cov[a * CHANNELS + b]
+                );
             }
         }
         // Two branches (one read): the whitened one writes the same
@@ -853,7 +959,12 @@ fn crossings_in_windows_equal_the_whole_recording() {
         // A group inside a store (the app's `<recording>.dspk.zarr/events/<name>`) is Zarr too
         spec.set_output(dir.join("rec.dspk.zarr/events/on")).unwrap();
         run(&spec, &dir).unwrap();
-        assert_eq!(dspk_pipeline::read_events_zarr(&dir.join("rec.dspk.zarr/events/on")).unwrap().0, events, "{}", target.name());
+        assert_eq!(
+            dspk_pipeline::read_events_zarr(&dir.join("rec.dspk.zarr/events/on")).unwrap().0,
+            events,
+            "{}",
+            target.name()
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -865,9 +976,15 @@ fn crossings_in_windows_equal_the_whole_recording() {
         std::fs::remove_dir_all(&dir).unwrap();
         err
     };
-    let e = refused(r#""on": {"op": "crossings", "level": 1.0}, "out": {"op": "write", "path": "o.bin"}"#, r#"[["in", "on"], ["on", "out"]]"#);
+    let e = refused(
+        r#""on": {"op": "crossings", "level": 1.0}, "out": {"op": "write", "path": "o.bin"}"#,
+        r#"[["in", "on"], ["on", "out"]]"#,
+    );
     assert!(e.contains("format = \"events\""), "{e}");
-    let e = refused(r#""on": {"op": "crossings", "level": 0.1, "release": 25.0}, "out": {"op": "write", "path": "o.csv", "format": "events"}"#, r#"[["in", "on"], ["on", "out"]]"#);
+    let e = refused(
+        r#""on": {"op": "crossings", "level": 0.1, "release": 25.0}, "out": {"op": "write", "path": "o.csv", "format": "events"}"#,
+        r#"[["in", "on"], ["on", "out"]]"#,
+    );
     assert!(e.contains("release (25) must be at most the level"), "{e}");
     let e = refused(r#""out": {"op": "write", "path": "o.csv", "format": "events"}"#, r#"[["in", "out"]]"#);
     assert!(e.contains("needs a crossings node"), "{e}");

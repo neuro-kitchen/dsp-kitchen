@@ -10,7 +10,16 @@ use dspk_core::compute::element_position;
 /// lag on its best channel). One unit per `(u, k, l)`.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
-pub fn prototype_match_kernel<F: Float>(a: &[F], proto: &[F], out: &mut [F], units: u32, channels: u32, np: u32, k: u32, lags: u32) {
+pub fn prototype_match_kernel<F: Float>(
+    a: &[F],
+    proto: &[F],
+    out: &mut [F],
+    units: u32,
+    channels: u32,
+    np: u32,
+    k: u32,
+    lags: u32,
+) {
     let unit = element_position() as u32;
     if unit < units * k * lags {
         let u = unit / (k * lags);

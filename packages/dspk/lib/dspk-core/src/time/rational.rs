@@ -1,10 +1,10 @@
+use super::rate::{SampleRate, decimal_ratio};
+use crate::error::{DspError, DspResult};
 use num_rational::Ratio;
 use num_traits::CheckedAdd;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::Duration;
-use crate::error::{DspError, DspResult};
-use super::rate::{decimal_ratio, SampleRate};
 
 fn gcd(mut a: u128, mut b: u128) -> u128 {
     while b != 0 {
@@ -21,17 +21,13 @@ pub struct RationalTime {
 }
 
 impl RationalTime {
-    pub const ZERO: Self = Self {
-        seconds: Ratio::new_raw(0, 1),
-    };
+    pub const ZERO: Self = Self { seconds: Ratio::new_raw(0, 1) };
 
     pub fn new(numerator: u64, denominator: u64) -> DspResult<Self> {
         if denominator == 0 {
             return Err(DspError::InvalidConfig("Denominator cannot be 0".into()));
         }
-        Ok(Self {
-            seconds: Ratio::new(numerator, denominator),
-        })
+        Ok(Self { seconds: Ratio::new(numerator, denominator) })
     }
 
     /// Time from a decimal number of seconds, exact for its shortest decimal form (`12.5` → `25/2`).
@@ -56,7 +52,10 @@ impl RationalTime {
         let (n, d) = (n / g, d / g);
         match (u64::try_from(n), u64::try_from(d)) {
             (Ok(n), Ok(d)) => Self::new(n, d),
-            _ => Err(DspError::InvalidConfig(format!("time of sample {sample_index} at {} Hz overflows", rate.rate_hz()))),
+            _ => Err(DspError::InvalidConfig(format!(
+                "time of sample {sample_index} at {} Hz overflows",
+                rate.rate_hz()
+            ))),
         }
     }
 
@@ -84,13 +83,7 @@ impl RationalTime {
 
 impl fmt::Display for RationalTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:.6}s ({}/{})",
-            self.as_seconds_f64(),
-            self.seconds.numer(),
-            self.seconds.denom()
-        )
+        write!(f, "{:.6}s ({}/{})", self.as_seconds_f64(), self.seconds.numer(), self.seconds.denom())
     }
 }
 

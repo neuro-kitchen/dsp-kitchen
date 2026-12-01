@@ -8,16 +8,16 @@
 //! - pairing (`dspk-pair/1`): a computer gets its certificate with a one-time code.
 
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use dspk_core::RecordingSource;
 use dspk_io::live::SessionLog;
-use dspk_stream::live::quic::{is_live, serve_device};
 use dspk_stream::live::Device;
+use dspk_stream::live::quic::{is_live, serve_device};
 use dspk_stream::transport::files::DataRoot;
-use dspk_stream::transport::{server_config_live, Authority, Permission, Server, ServerIdentity};
-use dspk_stream::{serve_session, OpenRecording, RecordingOpener, ServeOptions, StreamError, StreamResult};
+use dspk_stream::transport::{Authority, Permission, Server, ServerIdentity, server_config_live};
+use dspk_stream::{OpenRecording, RecordingOpener, ServeOptions, StreamError, StreamResult, serve_session};
 use dspk_view::{Pyramid, PyramidBuilder};
 
 use crate::device::LiveDevice;
@@ -41,13 +41,24 @@ impl RecordingOpener for RecordingsOpener {
     fn open(&self, path: &Path, _source: Option<&str>) -> StreamResult<OpenRecording> {
         let folder = path.parent().unwrap_or(path);
         if folder.join(dspk_io::live::SESSION_LOG_FILE).exists() && !SessionLog::ended_cleanly(folder) {
-            return Err(StreamError::Protocol(format!("{}: the recording is still running: watch it through the live protocol", path.display())));
+            return Err(StreamError::Protocol(format!(
+                "{}: the recording is still running: watch it through the live protocol",
+                path.display()
+            )));
         }
-        let source: Arc<dyn RecordingSource> = Arc::from(dspk_io::open(path).map_err(|e| StreamError::Protocol(e.to_string()))?);
-        let (pyramid, _) = Pyramid::open_or_create(source.as_ref(), Some((path, ""))).map_err(|e| StreamError::Protocol(e.to_string()))?;
+        let source: Arc<dyn RecordingSource> =
+            Arc::from(dspk_io::open(path).map_err(|e| StreamError::Protocol(e.to_string()))?);
+        let (pyramid, _) = Pyramid::open_or_create(source.as_ref(), Some((path, "")))
+            .map_err(|e| StreamError::Protocol(e.to_string()))?;
         let pyramid = Arc::new(pyramid);
         if !pyramid.is_complete() {
-            PyramidBuilder::default().run(source.clone(), pyramid.clone(), 0, Arc::new(AtomicBool::new(false)), Arc::new(|_| {}));
+            PyramidBuilder::default().run(
+                source.clone(),
+                pyramid.clone(),
+                0,
+                Arc::new(AtomicBool::new(false)),
+                Arc::new(|_| {}),
+            );
         }
         Ok(OpenRecording::new(source, Some(pyramid)))
     }
@@ -62,7 +73,11 @@ pub async fn serve(device: Arc<LiveDevice>, pair: bool, ready: impl FnOnce(&List
     device.set_authority(authority.clone());
     let identity = ServerIdentity::SelfSigned { names: config.names.clone() };
     let tls = server_config_live(&authority, &identity)?;
-    let server = Arc::new(Server::bind(config.listen, tls.config)?.with_authority(authority.clone()).with_pairing(config.names.clone(), false));
+    let server = Arc::new(
+        Server::bind(config.listen, tls.config)?
+            .with_authority(authority.clone())
+            .with_pairing(config.names.clone(), false),
+    );
     let addr = server.local_addr()?;
     let pairing_code = if pair { Some(authority.new_pairing_code(Permission::Control)?.display()) } else { None };
     let fingerprint = dspk_stream::transport::auth::fingerprint(authority.ca_certificate());
@@ -86,7 +101,10 @@ pub async fn serve(device: Arc<LiveDevice>, pair: bool, ready: impl FnOnce(&List
     if let Some(web) = &config.web {
         use dspk_stream::transport::web::{WebServer, WebTls};
         let tls = if web.listen.ip().is_loopback() { WebTls::Plain } else { WebTls::Authority };
-        let pages = WebServer::bind(web.listen, authority.clone(), files.clone(), config.names.clone(), web.root.clone(), tls).await?.with_live(live.clone());
+        let pages =
+            WebServer::bind(web.listen, authority.clone(), files.clone(), config.names.clone(), web.root.clone(), tls)
+                .await?
+                .with_live(live.clone());
         web_addr = Some(pages.local_addr()?);
         tokio::spawn(pages.run());
     }

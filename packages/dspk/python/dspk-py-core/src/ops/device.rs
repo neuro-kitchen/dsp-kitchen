@@ -69,8 +69,17 @@ impl DeviceInput {
                 let gains = buffer::upload(client, &vec![1.0f32; self.channels]);
                 let offsets = buffer::upload(client, &vec![0.0f32; self.channels]);
                 let out = buffer::empty::<f32>(client, self.len());
-                execute_unpack_stored::<f32>(client, &words, *format, &gains, &offsets, &out, self.channels, self.samples)
-                    .map_err(|e| e.to_string())?;
+                execute_unpack_stored::<f32>(
+                    client,
+                    &words,
+                    *format,
+                    &gains,
+                    &offsets,
+                    &out,
+                    self.channels,
+                    self.samples,
+                )
+                .map_err(|e| e.to_string())?;
                 Ok(out)
             }
         }
@@ -101,7 +110,9 @@ impl<'a, 'py> FromPyObject<'a, 'py> for DeviceInput {
         stored!(i16, SampleFormat::I16);
         stored!(u16, SampleFormat::U16);
         stored!(i32, SampleFormat::I32);
-        Err(PyValueError::new_err("data must be a 2-D float32, int8, uint8, int16, uint16 or int32 array (channels, samples)"))
+        Err(PyValueError::new_err(
+            "data must be a 2-D float32, int8, uint8, int16, uint16 or int32 array (channels, samples)",
+        ))
     }
 }
 
@@ -114,7 +125,12 @@ impl PyStubType for DeviceInput {
 /// Uploads `data` `(channels, samples)`, runs `op(client, input, output, channels, samples)` on the
 /// runtime `runtime` selects (see `dspk.runtime`) with the GIL released, and returns the output.
 /// `op` writes `channels · samples` values to `output`; an `Err` becomes `RuntimeError`.
-pub(crate) fn run<'py, Op>(py: Python<'py>, data: DeviceInput, runtime: Option<&str>, op: Op) -> PyResult<Bound<'py, PyArray2<f32>>>
+pub(crate) fn run<'py, Op>(
+    py: Python<'py>,
+    data: DeviceInput,
+    runtime: Option<&str>,
+    op: Op,
+) -> PyResult<Bound<'py, PyArray2<f32>>>
 where
     Op: FnOnce(&Client, &Handle, &Handle, usize, usize) -> Result<(), String> + Send,
 {
@@ -182,7 +198,12 @@ where
 
 /// Like [`run`] for operations that work in place: `op(client, buffer, channels, samples)` changes
 /// the uploaded `data` itself, which is then downloaded.
-pub(crate) fn run_in_place<'py, Op>(py: Python<'py>, data: DeviceInput, runtime: Option<&str>, op: Op) -> PyResult<Bound<'py, PyArray2<f32>>>
+pub(crate) fn run_in_place<'py, Op>(
+    py: Python<'py>,
+    data: DeviceInput,
+    runtime: Option<&str>,
+    op: Op,
+) -> PyResult<Bound<'py, PyArray2<f32>>>
 where
     Op: FnOnce(&Client, &Handle, usize, usize) -> Result<(), String> + Send,
 {

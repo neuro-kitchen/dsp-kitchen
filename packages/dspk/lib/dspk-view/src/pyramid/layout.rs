@@ -56,7 +56,16 @@ impl Layout {
         let page_hint = (sample_rate_hz * PAGE_SEC).ceil().max(1.0) as u64;
         let page_level = levels.iter().position(|l| l.bucket >= page_hint).unwrap_or(levels.len() - 1);
         let page_samples = levels[page_level].bucket;
-        Self { channels, samples, base, page_level, page_samples, pages: samples.div_ceil(page_samples), levels, bytes: offset }
+        Self {
+            channels,
+            samples,
+            base,
+            page_level,
+            page_samples,
+            pages: samples.div_ceil(page_samples),
+            levels,
+            bytes: offset,
+        }
     }
 
     /// Byte offset of bucket `bucket` of `channel` at level `level`.

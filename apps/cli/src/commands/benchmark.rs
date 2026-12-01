@@ -16,19 +16,22 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use clap::{Args, Subcommand};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::filter::non_linear::{MEDIAN9_RADIUS, MEDIAN_DEFAULT_EDGE, TEAGER_KAISER_DEFAULT_EDGE};
-use dspk_ops::filter::{execute_fir, execute_median, execute_teager_kaiser, DeviceFilter, FilterMode, FilterSpec, FIR_DEFAULT_EDGE};
-use dspk_ops::math::{execute_channel_noise_std, execute_clamp, execute_scaling, execute_unpack_stored, stored_words};
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
-use dspk_ops::spatial::execute_direct_car;
 use dspk_core::compute::bench::{sync, time_device};
 use dspk_core::compute::{ComputeTarget, ComputeTask};
 use dspk_core::{MemoryOrder, MemoryRecording, RecordingSource, SampleFormat};
-use dspk_synapse::io::probe::{precompute_knn_table, Position3D, SensorLayout, SensorSite};
+use dspk_ops::filter::non_linear::{MEDIAN_DEFAULT_EDGE, MEDIAN9_RADIUS, TEAGER_KAISER_DEFAULT_EDGE};
+use dspk_ops::filter::{
+    DeviceFilter, FIR_DEFAULT_EDGE, FilterMode, FilterSpec, execute_fir, execute_median, execute_teager_kaiser,
+};
+use dspk_ops::math::{execute_channel_noise_std, execute_clamp, execute_scaling, execute_unpack_stored, stored_words};
+use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
+use dspk_ops::spatial::execute_direct_car;
+use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
 use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
 use dspk_synapse::{
-    deduplicate_spikes_spatial, execute_detect_spikes_in_vram, execute_extract_sinc_in_vram, execute_reduce_templates_in_vram,
-    match_spikes_matching_pursuit, MatchingPursuitMatcher, SpikeSpacing, StreamingDetectionConfig, StreamingDetector,
+    MatchingPursuitMatcher, SpikeSpacing, StreamingDetectionConfig, StreamingDetector, deduplicate_spikes_spatial,
+    execute_detect_spikes_in_vram, execute_extract_sinc_in_vram, execute_reduce_templates_in_vram,
+    match_spikes_matching_pursuit,
 };
 use serde::Serialize;
 
@@ -143,7 +146,11 @@ fn synthetic(channels: usize, samples: usize, sample_rate: f64) -> anyhow::Resul
 
 /// The live chain: scale stored steps to µV, remove the power line, emphasise spikes.
 fn live_chain() -> Pipeline {
-    Pipeline::with_stages(vec![PipelineStage::Scale { alpha: STEP_UV, beta: 0.0 }, PipelineStage::notch(LINE_HZ, NOTCH_Q), PipelineStage::teager_kaiser()])
+    Pipeline::with_stages(vec![
+        PipelineStage::Scale { alpha: STEP_UV, beta: 0.0 },
+        PipelineStage::notch(LINE_HZ, NOTCH_Q),
+        PipelineStage::teager_kaiser(),
+    ])
 }
 
 pub fn run(target: ComputeTarget, args: &BenchmarkArgs) -> anyhow::Result<()> {
@@ -177,11 +184,19 @@ fn pipeline_on(client: Client, shape: &Shape, int16: bool, save: Option<&Path>) 
         workspace.set_stored_scaling(&vec![STEP_UV; channels], &vec![0.0; channels]);
     }
     let upload_bytes = if int16 { stored.len() } else { total * std::mem::size_of::<f32>() };
-    println!("Pipeline: {channels} ch × {samples} samples at {sample_rate} Hz, {} upload ({upload_bytes} bytes), {}", if int16 { "int16" } else { "f32" }, client.name());
+    println!(
+        "Pipeline: {channels} ch × {samples} samples at {sample_rate} Hz, {} upload ({upload_bytes} bytes), {}",
+        if int16 { "int16" } else { "f32" },
+        client.name()
+    );
     println!("Stages: {:?}", workspace.pipeline().stages());
 
     let run_once = |workspace: &mut PipelineWorkspace<f32>| -> anyhow::Result<Handle> {
-        Ok(if int16 { workspace.process_stored_chunk_in_vram(&stored, SampleFormat::I16, samples)? } else { workspace.process_chunk_in_vram(&values, samples) })
+        Ok(if int16 {
+            workspace.process_stored_chunk_in_vram(&stored, SampleFormat::I16, samples)?
+        } else {
+            workspace.process_chunk_in_vram(&values, samples)
+        })
     };
     // Warm-up: compilation and autotuning
     run_once(&mut workspace)?;
@@ -200,7 +215,12 @@ fn pipeline_on(client: Client, shape: &Shape, int16: bool, save: Option<&Path>) 
         download.push(t2 - t1);
     }
     let processed = median(end_to_end);
-    println!("  upload + stages  {:>9.3} ms   {:.0} Msamples/s, {:.1}× real time", ms(processed), msamples_per_s(total, processed), samples as f64 / sample_rate / processed.as_secs_f64());
+    println!(
+        "  upload + stages  {:>9.3} ms   {:.0} Msamples/s, {:.1}× real time",
+        ms(processed),
+        msamples_per_s(total, processed),
+        samples as f64 / sample_rate / processed.as_secs_f64()
+    );
     println!("  download         {:>9.3} ms", ms(median(download)));
 
     if let Some(path) = save {
@@ -224,11 +244,17 @@ fn sweep_on(client: Client, shape: &Shape) -> anyhow::Result<()> {
     for channels in SWEEP_CHANNELS {
         let total = channels * samples;
         let input = client.create_from_slice(f32::as_bytes(&vec![0.0f32; total]));
-        let mut workspace = PipelineWorkspace::<f32>::new(client.clone(), live_chain(), channels, samples, sample_rate)?;
+        let mut workspace =
+            PipelineWorkspace::<f32>::new(client.clone(), live_chain(), channels, samples, sample_rate)?;
         let t = time_device(&client, iterations, || {
             workspace.process_handle(&input, samples);
         });
-        println!("{channels:>8} | {total:>12} | {:>10.3} | {:>12.0} | {:>8.1}×", ms(t), msamples_per_s(total, t), samples as f64 / sample_rate / t.as_secs_f64());
+        println!(
+            "{channels:>8} | {total:>12} | {:>10.3} | {:>12.0} | {:>8.1}×",
+            ms(t),
+            msamples_per_s(total, t),
+            samples as f64 / sample_rate / t.as_secs_f64()
+        );
     }
     Ok(())
 }
@@ -285,7 +311,11 @@ fn columns_probe(channels: usize) -> SensorLayout {
     let sites = (0..channels)
         .map(|c| {
             let (col, row) = (c % PROBE_COLUMNS, c / PROBE_COLUMNS);
-            SensorSite::new(c, Position3D::new(col as f32 * PROBE_COLUMN_PITCH_UM, row as f32 * PROBE_ROW_PITCH_UM, 0.0), 0)
+            SensorSite::new(
+                c,
+                Position3D::new(col as f32 * PROBE_COLUMN_PITCH_UM, row as f32 * PROBE_ROW_PITCH_UM, 0.0),
+                0,
+            )
         })
         .collect();
     SensorLayout::new("benchmark columns", sites)
@@ -304,11 +334,16 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
     let (source, host) = synthetic(channels, samples, fs)?;
     let samples = host.len() / channels.max(1);
     let total = channels * samples;
-    println!("Kernel suite: {channels} ch × {samples} samples ({:.1} s at {fs} Hz), median of {iterations}, {}", samples as f64 / fs, hardware.runtime);
+    println!(
+        "Kernel suite: {channels} ch × {samples} samples ({:.1} s at {fs} Hz), median of {iterations}, {}",
+        samples as f64 / fs,
+        hardware.runtime
+    );
 
     let mut rows: Vec<SuiteRow> = Vec::new();
     let mut add = |kernel: &str, t: Duration, values: Option<usize>, note: String| {
-        let row = SuiteRow { kernel: kernel.into(), ms: ms(t), msamples_per_s: values.map(|n| msamples_per_s(n, t)), note };
+        let row =
+            SuiteRow { kernel: kernel.into(), ms: ms(t), msamples_per_s: values.map(|n| msamples_per_s(n, t)), note };
         match row.msamples_per_s {
             Some(r) => println!("  {:<30} {:>10.3} ms  {:>9.0} Msamples/s  {}", row.kernel, row.ms, r, row.note),
             None => println!("  {:<30} {:>10.3} ms  {:>20}  {}", row.kernel, row.ms, "", row.note),
@@ -318,21 +353,68 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
     let input = client.create_from_slice(f32::as_bytes(&host));
     let output = client.empty(total * std::mem::size_of::<f32>());
 
-    add("scale", time_device(&client, iterations, || execute_scaling::<f32>(&client, &input, &output, total, STEP_UV, 0.0)), Some(total), String::new());
+    add(
+        "scale",
+        time_device(&client, iterations, || execute_scaling::<f32>(&client, &input, &output, total, STEP_UV, 0.0)),
+        Some(total),
+        String::new(),
+    );
     let (lo, hi) = host.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
-    add("clamp", time_device(&client, iterations, || execute_clamp::<f32>(&client, &input, &output, total, lo / 2.0, hi / 2.0)), Some(total), "to half the range".into());
-    add("common reference (direct)", time_device(&client, iterations, || execute_direct_car::<f32>(&client, &input, &output, channels, samples)), Some(total), String::new());
+    add(
+        "clamp",
+        time_device(&client, iterations, || execute_clamp::<f32>(&client, &input, &output, total, lo / 2.0, hi / 2.0)),
+        Some(total),
+        "to half the range".into(),
+    );
+    add(
+        "common reference (direct)",
+        time_device(&client, iterations, || execute_direct_car::<f32>(&client, &input, &output, channels, samples)),
+        Some(total),
+        String::new(),
+    );
     let median_width = 2 * MEDIAN9_RADIUS + 1;
-    add("median", time_device(&client, iterations, || execute_median::<f32>(&client, &input, &output, channels, samples, median_width, MEDIAN_DEFAULT_EDGE)), Some(total), format!("width {median_width}"));
-    add("TKEO", time_device(&client, iterations, || execute_teager_kaiser::<f32>(&client, &input, &output, channels, samples, TEAGER_KAISER_DEFAULT_EDGE)), Some(total), String::new());
+    add(
+        "median",
+        time_device(&client, iterations, || {
+            execute_median::<f32>(&client, &input, &output, channels, samples, median_width, MEDIAN_DEFAULT_EDGE)
+        }),
+        Some(total),
+        format!("width {median_width}"),
+    );
+    add(
+        "TKEO",
+        time_device(&client, iterations, || {
+            execute_teager_kaiser::<f32>(&client, &input, &output, channels, samples, TEAGER_KAISER_DEFAULT_EDGE)
+        }),
+        Some(total),
+        String::new(),
+    );
     let taps = client.create_from_slice(f32::as_bytes(&[1.0f32 / FIR_TAPS as f32; FIR_TAPS]));
-    add("FIR", time_device(&client, iterations, || execute_fir::<f32>(&client, &input, &output, &taps, channels, samples, FIR_TAPS, FIR_DEFAULT_EDGE)), Some(total), format!("{FIR_TAPS} taps"));
+    add(
+        "FIR",
+        time_device(&client, iterations, || {
+            execute_fir::<f32>(&client, &input, &output, &taps, channels, samples, FIR_TAPS, FIR_DEFAULT_EDGE)
+        }),
+        Some(total),
+        format!("{FIR_TAPS} taps"),
+    );
 
-    for (name, mode) in [("band-pass forward", FilterMode::Forward), ("band-pass forward-backward", FilterMode::ForwardBackward)] {
-        let filter = DeviceFilter::<f32>::new(&client, &FilterSpec::bandpass(SPIKE_BAND_HZ.0, SPIKE_BAND_HZ.1).with_mode(mode), fs)?;
-        let scratch = client.empty((filter.scratch_len(channels, samples) * std::mem::size_of::<f32>()).max(std::mem::size_of::<f32>()));
-        let state = client.empty((channels * filter.state_len() * std::mem::size_of::<f32>()).max(std::mem::size_of::<f32>()));
-        let t = time_device(&client, iterations, || filter.apply(&client, &input, &output, &scratch, &state, channels, samples));
+    for (name, mode) in
+        [("band-pass forward", FilterMode::Forward), ("band-pass forward-backward", FilterMode::ForwardBackward)]
+    {
+        let filter = DeviceFilter::<f32>::new(
+            &client,
+            &FilterSpec::bandpass(SPIKE_BAND_HZ.0, SPIKE_BAND_HZ.1).with_mode(mode),
+            fs,
+        )?;
+        let scratch = client.empty(
+            (filter.scratch_len(channels, samples) * std::mem::size_of::<f32>()).max(std::mem::size_of::<f32>()),
+        );
+        let state =
+            client.empty((channels * filter.state_len() * std::mem::size_of::<f32>()).max(std::mem::size_of::<f32>()));
+        let t = time_device(&client, iterations, || {
+            filter.apply(&client, &input, &output, &scratch, &state, channels, samples)
+        });
         add(name, t, Some(total), format!("{}–{} Hz, autotuned blocks", SPIKE_BAND_HZ.0, SPIKE_BAND_HZ.1));
     }
 
@@ -342,7 +424,8 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
     let gains = client.create_from_slice(f32::as_bytes(&vec![STEP_UV; channels]));
     let offsets = client.create_from_slice(f32::as_bytes(&vec![0.0f32; channels]));
     let t = time_device(&client, iterations, || {
-        execute_unpack_stored::<f32>(&client, &words, SampleFormat::I16, &gains, &offsets, &output, channels, samples).expect("int16 unpack");
+        execute_unpack_stored::<f32>(&client, &words, SampleFormat::I16, &gains, &offsets, &output, channels, samples)
+            .expect("int16 unpack");
     });
     add("unpack int16 → µV", t, Some(total), String::new());
 
@@ -357,7 +440,17 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
     let emit: Range<usize> = pre..samples.saturating_sub(post);
     let mut events = Vec::new();
     let t = time_device(&client, iterations, || {
-        events = execute_detect_spikes_in_vram(&client, &input, &heights, channels, samples, emit.clone(), 0, config.polarity, spacing);
+        events = execute_detect_spikes_in_vram(
+            &client,
+            &input,
+            &heights,
+            channels,
+            samples,
+            emit.clone(),
+            0,
+            config.polarity,
+            spacing,
+        );
     });
     add("threshold detection", t, Some(total), format!("{} crossings", events.len()));
 
@@ -367,7 +460,18 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
     let knn = client.create_from_slice(u32::as_bytes(&precompute_knn_table(&probe, channels, k)));
     let mut extracted = None;
     let t = time_device(&client, iterations, || {
-        extracted = execute_extract_sinc_in_vram::<f32>(&client, &input, &knn, channels, samples, &spikes, k, pre, post, config.apply_sinc_shift);
+        extracted = execute_extract_sinc_in_vram::<f32>(
+            &client,
+            &input,
+            &knn,
+            channels,
+            samples,
+            &spikes,
+            k,
+            pre,
+            post,
+            config.apply_sinc_shift,
+        );
     });
     add("sinc snippet extraction", t, None, format!("{} spikes × {k} ch × {} samples", spikes.len(), pre + post));
     if let Some(ex) = &extracted {
@@ -399,14 +503,26 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
     };
     println!(
         "  {:<30} {:>10.3} s   {:>9.0} Msamples/s  {:.1}× real time, {} spikes (first run {:.2} s with compilation)",
-        "streaming detection", wall, streaming_detection.msamples_per_s, streaming_detection.real_time_factor, streaming_detection.spikes, cold
+        "streaming detection",
+        wall,
+        streaming_detection.msamples_per_s,
+        streaming_detection.real_time_factor,
+        streaming_detection.spikes,
+        cold
     );
 
     // Matching pursuit with the templates detection found, on the first channels
-    let templates: Vec<_> = result.channel_templates.iter().flatten().filter(|t| t.channel_ids.iter().all(|&c| c < MATCHING_CHANNELS)).cloned().collect();
+    let templates: Vec<_> = result
+        .channel_templates
+        .iter()
+        .flatten()
+        .filter(|t| t.channel_ids.iter().all(|&c| c < MATCHING_CHANNELS))
+        .cloned()
+        .collect();
     let (mp_channels, mp_samples) = (channels.min(MATCHING_CHANNELS), samples.min((MATCHING_SEC * fs) as usize));
     if !templates.is_empty() {
-        let data: Vec<f32> = (0..mp_channels).flat_map(|c| host[c * samples..c * samples + mp_samples].to_vec()).collect();
+        let data: Vec<f32> =
+            (0..mp_channels).flat_map(|c| host[c * samples..c * samples + mp_samples].to_vec()).collect();
         let mut matched = 0;
         let t = time_device(&client, iterations, || {
             matched = match_spikes_matching_pursuit(
@@ -419,11 +535,25 @@ fn suite_on(client: Client, shape: &Shape, report_dir: &Path) -> anyhow::Result<
             )
             .len();
         });
-        add("matching pursuit", t, Some(mp_channels * mp_samples), format!("{mp_channels} ch × {mp_samples} samples, {} templates, {matched} matches", templates.len()));
+        add(
+            "matching pursuit",
+            t,
+            Some(mp_channels * mp_samples),
+            format!("{mp_channels} ch × {mp_samples} samples, {} templates, {matched} matches", templates.len()),
+        );
     }
 
     let unix_time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let report = SuiteReport { unix_time, hardware, channels, samples, sample_rate_hz: fs, iterations, kernels: rows, streaming_detection };
+    let report = SuiteReport {
+        unix_time,
+        hardware,
+        channels,
+        samples,
+        sample_rate_hz: fs,
+        iterations,
+        kernels: rows,
+        streaming_detection,
+    };
     fs::create_dir_all(report_dir)?;
     let file = report_dir.join(format!("{unix_time}-{}.json", client.name()));
     fs::write(&file, serde_json::to_string_pretty(&report)?)?;

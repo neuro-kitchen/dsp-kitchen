@@ -5,10 +5,16 @@
 
 use std::rc::Rc;
 
-use gpui_kit::component::{h_flex, v_flex, IconName};
+use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{div, px, AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled as _, Window};
-pub use kitchen_ui::widgets::{icon_button, row, scrub_field, scrub_label, slider, stepper, swatch, AccentChanged, AccentPicker, EmptyState, MenuSelect, OnSlide, OnStep, Section, SCRUB_PX};
+use gpui_kit::{
+    AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled as _,
+    Window, div, px,
+};
+pub use kitchen_ui::widgets::{
+    AccentChanged, AccentPicker, EmptyState, MenuSelect, OnSlide, OnStep, SCRUB_PX, Section, icon_button, row,
+    scrub_field, scrub_label, slider, stepper, swatch,
+};
 
 use super::theme::{self, color};
 
@@ -45,7 +51,12 @@ pub struct PanelHeader {
 pub const HEADER_HEIGHT: f32 = 29.;
 
 impl PanelHeader {
-    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>, edge: Edge, on_hide: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub fn new(
+        id: impl Into<ElementId>,
+        title: impl Into<SharedString>,
+        edge: Edge,
+        on_hide: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
         Self { id: id.into(), title: title.into(), edge, extra: None, open: true, on_hide: Rc::new(on_hide) }
     }
 
@@ -93,7 +104,12 @@ impl RenderOnce for PanelHeader {
 
 /// What a hidden side panel leaves at its window edge: a slim card with the button that shows it
 /// again and the panel's icon, so it can always be found where it was.
-pub fn rail(id: impl Into<ElementId>, title: &str, edge: Edge, on_show: impl Fn(&mut Window, &mut App) + 'static) -> impl IntoElement {
+pub fn rail(
+    id: impl Into<ElementId>,
+    title: &str,
+    edge: Edge,
+    on_show: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     let icon = match edge {
         Edge::Left => IconName::PanelLeftOpen,
         Edge::Right => IconName::PanelRightOpen,

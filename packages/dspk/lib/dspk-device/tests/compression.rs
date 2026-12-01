@@ -28,12 +28,28 @@ fn measure(label: &str, params: GeneratorParams, chunks: u64) {
     let chunk = params.sample_rate_hz as u64; // 1 s
     let blocks: Vec<_> = (0..chunks).map(|k| generator.block_at(k * chunk, chunk as usize).unwrap()).collect();
     let raw = blocks.iter().map(|b| b.data.len() as u64).sum::<u64>();
-    println!("\n{label}: {} channels × {} Hz {}, {chunks} chunks of 1 s ({:.1} MB raw)", params.channels, params.sample_rate_hz, layout.format.name(), raw as f64 / 1e6);
+    println!(
+        "\n{label}: {} channels × {} Hz {}, {chunks} chunks of 1 s ({:.1} MB raw)",
+        params.channels,
+        params.sample_rate_hz,
+        layout.format.name(),
+        raw as f64 / 1e6
+    );
     println!("{:<10} {:>10} {:>8} {:>14}", "setting", "on disk", "ratio", "ms per chunk");
-    for (name, compression) in [("none", ZarrCompression::None), ("zstd-1", ZarrCompression::Zstd { level: 1 }), ("zstd-3", ZarrCompression::Zstd { level: 3 }), ("zstd-9", ZarrCompression::Zstd { level: 9 })] {
+    for (name, compression) in [
+        ("none", ZarrCompression::None),
+        ("zstd-1", ZarrCompression::Zstd { level: 1 }),
+        ("zstd-3", ZarrCompression::Zstd { level: 3 }),
+        ("zstd-9", ZarrCompression::Zstd { level: 9 }),
+    ] {
         let dir = std::env::temp_dir().join(format!("dspk-compress-{}-{label}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let mut writer = LiveZarrWriter::create(&dir, &layout, &ZarrOptions { chunk_samples: chunk as usize, compression, parallel: false }).unwrap();
+        let mut writer = LiveZarrWriter::create(
+            &dir,
+            &layout,
+            &ZarrOptions { chunk_samples: chunk as usize, compression, parallel: false },
+        )
+        .unwrap();
         let t0 = Instant::now();
         for b in &blocks {
             writer.push(b).unwrap();
@@ -49,10 +65,24 @@ fn measure(label: &str, params: GeneratorParams, chunks: u64) {
 #[test]
 #[ignore = "a measurement: run with --ignored --nocapture"]
 fn compression_ratio_and_time() {
-    measure("neuropixels-like", GeneratorParams { channels: 32, sample_rate_hz: 30_000.0, format: SampleFormat::I16, ..Default::default() }, 10);
+    measure(
+        "neuropixels-like",
+        GeneratorParams { channels: 32, sample_rate_hz: 30_000.0, format: SampleFormat::I16, ..Default::default() },
+        10,
+    );
     measure(
         "ppg-like",
-        GeneratorParams { channels: 2, sample_rate_hz: 400.0, format: SampleFormat::I32, gain_uv: 1.0, noise_uv: 2.0, units: 0, sine_hz: 1.2, sine_uv: 5_000.0, ..Default::default() },
+        GeneratorParams {
+            channels: 2,
+            sample_rate_hz: 400.0,
+            format: SampleFormat::I32,
+            gain_uv: 1.0,
+            noise_uv: 2.0,
+            units: 0,
+            sine_hz: 1.2,
+            sine_uv: 5_000.0,
+            ..Default::default()
+        },
         60,
     );
 }

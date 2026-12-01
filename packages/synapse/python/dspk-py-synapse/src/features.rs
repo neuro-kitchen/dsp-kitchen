@@ -23,7 +23,17 @@ fn invalid(e: impl std::fmt::Display) -> PyErr {
 /// `(spikes, k)`, `centers`, `offsets` (sub-sample shift), `kept` (indices of the input spikes).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.extraction")]
 #[pyfunction]
-pub fn snippets<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, samples: PyReadonlyArray1<'_, u64>, channels: PyReadonlyArray1<'_, u32>, probe: &Probe, k: usize, pre: usize, post: usize, sinc_shift: bool) -> PyResult<Dict<'py>> {
+pub fn snippets<'py>(
+    py: Python<'py>,
+    data: PyReadonlyArray2<'_, f32>,
+    samples: PyReadonlyArray1<'_, u64>,
+    channels: PyReadonlyArray1<'_, u32>,
+    probe: &Probe,
+    k: usize,
+    pre: usize,
+    post: usize,
+    sinc_shift: bool,
+) -> PyResult<Dict<'py>> {
     let a = data.as_array();
     let (c, n) = (a.nrows(), a.ncols());
     let x: Vec<f32> = a.iter().copied().collect();
@@ -32,10 +42,22 @@ pub fn snippets<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, samples: 
         return Err(invalid("samples and channels differ in length"));
     }
     let spikes: Vec<DeduplicatedSpike> = (0..s.len())
-        .map(|i| DeduplicatedSpike { primary_channel: ch[i] as usize, sample_index: s[i], peak_amplitude_uv: 0.0, participating_channels: vec![ch[i] as usize] })
+        .map(|i| DeduplicatedSpike {
+            primary_channel: ch[i] as usize,
+            sample_index: s[i],
+            peak_amplitude_uv: 0.0,
+            participating_channels: vec![ch[i] as usize],
+        })
         .collect();
-    let options = syn::extraction::SnippetOptions { k_neighbors: k, pre_samples: pre, post_samples: post, sinc_shift, subtract_mean: false };
-    let kept: Vec<usize> = (0..s.len()).filter(|&i| syn::extraction::snippet_fits(s[i] as usize, n, &options)).collect();
+    let options = syn::extraction::SnippetOptions {
+        k_neighbors: k,
+        pre_samples: pre,
+        post_samples: post,
+        sinc_shift,
+        subtract_mean: false,
+    };
+    let kept: Vec<usize> =
+        (0..s.len()).filter(|&i| syn::extraction::snippet_fits(s[i] as usize, n, &options)).collect();
     let chosen: Vec<DeduplicatedSpike> = kept.iter().map(|&i| spikes[i].clone()).collect();
     let snips = py.detach(|| syn::extract_snippets(&x, c, n, &chosen, &probe.inner, &options));
     let width = pre + post;
@@ -47,7 +69,10 @@ pub fn snippets<'py>(py: Python<'py>, data: PyReadonlyArray2<'_, f32>, samples: 
         chans.extend(sn.channel_ids.iter().map(|&c| c as u32));
     }
     let out = PyDict::new(py);
-    out.set_item("waveforms", Array3::from_shape_vec((snips.len(), kk, width), wav).map_err(invalid)?.into_pyarray(py))?;
+    out.set_item(
+        "waveforms",
+        Array3::from_shape_vec((snips.len(), kk, width), wav).map_err(invalid)?.into_pyarray(py),
+    )?;
     out.set_item("channels", Array2::from_shape_vec((snips.len(), kk), chans).map_err(invalid)?.into_pyarray(py))?;
     out.set_item("centers", snips.iter().map(|sn| sn.center_sample).collect::<Vec<_>>().into_pyarray(py))?;
     out.set_item("offsets", snips.iter().map(|sn| sn.subsample_offset).collect::<Vec<_>>().into_pyarray(py))?;
@@ -66,11 +91,19 @@ pub fn morphology<'py>(py: Python<'py>, waveforms: PyReadonlyArray2<'_, f32>) ->
         .rows()
         .into_iter()
         .map(|r| {
-            let snippet = WaveformSnippet { primary_channel: 0, center_sample: 0, subsample_offset: 0.0, channel_ids: vec![0], num_samples: r.len(), waveform: r.to_vec() };
+            let snippet = WaveformSnippet {
+                primary_channel: 0,
+                center_sample: 0,
+                subsample_offset: 0.0,
+                channel_ids: vec![0],
+                num_samples: r.len(),
+                waveform: r.to_vec(),
+            };
             syn::compute_morphology(&snippet)
         })
         .collect();
-    let col = |f: fn(&syn::SpikeMorphology) -> f32| rows.iter().map(|m| m.as_ref().map_or(f32::NAN, f)).collect::<Vec<_>>();
+    let col =
+        |f: fn(&syn::SpikeMorphology) -> f32| rows.iter().map(|m| m.as_ref().map_or(f32::NAN, f)).collect::<Vec<_>>();
     let out = PyDict::new(py);
     out.set_item("trough_uv", col(|m| m.trough_amplitude_uv).into_pyarray(py))?;
     out.set_item("trough_to_peak_samples", col(|m| m.trough_to_peak_samples).into_pyarray(py))?;
@@ -83,7 +116,11 @@ pub fn morphology<'py>(py: Python<'py>, waveforms: PyReadonlyArray2<'_, f32>) ->
 /// approximation first).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.features")]
 #[pyfunction]
-pub fn haar_wavelet<'py>(py: Python<'py>, signal: PyReadonlyArray1<'_, f32>, levels: usize) -> PyResult<Bound<'py, PyArray1<f32>>> {
+pub fn haar_wavelet<'py>(
+    py: Python<'py>,
+    signal: PyReadonlyArray1<'_, f32>,
+    levels: usize,
+) -> PyResult<Bound<'py, PyArray1<f32>>> {
     Ok(syn::compute_haar_dwt(signal.as_slice()?, levels).into_pyarray(py))
 }
 
@@ -91,7 +128,14 @@ pub fn haar_wavelet<'py>(py: Python<'py>, signal: PyReadonlyArray1<'_, f32>, lev
 /// row-major on a grid of `pitch_um`: `velocity_m_per_s`, `mean_delay_ms`, `correlation`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.features")]
 #[pyfunction]
-pub fn conduction_velocity<'py>(py: Python<'py>, template: PyReadonlyArray2<'_, f32>, rows: usize, cols: usize, pitch_um: f32, sample_rate: f64) -> PyResult<Dict<'py>> {
+pub fn conduction_velocity<'py>(
+    py: Python<'py>,
+    template: PyReadonlyArray2<'_, f32>,
+    rows: usize,
+    cols: usize,
+    pitch_um: f32,
+    sample_rate: f64,
+) -> PyResult<Dict<'py>> {
     let a = template.as_array();
     if a.nrows() != rows * cols {
         return Err(invalid(format!("{} channels for a {rows} × {cols} grid", a.nrows())));

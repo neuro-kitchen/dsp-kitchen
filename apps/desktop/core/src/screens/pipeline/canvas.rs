@@ -19,29 +19,30 @@ use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, Selectable as _, Sizable as _};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::TestSupportExt as _;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    canvas, div, fill, point, px, size, App, Bounds, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, ScrollEvent, SharedString,
-    Styled as _, Subscription, Window,
+    App, Bounds, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
+    PathBuilder, Pixels, Render, ScrollEvent, SharedString, Styled as _, Subscription, Window, canvas, div, fill,
+    point, px, size,
 };
 
 use crate::data::store::{AppEvent, NodeRun, Store};
-use dspk_session::command::{NodeMove, SessionCommand};
-use dspk_session::graph::{GraphDoc, NodeKind, COLUMN};
 use crate::ui::widgets::{icon_button, scrub_field};
+use dspk_session::command::{NodeMove, SessionCommand};
+use dspk_session::graph::{COLUMN, GraphDoc, NodeKind};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::{AnyElement, AppContext as _, Focusable as _, StatefulInteractiveElement as _, WeakEntity};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::catalog::{describe, type_name, Template};
-use super::node_params::{op_links, param_rows, stepped, with_value, ParamRow, ParamValue};
+use super::catalog::{Template, describe, type_name};
+use super::node_params::{ParamRow, ParamValue, op_links, param_rows, stepped, with_value};
 
 /// A node's size in canvas units: its width, and the height of its head (title and one line;
 /// all of a node without parameters). Edges meet the head's middle.
@@ -110,12 +111,26 @@ pub struct CatalogDrag {
 /// What the pointer drags on the plane.
 #[derive(Debug, Clone)]
 enum Drag {
-    Pan { mouse: (f32, f32), pan: (f32, f32) },
-    Nodes { mouse: (f32, f32), origins: Vec<(String, f32, f32)>, moved: bool },
+    Pan {
+        mouse: (f32, f32),
+        pan: (f32, f32),
+    },
+    Nodes {
+        mouse: (f32, f32),
+        origins: Vec<(String, f32, f32)>,
+        moved: bool,
+    },
     /// A new edge from `from`'s output, its loose end at the pointer (canvas-local px).
-    Connect { from: String, to: (f32, f32) },
+    Connect {
+        from: String,
+        to: (f32, f32),
+    },
     /// Selection rectangle, canvas-local px.
-    Marquee { a: (f32, f32), b: (f32, f32), additive: bool },
+    Marquee {
+        a: (f32, f32),
+        b: (f32, f32),
+        additive: bool,
+    },
 }
 
 pub enum CanvasEvent {
@@ -253,7 +268,15 @@ impl GraphCanvas {
 
     /// Sets a parameter of operation node `id` (`field`, element `index`); one step of `gesture`
     /// (a drag: one undo step for all of it) or a change of its own. An invalid value is dropped.
-    fn set_param(&mut self, id: &str, field: &str, index: Option<usize>, value: Value, gesture: Option<String>, cx: &mut Context<Self>) {
+    fn set_param(
+        &mut self,
+        id: &str,
+        field: &str,
+        index: Option<usize>,
+        value: Value,
+        gesture: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(NodeKind::Op { node, .. }) = self.graph(cx).node(id).map(|n| n.kind.clone()) else { return };
         let Some(node) = with_value(&node, field, index, value) else { return };
         let cmd = SessionCommand::SetNode { id: id.to_string(), node };
@@ -267,7 +290,11 @@ impl GraphCanvas {
     /// drag steps several times before the card is drawn again).
     fn step_param(&mut self, id: &str, field: &str, index: Option<usize>, dir: f32, cx: &mut Context<Self>) {
         let Some(NodeKind::Op { node, .. }) = self.graph(cx).node(id).map(|n| n.kind.clone()) else { return };
-        let Some(ParamValue::Number { value, integer }) = param_rows(&node).into_iter().find(|r| r.field == field && r.index == index).map(|r| r.value) else { return };
+        let Some(ParamValue::Number { value, integer }) =
+            param_rows(&node).into_iter().find(|r| r.field == field && r.index == index).map(|r| r.value)
+        else {
+            return;
+        };
         let next = stepped(value, integer, dir);
         let next = if integer { json!(next as i64) } else { json!(next) };
         self.set_param(id, field, index, next, Some(format!("drag {id} {field} {index:?}")), cx);
@@ -286,7 +313,15 @@ impl GraphCanvas {
         });
         let focus = input.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
-        self.editing = Some(ParamEdit { key: row.key(id), node: id.to_string(), field: row.field.clone(), index: row.index, integer, input, _sub: sub });
+        self.editing = Some(ParamEdit {
+            key: row.key(id),
+            node: id.to_string(),
+            field: row.field.clone(),
+            index: row.index,
+            integer,
+            input,
+            _sub: sub,
+        });
         cx.notify();
     }
 
@@ -401,7 +436,11 @@ impl GraphCanvas {
 
     /// Adds `template` at `at` (default: after the selected node, connected to it), selects it.
     pub fn add(&mut self, template: &Template, at: Option<(f32, f32)>, window: &mut Window, cx: &mut Context<Self>) {
-        let after = if at.is_none() { self.single().filter(|id| self.graph(cx).node(id).is_some_and(|n| n.kind.has_output())).cloned() } else { None };
+        let after = if at.is_none() {
+            self.single().filter(|id| self.graph(cx).node(id).is_some_and(|n| n.kind.has_output())).cloned()
+        } else {
+            None
+        };
         let (x, y) = at.unwrap_or_else(|| self.new_place(cx));
         let kind = match template {
             Template::Op(v) => match serde_json::from_value(v.clone()) {
@@ -416,13 +455,18 @@ impl GraphCanvas {
                 // loaded, else of the open recording's default source
                 let s = self.store.read(cx);
                 let g = self.graph(cx);
-                let from_path = after.as_ref().and_then(|a| g.path(a)).and_then(|p| match g.node(&p[0]).map(|n| &n.kind) {
-                    Some(NodeKind::Source { recording }) => s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| {
-                        let e = r.sources.entry(recording.source.as_deref().unwrap_or(&r.sources.default_entry().id));
-                        recording.channels.as_ref().map_or(e.channels, Vec::len)
-                    }),
-                    _ => None,
-                });
+                let from_path =
+                    after.as_ref().and_then(|a| g.path(a)).and_then(|p| match g.node(&p[0]).map(|n| &n.kind) {
+                        Some(NodeKind::Source { recording }) => {
+                            s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| {
+                                let e = r
+                                    .sources
+                                    .entry(recording.source.as_deref().unwrap_or(&r.sources.default_entry().id));
+                                recording.channels.as_ref().map_or(e.channels, Vec::len)
+                            })
+                        }
+                        _ => None,
+                    });
                 let channels = from_path.or_else(|| s.sources().map(|ss| ss.default_entry().channels)).unwrap_or(1);
                 NodeKind::Op { enabled: true, node: super::channel_table::Rows::identity(channels).node() }
             }
@@ -459,7 +503,8 @@ impl GraphCanvas {
     fn add_kind(&mut self, kind: NodeKind, x: f32, y: f32, after: Option<String>, cx: &mut Context<Self>) {
         let before: BTreeSet<String> = self.graph(cx).nodes.iter().map(|n| n.id.clone()).collect();
         if self.exec(SessionCommand::AddNode { kind, x, y, id: None, after }, cx) {
-            let new: Vec<String> = self.graph(cx).nodes.iter().map(|n| n.id.clone()).filter(|id| !before.contains(id)).collect();
+            let new: Vec<String> =
+                self.graph(cx).nodes.iter().map(|n| n.id.clone()).filter(|id| !before.contains(id)).collect();
             self.select(new, cx);
         }
     }
@@ -470,7 +515,9 @@ impl GraphCanvas {
             if let Some(paths) = picked.await {
                 if let Some(path) = paths.into_iter().next() {
                     let _ = this.update(cx, |c, cx| {
-                        let kind = NodeKind::Source { recording: dspk_session::session::RecordingRef { path, source: None, channels: None } };
+                        let kind = NodeKind::Source {
+                            recording: dspk_session::session::RecordingRef { path, source: None, channels: None },
+                        };
                         c.add_kind(kind, x, y, None, cx);
                     });
                 }
@@ -518,21 +565,35 @@ impl GraphCanvas {
     pub fn make_recipe(&mut self, cx: &mut Context<Self>) {
         let nodes: Vec<String> = self.selected.iter().cloned().collect();
         let n = self.store.read(cx).doc.recipes.len() + 1;
-        let name = (n..).map(|i| format!("Recipe {i}")).find(|name| !self.store.read(cx).doc.recipes.contains_key(name)).expect("names are unbounded");
+        let name = (n..)
+            .map(|i| format!("Recipe {i}"))
+            .find(|name| !self.store.read(cx).doc.recipes.contains_key(name))
+            .expect("names are unbounded");
         let before: BTreeSet<String> = self.graph(cx).nodes.iter().map(|n| n.id.clone()).collect();
         if self.exec(SessionCommand::MakeRecipe { nodes, name, labels: Vec::new() }, cx) {
-            let new: Vec<String> = self.graph(cx).nodes.iter().map(|n| n.id.clone()).filter(|id| !before.contains(id)).collect();
+            let new: Vec<String> =
+                self.graph(cx).nodes.iter().map(|n| n.id.clone()).filter(|id| !before.contains(id)).collect();
             self.select(new, cx);
         }
     }
 
     /// Adds a use of recipe `name` (from the library when the session does not have it yet).
-    pub fn add_recipe(&mut self, recipe: dspk_session::recipe::RecipeDoc, at: Option<(f32, f32)>, cx: &mut Context<Self>) {
+    pub fn add_recipe(
+        &mut self,
+        recipe: dspk_session::recipe::RecipeDoc,
+        at: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) {
         let name = recipe.name.clone();
-        if !self.store.read(cx).doc.recipes.contains_key(&name) && !self.exec(SessionCommand::AddRecipe { recipe }, cx) {
+        if !self.store.read(cx).doc.recipes.contains_key(&name) && !self.exec(SessionCommand::AddRecipe { recipe }, cx)
+        {
             return;
         }
-        let after = if at.is_none() { self.single().filter(|id| self.graph(cx).node(id).is_some_and(|n| n.kind.has_output())).cloned() } else { None };
+        let after = if at.is_none() {
+            self.single().filter(|id| self.graph(cx).node(id).is_some_and(|n| n.kind.has_output())).cloned()
+        } else {
+            None
+        };
         let (x, y) = at.unwrap_or_else(|| self.new_place(cx));
         self.add_kind(NodeKind::Recipe { recipe: name, enabled: true, overrides: Default::default() }, x, y, after, cx);
     }
@@ -635,7 +696,8 @@ impl GraphCanvas {
                     return;
                 }
                 *moved = true;
-                self.live = origins.iter().map(|(id, x, y)| (id.clone(), (snap(x + dx / zoom), snap(y + dy / zoom)))).collect();
+                self.live =
+                    origins.iter().map(|(id, x, y)| (id.clone(), (snap(x + dx / zoom), snap(y + dy / zoom)))).collect();
             }
             Some(Drag::Connect { to, .. }) => *to = local,
             Some(Drag::Marquee { b, .. }) => *b = local,
@@ -845,10 +907,22 @@ impl GraphCanvas {
                     .dropdown_menu(move |m: PopupMenu, _, _| {
                         let (docs, source) = (links.docs.clone(), links.source.clone());
                         let m = m
-                            .item(PopupMenuItem::new("Documentation").icon(Icon::new(IconName::BookOpen)).on_click(move |_, _, cx| cx.open_url(&docs)))
-                            .item(PopupMenuItem::new("Implementation").icon(Icon::new(IconName::FileCode)).on_click(move |_, _, cx| cx.open_url(&source)));
+                            .item(
+                                PopupMenuItem::new("Documentation")
+                                    .icon(Icon::new(IconName::BookOpen))
+                                    .on_click(move |_, _, cx| cx.open_url(&docs)),
+                            )
+                            .item(
+                                PopupMenuItem::new("Implementation")
+                                    .icon(Icon::new(IconName::FileCode))
+                                    .on_click(move |_, _, cx| cx.open_url(&source)),
+                            );
                         match links.kernel.clone() {
-                            Some(kernel) => m.item(PopupMenuItem::new("GPU kernel").icon(Icon::new(IconName::FileCode)).on_click(move |_, _, cx| cx.open_url(&kernel))),
+                            Some(kernel) => m.item(
+                                PopupMenuItem::new("GPU kernel")
+                                    .icon(Icon::new(IconName::FileCode))
+                                    .on_click(move |_, _, cx| cx.open_url(&kernel)),
+                            ),
                             None => m,
                         }
                     }),
@@ -872,7 +946,9 @@ impl GraphCanvas {
         let badge = run.as_ref().map(|r| {
             let d = px(10.0 * z0.max(0.6));
             match r {
-                NodeRun::Running { .. } => div().flex_none().size(d).rounded_full().border_2().border_color(warning).into_any_element(),
+                NodeRun::Running { .. } => {
+                    div().flex_none().size(d).rounded_full().border_2().border_color(warning).into_any_element()
+                }
                 NodeRun::Done { took } => h_flex()
                     .flex_none()
                     .gap(px(3.0 * z0))
@@ -921,40 +997,83 @@ impl GraphCanvas {
                 // The kind's colour fills the card inside its border (with the card's own rounded
                 // corners: clipping is rectangular, so a bar would poke out square), and the body
                 // covers all of it but a strip on the left that follows the card's curve
-                h_flex()
-                    .size_full()
-                    .overflow_hidden()
-                    .rounded(inner_radius)
-                    .bg(accent)
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .h_full()
-                            .min_w_0()
-                            .ml(px(4.0 * z.max(0.5)))
-                            .bg(t.background)
-                            .rounded_r(inner_radius)
-                            .rounded_l(px(8.0 * z))
-                            .px(px(10.0 * z))
-                            // The head: the height of every node, so edges meet its middle
-                            .child(v_flex().flex_none().h(px(NODE_H * z)).gap(px(3.0 * z)).justify_center().child(
-                                h_flex()
-                                    .gap(px(6.0 * z))
-                                    .min_w_0()
-                                    .child(Icon::new(icon).size(px(14.0 * z)).text_color(accent))
-                                    .child(div().flex_1().min_w_0().truncate().text_size(px(13.0 * z)).font_weight(FontWeight::SEMIBOLD).child(title))
-                                    .when(active, |d| d.child(div().flex_none().px(px(5.0 * z)).rounded(px(4.0 * z)).bg(t.accent).text_size(px(10.0 * z)).child("shown")))
-                                    .when(!enabled, |d| d.child(div().flex_none().text_size(px(10.0 * z)).text_color(t.muted_foreground).child("off")))
-                                    .children(badge)
-                                    .children(help),
-                            )
-                            .when(z >= 0.45, |d| match (run_line, group_line) {
-                                (Some((line, color)), _) => d.child(div().truncate().text_size(px(10.5 * z)).text_color(color).child(line)),
-                                (None, Some(ops)) => d.child(div().truncate().text_size(px(11.0 * z)).text_color(t.muted_foreground).child(ops)),
-                                (None, None) => d.child(div().truncate().text_size(px(11.0 * z)).font_family("monospace").text_color(t.muted_foreground).child(sub)),
-                            }))
-                            .children(params),
-                    ),
+                h_flex().size_full().overflow_hidden().rounded(inner_radius).bg(accent).child(
+                    v_flex()
+                        .flex_1()
+                        .h_full()
+                        .min_w_0()
+                        .ml(px(4.0 * z.max(0.5)))
+                        .bg(t.background)
+                        .rounded_r(inner_radius)
+                        .rounded_l(px(8.0 * z))
+                        .px(px(10.0 * z))
+                        // The head: the height of every node, so edges meet its middle
+                        .child(
+                            v_flex()
+                                .flex_none()
+                                .h(px(NODE_H * z))
+                                .gap(px(3.0 * z))
+                                .justify_center()
+                                .child(
+                                    h_flex()
+                                        .gap(px(6.0 * z))
+                                        .min_w_0()
+                                        .child(Icon::new(icon).size(px(14.0 * z)).text_color(accent))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(13.0 * z))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(title),
+                                        )
+                                        .when(active, |d| {
+                                            d.child(
+                                                div()
+                                                    .flex_none()
+                                                    .px(px(5.0 * z))
+                                                    .rounded(px(4.0 * z))
+                                                    .bg(t.accent)
+                                                    .text_size(px(10.0 * z))
+                                                    .child("shown"),
+                                            )
+                                        })
+                                        .when(!enabled, |d| {
+                                            d.child(
+                                                div()
+                                                    .flex_none()
+                                                    .text_size(px(10.0 * z))
+                                                    .text_color(t.muted_foreground)
+                                                    .child("off"),
+                                            )
+                                        })
+                                        .children(badge)
+                                        .children(help),
+                                )
+                                .when(z >= 0.45, |d| match (run_line, group_line) {
+                                    (Some((line, color)), _) => {
+                                        d.child(div().truncate().text_size(px(10.5 * z)).text_color(color).child(line))
+                                    }
+                                    (None, Some(ops)) => d.child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(11.0 * z))
+                                            .text_color(t.muted_foreground)
+                                            .child(ops),
+                                    ),
+                                    (None, None) => d.child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(11.0 * z))
+                                            .font_family("monospace")
+                                            .text_color(t.muted_foreground)
+                                            .child(sub),
+                                    ),
+                                }),
+                        )
+                        .children(params),
+                ),
             )
             .when(kind.has_input(), |d| d.child(handle(true)))
             .when(kind.has_output(), |d| d.child(handle(false)))
@@ -1001,37 +1120,70 @@ impl GraphCanvas {
     }
 
     /// Buttons over the selected node.
-    fn toolbar(&self, id: &str, kind: &NodeKind, (sx, sy): (f32, f32), has_input: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn toolbar(
+        &self,
+        id: &str,
+        kind: &NodeKind,
+        (sx, sy): (f32, f32),
+        has_input: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let t = cx.theme();
         let me = cx.entity().downgrade();
         let mut bar = h_flex().gap_0p5();
-        let button = |name: &'static str, icon: IconName, tip: &'static str, f: fn(&mut GraphCanvas, &str, &mut Context<GraphCanvas>)| {
+        let button = |name: &'static str,
+                      icon: IconName,
+                      tip: &'static str,
+                      f: fn(&mut GraphCanvas, &str, &mut Context<GraphCanvas>)| {
             let (me, id) = (me.clone(), id.to_string());
-            icon_button(SharedString::from(format!("node-tool-{name}")), Icon::new(icon), tip).xsmall().on_click(move |_, _, cx| {
-                let _ = me.update(cx, |c, cx| f(c, &id, cx));
-            })
+            icon_button(SharedString::from(format!("node-tool-{name}")), Icon::new(icon), tip).xsmall().on_click(
+                move |_, _, cx| {
+                    let _ = me.update(cx, |c, cx| f(c, &id, cx));
+                },
+            )
         };
         match kind {
             NodeKind::Op { enabled, .. } | NodeKind::Recipe { enabled, .. } => {
-                let (icon, tip) = if *enabled { (IconName::EyeOff, "Turn off (kept, skipped)") } else { (IconName::Eye, "Turn on") };
+                let (icon, tip) =
+                    if *enabled { (IconName::EyeOff, "Turn off (kept, skipped)") } else { (IconName::Eye, "Turn on") };
                 let on = !*enabled;
                 let (me, id) = (me.clone(), id.to_string());
-                bar = bar.child(icon_button("node-tool-enable", Icon::new(icon), tip).xsmall().on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |c, cx| c.exec(SessionCommand::EnableNode { id: id.clone(), enabled: on }, cx));
-                }));
+                bar = bar.child(icon_button("node-tool-enable", Icon::new(icon), tip).xsmall().on_click(
+                    move |_, _, cx| {
+                        let _ = me
+                            .update(cx, |c, cx| c.exec(SessionCommand::EnableNode { id: id.clone(), enabled: on }, cx));
+                    },
+                ));
             }
-            NodeKind::View { .. } => bar = bar.child(button("show", IconName::ExternalLink, "Show in Explore (double-click)", |c, id, cx| c.open(id, cx))),
-            NodeKind::Write {} => bar = bar.child(button("write", IconName::Play, "Write the processed file (double-click)", |c, id, cx| c.open(id, cx))),
+            NodeKind::View { .. } => {
+                bar =
+                    bar.child(button("show", IconName::ExternalLink, "Show in Explore (double-click)", |c, id, cx| {
+                        c.open(id, cx)
+                    }))
+            }
+            NodeKind::Write {} => {
+                bar = bar.child(button(
+                    "write",
+                    IconName::Play,
+                    "Write the processed file (double-click)",
+                    |c, id, cx| c.open(id, cx),
+                ))
+            }
             NodeKind::Source { .. } => {}
         }
         if matches!(kind, NodeKind::Recipe { .. }) {
             let shown = self.expanded.contains(id);
-            bar = bar.child(button(if shown { "hide-ops" } else { "show-ops" }, IconName::Menu, if shown { "Hide its ops" } else { "Show all its ops" }, |c, id, cx| {
-                if !c.expanded.remove(id) {
-                    c.expanded.insert(id.to_string());
-                }
-                cx.notify();
-            }));
+            bar = bar.child(button(
+                if shown { "hide-ops" } else { "show-ops" },
+                IconName::Menu,
+                if shown { "Hide its ops" } else { "Show all its ops" },
+                |c, id, cx| {
+                    if !c.expanded.remove(id) {
+                        c.expanded.insert(id.to_string());
+                    }
+                    cx.notify();
+                },
+            ));
             bar = bar.child(button("ungroup", IconName::Layers, "Ungroup: back to its ops", |c, id, cx| {
                 c.exec(SessionCommand::Ungroup { id: id.to_string() }, cx);
             }));
@@ -1066,8 +1218,23 @@ impl GraphCanvas {
         let t = cx.theme();
         let z = self.zoom;
         let key = row.key(id);
-        let label = div().flex_1().min_w_0().truncate().text_size(px(11.0 * z)).text_color(t.muted_foreground).child(row.label.clone());
-        let text = |s: String| div().flex_none().max_w(px(110.0 * z)).truncate().text_size(px(11.0 * z)).font_family("monospace").child(s).into_any_element();
+        let label = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_size(px(11.0 * z))
+            .text_color(t.muted_foreground)
+            .child(row.label.clone());
+        let text = |s: String| {
+            div()
+                .flex_none()
+                .max_w(px(110.0 * z))
+                .truncate()
+                .text_size(px(11.0 * z))
+                .font_family("monospace")
+                .child(s)
+                .into_any_element()
+        };
         let value: AnyElement = if !controls {
             text(row.shown())
         } else if let Some(edit) = self.editing.as_ref().filter(|e| e.key == key) {
@@ -1101,9 +1268,15 @@ impl GraphCanvas {
                             let mut m = m;
                             for o in options {
                                 let (me, node, field) = (me.clone(), node.clone(), field.clone());
-                                m = m.item(PopupMenuItem::new(crate::ui::param_editor::label_of(o)).checked(*o == current).on_click(move |_, _, cx| {
-                                    let _ = me.update(cx, |c, cx| c.set_param(&node, &field, index, json!(o), None, cx));
-                                }));
+                                m = m.item(
+                                    PopupMenuItem::new(crate::ui::param_editor::label_of(o))
+                                        .checked(*o == current)
+                                        .on_click(move |_, _, cx| {
+                                            let _ = me.update(cx, |c, cx| {
+                                                c.set_param(&node, &field, index, json!(o), None, cx)
+                                            });
+                                        }),
+                                );
                             }
                             m
                         })
@@ -1132,12 +1305,17 @@ impl GraphCanvas {
     fn controls(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.theme();
         let me = cx.entity().downgrade();
-        let b = |name: &'static str, icon: IconName, tip: &'static str, f: fn(&mut GraphCanvas, &mut Context<GraphCanvas>)| {
+        let b = |name: &'static str,
+                 icon: IconName,
+                 tip: &'static str,
+                 f: fn(&mut GraphCanvas, &mut Context<GraphCanvas>)| {
             let me = me.clone();
             // The default size: a 24 px target at least (WCAG 2.2 AA), for a finger too
-            icon_button(SharedString::from(format!("canvas-{name}")), Icon::new(icon), tip).with_size(gpui_kit::component::Size::Medium).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |c, cx| f(c, cx));
-            })
+            icon_button(SharedString::from(format!("canvas-{name}")), Icon::new(icon), tip)
+                .with_size(gpui_kit::component::Size::Medium)
+                .on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |c, cx| f(c, cx));
+                })
         };
         h_flex()
             .absolute()
@@ -1156,14 +1334,20 @@ impl GraphCanvas {
             .child(b("zoom-in", IconName::ZoomIn, "Zoom in (Ctrl +)", |c, cx| c.zoom_by(1.25, None, cx)))
             .child(b("fit", IconName::Maximize, "Fit the graph (F)", |c, cx| c.fit(cx)))
             // Toggles show whether they are on
-            .child(b("grid", IconName::Grip, "Dot grid", |c, cx| {
-                c.show_grid = !c.show_grid;
-                cx.notify();
-            }).selected(self.show_grid))
-            .child(b("minimap", IconName::Map, "Minimap", |c, cx| {
-                c.show_minimap = !c.show_minimap;
-                cx.notify();
-            }).selected(self.show_minimap))
+            .child(
+                b("grid", IconName::Grip, "Dot grid", |c, cx| {
+                    c.show_grid = !c.show_grid;
+                    cx.notify();
+                })
+                .selected(self.show_grid),
+            )
+            .child(
+                b("minimap", IconName::Map, "Minimap", |c, cx| {
+                    c.show_minimap = !c.show_minimap;
+                    cx.notify();
+                })
+                .selected(self.show_minimap),
+            )
     }
 
     /// The whole graph small, the view as a frame; a press moves the view there.
@@ -1180,7 +1364,10 @@ impl GraphCanvas {
             .iter()
             .map(|n| {
                 let (x, y) = self.pos(&n.id, n.x, n.y);
-                (((x - ex0) * scale + 6.0, (y - ey0) * scale + 6.0, NODE_W * scale, card_h(&n.kind) * scale), kind_color(&n.kind))
+                (
+                    ((x - ex0) * scale + 6.0, (y - ey0) * scale + 6.0, NODE_W * scale, card_h(&n.kind) * scale),
+                    kind_color(&n.kind),
+                )
             })
             .collect();
         let view = ((vw0 - ex0) * scale + 6.0, (vh0 - ey0) * scale + 6.0, (vw1 - vw0) * scale, (vh1 - vh0) * scale);
@@ -1215,7 +1402,13 @@ impl GraphCanvas {
                         move |bounds, _, window, _| {
                             let o = bounds.origin;
                             for ((x, y, w, h), c) in &rects {
-                                window.paint_quad(fill(Bounds { origin: point(o.x + px(*x), o.y + px(*y)), size: size(px(w.max(2.0)), px(h.max(2.0))) }, c.opacity(0.85)));
+                                window.paint_quad(fill(
+                                    Bounds {
+                                        origin: point(o.x + px(*x), o.y + px(*y)),
+                                        size: size(px(w.max(2.0)), px(h.max(2.0))),
+                                    },
+                                    c.opacity(0.85),
+                                ));
                             }
                             let (x, y, w, h) = view;
                             let r = Bounds { origin: point(o.x + px(x), o.y + px(y)), size: size(px(w), px(h)) };
@@ -1369,7 +1562,8 @@ impl Render for GraphCanvas {
             _ => None,
         };
         let (pan, show_grid) = (self.pan, self.show_grid);
-        let (dot, line, lit_line, sel_fill, flow_color) = (t.muted_foreground.opacity(0.35), t.muted_foreground, t.primary, t.primary.opacity(0.08), t.warning);
+        let (dot, line, lit_line, sel_fill, flow_color) =
+            (t.muted_foreground.opacity(0.35), t.muted_foreground, t.primary, t.primary.opacity(0.08), t.warning);
         let bounds_cell = self.bounds.clone();
         let plane = canvas(
             move |bounds, _, _| bounds_cell.set(bounds),
@@ -1386,7 +1580,13 @@ impl Render for GraphCanvas {
                     while x < w {
                         let mut y = pan.1.rem_euclid(step);
                         while y < h {
-                            window.paint_quad(fill(Bounds { origin: point(o.x + px(x - r / 2.0), o.y + px(y - r / 2.0)), size: size(px(r), px(r)) }, dot));
+                            window.paint_quad(fill(
+                                Bounds {
+                                    origin: point(o.x + px(x - r / 2.0), o.y + px(y - r / 2.0)),
+                                    size: size(px(r), px(r)),
+                                },
+                                dot,
+                            ));
                             y += step;
                         }
                         x += step;
@@ -1397,7 +1597,9 @@ impl Render for GraphCanvas {
                 let mut order: Vec<&((f32, f32), (f32, f32), bool, bool, bool)> = edges.iter().collect();
                 order.sort_by_key(|e| e.2);
                 // Data flowing into running nodes: dots moving along their edges
-                let phase = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0.0, |d| (d.as_millis() % 1000) as f32 / 1000.0);
+                let phase = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
+                    .map_or(0.0, |d| (d.as_millis() % 1000) as f32 / 1000.0);
                 let mut flowing = false;
                 for (a, b, _, _, flow) in order.iter().copied() {
                     if !*flow {
@@ -1407,14 +1609,26 @@ impl Render for GraphCanvas {
                     let step = 14.0 * z.clamp(0.7, 1.3);
                     let r = 2.0 * z.clamp(0.7, 1.3);
                     for (x, y) in flow_points(at(*a), at(*b), step, phase * step) {
-                        window.paint_quad(fill(Bounds { origin: point(px(x - r), px(y - r)), size: size(px(2.0 * r), px(2.0 * r)) }, flow_color).corner_radii(px(r)));
+                        window.paint_quad(
+                            fill(
+                                Bounds { origin: point(px(x - r), px(y - r)), size: size(px(2.0 * r), px(2.0 * r)) },
+                                flow_color,
+                            )
+                            .corner_radii(px(r)),
+                        );
                     }
                 }
                 if flowing {
                     window.request_animation_frame();
                 }
                 for (a, b, lit, dim, _) in order {
-                    let (c, width) = if *lit { (lit_line, 2.5) } else if *dim { (line.opacity(0.25), 1.5) } else { (line.opacity(0.8), 1.5) };
+                    let (c, width) = if *lit {
+                        (lit_line, 2.5)
+                    } else if *dim {
+                        (line.opacity(0.25), 1.5)
+                    } else {
+                        (line.opacity(0.8), 1.5)
+                    };
                     if let Some(p) = edge_path(at(*a), at(*b), width * z.clamp(0.7, 1.3)) {
                         window.paint_path(p, c);
                     }
@@ -1429,7 +1643,10 @@ impl Render for GraphCanvas {
                 }
                 if let Some((a, b)) = marquee {
                     let (a, b) = (at(a), at(b));
-                    let r = Bounds { origin: point(px(a.0.min(b.0)), px(a.1.min(b.1))), size: size(px((a.0 - b.0).abs()), px((a.1 - b.1).abs())) };
+                    let r = Bounds {
+                        origin: point(px(a.0.min(b.0)), px(a.1.min(b.1))),
+                        size: size(px((a.0 - b.0).abs()), px((a.1 - b.1).abs())),
+                    };
                     window.paint_quad(fill(r, sel_fill));
                     window.paint_quad(gpui_kit::outline(r, lit_line, gpui_kit::BorderStyle::Solid));
                 }
@@ -1448,10 +1665,28 @@ impl Render for GraphCanvas {
                 let shown = active.as_deref() == Some(n.id.as_str());
                 let lit = highlight.as_ref().is_some_and(|h| h.contains(&n.id));
                 let group = match &n.kind {
-                    NodeKind::Recipe { recipe, .. } => Some(recipes.get(recipe).map(|r| r.ops.iter().map(|o| type_name(&o.node).to_string()).collect()).unwrap_or_default()),
+                    NodeKind::Recipe { recipe, .. } => Some(
+                        recipes
+                            .get(recipe)
+                            .map(|r| r.ops.iter().map(|o| type_name(&o.node).to_string()).collect())
+                            .unwrap_or_default(),
+                    ),
                     _ => None,
                 };
-                self.node_card(&n.id, &n.kind, sp, self.selected.contains(&n.id), faded(&n.id), lit, shown, status.get(&n.id).cloned(), group, me.clone(), cx).into_any_element()
+                self.node_card(
+                    &n.id,
+                    &n.kind,
+                    sp,
+                    self.selected.contains(&n.id),
+                    faded(&n.id),
+                    lit,
+                    shown,
+                    status.get(&n.id).cloned(),
+                    group,
+                    me.clone(),
+                    cx,
+                )
+                .into_any_element()
             })
             .collect();
         let toolbar = self.single().cloned().and_then(|id| {
@@ -1469,7 +1704,12 @@ impl Render for GraphCanvas {
                 .justify_center()
                 .gap_1()
                 .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child("An empty canvas"))
-                .child(div().text_sm().text_color(t.muted_foreground).child("Drag a recording and operations from the right, or open a recording in Explore."))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(t.muted_foreground)
+                        .child("Drag a recording and operations from the right, or open a recording in Explore."),
+                )
         });
         let minimap = if self.show_minimap { self.minimap(&g, cx).map(IntoElement::into_any_element) } else { None };
         if self.fit_pending && self.bounds.get().size.width.as_f32() > 10.0 {
@@ -1533,7 +1773,16 @@ pub struct DragGhost(pub SharedString);
 impl Render for DragGhost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme();
-        div().px_2().py_1().rounded_md().border_1().border_color(t.primary).bg(t.background).shadow_md().text_sm().child(self.0.clone())
+        div()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(t.primary)
+            .bg(t.background)
+            .shadow_md()
+            .text_sm()
+            .child(self.0.clone())
     }
 }
 
@@ -1543,9 +1792,14 @@ mod tests {
 
     #[test]
     fn edges_run_left_to_right_with_elbows() {
-        assert_eq!(elbow_points((0.0, 0.0), (100.0, 40.0)), Some([(0.0, 0.0), (50.0, 0.0), (50.0, 40.0), (100.0, 40.0)]));
+        assert_eq!(
+            elbow_points((0.0, 0.0), (100.0, 40.0)),
+            Some([(0.0, 0.0), (50.0, 0.0), (50.0, 40.0), (100.0, 40.0)])
+        );
         assert_eq!(elbow_points((100.0, 0.0), (90.0, 40.0)), None, "behind: a curve");
-        assert!(edge_path((0.0, 0.0), (100.0, 40.0), 2.0).is_some() && edge_path((100.0, 0.0), (10.0, 40.0), 2.0).is_some());
+        assert!(
+            edge_path((0.0, 0.0), (100.0, 40.0), 2.0).is_some() && edge_path((100.0, 0.0), (10.0, 40.0), 2.0).is_some()
+        );
         // Flow: evenly spaced along the corners, shifted by the phase
         let pts = flow_points((0.0, 0.0), (100.0, 0.0), 10.0, 5.0);
         assert_eq!(pts.len(), 10);

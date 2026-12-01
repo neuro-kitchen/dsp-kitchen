@@ -56,7 +56,16 @@ pub struct SessionDoc {
 
 impl Default for SessionDoc {
     fn default() -> Self {
-        Self { dspk_session: SESSION_VERSION, graph: GraphDoc::default(), recipes: Recipes::new(), epochs: Vec::new(), placements: Vec::new(), event_sets: Vec::new(), views: Vec::new(), active_view: None }
+        Self {
+            dspk_session: SESSION_VERSION,
+            graph: GraphDoc::default(),
+            recipes: Recipes::new(),
+            epochs: Vec::new(),
+            placements: Vec::new(),
+            event_sets: Vec::new(),
+            views: Vec::new(),
+            active_view: None,
+        }
     }
 }
 
@@ -202,7 +211,15 @@ fn default_lanes() -> usize {
 
 impl Default for DisplayDoc {
     fn default() -> Self {
-        Self { show: Show::default(), gain: DEFAULT_GAIN, lanes: DEFAULT_LANES, window: None, layout: ViewLayout::Stream, epochs_window: DEFAULT_EPOCHS_WINDOW, epochs_from: EpochsFrom::Auto }
+        Self {
+            show: Show::default(),
+            gain: DEFAULT_GAIN,
+            lanes: DEFAULT_LANES,
+            window: None,
+            layout: ViewLayout::Stream,
+            epochs_window: DEFAULT_EPOCHS_WINDOW,
+            epochs_from: EpochsFrom::Auto,
+        }
     }
 }
 
@@ -245,10 +262,17 @@ impl SessionDoc {
             self.graph = GraphDoc::from_views(&self.views);
         }
         self.compile();
-        let renames: Vec<(String, String)> = self.views.iter().filter(|v| v.name == legacy_view_name(&v.recording)).map(|v| (v.id.clone(), view_name(&v.recording))).collect();
+        let renames: Vec<(String, String)> = self
+            .views
+            .iter()
+            .filter(|v| v.name == legacy_view_name(&v.recording))
+            .map(|v| (v.id.clone(), view_name(&v.recording)))
+            .collect();
         if !renames.is_empty() {
             for (id, name) in renames {
-                if let Some(crate::graph::NodeKind::View { name: old, .. }) = self.graph.nodes.iter_mut().find(|n| n.id == id).map(|n| &mut n.kind) {
+                if let Some(crate::graph::NodeKind::View { name: old, .. }) =
+                    self.graph.nodes.iter_mut().find(|n| n.id == id).map(|n| &mut n.kind)
+                {
                     *old = name;
                 }
             }
@@ -272,7 +296,8 @@ impl SessionDoc {
 
     /// Reads a document (JSON).
     pub fn load(path: &Path) -> Result<Self, SessionError> {
-        let text = std::fs::read_to_string(path).map_err(|e| SessionError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| SessionError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
         Self::from_json(&text)
     }
 
@@ -364,9 +389,18 @@ impl ViewDoc {
             edges.push((last, op.id.clone()));
             last = op.id.clone();
         }
-        nodes.insert("write".to_string(), Node::Write { path: output, format, compression: None, chunk_samples: None, parallel: None });
+        nodes.insert(
+            "write".to_string(),
+            Node::Write { path: output, format, compression: None, chunk_samples: None, parallel: None },
+        );
         edges.push((last, "write".to_string()));
-        PipelineSpec { dspk_pipeline: SPEC_VERSION, name: Some(self.name.clone()), nodes, edges, execution: Default::default() }
+        PipelineSpec {
+            dspk_pipeline: SPEC_VERSION,
+            name: Some(self.name.clone()),
+            nodes,
+            edges,
+            execution: Default::default(),
+        }
     }
 }
 
@@ -420,7 +454,15 @@ mod tests {
     use dspk_pipeline::{Band, Design, Mode, Start};
 
     fn bandpass(lo: f64, hi: f64) -> Node {
-        Node::Iir { band: Band::Bandpass, cutoff: vec![lo, hi], order: 3, design: Design::Butterworth, ripple_db: None, mode: Mode::ForwardBackward, start: Start::Rest }
+        Node::Iir {
+            band: Band::Bandpass,
+            cutoff: vec![lo, hi],
+            order: 3,
+            design: Design::Butterworth,
+            ripple_db: None,
+            mode: Mode::ForwardBackward,
+            start: Start::Rest,
+        }
     }
 
     fn doc() -> SessionDoc {

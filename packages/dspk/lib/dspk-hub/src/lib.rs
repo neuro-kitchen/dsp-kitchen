@@ -137,7 +137,9 @@ impl Hub {
 /// into the default cache ([`Hub::from_env_or_default`]), returning its local path.
 pub fn pull(id: &str) -> Result<PathBuf> {
     let catalog = Catalog::load_default()?;
-    let entry = catalog.get(id).ok_or_else(|| anyhow::anyhow!("unknown artifact id '{id}' (`dspk hub list` shows the catalog)"))?;
+    let entry = catalog
+        .get(id)
+        .ok_or_else(|| anyhow::anyhow!("unknown artifact id '{id}' (`dspk hub list` shows the catalog)"))?;
     Hub::from_env_or_default().pull(&entry.artifact(), false)
 }
 

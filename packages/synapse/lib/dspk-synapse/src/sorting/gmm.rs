@@ -10,9 +10,9 @@
 //! - Soft posterior assignment probabilities $p(z_i = k \mid \mathbf{x}_i)$ and Mahalanobis refractory/outlier gating.
 
 use cubecl::prelude::*;
+use dspk_core::compute::LaunchGeometry;
 use dspk_ops::core::{buffer, reduce};
 use dspk_ops::linalg::spd_inverse_logdet;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::{gmm_e_step_kernel, gmm_mean_sums_kernel, gmm_scatter_kernel};
 
@@ -100,12 +100,7 @@ impl Default for GmmClusterer {
 
 impl GmmClusterer {
     pub fn new(k_min: usize, k_max: usize, covariance_kind: GmmCovarianceKind) -> Self {
-        Self {
-            k_min: k_min.max(1),
-            k_max: k_max.max(k_min.max(1)),
-            covariance_kind,
-            ..Self::default()
-        }
+        Self { k_min: k_min.max(1), k_max: k_max.max(k_min.max(1)), covariance_kind, ..Self::default() }
     }
 
     /// Fits GMM for a fixed cluster count `k` (EM on `client`'s device).
@@ -577,29 +572,29 @@ mod tests {
         let targets = dspk_core::compute::ComputeTarget::for_tests();
         assert!(!targets.is_empty(), "no CubeCL runtime compiled in");
         for target in targets {
-        let res = target.run(Task(&features, n, d)).expect("runtime");
-        assert_eq!(res.num_clusters, 3, "BIC selected K={}", res.num_clusters);
+            let res = target.run(Task(&features, n, d)).expect("runtime");
+            assert_eq!(res.num_clusters, 3, "BIC selected K={}", res.num_clusters);
 
-        let l0 = res.labels[0];
-        let l1 = res.labels[n_per];
-        let l2 = res.labels[2 * n_per];
-        assert_ne!(l0, l1);
-        assert_ne!(l1, l2);
-        assert_ne!(l0, l2);
+            let l0 = res.labels[0];
+            let l1 = res.labels[n_per];
+            let l2 = res.labels[2 * n_per];
+            assert_ne!(l0, l1);
+            assert_ne!(l1, l2);
+            assert_ne!(l0, l2);
 
-        let mut correct = 0usize;
-        for i in 0..n_per {
-            if res.labels[i] == l0 {
-                correct += 1;
+            let mut correct = 0usize;
+            for i in 0..n_per {
+                if res.labels[i] == l0 {
+                    correct += 1;
+                }
+                if res.labels[n_per + i] == l1 {
+                    correct += 1;
+                }
+                if res.labels[2 * n_per + i] == l2 {
+                    correct += 1;
+                }
             }
-            if res.labels[n_per + i] == l1 {
-                correct += 1;
-            }
-            if res.labels[2 * n_per + i] == l2 {
-                correct += 1;
-            }
-        }
-        assert!(correct as f32 / (n as f32) > 0.98);
+            assert!(correct as f32 / (n as f32) > 0.98);
         }
     }
 }

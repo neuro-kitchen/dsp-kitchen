@@ -22,7 +22,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::info::RecordingInfo;
-use super::source::{check_read, check_read_stored, RecordingSource};
+use super::source::{RecordingSource, check_read, check_read_stored};
 use crate::error::{DspError, DspResult};
 
 /// Default of [`ChannelMap::base`]: channel numbers start at 0.
@@ -84,7 +84,13 @@ impl ChannelMap {
                 return bad(format!("pair {} → {} is below base {}", p.from, p.to, self.base));
             };
             if to >= n {
-                return bad(format!("output {} is past the last output ({} pairs give outputs {}..{})", p.to, n, self.base, self.base + n - 1));
+                return bad(format!(
+                    "output {} is past the last output ({} pairs give outputs {}..{})",
+                    p.to,
+                    n,
+                    self.base,
+                    self.base + n - 1
+                ));
             }
             if order[to] != usize::MAX {
                 return bad(format!("output {} is given twice", p.to));
@@ -101,7 +107,10 @@ impl ChannelMap {
     pub fn resolve(&self, channels: usize) -> DspResult<Vec<usize>> {
         let order = self.order()?;
         if let Some(&c) = order.iter().find(|&&c| c >= channels) {
-            return Err(DspError::InvalidConfig(format!("channel map: input {} does not exist (the recording has {channels} channels)", c + self.base)));
+            return Err(DspError::InvalidConfig(format!(
+                "channel map: input {} does not exist (the recording has {channels} channels)",
+                c + self.base
+            )));
         }
         Ok(order)
     }
@@ -126,7 +135,11 @@ impl ChannelMap {
         let mut pairs = Vec::with_capacity(second.len());
         for (to, &mid) in second.iter().enumerate() {
             let Some(&from) = first.get(mid) else {
-                return Err(DspError::InvalidConfig(format!("channel map: input {} does not exist (the map before gives {} channels)", mid + next.base, first.len())));
+                return Err(DspError::InvalidConfig(format!(
+                    "channel map: input {} does not exist (the map before gives {} channels)",
+                    mid + next.base,
+                    first.len()
+                )));
             };
             pairs.push(ChannelPair { from, to, name: second_names[to].clone().or_else(|| first_names[mid].clone()) });
         }

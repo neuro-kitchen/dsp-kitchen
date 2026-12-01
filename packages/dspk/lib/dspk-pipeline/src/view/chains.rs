@@ -20,18 +20,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use dspk_core::RecordingSource;
-use dspk_ops::spatial::SpatialWhitening;
 use dspk_ops::PipelineStage;
+use dspk_ops::spatial::SpatialWhitening;
 #[cfg(not(target_family = "wasm"))]
-use dspk_view::{PyramidIdentity, FILE_BASE};
+use dspk_view::{FILE_BASE, PyramidIdentity};
 use dspk_view::{Pyramid, SignalBackend, View};
 use sha2::{Digest, Sha256};
 
-use super::budget::{next_id, DeviceBudget};
+use super::budget::{DeviceBudget, next_id};
 use super::cached::CachedSource;
 #[cfg(not(target_family = "wasm"))]
 use super::preview::SUMMARY_BUCKET;
-use super::preview::{view_plan, InputCache, ViewPlan};
+use super::preview::{InputCache, ViewPlan, view_plan};
 use super::processed::ProcessedSignal;
 use crate::WhitenFit;
 
@@ -65,7 +65,8 @@ impl FitJob {
     /// Fits the whitening on the default compute target (reads the recording: seconds).
     pub fn run(&self) -> Result<SpatialWhitening, String> {
         let target = dspk_core::ComputeTarget::from_env().map_err(|e| e.to_string())?;
-        crate::fit_whitening(target, self.source.as_ref(), &self.group, &self.before, &self.fit).map_err(|e| e.to_string())
+        crate::fit_whitening(target, self.source.as_ref(), &self.group, &self.before, &self.fit)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -151,7 +152,13 @@ impl ProcessedChains {
     /// answers what the chain does not process), `source_key` naming the source among a
     /// recording's. Always executes as one flat [`PipelineWorkspace`] (constant GPU memory
     /// regardless of op count); a whitening not fitted yet is a [`Made::NeedsFit`].
-    pub fn signal(&self, raw: Arc<dyn SignalBackend>, source: Arc<dyn RecordingSource>, source_key: &str, plan: &ViewPlan) -> Result<Made, String> {
+    pub fn signal(
+        &self,
+        raw: Arc<dyn SignalBackend>,
+        source: Arc<dyn RecordingSource>,
+        source_key: &str,
+        plan: &ViewPlan,
+    ) -> Result<Made, String> {
         self.signal_editing(raw, source, source_key, plan, None)
     }
 
@@ -179,7 +186,15 @@ impl ProcessedChains {
         {
             return Ok(Made::Ready(signal));
         }
-        let built = self.build_flat(raw, source.clone(), source_key, plan.group.clone(), stages, &key, recording_path.map(|p| (p, drv_id)))?;
+        let built = self.build_flat(
+            raw,
+            source.clone(),
+            source_key,
+            plan.group.clone(),
+            stages,
+            &key,
+            recording_path.map(|p| (p, drv_id)),
+        )?;
         lock(&self.by_drv).insert(drv_id.to_string(), (key, built.clone()));
         Ok(Made::Ready(built))
     }
@@ -191,7 +206,14 @@ impl ProcessedChains {
 
     /// [`Self::signal`], keeping the chain up to op `editing` (when `0 < k < stages.len()`) as a
     /// reusable 1-level GPU prefix so parameter drags re-run only steps `k..` on the device.
-    pub fn signal_editing(&self, raw: Arc<dyn SignalBackend>, source: Arc<dyn RecordingSource>, source_key: &str, plan: &ViewPlan, editing: Option<usize>) -> Result<Made, String> {
+    pub fn signal_editing(
+        &self,
+        raw: Arc<dyn SignalBackend>,
+        source: Arc<dyn RecordingSource>,
+        source_key: &str,
+        plan: &ViewPlan,
+        editing: Option<usize>,
+    ) -> Result<Made, String> {
         let (key, stages) = match self.resolve_stages(&source, source_key, plan) {
             Ok(v) => v,
             Err(job) => return Ok(Made::NeedsFit(job)),
@@ -215,8 +237,15 @@ impl ProcessedChains {
                 None => {
                     let cached = self.cached_source(source.clone(), source_key);
                     let p = Arc::new(
-                        ProcessedSignal::with_budget(raw, cached, plan.group.clone(), stages[..k].to_vec(), self.inputs.clone(), self.budget.clone())
-                            .map_err(|e| e.to_string())?,
+                        ProcessedSignal::with_budget(
+                            raw,
+                            cached,
+                            plan.group.clone(),
+                            stages[..k].to_vec(),
+                            self.inputs.clone(),
+                            self.budget.clone(),
+                        )
+                        .map_err(|e| e.to_string())?,
                     );
                     self.keep_made(prefix_key, p.clone());
                     p
@@ -241,7 +270,12 @@ impl ProcessedChains {
         made.push((key, signal));
     }
 
-    fn resolve_stages(&self, source: &Arc<dyn RecordingSource>, source_key: &str, plan: &ViewPlan) -> Result<(Vec<String>, Vec<PipelineStage>), FitJob> {
+    fn resolve_stages(
+        &self,
+        source: &Arc<dyn RecordingSource>,
+        source_key: &str,
+        plan: &ViewPlan,
+    ) -> Result<(Vec<String>, Vec<PipelineStage>), FitJob> {
         let group = plan.group.clone();
         let mut stages: Vec<PipelineStage> = plan.steps.iter().map(|(_, st)| st.clone()).collect();
         let mut key = vec![format!("{source_key}|{group:?}")];
@@ -250,7 +284,15 @@ impl ProcessedChains {
             let up_to = key[..at + 2].join("\n");
             match lock(&self.fitted).get(&up_to) {
                 Some(w) => stages[*at] = PipelineStage::SpatialWhitening(w.clone()),
-                None => return Err(FitJob { key: up_to, source: source.clone(), group, before: stages[..*at].to_vec(), fit: *fit }),
+                None => {
+                    return Err(FitJob {
+                        key: up_to,
+                        source: source.clone(),
+                        group,
+                        before: stages[..*at].to_vec(),
+                        fit: *fit,
+                    });
+                }
             }
         }
         Ok((key, stages))
@@ -275,7 +317,14 @@ impl ProcessedChains {
         Ok(built)
     }
 
-    fn attach_pyramid(&self, built: &ProcessedSignal, source: &Arc<dyn RecordingSource>, source_key: &str, key: &[String], drv_file: Option<(&Path, &str)>) {
+    fn attach_pyramid(
+        &self,
+        built: &ProcessedSignal,
+        source: &Arc<dyn RecordingSource>,
+        source_key: &str,
+        key: &[String],
+        drv_file: Option<(&Path, &str)>,
+    ) {
         // Attach a resumable mmapped pyramid (for named derived chains on disk, at `FILE_BASE`) or
         // an in-memory pyramid (for anonymous / wasm / synthetic chains)
         let info = source.info();
@@ -292,11 +341,15 @@ impl ProcessedChains {
                     Ok(p) => Some(Arc::new(p)),
                     Err(e) => {
                         tracing::warn!("derived pyramid for {drv_id}: {e}; using in-memory pyramid");
-                        Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new)
+                        Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET)
+                            .ok()
+                            .map(Arc::new)
                     }
                 }
             }
-            None => Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new),
+            None => {
+                Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new)
+            }
         };
         #[cfg(target_family = "wasm")]
         let pyramid: Option<Arc<Pyramid>> = {
@@ -316,7 +369,8 @@ impl ProcessedChains {
         if let Some((_, _, c)) = cached.iter().find(|(k, p, _)| k == source_key && *p == ptr) {
             return c.clone();
         }
-        let c: Arc<dyn RecordingSource> = Arc::new(CachedSource::new(source, format!("chains:{}:raw:{source_key}:{ptr}", self.id)));
+        let c: Arc<dyn RecordingSource> =
+            Arc::new(CachedSource::new(source, format!("chains:{}:raw:{source_key}:{ptr}", self.id)));
         cached.retain(|(k, _, _)| k != source_key);
         cached.push((source_key.to_string(), ptr, c.clone()));
         c
@@ -330,9 +384,19 @@ impl ProcessedChains {
     /// The signal of `ops` (pipeline nodes as JSON, in order) over `channels` (none = all) of
     /// `source`: what `dspk serve` and a browser's engine make for a view a page asks for. A
     /// whitening is fitted now (seconds), except in a browser, which cannot wait for its GPU.
-    pub fn make(&self, raw: Arc<dyn SignalBackend>, source: Arc<dyn RecordingSource>, channels: &[usize], ops: &[String]) -> Result<Arc<ProcessedSignal>, String> {
-        let nodes: Vec<crate::Node> = ops.iter().map(|op| serde_json::from_str(op).map_err(|e| format!("an op that is not a pipeline node: {e}"))).collect::<Result<_, _>>()?;
-        let group: Vec<usize> = if channels.is_empty() { (0..source.info().channel_count()).collect() } else { channels.to_vec() };
+    pub fn make(
+        &self,
+        raw: Arc<dyn SignalBackend>,
+        source: Arc<dyn RecordingSource>,
+        channels: &[usize],
+        ops: &[String],
+    ) -> Result<Arc<ProcessedSignal>, String> {
+        let nodes: Vec<crate::Node> = ops
+            .iter()
+            .map(|op| serde_json::from_str(op).map_err(|e| format!("an op that is not a pipeline node: {e}")))
+            .collect::<Result<_, _>>()?;
+        let group: Vec<usize> =
+            if channels.is_empty() { (0..source.info().channel_count()).collect() } else { channels.to_vec() };
         let plan = view_plan(&nodes.iter().collect::<Vec<_>>(), group, &self.base_dir)?;
         let source_key = {
             let n = source.info().name.as_str();
@@ -342,18 +406,25 @@ impl ProcessedChains {
             let mut key = vec![format!("{source_key}|{:?}", plan.group)];
             key.extend(plan.steps.iter().map(|(k, _)| k.clone()));
             let sig = chain_signature(&key);
-            format!("{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}", sig[0], sig[1], sig[2], sig[3], sig[4], sig[5], sig[6], sig[7])
+            format!(
+                "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+                sig[0], sig[1], sig[2], sig[3], sig[4], sig[5], sig[6], sig[7]
+            )
         });
         let signal = loop {
             let made = match (&self.recording_path, &drv_id) {
-                (Some(rec), Some(id)) => self.signal_for_drv(id, Some(rec.as_path()), raw.clone(), source.clone(), source_key, &plan)?,
+                (Some(rec), Some(id)) => {
+                    self.signal_for_drv(id, Some(rec.as_path()), raw.clone(), source.clone(), source_key, &plan)?
+                }
                 _ => self.signal(raw.clone(), source.clone(), source_key, &plan)?,
             };
             match made {
                 Made::Ready(signal) => break signal,
                 Made::NeedsFit(job) => {
                     if cfg!(target_family = "wasm") {
-                        return Err("whitening is fitted on a server or in the desktop app, not in a browser yet".into());
+                        return Err(
+                            "whitening is fitted on a server or in the desktop app, not in a browser yet".into()
+                        );
                     }
                     let fitted = job.run()?;
                     self.put_fit(job.key, fitted);

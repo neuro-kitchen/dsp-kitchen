@@ -2,7 +2,9 @@
 //! references, whitening and surface Laplacian.
 
 use crate::ops::device::DeviceInput;
-use dspk_ops::spatial::{execute_common_median, execute_direct_car, SpatialWhitening, SurfaceLaplacian, DEFAULT_WHITENING_EPSILON};
+use dspk_ops::spatial::{
+    DEFAULT_WHITENING_EPSILON, SpatialWhitening, SurfaceLaplacian, execute_common_median, execute_direct_car,
+};
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -62,7 +64,10 @@ impl Whitening {
         let values: Vec<f32> = data.host_f32();
         let target = runtime::target(runtime)?;
         let model = py
-            .detach(move || runtime::open_client(target).map(|c| SpatialWhitening::fit_zca::<f32>(&c, &values, channels, samples, epsilon)))
+            .detach(move || {
+                runtime::open_client(target)
+                    .map(|c| SpatialWhitening::fit_zca::<f32>(&c, &values, channels, samples, epsilon))
+            })
             .map_err(PyRuntimeError::new_err)?;
         Ok(Self { model })
     }
@@ -71,7 +76,14 @@ impl Whitening {
     /// as Kilosort4.
     #[staticmethod]
     #[pyo3(signature = (data, positions, k, *, epsilon, runtime))]
-    fn fit_local_knn(py: Python<'_>, data: DeviceInput, positions: PyReadonlyArray2<'_, f32>, k: usize, epsilon: f32, runtime: Option<&str>) -> PyResult<Self> {
+    fn fit_local_knn(
+        py: Python<'_>,
+        data: DeviceInput,
+        positions: PyReadonlyArray2<'_, f32>,
+        k: usize,
+        epsilon: f32,
+        runtime: Option<&str>,
+    ) -> PyResult<Self> {
         let (channels, samples) = data.dim();
         let positions = positions_of(&positions, channels)?;
         if k == 0 || k > channels {
@@ -81,7 +93,9 @@ impl Whitening {
         let target = runtime::target(runtime)?;
         let model = py
             .detach(move || {
-                runtime::open_client(target).map(|c| SpatialWhitening::fit_local_knn::<f32>(&c, &values, channels, samples, &positions, k, epsilon))
+                runtime::open_client(target).map(|c| {
+                    SpatialWhitening::fit_local_knn::<f32>(&c, &values, channels, samples, &positions, k, epsilon)
+                })
             })
             .map_err(PyRuntimeError::new_err)?;
         Ok(Self { model })
@@ -100,7 +114,12 @@ impl Whitening {
 
     /// `matrix @ data` on the device.
     #[pyo3(signature = (data, *, runtime))]
-    fn apply<'py>(&self, py: Python<'py>, data: DeviceInput, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    fn apply<'py>(
+        &self,
+        py: Python<'py>,
+        data: DeviceInput,
+        runtime: Option<&str>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         check_channels(&data, self.model.num_channels)?;
         let model = self.model.clone();
         device::run(py, data, runtime, move |client, input, output, channels, samples| {
@@ -145,7 +164,12 @@ impl Laplacian {
 
     /// `matrix @ data` on the device.
     #[pyo3(signature = (data, *, runtime))]
-    fn apply<'py>(&self, py: Python<'py>, data: DeviceInput, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    fn apply<'py>(
+        &self,
+        py: Python<'py>,
+        data: DeviceInput,
+        runtime: Option<&str>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         check_channels(&data, self.model.num_channels)?;
         let model = self.model.clone();
         device::run(py, data, runtime, move |client, input, output, channels, samples| {
@@ -175,4 +199,9 @@ fn square_array<'py>(py: Python<'py>, values: &[f32], n: usize) -> Bound<'py, Py
     numpy::ndarray::Array2::from_shape_vec((n, n), values.to_vec()).expect("n × n").into_pyarray(py)
 }
 
-pyo3_stub_gen::module_variable!("dspk._native.ops.spatial", "DEFAULT_WHITENING_EPSILON", f32, DEFAULT_WHITENING_EPSILON);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.ops.spatial",
+    "DEFAULT_WHITENING_EPSILON",
+    f32,
+    DEFAULT_WHITENING_EPSILON
+);

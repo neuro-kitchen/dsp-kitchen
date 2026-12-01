@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
 use super::rational::RationalTime;
 use crate::error::{DspError, DspResult};
+use serde::{Deserialize, Serialize};
 
 /// A continuous interval of time between start and end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

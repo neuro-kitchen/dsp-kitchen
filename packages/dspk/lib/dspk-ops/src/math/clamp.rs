@@ -6,14 +6,7 @@ use super::kernels::clamp_samples_kernel;
 use crate::core::DspFloat;
 
 /// `output = clamp(input, min, max)` over `len` values (any shape: element-wise).
-pub fn execute_clamp<F: DspFloat>(
-    client: &Client,
-    input: &Handle,
-    output: &Handle,
-    len: usize,
-    min: F,
-    max: F,
-) {
+pub fn execute_clamp<F: DspFloat>(client: &Client, input: &Handle, output: &Handle, len: usize, min: F, max: F) {
     let geom = LaunchGeometry::elementwise(client, len);
     unsafe {
         clamp_samples_kernel::launch::<F>(

@@ -8,7 +8,7 @@ use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::{column_kernel, count_crossings_kernel, stretch_extrema_kernel, write_crossings_kernel};
 use super::{CrossingEvent, CrossingOptions, CrossingTracker};
-use crate::core::{buffer, cast, cast_f32, to_f64, DspFloat};
+use crate::core::{DspFloat, buffer, cast, cast_f32, to_f64};
 use crate::error::OpsResult;
 use crate::peaks::kernels::scan_candidate_counts_kernel;
 
@@ -21,7 +21,14 @@ impl CrossingTracker {
     /// sample `origin` of the run, and `scan` the local samples this window owns. Only the
     /// crossings, one extremum per stretch between them, and the window's last column are
     /// downloaded.
-    pub fn push_device_window<F: DspFloat>(&mut self, client: &Client, trace: &Handle, samples: usize, scan: Range<usize>, origin: u64) {
+    pub fn push_device_window<F: DspFloat>(
+        &mut self,
+        client: &Client,
+        trace: &Handle,
+        samples: usize,
+        scan: Range<usize>,
+        origin: u64,
+    ) {
         let channels = self.channels();
         let scan = scan.start..scan.end.min(samples);
         if channels == 0 || scan.is_empty() {
@@ -45,11 +52,20 @@ impl CrossingTracker {
                 (scan.end - 1) as u32,
             );
         }
-        self.prev = buffer::download_prefix::<F>(client, last, channels).into_iter().map(|v| to_f64(v) as f32).collect();
+        self.prev =
+            buffer::download_prefix::<F>(client, last, channels).into_iter().map(|v| to_f64(v) as f32).collect();
     }
 
     /// One side's crossings and stretch extrema of a window (see [`Self::push_device_window`]).
-    fn push_side<F: DspFloat>(&mut self, side: usize, client: &Client, trace: &Handle, samples: usize, scan: Range<usize>, origin: u64) {
+    fn push_side<F: DspFloat>(
+        &mut self,
+        side: usize,
+        client: &Client,
+        trace: &Handle,
+        samples: usize,
+        scan: Range<usize>,
+        origin: u64,
+    ) {
         let channels = self.channels();
         let sign: F = cast(self.sides[side].sign as f64);
         let levels = buffer::upload(client, &cast_f32::<F>(&self.sides[side].levels));
@@ -128,12 +144,16 @@ impl CrossingTracker {
                     sign,
                 );
             }
-            (buffer::download_prefix::<u32>(client, indices, total), buffer::download_prefix::<u32>(client, kinds, total))
+            (
+                buffer::download_prefix::<u32>(client, indices, total),
+                buffer::download_prefix::<u32>(client, kinds, total),
+            )
         };
 
         // The stretches: before each channel's first crossing, then after each crossing
         let stretches = total + channels;
-        let (mut s_ch, mut s_start, mut s_end) = (Vec::with_capacity(stretches), Vec::with_capacity(stretches), Vec::with_capacity(stretches));
+        let (mut s_ch, mut s_start, mut s_end) =
+            (Vec::with_capacity(stretches), Vec::with_capacity(stretches), Vec::with_capacity(stretches));
         for ch in 0..channels {
             let mut start = scan.start as u32;
             for &t in &indices[bases[ch]..bases[ch + 1]] {
@@ -166,7 +186,8 @@ impl CrossingTracker {
                 sign,
             );
         }
-        let values: Vec<f32> = buffer::download_prefix::<F>(client, values, stretches).into_iter().map(|v| to_f64(v) as f32).collect();
+        let values: Vec<f32> =
+            buffer::download_prefix::<F>(client, values, stretches).into_iter().map(|v| to_f64(v) as f32).collect();
         let at = buffer::download_prefix::<u32>(client, at, stretches);
 
         let mut crossings = Vec::new();
@@ -185,7 +206,13 @@ impl CrossingTracker {
 }
 
 /// Threshold-crossing events of every channel of the `[channels, samples]` device buffer `trace` (see the module docs).
-pub fn detect_crossings_on_device<F: DspFloat>(client: &Client, trace: &Handle, channels: usize, samples: usize, options: &CrossingOptions) -> OpsResult<Vec<CrossingEvent>> {
+pub fn detect_crossings_on_device<F: DspFloat>(
+    client: &Client,
+    trace: &Handle,
+    channels: usize,
+    samples: usize,
+    options: &CrossingOptions,
+) -> OpsResult<Vec<CrossingEvent>> {
     let mut tracker = CrossingTracker::new(channels, options)?;
     tracker.push_device_window::<F>(client, trace, samples, 0..samples, 0);
     Ok(tracker.finish())
@@ -194,7 +221,7 @@ pub fn detect_crossings_on_device<F: DspFloat>(client: &Client, trace: &Handle, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crossings::{detect_crossings, Direction};
+    use crate::crossings::{Direction, detect_crossings};
 
     /// A noisy envelope with bursts on 3 channels, more samples than one block.
     fn envelope(channels: usize, samples: usize) -> Vec<f32> {
@@ -215,7 +242,8 @@ mod tests {
         let (channels, samples) = (3usize, 5000usize);
         let x = envelope(channels, samples);
         // Both: bursts up on even samples' stretches and down on odd ones (every 700 samples)
-        let mixed: Vec<f32> = x.iter().enumerate().map(|(i, v)| if (i % samples) / 700 % 2 == 0 { *v } else { -v }).collect();
+        let mixed: Vec<f32> =
+            x.iter().enumerate().map(|(i, v)| if (i % samples) / 700 % 2 == 0 { *v } else { -v }).collect();
         for direction in [Direction::Rising, Direction::Falling, Direction::Both] {
             let (s, data): (f32, Vec<f32>) = match direction {
                 Direction::Rising => (1.0, x.clone()),
@@ -229,7 +257,11 @@ mod tests {
             o.min_duration_samples = 50;
             let host = detect_crossings(&data, channels, samples, &o).unwrap();
             assert!(host.len() > 6, "{direction:?}: {}", host.len());
-            assert_eq!(detect_crossings_on_device::<f32>(client, &trace, channels, samples, &o).unwrap(), host, "{direction:?}");
+            assert_eq!(
+                detect_crossings_on_device::<f32>(client, &trace, channels, samples, &o).unwrap(),
+                host,
+                "{direction:?}"
+            );
             // Windows of 1500 samples (with a 10-sample left halo, as pipeline windows have)
             let mut t = CrossingTracker::new(channels, &o).unwrap();
             let mut start = 0;
@@ -237,7 +269,8 @@ mod tests {
                 let read = start.saturating_sub(10);
                 let end = (start + 1500).min(samples);
                 let n = end - read;
-                let rows: Vec<f32> = (0..channels).flat_map(|c| data[c * samples + read..c * samples + end].to_vec()).collect();
+                let rows: Vec<f32> =
+                    (0..channels).flat_map(|c| data[c * samples + read..c * samples + end].to_vec()).collect();
                 let w = buffer::upload(client, &rows);
                 t.push_device_window::<f32>(client, &w, n, start - read..n, read as u64);
                 start = end;

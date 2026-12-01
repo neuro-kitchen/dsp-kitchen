@@ -1,8 +1,8 @@
 //! Configuration and dynamic halo computation for out-of-core streaming detection.
 
+use dspk_core::{DspError, DspResult};
 use dspk_ops::peaks::DistanceRule;
 use dspk_ops::pipeline::Pipeline;
-use dspk_core::{DspError, DspResult};
 
 use crate::detection::SpikePolarity;
 
@@ -128,7 +128,9 @@ impl StreamingDetectionConfig {
     /// spread evenly across `0..total_samples` (fewer / shorter for short recordings).
     pub fn calibration_chunks(&self, sample_rate: f64, total_samples: u64) -> Vec<std::ops::Range<u64>> {
         let k = self.calibration_chunks.max(1) as u64;
-        let total_len = ((self.calibration_duration_sec.max(MIN_CALIBRATION_SEC) * sample_rate.max(MIN_SAMPLE_RATE_HZ)).round() as u64).max(k);
+        let total_len = ((self.calibration_duration_sec.max(MIN_CALIBRATION_SEC) * sample_rate.max(MIN_SAMPLE_RATE_HZ))
+            .round() as u64)
+            .max(k);
         let len = (total_len / k).min(total_samples);
         if len == 0 {
             return Vec::new();
@@ -155,9 +157,8 @@ impl StreamingDetectionConfig {
     ///
     /// [`DspError::InvalidConfig`] when a filter stage's design is invalid at `sample_rate`.
     pub fn compute_halos(&self, sample_rate: f64, pipeline: &Pipeline) -> DspResult<(u64, u64)> {
-        let (settle_left, settle_right) = pipeline
-            .settling(sample_rate)
-            .map_err(|e| DspError::InvalidConfig(e.to_string()))?;
+        let (settle_left, settle_right) =
+            pipeline.settling(sample_rate).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
         let pre = self.pre_samples(sample_rate);
         let post = self.post_samples(sample_rate);
         let refrac = self.refractory_samples(sample_rate);

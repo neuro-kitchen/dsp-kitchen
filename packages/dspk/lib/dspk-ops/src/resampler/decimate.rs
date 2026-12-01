@@ -4,12 +4,12 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
-use super::design::{firwin, FirWindow};
+use super::design::{FirWindow, firwin};
 use super::kernels::downsample_kernel;
-use super::poly::{execute_resample_poly, ResampleFilter, RESAMPLE_POLY_DEFAULT_EDGE};
-use crate::core::{buffer, DspFloat};
+use super::poly::{RESAMPLE_POLY_DEFAULT_EDGE, ResampleFilter, execute_resample_poly};
+use crate::core::{DspFloat, buffer};
 use crate::filter::iir::DeviceFilter;
-use crate::filter::{FilterBand, OpsError, FilterMode, FilterSpec};
+use crate::filter::{FilterBand, FilterMode, FilterSpec, OpsError};
 
 /// Anti-aliasing cutoff as a fraction of the new Nyquist frequency (`decimate`'s IIR design).
 pub const DECIMATE_IIR_CUTOFF: f64 = 0.8;
@@ -93,7 +93,17 @@ pub fn execute_decimate<F: DspFloat>(
         DecimateFilter::Fir { taps_per_factor } => {
             let taps = firwin(taps_per_factor * q + 1, 1.0 / q as f64, FirWindow::Hamming);
             let filter = ResampleFilter::Taps(taps);
-            Ok(execute_resample_poly::<F>(client, input, output, channels, samples, 1, q, &filter, RESAMPLE_POLY_DEFAULT_EDGE))
+            Ok(execute_resample_poly::<F>(
+                client,
+                input,
+                output,
+                channels,
+                samples,
+                1,
+                q,
+                &filter,
+                RESAMPLE_POLY_DEFAULT_EDGE,
+            ))
         }
     }
 }
@@ -104,7 +114,8 @@ mod tests {
 
     fn iir_matches_host(client: &Client) {
         let (samples, q) = (5_000usize, 4usize);
-        let x: Vec<f64> = (0..samples).map(|i| (i as f64 * 0.01).sin() * 50.0 + (i as f64 * 1.9).sin() * 5.0 - 20.0).collect();
+        let x: Vec<f64> =
+            (0..samples).map(|i| (i as f64 * 0.01).sin() * 50.0 + (i as f64 * 1.9).sin() * 5.0 - 20.0).collect();
         let input = buffer::upload(client, &x.iter().map(|v| *v as f32).collect::<Vec<_>>());
         let out_len = decimate_len(samples, q);
         let output = buffer::empty::<f32>(client, out_len);
@@ -112,8 +123,15 @@ mod tests {
         let got = buffer::download::<f32>(client, output);
 
         let DecimateFilter::Iir { order, ripple_db } = DECIMATE_DEFAULT else { unreachable!() };
-        let sos = crate::filter::design::chebyshev1_sos(order, ripple_db, FilterBand::Lowpass(DECIMATE_IIR_CUTOFF / q as f64), 2.0).unwrap();
-        let filtered = sos.filtfilt(&x, sos.settling_samples(crate::filter::design::DEFAULT_SETTLING_TOLERANCE).min(samples - 1));
+        let sos = crate::filter::design::chebyshev1_sos(
+            order,
+            ripple_db,
+            FilterBand::Lowpass(DECIMATE_IIR_CUTOFF / q as f64),
+            2.0,
+        )
+        .unwrap();
+        let filtered =
+            sos.filtfilt(&x, sos.settling_samples(crate::filter::design::DEFAULT_SETTLING_TOLERANCE).min(samples - 1));
         for (m, g) in got.iter().enumerate() {
             let w = filtered[m * q];
             assert!((*g as f64 - w).abs() < 2e-3 * 70.0, "{} sample {m}: {g} vs {w}", client.name());

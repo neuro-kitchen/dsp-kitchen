@@ -21,8 +21,5 @@ pub fn notch_sos(freq_hz: f64, q: f64, sample_rate: f64) -> Result<Sos, OpsError
     let beta = (bw / 2.0).tan();
     let gain = 1.0 / (1.0 + beta);
     let c = w0.cos();
-    Ok(Sos::new(vec![Section {
-        b: [gain, -2.0 * gain * c, gain],
-        a: [1.0, -2.0 * gain * c, 2.0 * gain - 1.0],
-    }]))
+    Ok(Sos::new(vec![Section { b: [gain, -2.0 * gain * c, gain], a: [1.0, -2.0 * gain * c, 2.0 * gain - 1.0] }]))
 }

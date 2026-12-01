@@ -21,7 +21,12 @@ pub struct Candidate {
 
 /// Which candidates survive (module docs). `cands` must be sorted by sample; `neighbours(a, b)`:
 /// whether rows `a` and `b` compete.
-pub fn locally_exclusive(cands: &[Candidate], sweep: u64, neighbours: impl Fn(u32, u32) -> bool, use_tiebreak: bool) -> Vec<bool> {
+pub fn locally_exclusive(
+    cands: &[Candidate],
+    sweep: u64,
+    neighbours: impl Fn(u32, u32) -> bool,
+    use_tiebreak: bool,
+) -> Vec<bool> {
     debug_assert!(cands.windows(2).all(|w| w[0].sample <= w[1].sample), "candidates sorted by sample");
     let n = cands.len();
     let mut keep = vec![true; n];
@@ -117,7 +122,12 @@ mod tests {
         for s in 1..n - 1 {
             for c in 0..m {
                 if (at(s, c) as f64) <= -thr[c] && at(s, c) < at(s - 1, c) && at(s, c) <= at(s + 1, c) {
-                    cands.push(Candidate { sample: s as u64, row: c as u32, score: (at(s, c) as f64).abs() / thr[c], tiebreak: 0 });
+                    cands.push(Candidate {
+                        sample: s as u64,
+                        row: c as u32,
+                        score: (at(s, c) as f64).abs() / thr[c],
+                        tiebreak: 0,
+                    });
                 }
             }
         }

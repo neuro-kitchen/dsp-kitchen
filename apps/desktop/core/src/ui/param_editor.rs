@@ -10,7 +10,7 @@ use dspk_pipeline::Node;
 use gpui_kit::{App, Context, Window};
 use kitchen_ui::Params;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub use kitchen_ui::param_editor::{label_of, trim_number};
 
@@ -39,7 +39,8 @@ impl Params for NodeParams {
         if field != "band" {
             return;
         }
-        let cut: Vec<f64> = value["cutoff"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+        let cut: Vec<f64> =
+            value["cutoff"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
         let (lo, hi) = (cut.first().copied().unwrap_or(300.0), cut.last().copied().unwrap_or(6000.0));
         value["cutoff"] = match choice {
             "lowpass" => json!([hi]),

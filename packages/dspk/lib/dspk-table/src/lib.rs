@@ -57,13 +57,20 @@ pub struct Only<'a> {
 ///
 /// `index` is the caller's own row key (e.g. a unit's position in its sorting), so the result
 /// indexes the caller's records, not this frame.
-pub fn order(table: &DataFrame, index: &str, by: &str, descending: bool, only: Option<Only<'_>>) -> TableResult<Vec<usize>> {
+pub fn order(
+    table: &DataFrame,
+    index: &str,
+    by: &str,
+    descending: bool,
+    only: Option<Only<'_>>,
+) -> TableResult<Vec<usize>> {
     let mut table = table.clone();
     if let Some(only) = only {
         let mask = table.column(only.column)?.str()?.equal(only.value);
         table = table.filter(&mask)?;
     }
-    let sorted = table.sort([by], SortMultipleOptions::default().with_order_descending(descending).with_nulls_last(true))?;
+    let sorted =
+        table.sort([by], SortMultipleOptions::default().with_order_descending(descending).with_nulls_last(true))?;
     Ok(sorted.column(index)?.u32()?.into_no_null_iter().map(|i| i as usize).collect())
 }
 

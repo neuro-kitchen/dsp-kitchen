@@ -22,12 +22,12 @@
 pub mod kernels;
 
 use cubecl::prelude::*;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, MatrixView};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::linalg::{MatrixView, matmul};
 
-use super::clustering::SpikeClusters;
 use self::kernels::learned::{pair_similarity_kernel, prototype_match_kernel};
+use super::clustering::SpikeClusters;
 use super::matching::lagged_pc_products;
 use super::templates::UniversalTemplates;
 
@@ -99,7 +99,15 @@ fn shift_template(a: &mut [f32], lag: isize, wpca: &[f32], np: usize, nt: usize)
 
 /// Every pair's best lagged inner product (`[units, units]`; the diagonal: squared norms), on the
 /// device. Crosses the bus: the templates up, the `units²` maxima down.
-pub(crate) fn pair_similarities(client: &Client, features: &[f32], units: usize, channels: usize, np: usize, wtw: &[f32], lags: usize) -> Vec<f32> {
+pub(crate) fn pair_similarities(
+    client: &Client,
+    features: &[f32],
+    units: usize,
+    channels: usize,
+    np: usize,
+    wtw: &[f32],
+    lags: usize,
+) -> Vec<f32> {
     // X[(u·np + p), ch]
     let rows = units * np;
     let mut x = vec![0.0f32; rows * channels];
@@ -134,8 +142,14 @@ pub(crate) fn pair_similarities(client: &Client, features: &[f32], units: usize,
 }
 
 /// Aligned, merged templates of the units of `clusters` (module docs).
-pub fn learned_templates(client: &Client, clusters: &SpikeClusters, universal: &UniversalTemplates, opts: &TemplateMergeOptions) -> LearnedTemplates {
-    let (units, channels, np, nt, k) = (clusters.n_units, clusters.channels, clusters.n_pcs, universal.nt, universal.n_templates);
+pub fn learned_templates(
+    client: &Client,
+    clusters: &SpikeClusters,
+    universal: &UniversalTemplates,
+    opts: &TemplateMergeOptions,
+) -> LearnedTemplates {
+    let (units, channels, np, nt, k) =
+        (clusters.n_units, clusters.channels, clusters.n_pcs, universal.nt, universal.n_templates);
     let lags = 2 * nt - 1;
     let mut counts = vec![0usize; units];
     clusters.labels.iter().for_each(|&u| counts[u as usize] += 1);
@@ -178,7 +192,8 @@ pub fn learned_templates(client: &Client, clusters: &SpikeClusters, universal: &
     let mut merged = 0;
     loop {
         let n = alive.len();
-        let packed: Vec<f32> = alive.iter().flat_map(|&u| features[u * channels * np..(u + 1) * channels * np].iter().copied()).collect();
+        let packed: Vec<f32> =
+            alive.iter().flat_map(|&u| features[u * channels * np..(u + 1) * channels * np].iter().copied()).collect();
         let sim = pair_similarities(client, &packed, n, channels, np, &wtw, lags);
         let norm: Vec<f64> = (0..n).map(|a| (sim[a * n + a].max(0.0) as f64).sqrt()).collect();
         let mut order: Vec<usize> = (0..n).collect();
@@ -202,7 +217,8 @@ pub fn learned_templates(client: &Client, clusters: &SpikeClusters, universal: &
                     let (ua, ub) = (alive[a], alive[b]);
                     let (ca, cb) = (counts[ua] as f32, counts[ub] as f32);
                     for i in 0..channels * np {
-                        let v = (ca * features[ua * channels * np + i] + cb * features[ub * channels * np + i]) / (ca + cb);
+                        let v =
+                            (ca * features[ua * channels * np + i] + cb * features[ub * channels * np + i]) / (ca + cb);
                         features[ua * channels * np + i] = v;
                     }
                     counts[ua] += counts[ub];
@@ -221,8 +237,16 @@ pub fn learned_templates(client: &Client, clusters: &SpikeClusters, universal: &
             break;
         }
     }
-    let out: Vec<f32> = alive.iter().flat_map(|&u| features[u * channels * np..(u + 1) * channels * np].iter().copied()).collect();
-    LearnedTemplates { n: alive.len(), channels, n_pcs: np, features: out, counts: alive.iter().map(|&u| counts[u]).collect(), merged }
+    let out: Vec<f32> =
+        alive.iter().flat_map(|&u| features[u * channels * np..(u + 1) * channels * np].iter().copied()).collect();
+    LearnedTemplates {
+        n: alive.len(),
+        channels,
+        n_pcs: np,
+        features: out,
+        counts: alive.iter().map(|&u| counts[u]).collect(),
+        merged,
+    }
 }
 
 #[cfg(test)]

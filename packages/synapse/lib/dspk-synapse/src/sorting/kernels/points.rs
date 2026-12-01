@@ -132,14 +132,7 @@ pub fn cluster_sums_kernel<F: Float>(
 
 /// k-means++ trial: `updated[i] = min(closest[i], ‖x_i − x_candidate‖²)`. One unit per point.
 #[cube(launch)]
-pub fn closest_update_kernel<F: Float>(
-    x: &[F],
-    closest: &[F],
-    updated: &mut [F],
-    candidate: u32,
-    n: u32,
-    d: u32,
-) {
+pub fn closest_update_kernel<F: Float>(x: &[F], closest: &[F], updated: &mut [F], candidate: u32, n: u32, d: u32) {
     let i = element_position() as u32;
     if i < n {
         updated[i as usize] = F::min(closest[i as usize], point_sq_dist::<F>(x, i, candidate, n, d));

@@ -10,11 +10,11 @@
 //! kitchen-compute reads its variables under a project prefix; dspk's (`DSPK`) is set when the
 //! program loads (below), so `DSPK_BACKEND` works before any front end calls [`init`].
 
-pub use kitchen_compute::{ComputeError, ComputeTarget, with_target};
 /// A lost GPU and the CPU in its place (kitchen-compute's).
 pub use kitchen_compute::lost;
 /// Byte sizes and the GPU's real memory (kitchen-compute's).
 pub use kitchen_compute::memory as device_memory;
+pub use kitchen_compute::{ComputeError, ComputeTarget, with_target};
 
 /// Environment variable that picks the backend ([`ComputeTarget::from_env`]): `wgpu`, `cpu`,
 /// `cuda` or `hip`. `DSPK_RUNTIME`, its older name, is still read when it is not set.
@@ -38,7 +38,10 @@ pub fn init() {
 // `DSPK_*` without having to call `init` first.
 #[cfg(not(target_family = "wasm"))]
 #[used]
-#[cfg_attr(any(target_os = "linux", target_os = "android", target_os = "freebsd"), unsafe(link_section = ".init_array"))]
+#[cfg_attr(
+    any(target_os = "linux", target_os = "android", target_os = "freebsd"),
+    unsafe(link_section = ".init_array")
+)]
 #[cfg_attr(target_vendor = "apple", unsafe(link_section = "__DATA,__mod_init_func"))]
 #[cfg_attr(windows, unsafe(link_section = ".CRT$XCU"))]
 static SET_PREFIX_AT_LOAD: extern "C" fn() = {

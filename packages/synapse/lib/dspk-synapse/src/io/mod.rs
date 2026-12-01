@@ -23,8 +23,8 @@ pub mod templates;
 
 pub use mtscomp::MtscompRecording;
 pub use nwb::NwbZarrRecording;
-pub use probe::{probe_of, Position3D, SensorLayout, SensorSite};
-pub use sorting_format::{detect_sorting, SortingFormat};
+pub use probe::{Position3D, SensorLayout, SensorSite, probe_of};
+pub use sorting_format::{SortingFormat, detect_sorting};
 pub use spikeglx::SpikeGlxMeta;
 pub use synthetic::{SyntheticParams, SyntheticRecording};
 

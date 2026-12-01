@@ -11,6 +11,6 @@ pub mod sc2;
 pub mod tdc2;
 
 #[cfg(feature = "sc2")]
-pub use sc2::{Spykingcircus2Config, SPYKINGCIRCUS2_SORTER};
+pub use sc2::{SPYKINGCIRCUS2_SORTER, Spykingcircus2Config};
 #[cfg(feature = "tdc2")]
-pub use tdc2::{Tridesclous2Config, TRIDESCLOUS2_SORTER};
+pub use tdc2::{TRIDESCLOUS2_SORTER, Tridesclous2Config};

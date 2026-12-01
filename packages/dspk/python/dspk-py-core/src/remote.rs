@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use dspk_stream::protocol::wire;
-use dspk_stream::{client_config_with, ClientIdentity, ServerTrust};
+use dspk_stream::{ClientIdentity, ServerTrust, client_config_with};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -26,7 +26,14 @@ const NETWORK_THREADS: usize = 2;
 /// The runtime every session's connection runs on (started on first use).
 fn runtime() -> &'static tokio::runtime::Runtime {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-    RUNTIME.get_or_init(|| tokio::runtime::Builder::new_multi_thread().worker_threads(NETWORK_THREADS).thread_name("dspk-remote").enable_all().build().expect("the network runtime starts"))
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(NETWORK_THREADS)
+            .thread_name("dspk-remote")
+            .enable_all()
+            .build()
+            .expect("the network runtime starts")
+    })
 }
 
 fn failed(e: impl std::fmt::Display) -> PyErr {
@@ -98,10 +105,16 @@ pub struct Session {
 }
 
 impl Session {
-    async fn connect(address: SocketAddr, server_name: &str, identity: &std::path::Path) -> Result<dspk_stream::Session, String> {
+    async fn connect(
+        address: SocketAddr,
+        server_name: &str,
+        identity: &std::path::Path,
+    ) -> Result<dspk_stream::Session, String> {
         let id = ClientIdentity::from_file(identity).map_err(|e| format!("reading {}: {e}", identity.display()))?;
         let config = client_config_with(&ServerTrust::from_identity(&id), Some(&id)).map_err(|e| e.to_string())?;
-        dspk_stream::Session::connect(address, server_name, config).await.map_err(|e| format!("connecting to {address}: {e}"))
+        dspk_stream::Session::connect(address, server_name, config)
+            .await
+            .map_err(|e| format!("connecting to {address}: {e}"))
     }
 
     fn session(&self) -> PyResult<Arc<dspk_stream::Session>> {
@@ -127,11 +140,14 @@ impl Session {
     #[new]
     #[pyo3(signature = (address, identity, *, server_name=DEFAULT_SERVER_NAME.to_string()))]
     fn new(py: Python<'_>, address: &str, identity: PathBuf, server_name: String) -> PyResult<Self> {
-        let address: SocketAddr = address.parse().map_err(|_| PyValueError::new_err(format!("address {address:?}: an IP and port, e.g. 192.168.1.20:50051")))?;
+        let address: SocketAddr = address.parse().map_err(|_| {
+            PyValueError::new_err(format!("address {address:?}: an IP and port, e.g. 192.168.1.20:50051"))
+        })?;
         if !identity.is_file() {
             return Err(PyValueError::new_err(format!("identity file {} not found", identity.display())));
         }
-        let session = py.detach(|| runtime().block_on(Self::connect(address, &server_name, &identity))).map_err(failed)?;
+        let session =
+            py.detach(|| runtime().block_on(Self::connect(address, &server_name, &identity))).map_err(failed)?;
         Ok(Self { inner: Mutex::new(Some(Arc::new(session))), address, server_name, identity })
     }
 
@@ -220,7 +236,8 @@ impl Session {
         });
         let session = session.map_err(failed)?;
         // The recording the session opened, read through it (sample reads in pieces)
-        let source = dspk_stream::RemoteSignal::new(Arc::new(session), runtime().handle().clone()).map_err(failed)?.source();
+        let source =
+            dspk_stream::RemoteSignal::new(Arc::new(session), runtime().handle().clone()).map_err(failed)?.source();
         Ok(Recording::from_source(source))
     }
 
@@ -261,7 +278,16 @@ impl Session {
         start_s: f64,
         duration_s: f64,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let job = wire::Configure { sorter, recording, output, params, source, probe, start_sec: start_s, duration_sec: duration_s };
+        let job = wire::Configure {
+            sorter,
+            recording,
+            output,
+            params,
+            source,
+            probe,
+            start_sec: start_s,
+            duration_sec: duration_s,
+        };
         let status = self.call(py, move |s| async move {
             s.configure(job).await?;
             s.start().await

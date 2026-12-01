@@ -17,7 +17,9 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit};
+use dspk_core::{
+    DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit,
+};
 use memmap2::Mmap;
 use serde::{Deserialize, Serialize};
 
@@ -67,7 +69,17 @@ fn default_unit() -> SignalUnit {
 
 impl RawParams {
     pub fn new(channels: usize, sample_rate_hz: f64, format: SampleFormat, order: MemoryOrder) -> Self {
-        Self { channels, sample_rate_hz, format, order, gain: 1.0, offset: 0.0, unit: default_unit(), header_bytes: 0, samples: None }
+        Self {
+            channels,
+            sample_rate_hz,
+            format,
+            order,
+            gain: 1.0,
+            offset: 0.0,
+            unit: default_unit(),
+            header_bytes: 0,
+            samples: None,
+        }
     }
 
     /// Sidecar path for a data file: same name with a `.meta` extension.
@@ -109,7 +121,8 @@ impl ByteSource for MemoryBytes {
 
     fn read_at(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
         let at = usize::try_from(offset).map_err(|_| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?;
-        let bytes = self.0.get(at..at + out.len()).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?;
+        let bytes =
+            self.0.get(at..at + out.len()).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?;
         out.copy_from_slice(bytes);
         Ok(())
     }
@@ -151,7 +164,11 @@ impl RawRecording {
     }
 
     /// `name`'s bytes read through `source` (laid out as `params` says).
-    pub fn from_source(name: impl Into<String>, source: std::sync::Arc<dyn ByteSource>, params: &RawParams) -> DspResult<Self> {
+    pub fn from_source(
+        name: impl Into<String>,
+        source: std::sync::Arc<dyn ByteSource>,
+        params: &RawParams,
+    ) -> DspResult<Self> {
         Self::with_bytes(name.into(), Bytes::Source(source), params)
     }
 
@@ -167,9 +184,18 @@ impl RawRecording {
         let available = len.saturating_sub(params.header_bytes) / frame;
         let samples = params.samples.unwrap_or(available);
         if samples > available {
-            return Err(DspError::InvalidConfig(format!("{name} holds {available} samples per channel but {samples} were declared")));
+            return Err(DspError::InvalidConfig(format!(
+                "{name} holds {available} samples per channel but {samples} were declared"
+            )));
         }
-        let info = RecordingInfo::new(name, params.channels, samples, SampleRate::new(params.sample_rate_hz)?, params.format, params.order);
+        let info = RecordingInfo::new(
+            name,
+            params.channels,
+            samples,
+            SampleRate::new(params.sample_rate_hz)?,
+            params.format,
+            params.order,
+        );
         let mut info = info.with_gain(params.gain, params.unit.clone());
         for c in &mut info.channels {
             c.offset = params.offset;
@@ -230,7 +256,9 @@ impl RecordingSource for RawRecording {
             }
             MemoryOrder::TimeMajor => {
                 let frame = nch * bps;
-                self.with_bytes_at(start * frame..(start + n) * frame, |b| select_stored(b, true, nch, n, channels, bps, out))?;
+                self.with_bytes_at(start * frame..(start + n) * frame, |b| {
+                    select_stored(b, true, nch, n, channels, bps, out)
+                })?;
             }
         }
         Ok(())
@@ -276,7 +304,9 @@ impl RecordingSource for RawRecording {
                     .iter()
                     .map(|&ch| (ch, self.info.channels[ch].gain, self.info.channels[ch].offset))
                     .collect();
-                self.with_bytes_at(start * frame..(start + n) * frame, |b| decode_frames(fmt, b, frame, &selected, n, out))?;
+                self.with_bytes_at(start * frame..(start + n) * frame, |b| {
+                    decode_frames(fmt, b, frame, &selected, n, out)
+                })?;
             }
         }
         Ok(())
@@ -515,7 +545,10 @@ mod tests {
         }
         fn read_at(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
             let at = offset as usize;
-            let bytes = self.0.get(at..at + out.len()).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?;
+            let bytes = self
+                .0
+                .get(at..at + out.len())
+                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?;
             out.copy_from_slice(bytes);
             Ok(())
         }
@@ -532,7 +565,8 @@ mod tests {
             let mut bytes = vec![7u8; 16];
             bytes.extend(fs::read(&path).unwrap());
             params.header_bytes = 16;
-            let from_source = RawRecording::from_source("rec.bin", std::sync::Arc::new(InMemory(bytes)), &params).unwrap();
+            let from_source =
+                RawRecording::from_source("rec.bin", std::sync::Arc::new(InMemory(bytes)), &params).unwrap();
             params.header_bytes = 0;
             let mapped = RawRecording::open_with(&path, &params).unwrap();
             assert_eq!(from_source.info().samples, mapped.info().samples);
@@ -604,7 +638,11 @@ mod tests {
         let path = temp("legacy");
         let values: Vec<u8> = (0..6).flat_map(|v| (v as f32).to_le_bytes()).collect();
         fs::write(&path, values).unwrap();
-        fs::write(RawParams::sidecar_path(&path), r#"{"channels": 2, "samples": 3, "sample_rate_hz": 32000.0, "format": "float32-le"}"#).unwrap();
+        fs::write(
+            RawParams::sidecar_path(&path),
+            r#"{"channels": 2, "samples": 3, "sample_rate_hz": 32000.0, "format": "float32-le"}"#,
+        )
+        .unwrap();
         let rec = RawRecording::open(&path).unwrap();
         let mut out = [0.0; 3];
         rec.read(&[1], 0..3, &mut out).unwrap();

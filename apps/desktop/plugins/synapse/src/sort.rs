@@ -81,7 +81,10 @@ pub struct SortRequest {
 /// Runs `dspk-cli-sorter <sorter> <recording> -o <output>`, reporting its progress lines.
 pub fn sort(req: &SortRequest, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
     let Some(program) = locate() else {
-        send(JobMessage::Failed(format!("{} not found: Install sorters below (or `dspk sorters install`), or set {SORTER_BIN_ENV}", program_file_name())));
+        send(JobMessage::Failed(format!(
+            "{} not found: Install sorters below (or `dspk sorters install`), or set {SORTER_BIN_ENV}",
+            program_file_name()
+        )));
         return Cancel::default();
     };
     let mut cmd = Command::new(program);
@@ -134,24 +137,43 @@ pub struct Described {
 
 /// Runs `dspk-cli-sorter describe` (blocking: call it off the UI thread).
 pub fn describe() -> Result<Described, String> {
-    let program = locate().ok_or_else(|| format!("{} not found: Install sorters below (or `dspk sorters install`), or set {SORTER_BIN_ENV}", program_file_name()))?;
-    let out = Command::new(&program).arg("describe").output().map_err(|e| format!("{}: {e}", dspk_session::paths::short_path(&program)))?;
+    let program = locate().ok_or_else(|| {
+        format!(
+            "{} not found: Install sorters below (or `dspk sorters install`), or set {SORTER_BIN_ENV}",
+            program_file_name()
+        )
+    })?;
+    let out = Command::new(&program)
+        .arg("describe")
+        .output()
+        .map_err(|e| format!("{}: {e}", dspk_session::paths::short_path(&program)))?;
     if !out.status.success() {
-        return Err(format!("{} describe: {}", dspk_session::paths::short_path(&program), String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "{} describe: {}",
+            dspk_session::paths::short_path(&program),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("{} describe: {e}", dspk_session::paths::short_path(&program)))?;
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .map_err(|e| format!("{} describe: {e}", dspk_session::paths::short_path(&program)))?;
     parse_describe(program, &v)
 }
 
 /// The sorters of a `describe` document (interface 1).
 pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Described, String> {
     if v["interface"].as_u64() != Some(1) {
-        return Err(format!("{}: describe interface {} (this app reads 1): update the program", dspk_session::paths::short_path(&program), v["interface"]));
+        return Err(format!(
+            "{}: describe interface {} (this app reads 1): update the program",
+            dspk_session::paths::short_path(&program),
+            v["interface"]
+        ));
     }
     let text = |x: &serde_json::Value| match x {
         serde_json::Value::Null => String::new(),
         serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Array(a) => a.iter().map(|e| e.as_str().map_or_else(|| e.to_string(), str::to_string)).collect::<Vec<_>>().join(","),
+        serde_json::Value::Array(a) => {
+            a.iter().map(|e| e.as_str().map_or_else(|| e.to_string(), str::to_string)).collect::<Vec<_>>().join(",")
+        }
         other => other.to_string(),
     };
     let sorters = v["sorters"]
@@ -170,7 +192,10 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                                     flag: text(&p["flag"]),
                                     help: text(&p["help"]),
                                     default: text(&p["default"]),
-                                    choices: p["choices"].as_array().map(|c| c.iter().map(text).collect()).unwrap_or_default(),
+                                    choices: p["choices"]
+                                        .as_array()
+                                        .map(|c| c.iter().map(text).collect())
+                                        .unwrap_or_default(),
                                 })
                                 .collect()
                         })
@@ -219,7 +244,9 @@ pub fn same_run(run: &Path, other: &Path) -> bool {
     let (base, other) = (name(run), name(other));
     let Some(stem) = base.strip_suffix(".sorting.zarr") else { return false };
     let Some(rest) = other.strip_suffix(".sorting.zarr").and_then(|o| o.strip_prefix(stem)) else { return false };
-    rest.is_empty() || stamp_of(rest).is_some() || rest.strip_prefix('-').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    rest.is_empty()
+        || stamp_of(rest).is_some()
+        || rest.strip_prefix('-').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// `.20261117-2032` → its date and time as people read it (`17 Nov 2026, 20:32 UTC`).
@@ -245,7 +272,8 @@ pub fn run_time(run: &Path, other: &Path) -> Option<String> {
 /// `rec.bin` → `rec.<sorter>.sorting.zarr` next to it.
 pub fn sorting_path(recording: &Path, sorter: &str) -> PathBuf {
     let name = recording.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    let stem = name.trim_end_matches(".zarr").trim_end_matches(".bin").trim_end_matches(".cbin").trim_end_matches(".nwb");
+    let stem =
+        name.trim_end_matches(".zarr").trim_end_matches(".bin").trim_end_matches(".cbin").trim_end_matches(".nwb");
     recording.with_file_name(format!("{stem}.{sorter}.sorting.zarr"))
 }
 
@@ -255,8 +283,14 @@ mod tests {
 
     #[test]
     fn test_run_paths_and_describe() {
-        assert_eq!(run_path(Path::new("/d/rec.bin"), "kilosort4", Some(10.0), Some(60.0)), PathBuf::from("/d/rec.kilosort4.10-70s.sorting.zarr"));
-        assert_eq!(run_path(Path::new("/d/rec.bin"), "kilosort4", None, None), PathBuf::from("/d/rec.kilosort4.sorting.zarr"));
+        assert_eq!(
+            run_path(Path::new("/d/rec.bin"), "kilosort4", Some(10.0), Some(60.0)),
+            PathBuf::from("/d/rec.kilosort4.10-70s.sorting.zarr")
+        );
+        assert_eq!(
+            run_path(Path::new("/d/rec.bin"), "kilosort4", None, None),
+            PathBuf::from("/d/rec.kilosort4.sorting.zarr")
+        );
         let v = serde_json::json!({"interface": 1, "version": "0.0.5", "sorters": [{"name": "kilosort4", "about": "KS4", "parameters": [
             {"name": "th_universal", "flag": "--th-universal", "help": "h", "default": "9", "choices": [], "list": false},
             {"name": "mode", "flag": "--mode", "help": "", "default": null, "choices": ["a", "b"], "list": false}]}]});
@@ -269,7 +303,10 @@ mod tests {
     #[test]
     fn test_sorting_path() {
         assert_eq!(sorting_path(Path::new("/d/rec.bin"), "kilosort4"), PathBuf::from("/d/rec.kilosort4.sorting.zarr"));
-        assert_eq!(sorting_path(Path::new("/d/rec.v2.processed.zarr"), "mountainsort5"), PathBuf::from("/d/rec.v2.processed.mountainsort5.sorting.zarr"));
+        assert_eq!(
+            sorting_path(Path::new("/d/rec.v2.processed.zarr"), "mountainsort5"),
+            PathBuf::from("/d/rec.v2.processed.mountainsort5.sorting.zarr")
+        );
     }
 
     /// A run's name carries when it started; runs of the same part are recognised, stamped or
@@ -280,7 +317,11 @@ mod tests {
         assert_eq!(run, PathBuf::from("/d/rec.kilosort4.0-20s.sorting.zarr"));
         let stamped = stamped(&run, 1_794_947_555); // 2026-11-17T20:32:35Z
         assert_eq!(stamped, PathBuf::from("/d/rec.kilosort4.0-20s.20261117-2032.sorting.zarr"));
-        assert!(same_run(&run, &stamped) && same_run(&run, &run) && same_run(&run, Path::new("/d/rec.kilosort4.0-20s-2.sorting.zarr")));
+        assert!(
+            same_run(&run, &stamped)
+                && same_run(&run, &run)
+                && same_run(&run, Path::new("/d/rec.kilosort4.0-20s-2.sorting.zarr"))
+        );
         assert!(!same_run(&run, Path::new("/d/rec.kilosort4.0-200s.sorting.zarr")), "another part");
         assert!(!same_run(&run, Path::new("/d/rec.mountainsort5.0-20s.sorting.zarr")));
         assert_eq!(run_time(&run, &stamped).as_deref(), Some("17 Nov 2026, 20:32 UTC"));

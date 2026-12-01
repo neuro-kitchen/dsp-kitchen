@@ -5,7 +5,7 @@ use dspk_core::compute::LaunchGeometry;
 use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::{median_filter_kernel, median_filter_vector_kernel, median_filter_vector_unaligned_kernel};
-use crate::core::{buffer, DspFloat, EdgeMode};
+use crate::core::{DspFloat, EdgeMode, buffer};
 
 /// Samples on each side of the centre in the 9-point median window.
 pub const MEDIAN9_RADIUS: usize = 4;
@@ -56,11 +56,22 @@ pub fn execute_median_with<F: DspFloat>(
     edge: EdgeMode,
     kernel: Option<MedianKernel>,
 ) {
-    assert!(width % 2 == 1 && width <= MAX_MEDIAN_WIDTH, "median width {width} must be odd and at most {MAX_MEDIAN_WIDTH}");
+    assert!(
+        width % 2 == 1 && width <= MAX_MEDIAN_WIDTH,
+        "median width {width} must be odd and at most {MAX_MEDIAN_WIDTH}"
+    );
     if channels == 0 || samples == 0 {
         return;
     }
-    let inputs = MedianInputs { client: client.clone(), input: input.clone(), output: output.clone(), channels, samples, width, edge };
+    let inputs = MedianInputs {
+        client: client.clone(),
+        input: input.clone(),
+        output: output.clone(),
+        channels,
+        samples,
+        width,
+        edge,
+    };
     match kernel {
         Some(kernel) => inputs.run::<F>(kernel),
         None => tuned::<F>(inputs),
@@ -90,18 +101,39 @@ impl MedianInputs {
             MedianKernel::Direct => None,
         };
         // SAFETY: both buffers hold `channels · samples` values of `F`
-        let (input, output) = unsafe { (BufferArg::from_raw_parts(self.input.clone(), total), BufferArg::from_raw_parts(self.output.clone(), total)) };
+        let (input, output) = unsafe {
+            (
+                BufferArg::from_raw_parts(self.input.clone(), total),
+                BufferArg::from_raw_parts(self.output.clone(), total),
+            )
+        };
         match vector {
             None => {
                 let geom = LaunchGeometry::channels_samples(client, self.channels, self.samples);
                 median_filter_kernel::launch::<F>(
-                    client, geom.cube_count, geom.cube_dim, input, output, self.channels as u32, self.samples as u32, self.width as u32, self.edge.id(),
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    input,
+                    output,
+                    self.channels as u32,
+                    self.samples as u32,
+                    self.width as u32,
+                    self.edge.id(),
                 )
             }
             Some(n) if self.samples % n == 0 => {
                 let geom = LaunchGeometry::elementwise(client, total / n);
                 median_filter_vector_kernel::launch::<F>(
-                    client, geom.cube_count, geom.cube_dim, n, input, output, self.samples as u32, self.width as u32, self.edge.id(),
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    n,
+                    input,
+                    output,
+                    self.samples as u32,
+                    self.width as u32,
+                    self.edge.id(),
                 )
             }
             Some(n) => {
@@ -136,11 +168,22 @@ fn tuned<F: DspFloat>(inputs: MedianInputs) {
     let set = TUNER.init(&id, move || {
         // `a`: the power of two dividing the row (up to 16): which widths run aligned
         let key = |p: &MedianInputs| {
-            format!("{}-w{}-c{}-t{}-a{}", F::type_name(), p.width, size_class(p.channels), size_class(p.samples), p.samples.trailing_zeros().min(4))
+            format!(
+                "{}-w{}-c{}-t{}-a{}",
+                F::type_name(),
+                p.width,
+                size_class(p.channels),
+                size_class(p.samples),
+                p.samples.trailing_zeros().min(4)
+            )
         };
-        let scratch = |_: &String, p: &MedianInputs| MedianInputs { output: buffer::empty::<F>(&p.client, p.channels * p.samples), ..p.clone() };
+        let scratch = |_: &String, p: &MedianInputs| MedianInputs {
+            output: buffer::empty::<F>(&p.client, p.channels * p.samples),
+            ..p.clone()
+        };
         let set: TunableSet<String, MedianInputs, ()> = TunableSet::new(key, scratch);
-        let kernels = std::iter::once(MedianKernel::Direct).chain(widths.iter().map(|&width| MedianKernel::Vectorized { width }));
+        let kernels =
+            std::iter::once(MedianKernel::Direct).chain(widths.iter().map(|&width| MedianKernel::Vectorized { width }));
         kernels.fold(set, |set, kernel| {
             set.with(Tunable::new(&format!("{kernel:?}"), move |p: MedianInputs| {
                 p.run::<F>(kernel);
@@ -171,7 +214,9 @@ mod tests {
     fn vectorized_matches_direct_of<F: DspFloat + std::fmt::Debug>(client: &Client) {
         let channels = 3;
         for samples in [64usize, 1_000, 1_003] {
-            let x: Vec<F> = (0..channels * samples).map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0)).collect();
+            let x: Vec<F> = (0..channels * samples)
+                .map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0))
+                .collect();
             let input = buffer::upload(client, &x);
             // Every edge for the med9 network and a short rank window; zeros for the others (each
             // case is its own compiled kernel)
@@ -185,7 +230,13 @@ mod tests {
                     };
                     let direct = run(MedianKernel::Direct);
                     for vector in [2usize, 16] {
-                        assert_eq!(run(MedianKernel::Vectorized { width: vector }), direct, "{} {} {samples} samples width {width} {edge:?} vector {vector}", client.name(), F::type_name());
+                        assert_eq!(
+                            run(MedianKernel::Vectorized { width: vector }),
+                            direct,
+                            "{} {} {samples} samples width {width} {edge:?} vector {vector}",
+                            client.name(),
+                            F::type_name()
+                        );
                     }
                 }
             }

@@ -9,20 +9,25 @@ use std::path::PathBuf;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render, SharedString,
-    Styled as _, Subscription, Task, Window,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathPromptOptions, Render, SharedString, Styled as _, Subscription, Task, Window, div, px,
 };
 
 use crate::data::preferences::Session;
-use crate::data::remote::{self, ServerProfile, DEFAULT_SERVER_NAME};
+use crate::data::remote::{self, DEFAULT_SERVER_NAME, ServerProfile};
 use crate::data::store::Store;
-use crate::ui::widgets::{row, MenuSelect};
+use crate::ui::widgets::{MenuSelect, row};
 
 /// Compute runtimes offered (the first: whatever is compiled in first).
-const RUNTIMES: [(&str, Option<&str>); 4] = [("Automatic (first compiled in)", None), ("wgpu (Vulkan, Metal, DX12)", Some("wgpu")), ("CUDA", Some("cuda")), ("CPU", Some("cpu"))];
+const RUNTIMES: [(&str, Option<&str>); 4] = [
+    ("Automatic (first compiled in)", None),
+    ("wgpu (Vulkan, Metal, DX12)", Some("wgpu")),
+    ("CUDA", Some("cuda")),
+    ("CPU", Some("cpu")),
+];
 const THEMES: [(&str, Option<bool>); 3] = [("Follow the system", None), ("Dark", Some(true)), ("Light", Some(false))];
 
 /// A section of the settings.
@@ -37,7 +42,8 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [Section::Display, Section::Compute, Section::Start, Section::Servers, Section::Results, Section::About];
+    pub const ALL: [Section; 6] =
+        [Section::Display, Section::Compute, Section::Start, Section::Servers, Section::Results, Section::About];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -92,11 +98,28 @@ impl SettingsScreen {
             let placeholder = placeholder.to_string();
             cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
         };
-        let (name, address, server_name, identity) = (input(cx, "e.g. lab GPU"), input(cx, "e.g. 192.168.1.20:50051"), input(cx, DEFAULT_SERVER_NAME), input(cx, "the file `dspk clients enroll` wrote"));
+        let (name, address, server_name, identity) = (
+            input(cx, "e.g. lab GPU"),
+            input(cx, "e.g. 192.168.1.20:50051"),
+            input(cx, DEFAULT_SERVER_NAME),
+            input(cx, "the file `dspk clients enroll` wrote"),
+        );
         let default_results = dspk_session::paths::short_path(&Session::default_results_dir());
         let current = store.read(cx).session.results_dir.clone().map(|p| p.display().to_string()).unwrap_or_default();
         let results = cx.new(|cx| InputState::new(window, cx).placeholder(default_results).default_value(current));
-        Self { store, name, address, server_name, identity, results, form: Form::Closed, message: None, testing: false, _subs: Vec::new(), _tasks: Vec::new() }
+        Self {
+            store,
+            name,
+            address,
+            server_name,
+            identity,
+            results,
+            form: Form::Closed,
+            message: None,
+            testing: false,
+            _subs: Vec::new(),
+            _tasks: Vec::new(),
+        }
     }
 
     fn text(input: &Entity<InputState>, cx: &App) -> String {
@@ -182,9 +205,23 @@ impl SettingsScreen {
                 s.testing = false;
                 s.message = Some(match result {
                     Ok(Ok(info)) => {
-                        let permission = if info.permission == dspk_stream::protocol::wire::Permission::Control as i32 { "control" } else { "read" };
-                        let jobs = if info.runtime.is_empty() { String::new() } else { format!(", jobs on {}", info.runtime) };
-                        (true, format!("Connected: {} (dspk {}), you are {} ({permission}){}{jobs}", info.server_name, info.server_version, info.peer_name, if info.has_files { ", files served" } else { "" }))
+                        let permission = if info.permission == dspk_stream::protocol::wire::Permission::Control as i32 {
+                            "control"
+                        } else {
+                            "read"
+                        };
+                        let jobs =
+                            if info.runtime.is_empty() { String::new() } else { format!(", jobs on {}", info.runtime) };
+                        (
+                            true,
+                            format!(
+                                "Connected: {} (dspk {}), you are {} ({permission}){}{jobs}",
+                                info.server_name,
+                                info.server_version,
+                                info.peer_name,
+                                if info.has_files { ", files served" } else { "" }
+                            ),
+                        )
                     }
                     Ok(Err(e)) => (false, format!("{e:#}")),
                     Err(e) => (false, e.to_string()),
@@ -196,17 +233,30 @@ impl SettingsScreen {
     }
 
     /// A file or folder picked for `input`.
-    fn browse(&mut self, input: Entity<InputState>, folder: bool, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn browse(
+        &mut self,
+        input: Entity<InputState>,
+        folder: bool,
+        prompt: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // A page has no file system of its own to pick from
         if !crate::platform::LOCAL_FILES {
             return;
         }
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: !folder, directories: folder, multiple: false, prompt: Some(prompt.to_string().into()) });
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: !folder,
+            directories: folder,
+            multiple: false,
+            prompt: Some(prompt.to_string().into()),
+        });
         self._tasks.push(cx.spawn_in(window, async move |_, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let _ = cx.update(|window, cx| input.update(cx, |i, cx| i.set_value(path.display().to_string(), window, cx)));
+                let _ = cx
+                    .update(|window, cx| input.update(cx, |i, cx| i.set_value(path.display().to_string(), window, cx)));
             }
         }));
     }
@@ -235,7 +285,9 @@ impl SettingsScreen {
                     .gap(px(2.))
                     .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
                     .child(div().text_xs().text_color(t.muted_foreground).child(what.to_string()))
-                    .when(!default.is_empty(), |d| d.child(div().text_xs().text_color(t.muted_foreground).child(format!("Default: {default}")))),
+                    .when(!default.is_empty(), |d| {
+                        d.child(div().text_xs().text_color(t.muted_foreground).child(format!("Default: {default}")))
+                    }),
             )
             .child(div().flex_none().child(control))
             .into_any_element()
@@ -257,13 +309,23 @@ impl SettingsScreen {
         let me = cx.entity().downgrade();
         let (servers, results_dir, runtime, theme_choice, dark_plots, reopen_last, recent) = {
             let s = &self.store.read(cx).session;
-            (s.servers.clone(), s.results_dir(), s.runtime.clone(), s.dark, s.dark_plots, s.reopen_last, s.recent.len() + s.recent_sortings.len())
+            (
+                s.servers.clone(),
+                s.results_dir(),
+                s.runtime.clone(),
+                s.dark,
+                s.dark_plots,
+                s.reopen_last,
+                s.recent.len() + s.recent_sortings.len(),
+            )
         };
 
         // Servers: one row each, then the form
         let mut list = v_flex().gap_1();
         if servers.is_empty() {
-            list = list.child(div().text_xs().text_color(muted).child("No servers yet. Add one with the identity file its administrator gave you (`dspk clients enroll`)."));
+            list = list.child(div().text_xs().text_color(muted).child(
+                "No servers yet. Add one with the identity file its administrator gave you (`dspk clients enroll`).",
+            ));
         }
         for (i, p) in servers.iter().enumerate() {
             let (m1, m2, m3) = (me.clone(), me.clone(), me.clone());
@@ -280,17 +342,42 @@ impl SettingsScreen {
                             .flex_1()
                             .min_w_0()
                             .child(div().text_sm().font_weight(FontWeight::MEDIUM).truncate().child(p.name.clone()))
-                            .child(div().text_xs().text_color(muted).truncate().child(format!("{} · certificate name {}", p.address, p.server_name))),
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .truncate()
+                                    .child(format!("{} · certificate name {}", p.address, p.server_name)),
+                            ),
                     )
-                    .child(Button::new(SharedString::from(format!("server-test-{i}"))).outline().small().label("Test").disabled(self.testing).on_click(move |_, _, cx| {
-                        let _ = m1.update(cx, |s, cx| s.test(profile.clone(), cx));
-                    }))
-                    .child(Button::new(SharedString::from(format!("server-edit-{i}"))).ghost().small().label("Edit").on_click(move |_, window, cx| {
-                        let _ = m2.update(cx, |s, cx| s.open_form(Form::Edit(i), window, cx));
-                    }))
-                    .child(Button::new(SharedString::from(format!("server-remove-{i}"))).ghost().small().label("Remove").on_click(move |_, _, cx| {
-                        let _ = m3.update(cx, |s, cx| s.remove(i, cx));
-                    })),
+                    .child(
+                        Button::new(SharedString::from(format!("server-test-{i}")))
+                            .outline()
+                            .small()
+                            .label("Test")
+                            .disabled(self.testing)
+                            .on_click(move |_, _, cx| {
+                                let _ = m1.update(cx, |s, cx| s.test(profile.clone(), cx));
+                            }),
+                    )
+                    .child(
+                        Button::new(SharedString::from(format!("server-edit-{i}")))
+                            .ghost()
+                            .small()
+                            .label("Edit")
+                            .on_click(move |_, window, cx| {
+                                let _ = m2.update(cx, |s, cx| s.open_form(Form::Edit(i), window, cx));
+                            }),
+                    )
+                    .child(
+                        Button::new(SharedString::from(format!("server-remove-{i}")))
+                            .ghost()
+                            .small()
+                            .label("Remove")
+                            .on_click(move |_, _, cx| {
+                                let _ = m3.update(cx, |s, cx| s.remove(i, cx));
+                            }),
+                    ),
             );
         }
         let form = (self.form != Form::Closed).then(|| {
@@ -348,15 +435,17 @@ impl SettingsScreen {
         let (m_rb, m_rs) = (me.clone(), me.clone());
         let results_input = self.results.clone();
         let results = h_flex()
-                .w_full()
-                .gap_1()
-                .child(div().flex_1().min_w_0().child(Input::new(&self.results).small()))
-                .child(Button::new("results-browse").outline().small().label("Browse…").on_click(move |_, window, cx| {
-                    let _ = m_rb.update(cx, |s, cx| s.browse(results_input.clone(), true, "Folder for fetched results", window, cx));
-                }))
-                .child(Button::new("results-save").outline().small().label("Save").on_click(move |_, _, cx| {
-                    let _ = m_rs.update(cx, |s, cx| s.save_results(cx));
-                }));
+            .w_full()
+            .gap_1()
+            .child(div().flex_1().min_w_0().child(Input::new(&self.results).small()))
+            .child(Button::new("results-browse").outline().small().label("Browse…").on_click(move |_, window, cx| {
+                let _ = m_rb.update(cx, |s, cx| {
+                    s.browse(results_input.clone(), true, "Folder for fetched results", window, cx)
+                });
+            }))
+            .child(Button::new("results-save").outline().small().label("Save").on_click(move |_, _, cx| {
+                let _ = m_rs.update(cx, |s, cx| s.save_results(cx));
+            }));
 
         // Compute and appearance
         let store = self.store.clone();
@@ -372,7 +461,15 @@ impl SettingsScreen {
         let memory = self.store.read(cx).session.memory;
         let total = crate::data::settings::total_memory();
         let auto = crate::data::settings::automatic_memory();
-        let sizes: Vec<Option<u64>> = std::iter::once(None).chain([1u64, 2, 4, 8, 16, 32, 64].into_iter().map(|g| g << 30).filter(|&b| total == 0 || b <= total).map(Some)).collect();
+        let sizes: Vec<Option<u64>> = std::iter::once(None)
+            .chain(
+                [1u64, 2, 4, 8, 16, 32, 64]
+                    .into_iter()
+                    .map(|g| g << 30)
+                    .filter(|&b| total == 0 || b <= total)
+                    .map(Some),
+            )
+            .collect();
         let memory_names: Vec<SharedString> = sizes
             .iter()
             .map(|b| match b {
@@ -391,7 +488,11 @@ impl SettingsScreen {
             "RAM the app keeps to be fast, for every recording open: decoded recording chunks, processed views frozen once they stop changing, spike windows. Past it, the least recently used go (they are read or computed again). Now {} of {}{}.",
             dspk_core::memory::format_bytes(cache.used()),
             dspk_core::memory::format_bytes(cache.limit()),
-            if total > 0 { format!("; this computer has {}", dspk_core::memory::format_bytes(total)) } else { String::new() }
+            if total > 0 {
+                format!("; this computer has {}", dspk_core::memory::format_bytes(total))
+            } else {
+                String::new()
+            }
         );
         let theme_names: Vec<SharedString> = THEMES.iter().map(|(n, _)| SharedString::from(*n)).collect();
         let theme_sel = THEMES.iter().position(|(_, v)| *v == theme_choice);
@@ -421,17 +522,34 @@ impl SettingsScreen {
             .disabled(recent == 0)
             .on_click(move |_, _, cx| s5.update(cx, |s, cx| s.forget_recent(None, cx)));
 
-        let now_results = format!("Now {}; each server's results in a folder of its own.", dspk_session::paths::short_path(&results_dir));
+        let now_results = format!(
+            "Now {}; each server's results in a folder of its own.",
+            dspk_session::paths::short_path(&results_dir)
+        );
         let body: Vec<AnyElement> = match section {
             Section::Display => vec![
-                Self::setting("Theme", "Dark or light, or as the system is set (follows it while running). Appearance has the accent and the text size.", "Follow the system", theme_menu, cx),
-                Self::setting("Dark plots", "Traces, heatmaps and charts on a dark background, whatever the theme.", "Off", plots, cx),
+                Self::setting(
+                    "Theme",
+                    "Dark or light, or as the system is set (follows it while running). Appearance has the accent and the text size.",
+                    "Follow the system",
+                    theme_menu,
+                    cx,
+                ),
+                Self::setting(
+                    "Dark plots",
+                    "Traces, heatmaps and charts on a dark background, whatever the theme.",
+                    "Off",
+                    plots,
+                    cx,
+                ),
             ],
             Section::Compute => vec![
                 Self::setting(
                     "Device",
                     &match &self.store.read(cx).device {
-                        Some(d) if !d.adapters.is_empty() => format!("Processing runs on {}. Adapters wgpu found: {}.", d.label, d.adapters.join("; ")),
+                        Some(d) if !d.adapters.is_empty() => {
+                            format!("Processing runs on {}. Adapters wgpu found: {}.", d.label, d.adapters.join("; "))
+                        }
                         Some(d) => format!("Processing runs on {}.", d.label),
                         None => "Looking for the GPU…".to_string(),
                     },
@@ -440,37 +558,97 @@ impl SettingsScreen {
                     cx,
                 ),
                 Self::setting("Memory", &memory_now, "Automatic (a quarter of the RAM)", memory_menu, cx),
-                Self::setting("Runtime", &format!("Where processing and sorting run. Takes effect at the next start (now: {now}); DSPK_RUNTIME in the environment overrides it."), "Automatic (first compiled in)", runtime_menu, cx),
-                Self::setting("Tune this device", "Measures the fastest kernel settings once and keeps them, so first runs and previews are fast: File → Tune this device.", "", div(), cx),
+                Self::setting(
+                    "Runtime",
+                    &format!(
+                        "Where processing and sorting run. Takes effect at the next start (now: {now}); DSPK_RUNTIME in the environment overrides it."
+                    ),
+                    "Automatic (first compiled in)",
+                    runtime_menu,
+                    cx,
+                ),
+                Self::setting(
+                    "Tune this device",
+                    "Measures the fastest kernel settings once and keeps them, so first runs and previews are fast: File → Tune this device.",
+                    "",
+                    div(),
+                    cx,
+                ),
             ],
             Section::Start => vec![
-                Self::setting("Open the last recording", "Start on the recording open when the app closed, instead of the start screen.", "Off", reopen, cx),
-                Self::setting("Recent recordings and sortings", "Clearing forgets the lists only; the files stay.", "", clear, cx),
+                Self::setting(
+                    "Open the last recording",
+                    "Start on the recording open when the app closed, instead of the start screen.",
+                    "Off",
+                    reopen,
+                    cx,
+                ),
+                Self::setting(
+                    "Recent recordings and sortings",
+                    "Clearing forgets the lists only; the files stay.",
+                    "",
+                    clear,
+                    cx,
+                ),
             ],
             Section::Servers => {
                 let mut v = vec![div().text_xs().text_color(muted).pb_2().child("Servers run sorting and serve recordings over QUIC + TLS. Add one with the identity file its administrator gave you (`dspk clients enroll`).").into_any_element(), list.into_any_element()];
                 v.extend(form.map(|f| f.into_any_element()));
                 v.extend(add.map(|a| div().pt_2().child(a).into_any_element()));
-                v.extend(self.message.clone().map(|(good, text)| div().pt_1().text_xs().text_color(if good { ok } else { danger }).child(text).into_any_element()));
+                v.extend(self.message.clone().map(|(good, text)| {
+                    div().pt_1().text_xs().text_color(if good { ok } else { danger }).child(text).into_any_element()
+                }));
                 v
             }
-            Section::Results => vec![
-                Self::setting("Fetched results", &now_results, &dspk_session::paths::short_path(&Session::default_results_dir()), div().w(px(300.)).child(results), cx),
-            ],
+            Section::Results => vec![Self::setting(
+                "Fetched results",
+                &now_results,
+                &dspk_session::paths::short_path(&Session::default_results_dir()),
+                div().w(px(300.)).child(results),
+                cx,
+            )],
             Section::About => vec![
-                Self::setting("dspk-app", "Multichannel signal processing on any GPU: explore, process, sort and analyse recordings.", env!("CARGO_PKG_VERSION"), div(), cx),
-                Self::setting("Settings file", &crate::data::preferences::Session::settings_path().map(|p| dspk_session::paths::short_path(&p)).map(|p| format!("{p} (edits made by hand apply while the app runs)")).unwrap_or_else(|| "not saved (no config folder)".into()), "per user", div(), cx),
-                Self::setting("Key bindings file", &crate::data::preferences::Session::keybindings_path().map(|p| dspk_session::paths::short_path(&p)).map(|p| format!("{p} (read when the app starts)")).unwrap_or_else(|| "not saved (no config folder)".into()), "per user", div(), cx),
+                Self::setting(
+                    "dspk-app",
+                    "Multichannel signal processing on any GPU: explore, process, sort and analyse recordings.",
+                    env!("CARGO_PKG_VERSION"),
+                    div(),
+                    cx,
+                ),
+                Self::setting(
+                    "Settings file",
+                    &crate::data::preferences::Session::settings_path()
+                        .map(|p| dspk_session::paths::short_path(&p))
+                        .map(|p| format!("{p} (edits made by hand apply while the app runs)"))
+                        .unwrap_or_else(|| "not saved (no config folder)".into()),
+                    "per user",
+                    div(),
+                    cx,
+                ),
+                Self::setting(
+                    "Key bindings file",
+                    &crate::data::preferences::Session::keybindings_path()
+                        .map(|p| dspk_session::paths::short_path(&p))
+                        .map(|p| format!("{p} (read when the app starts)"))
+                        .unwrap_or_else(|| "not saved (no config folder)".into()),
+                    "per user",
+                    div(),
+                    cx,
+                ),
             ],
         };
-        v_flex().id(SharedString::from(format!("settings-{}", section.title().to_lowercase()))).w_full().children(body).into_any_element()
+        v_flex()
+            .id(SharedString::from(format!("settings-{}", section.title().to_lowercase())))
+            .w_full()
+            .children(body)
+            .into_any_element()
     }
 }
 
 /// Headless: the server form saves a checked profile, refuses bad ones, removes.
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{px, size, Bounds, Point, TestAppContext, WindowBounds, WindowOptions};
+    use gpui_kit::{Bounds, Point, TestAppContext, WindowBounds, WindowOptions, px, size};
 
     use super::*;
 
@@ -481,9 +659,17 @@ mod tests {
         let (window, store, screen) = cx.update(|cx| {
             gpui_kit::init(cx);
             let store = cx.new(|_| Store::new(Session::new(), None));
-            let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(800.), px(700.)) })), ..Default::default() };
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: Point::default(),
+                    size: size(px(800.), px(700.)),
+                })),
+                ..Default::default()
+            };
             let s = store.clone();
-            let (window, screen) = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| SettingsScreen::new(s, window, cx))).expect("open test window");
+            let (window, screen) =
+                gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| SettingsScreen::new(s, window, cx)))
+                    .expect("open test window");
             (window, store, screen)
         });
         let fill = |cx: &mut TestAppContext, name: &str, address: &str| {
@@ -503,7 +689,11 @@ mod tests {
         fill(cx, "lab", "192.168.1.20:50051");
         let servers = cx.update(|cx| store.read(cx).session.servers.clone());
         assert_eq!(servers.len(), 1);
-        assert_eq!((servers[0].name.as_str(), servers[0].server_name.as_str()), ("lab", DEFAULT_SERVER_NAME), "empty certificate name → the default");
+        assert_eq!(
+            (servers[0].name.as_str(), servers[0].server_name.as_str()),
+            ("lab", DEFAULT_SERVER_NAME),
+            "empty certificate name → the default"
+        );
 
         fill(cx, "other", "lab-gpu");
         assert!(cx.update(|cx| screen.read(cx).message.clone()).is_some_and(|(ok, m)| !ok && m.contains("address")));

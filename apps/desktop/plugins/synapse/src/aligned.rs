@@ -10,9 +10,11 @@ use std::sync::{Arc, Mutex};
 use dspk_app_core::data::store::Store;
 use dspk_app_core::ui::plot::canvas::{Frame, Pixel};
 use dspk_app_core::ui::theme::palette::Palette;
-use dspk_synapse::metrics::{compute_aligned_raster, compute_psth, PsthOptions};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _};
-use gpui_kit::{div, img, px, AnyElement, App, Entity, FontWeight, IntoElement, ParentElement as _, RenderImage, Styled as _};
+use dspk_synapse::metrics::{PsthOptions, compute_aligned_raster, compute_psth};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::{
+    AnyElement, App, Entity, FontWeight, IntoElement, ParentElement as _, RenderImage, Styled as _, div, img, px,
+};
 
 use crate::sorting::SortingData;
 
@@ -53,7 +55,13 @@ struct Key {
 pub struct Cache(Mutex<Option<(Key, Arc<Vec<UnitCard>>)>>);
 
 /// The units of `sorting` aligned to `events` (samples), drawn: raster over PETH.
-pub fn unit_cards(sorting: &SortingData, events: &[u64], pre_ms: f64, post_ms: f64, palette: &Palette) -> Vec<UnitCard> {
+pub fn unit_cards(
+    sorting: &SortingData,
+    events: &[u64],
+    pre_ms: f64,
+    post_ms: f64,
+    palette: &Palette,
+) -> Vec<UnitCard> {
     let rate = sorting.sample_rate;
     let mut per_unit: Vec<Vec<u64>> = vec![Vec::new(); sorting.units.len()];
     for (&t, u) in sorting.times.iter().zip(&sorting.unit_of) {
@@ -62,8 +70,11 @@ pub fn unit_cards(sorting: &SortingData, events: &[u64], pre_ms: f64, post_ms: f
         }
     }
     let options = PsthOptions { pre_ms, post_ms, bin_ms: PETH_BIN_MS };
-    let mut rows: Vec<(usize, dspk_synapse::metrics::AlignedRaster)> =
-        sorting.alive().map(|u| (u, compute_aligned_raster(&per_unit[u], events, rate, pre_ms, post_ms))).filter(|(_, r)| !r.trial.is_empty()).collect();
+    let mut rows: Vec<(usize, dspk_synapse::metrics::AlignedRaster)> = sorting
+        .alive()
+        .map(|u| (u, compute_aligned_raster(&per_unit[u], events, rate, pre_ms, post_ms)))
+        .filter(|(_, r)| !r.trial.is_empty())
+        .collect();
     rows.sort_by_key(|(_, r)| std::cmp::Reverse(r.trial.len()));
     rows.truncate(MAX_UNITS);
     rows.into_iter()
@@ -72,14 +83,29 @@ pub fn unit_cards(sorting: &SortingData, events: &[u64], pre_ms: f64, post_ms: f
             let peak_hz = peth.mean_rate_hz.iter().copied().fold(0.0f32, f32::max);
             let frame = draw(&raster, &peth.mean_rate_hz, pre_ms, post_ms, palette.unit(u), palette, 2.0);
             let (w, h) = (frame.width, frame.height);
-            let image = image::RgbaImage::from_raw(w, h, frame.into_bgra()).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])));
-            UnitCard { unit_id: sorting.units[u].info.unit_id as i32, index: u, spikes: raster.trial.len(), peak_hz, image }
+            let image = image::RgbaImage::from_raw(w, h, frame.into_bgra())
+                .map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])));
+            UnitCard {
+                unit_id: sorting.units[u].info.unit_id as i32,
+                index: u,
+                spikes: raster.trial.len(),
+                peak_hz,
+                image,
+            }
         })
         .collect()
 }
 
 /// Raster (a dot per spike, a row per event) over the PETH bars, with a line at the event.
-fn draw(raster: &dspk_synapse::metrics::AlignedRaster, peth: &[f32], pre_ms: f64, post_ms: f64, colour: Pixel, palette: &Palette, scale: f32) -> Frame {
+fn draw(
+    raster: &dspk_synapse::metrics::AlignedRaster,
+    peth: &[f32],
+    pre_ms: f64,
+    post_ms: f64,
+    colour: Pixel,
+    palette: &Palette,
+    scale: f32,
+) -> Frame {
     let (width, height) = ((CARD_W * scale) as u32, (CARD_H * scale) as u32);
     let mut frame = Frame::new(width, height);
     let mut c = frame.canvas();
@@ -110,14 +136,29 @@ fn draw(raster: &dspk_synapse::metrics::AlignedRaster, peth: &[f32], pre_ms: f64
 impl Cache {
     /// The cards of the active view's sorting for `events_s`, made once per sorting, events and
     /// window; `None` when the view has no loaded sorting.
-    pub fn cards(&self, store: &Entity<Store>, events_s: &[f64], pre_ms: f64, post_ms: f64, cx: &App) -> Option<(Arc<SortingData>, Arc<Vec<UnitCard>>)> {
+    pub fn cards(
+        &self,
+        store: &Entity<Store>,
+        events_s: &[f64],
+        pre_ms: f64,
+        post_ms: f64,
+        cx: &App,
+    ) -> Option<(Arc<SortingData>, Arc<Vec<UnitCard>>)> {
         let s = store.read(cx);
         let view = s.active_view()?;
         let path = crate::sorting_of(view)?;
         let sorting = crate::state(cx)?.read(cx).sorting(&path)?;
         let events: Vec<u64> = events_s.iter().map(|&t| (t * sorting.sample_rate).round().max(0.0) as u64).collect();
         let palette = s.palette();
-        let key = Key { sorting: path, events: events.len(), first: events.first().copied(), last: events.last().copied(), pre_ms, post_ms, dark: palette.dark };
+        let key = Key {
+            sorting: path,
+            events: events.len(),
+            first: events.first().copied(),
+            last: events.last().copied(),
+            pre_ms,
+            post_ms,
+            dark: palette.dark,
+        };
         let mut cache = self.0.lock().unwrap();
         if let Some((k, cards)) = cache.as_ref() {
             if *k == key {
@@ -131,7 +172,14 @@ impl Cache {
 }
 
 /// The Analysis section of the units: a card per unit.
-pub fn section(cache: &Cache, store: &Entity<Store>, events_s: &[f64], pre_ms: f64, post_ms: f64, cx: &App) -> Option<AnyElement> {
+pub fn section(
+    cache: &Cache,
+    store: &Entity<Store>,
+    events_s: &[f64],
+    pre_ms: f64,
+    post_ms: f64,
+    cx: &App,
+) -> Option<AnyElement> {
     let (sorting, cards) = cache.cards(store, events_s, pre_ms, post_ms, cx)?;
     let t = cx.theme();
     let (muted, border) = (t.muted_foreground, t.border);
@@ -149,10 +197,24 @@ pub fn section(cache: &Cache, store: &Entity<Store>, events_s: &[f64], pre_ms: f
                     .gap_2()
                     .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(format!("Unit {}", c.unit_id)))
                     .child(div().flex_1())
-                    .child(div().text_xs().text_color(muted).child(format!("{} spikes · peak {:.0} Hz", c.spikes, c.peak_hz))),
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(format!("{} spikes · peak {:.0} Hz", c.spikes, c.peak_hz)),
+                    ),
             )
             .children(c.image.clone().map(|i| img(i).w(px(CARD_W)).h(px(CARD_H))))
-            .child(h_flex().text_xs().text_color(muted).child(format!("−{pre_ms:.0} ms")).child(div().flex_1()).child("0").child(div().flex_1()).child(format!("+{post_ms:.0} ms")))
+            .child(
+                h_flex()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(format!("−{pre_ms:.0} ms"))
+                    .child(div().flex_1())
+                    .child("0")
+                    .child(div().flex_1())
+                    .child(format!("+{post_ms:.0} ms")),
+            )
             .into_any_element()
     });
     Some(
@@ -160,7 +222,11 @@ pub fn section(cache: &Cache, store: &Entity<Store>, events_s: &[f64], pre_ms: f
             .gap_3()
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(title))
             .child(if cards.is_empty() {
-                div().text_sm().text_color(muted).child("No spikes of the linked sorting fall near these events.").into_any_element()
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child("No spikes of the linked sorting fall near these events.")
+                    .into_any_element()
             } else {
                 h_flex().flex_wrap().gap_3().children(body).into_any_element()
             })

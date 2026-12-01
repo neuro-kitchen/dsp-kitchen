@@ -1,8 +1,8 @@
-use cubecl::prelude::*;
-use crate::core::DspFloat;
 use super::covariance::covariance_of_host;
-use super::eigen::{symmetric_eigen, EigenOptions};
+use super::eigen::{EigenOptions, symmetric_eigen};
 use super::projection::DeviceProjection;
+use crate::core::DspFloat;
+use cubecl::prelude::*;
 
 /// Floor of the isotropic noise variance (keeps `M = WᵀW + σ²I` invertible).
 pub const MIN_NOISE_VARIANCE: f64 = 1e-8;
@@ -33,7 +33,13 @@ pub struct PpcaModel {
 impl PpcaModel {
     /// Fits PPCA in closed form (maximum likelihood from the covariance eigendecomposition) on host
     /// data `[channels, samples]`; covariance and eigendecomposition on the device in `F`.
-    pub fn fit<F: DspFloat>(client: &Client, data: &[f32], channels: usize, samples: usize, num_components: usize) -> Self {
+    pub fn fit<F: DspFloat>(
+        client: &Client,
+        data: &[f32],
+        channels: usize,
+        samples: usize,
+        num_components: usize,
+    ) -> Self {
         assert!(channels > 0 && samples > 0, "Channels and samples must be > 0");
         let num_components = num_components.clamp(1, channels);
         let (cov, mean) = covariance_of_host::<F>(client, data, channels, samples);
@@ -174,7 +180,13 @@ impl PpcaModel {
 
     /// The projection with its weights uploaded once as `F`, for repeated calls.
     pub fn to_device<F: DspFloat>(&self, client: &Client) -> DeviceProjection {
-        DeviceProjection::upload::<F>(client, &self.posterior_projection, &self.mean, self.num_channels, self.num_components)
+        DeviceProjection::upload::<F>(
+            client,
+            &self.posterior_projection,
+            &self.mean,
+            self.num_channels,
+            self.num_components,
+        )
     }
 
     /// One-off device projection of `[channels, samples]` into `[num_components, samples]` (uploads

@@ -10,7 +10,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::io::probe::{Position3D, SensorLayout, SensorSite};
-use dspk_core::{ChannelInfo, DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SignalUnit, MICROVOLTS_PER_VOLT};
+use dspk_core::{
+    ChannelInfo, DspError, DspResult, MICROVOLTS_PER_VOLT, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat,
+    SignalUnit,
+};
 
 use crate::io::mtscomp::MtscompRecording;
 use dspk_io::generic::raw::{RawParams, RawRecording};
@@ -85,7 +88,8 @@ impl SpikeGlxMeta {
 
     /// `(AP, LF)` acquired channel counts of an imec stream (the rest are sync channels).
     fn ap_lf_counts(&self, n_saved: usize) -> (usize, usize) {
-        let c = self.counts("acqApLfSy").or_else(|| self.counts("snsApLfSy")).unwrap_or_else(|| vec![n_saved - 1, 0, 1]);
+        let c =
+            self.counts("acqApLfSy").or_else(|| self.counts("snsApLfSy")).unwrap_or_else(|| vec![n_saved - 1, 0, 1]);
         (c[0], c[1])
     }
 
@@ -179,13 +183,17 @@ pub fn apply_meta(meta: &SpikeGlxMeta, mut info: RecordingInfo, lf_stream: bool)
     let n_saved = info.channels.len();
     let saved = meta.saved_channels(n_saved);
     if saved.len() != n_saved {
-        return Err(DspError::InvalidConfig(format!("snsSaveChanSubset lists {} channels, file has {n_saved}", saved.len())));
+        return Err(DspError::InvalidConfig(format!(
+            "snsSaveChanSubset lists {} channels, file has {n_saved}",
+            saved.len()
+        )));
     }
 
     let mut sync = Vec::new();
     if meta.is_nidq() {
         // Acquired order: MN, MA, XA analog, then digital words
-        let c = meta.counts("acqMnMaXaDw").or_else(|| meta.counts("snsMnMaXaDw")).unwrap_or_else(|| vec![0, 0, n_saved, 0]);
+        let c =
+            meta.counts("acqMnMaXaDw").or_else(|| meta.counts("snsMnMaXaDw")).unwrap_or_else(|| vec![0, 0, n_saved, 0]);
         let (mn, ma, xa) = (c[0], c[1], c[2]);
         let range = meta.require_f64("niAiRangeMax")?;
         let max_int = meta.f64("niMaxInt").unwrap_or(32768.0);
@@ -224,7 +232,16 @@ pub fn apply_meta(meta: &SpikeGlxMeta, mut info: RecordingInfo, lf_stream: bool)
         }
     }
 
-    for key in ["typeThis", "imDatPrb_type", "imDatPrb_pn", "imDatPrb_sn", "imProbeOpt", "appVersion", "fileCreateTime", "firstSample"] {
+    for key in [
+        "typeThis",
+        "imDatPrb_type",
+        "imDatPrb_pn",
+        "imDatPrb_sn",
+        "imProbeOpt",
+        "appVersion",
+        "fileCreateTime",
+        "firstSample",
+    ] {
         if let Some(v) = meta.get(key) {
             info.metadata.insert(key.to_string(), v.to_string());
         }
@@ -261,13 +278,20 @@ pub fn probe_layout(meta: &SpikeGlxMeta) -> Option<SensorLayout> {
 pub fn open(path: &Path) -> DspResult<Box<dyn RecordingSource>> {
     let meta = SpikeGlxMeta::read(&SpikeGlxMeta::path_for(path))?;
     let n_saved = meta.require_f64("nSavedChans")? as usize;
-    let rate = meta.f64("imSampRate").or_else(|| meta.f64("niSampRate")).ok_or_else(|| DspError::InvalidConfig("SpikeGLX meta has no sample rate".into()))?;
+    let rate = meta
+        .f64("imSampRate")
+        .or_else(|| meta.f64("niSampRate"))
+        .ok_or_else(|| DspError::InvalidConfig("SpikeGLX meta has no sample rate".into()))?;
     let lf = path.to_string_lossy().contains(".lf.");
 
     if path.extension().is_some_and(|e| e == "cbin") {
         let rec = MtscompRecording::open(path)?;
         if rec.info().channel_count() != n_saved {
-            return Err(DspError::InvalidConfig(format!("{} has {} channels, meta says {n_saved}", path.display(), rec.info().channel_count())));
+            return Err(DspError::InvalidConfig(format!(
+                "{} has {} channels, meta says {n_saved}",
+                path.display(),
+                rec.info().channel_count()
+            )));
         }
         let info = apply_meta(&meta, rec.info().clone(), lf)?;
         return Ok(Box::new(rec.with_info(info)));
@@ -322,7 +346,12 @@ snsApLfSy=2,0,1\n~imroTbl=(24,2)(0 0 0 0 0)(1 0 0 0 1)\n~snsGeomMap=(NP2014,4,25
         let i = apply_meta(&meta, info(3), false).unwrap();
         // 0.5 V / 8192 / 80 = 0.762939 µV per bit
         assert!((i.channels[1].gain - 0.762_939).abs() < 1e-5);
-        let p: Vec<(f32, f32, usize)> = probe_layout(&meta).unwrap().sites().iter().map(|s| (s.position.x_um, s.position.y_um, s.shank_id)).collect();
+        let p: Vec<(f32, f32, usize)> = probe_layout(&meta)
+            .unwrap()
+            .sites()
+            .iter()
+            .map(|s| (s.position.x_um, s.position.y_um, s.shank_id))
+            .collect();
         assert_eq!(p, [(27.0, 0.0, 0), (309.0, 15.0, 1)]);
     }
 

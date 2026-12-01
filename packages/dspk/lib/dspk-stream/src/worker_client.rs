@@ -17,7 +17,7 @@ use wasm_bindgen::{JsCast as _, JsValue};
 
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::wire;
-use crate::remote::{lock, Link};
+use crate::remote::{Link, lock};
 
 type Answer = Result<wire::Response, String>;
 
@@ -89,7 +89,9 @@ impl WorkerLink {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         lock(&self.pending).insert(id, waiter);
         let bytes = wire::Request { kind: Some(kind) }.encode_to_vec();
-        self.out.unbounded_send(Outgoing::Request(id, bytes)).map_err(|_| StreamError::protocol("the engine worker stopped"))
+        self.out
+            .unbounded_send(Outgoing::Request(id, bytes))
+            .map_err(|_| StreamError::protocol("the engine worker stopped"))
     }
 
     /// Asks the engine without waiting (the page's main thread, or any task).
@@ -120,7 +122,11 @@ impl Link for WorkerLink {
 
     fn spawn(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> StreamResult<()> {
         #[cfg(target_feature = "atomics")]
-        return wasm_thread::Builder::new().name(name.into()).spawn(work).map(|_| ()).map_err(|e| StreamError::protocol(format!("no web worker: {e}")));
+        return wasm_thread::Builder::new()
+            .name(name.into())
+            .spawn(work)
+            .map(|_| ())
+            .map_err(|e| StreamError::protocol(format!("no web worker: {e}")));
         #[cfg(not(target_feature = "atomics"))]
         {
             let _ = (name, work);
@@ -148,11 +154,16 @@ pub async fn start(script: &str) -> StreamResult<Arc<WorkerLink>> {
             let _ = ready_tx.unbounded_send(why);
             return;
         }
-        let (Some(id), Ok(buffer)) = (get("id").as_f64(), get("bytes").dyn_into::<js_sys::ArrayBuffer>()) else { return };
+        let (Some(id), Ok(buffer)) = (get("id").as_f64(), get("bytes").dyn_into::<js_sys::ArrayBuffer>()) else {
+            return;
+        };
         let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
         let waiter = lock(&waiting).remove(&(id as u32));
         if let Some(waiter) = waiter {
-            waiter.deliver(wire::Response::decode(bytes.as_slice()).map_err(|e| format!("the engine's answer could not be read: {e}")));
+            waiter.deliver(
+                wire::Response::decode(bytes.as_slice())
+                    .map_err(|e| format!("the engine's answer could not be read: {e}")),
+            );
         }
     });
     worker.set_onmessage(Some(on_message.as_ref().unchecked_ref()));

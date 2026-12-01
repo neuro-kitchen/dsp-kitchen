@@ -70,59 +70,51 @@ pub mod storage;
 pub mod streaming;
 
 pub use core::{
-    DeduplicatedSpike, FeatureEmbedder, MatchedSpike, NeuralBand, PeakLocalizer, RecordingMeta,
-    SnippetBatch, SortedUnit, SortingOutput, SpikeDetector, SpikeEvent, SpikeMatcher,
-    UnitQualityLabel, WaveformDenoiser, WaveformSnippet, WaveformTemplate, compute_mean_template,
-    dense_waveform, pack_templates, unpack_template,
+    DeduplicatedSpike, FeatureEmbedder, MatchedSpike, NeuralBand, PeakLocalizer, RecordingMeta, SnippetBatch,
+    SortedUnit, SortingOutput, SpikeDetector, SpikeEvent, SpikeMatcher, UnitQualityLabel, WaveformDenoiser,
+    WaveformSnippet, WaveformTemplate, compute_mean_template, dense_waveform, pack_templates, unpack_template,
 };
 pub use detection::{
-    AdaptiveThresholdDetector, DistanceRule, MatchedFilterSpikeDetector, NeoSpikeDetector,
-    SpikePolarity, SpikeSpacing, ThresholdSpikeDetector, canonical_biphasic_prototype,
-    DedupNeighbours, compute_neo_energy, deduplicate_spikes_spatial, deduplicate_spikes_spatial_device,
-    detect_spikes_matched_filter, detect_spikes_threshold, detect_spikes_neo,
-    detect_spikes_threshold_with_sigma, detection_heights, estimate_noise_std, execute_detect_spikes_in_vram,
+    AdaptiveThresholdDetector, DedupNeighbours, DistanceRule, MatchedFilterSpikeDetector, NeoSpikeDetector,
+    SpikePolarity, SpikeSpacing, ThresholdSpikeDetector, canonical_biphasic_prototype, compute_neo_energy,
+    deduplicate_spikes_spatial, deduplicate_spikes_spatial_device, detect_spikes_matched_filter, detect_spikes_neo,
+    detect_spikes_threshold, detect_spikes_threshold_with_sigma, detection_heights, estimate_noise_std,
+    execute_detect_spikes_in_vram,
 };
 pub use extraction::{
-    execute_extract_sinc_in_vram, extract_snippet_batch,
-    extract_snippets, extract_snippets_single_channel, read_snippets,
+    execute_extract_sinc_in_vram, extract_snippet_batch, extract_snippets, extract_snippets_single_channel,
+    read_snippets,
 };
 pub use features::{
-    ConductionVelocityEstimate, PcaFeatureEmbedder, PpcaFeatureEmbedder, SpikeMorphology,
-    WaveletFeatureEmbedder, compute_morphology, estimate_hdemg_conduction_velocity,
-    extract_waveform_pca, compute_haar_dwt,
+    ConductionVelocityEstimate, PcaFeatureEmbedder, PpcaFeatureEmbedder, SpikeMorphology, WaveletFeatureEmbedder,
+    compute_haar_dwt, compute_morphology, estimate_hdemg_conduction_velocity, extract_waveform_pca,
 };
 pub use metrics::{
-    BurstEpoch, Correlogram, FiringRateCurve, IsiMetrics, MepMetrics, PairwiseTrainMatch,
-    PsthResult, QualityCriteria, SortingComparison, StimulusTriggeredAverage, UnitMatchSummary,
-    compare_sortings, compare_spike_trains, compute_amplitude_cutoff,
-    AmplitudeCutoffOptions, compute_autocorrelogram, compute_crosscorrelogram,
-    compute_d_prime, compute_instantaneous_firing_rate, compute_isi_violations,
-    compute_isolation_distance, compute_llobet_contamination, compute_presence_ratio,
-    compute_psth, compute_silhouette_score, compute_snr, compute_stimulus_triggered_average,
-    count_refractory_violations, detect_burst_epochs, compute_isi_histogram, quantify_mep,
+    AmplitudeCutoffOptions, BurstEpoch, Correlogram, FiringRateCurve, IsiMetrics, MepMetrics, PairwiseTrainMatch,
+    PsthResult, QualityCriteria, SortingComparison, StimulusTriggeredAverage, UnitMatchSummary, compare_sortings,
+    compare_spike_trains, compute_amplitude_cutoff, compute_autocorrelogram, compute_crosscorrelogram, compute_d_prime,
+    compute_instantaneous_firing_rate, compute_isi_histogram, compute_isi_violations, compute_isolation_distance,
+    compute_llobet_contamination, compute_presence_ratio, compute_psth, compute_silhouette_score, compute_snr,
+    compute_stimulus_triggered_average, count_refractory_violations, detect_burst_epochs, quantify_mep,
 };
+pub use provenance::{ArtifactSource, Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 pub use sorting::{
-    ConvolutiveBssDecomposer, DensityPeaksResult, GmmClusterer, GmmCovarianceKind, GmmResult,
-    KdeMergeResult, MotorUnitPulseTrain, MatchingPursuitMatcher, cluster_density_peaks,
-    DensityPeaksOptions, KdeMergeOptions, cluster_gmm_bic, cluster_kde_merge,
-    compute_template_similarity_matrix, match_spikes_matching_pursuit,
+    ConvolutiveBssDecomposer, DensityPeaksOptions, DensityPeaksResult, GmmClusterer, GmmCovarianceKind, GmmResult,
+    KdeMergeOptions, KdeMergeResult, MatchingPursuitMatcher, MotorUnitPulseTrain, cluster_density_peaks,
+    cluster_gmm_bic, cluster_kde_merge, compute_template_similarity_matrix, match_spikes_matching_pursuit,
     suggest_template_merges, template_max_cosine_similarity,
 };
 pub use spatial::{
     CenterOfMassLocalizer, DipoleEstimate, DipoleLocalizer, DriftEstimate, GridConvolutionLocalizer,
-    KRIGING_REGULARIZATION, MonopolarTriangulator, NonRigidDriftEstimate, TraceKriging,
-    compute_kriging_weight_matrix,
-    correct_snippet_batch_drift_kriging, correct_traces_drift_kriging, estimate_nonrigid_drift,
-    estimate_rigid_drift, localize_spike_center_of_mass, localize_spike_dipole,
-    localize_spike_grid_convolution, localize_spike_monopolar,
+    KRIGING_REGULARIZATION, MonopolarTriangulator, NonRigidDriftEstimate, TraceKriging, compute_kriging_weight_matrix,
+    correct_snippet_batch_drift_kriging, correct_traces_drift_kriging, estimate_nonrigid_drift, estimate_rigid_drift,
+    localize_spike_center_of_mass, localize_spike_dipole, localize_spike_grid_convolution, localize_spike_monopolar,
+};
+pub use storage::{
+    fill_similarity, load_nwb_units, load_phy_folder, load_sorting, load_sorting_zarr, load_spikes, save_nwb_units,
+    save_phy_folder, save_sorting, save_sorting_zarr,
 };
 pub use streaming::{
-    BatchTemplateStats, SINC_RESAMPLE_MARGIN, StreamingDetectionConfig, StreamingDetectionResult,
-    StreamingDetector, TemplateAccumulator, execute_reduce_templates_in_vram,
-};
-pub use provenance::{ArtifactSource, Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
-pub use storage::{
-    fill_similarity, load_nwb_units, load_phy_folder, load_sorting,
-    load_sorting_zarr, load_spikes, save_nwb_units, save_phy_folder, save_sorting,
-    save_sorting_zarr,
+    BatchTemplateStats, SINC_RESAMPLE_MARGIN, StreamingDetectionConfig, StreamingDetectionResult, StreamingDetector,
+    TemplateAccumulator, execute_reduce_templates_in_vram,
 };

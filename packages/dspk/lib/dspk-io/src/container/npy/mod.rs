@@ -55,7 +55,10 @@ pub struct NpyArray<T> {
 impl<T> NpyArray<T> {
     /// The shape as exactly `N` dimensions, else an error naming `path`.
     pub fn dims<const N: usize>(&self, path: &Path) -> DspResult<[usize; N]> {
-        self.shape.as_slice().try_into().map_err(|_| malformed(path, format!("expected {N} dimensions, got shape {:?}", self.shape)))
+        self.shape
+            .as_slice()
+            .try_into()
+            .map_err(|_| malformed(path, format!("expected {N} dimensions, got shape {:?}", self.shape)))
     }
 }
 
@@ -138,7 +141,12 @@ fn parse_header(header: &str) -> Option<NpyHeader> {
     let fortran_order = value_after(header, "fortran_order")?.starts_with("True");
     let s = value_after(header, "shape")?;
     let inner = s.strip_prefix('(')?.split(')').next()?;
-    let shape = inner.split(',').map(str::trim).filter(|t| !t.is_empty()).map(|t| t.parse().ok()).collect::<Option<Vec<usize>>>()?;
+    let shape = inner
+        .split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| t.parse().ok())
+        .collect::<Option<Vec<usize>>>()?;
     Some(NpyHeader { descr, fortran_order, shape })
 }
 
@@ -148,10 +156,13 @@ fn convert<T: NpyElement>(descr: &str, bytes: &[u8], path: &Path) -> DspResult<V
     let code = descr.trim_start_matches(['<', '>', '|', '=']);
     macro_rules! each {
         ($n:literal, $t:ty, $to:ident, $as:ty) => {
-            bytes.chunks_exact($n).map(|c| {
-                let a: [u8; $n] = c.try_into().unwrap();
-                T::$to((if big { <$t>::from_be_bytes(a) } else { <$t>::from_le_bytes(a) }) as $as)
-            }).collect()
+            bytes
+                .chunks_exact($n)
+                .map(|c| {
+                    let a: [u8; $n] = c.try_into().unwrap();
+                    T::$to((if big { <$t>::from_be_bytes(a) } else { <$t>::from_le_bytes(a) }) as $as)
+                })
+                .collect()
         };
     }
     Ok(match code {
@@ -220,7 +231,11 @@ fn read_npy_from<T: NpyElement>(r: &mut impl Read, path: &Path) -> DspResult<Npy
 pub fn write_npy<T: NpyWritable>(path: &Path, data: &[T], shape: &[usize]) -> DspResult<()> {
     let expected: usize = shape.iter().product();
     if expected != data.len() {
-        return Err(DspError::InvalidConfig(format!("{}: {} values do not fill shape {shape:?}", path.display(), data.len())));
+        return Err(DspError::InvalidConfig(format!(
+            "{}: {} values do not fill shape {shape:?}",
+            path.display(),
+            data.len()
+        )));
     }
     let dims = match shape {
         [n] => format!("({n},)"),
@@ -302,7 +317,10 @@ mod tests {
 
     /// An `.npy` file with a hand-written header (dtypes and orders this crate does not write).
     fn raw(path: &Path, descr: &str, fortran: bool, shape: &str, data: &[u8], version: u8) {
-        let mut dict = format!("{{'descr': '{descr}', 'fortran_order': {}, 'shape': {shape}, }}", if fortran { "True" } else { "False" });
+        let mut dict = format!(
+            "{{'descr': '{descr}', 'fortran_order': {}, 'shape': {shape}, }}",
+            if fortran { "True" } else { "False" }
+        );
         let prefix = if version == 1 { 10 } else { 12 };
         let unpadded = prefix + dict.len() + 1;
         dict.push_str(&" ".repeat(unpadded.div_ceil(64) * 64 - unpadded));

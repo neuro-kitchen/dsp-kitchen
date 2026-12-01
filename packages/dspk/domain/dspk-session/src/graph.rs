@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::recipe::RecipeDoc;
-use crate::session::{op_name, DisplayDoc, OpDoc, RecordingRef, ViewDoc};
+use crate::session::{DisplayDoc, OpDoc, RecordingRef, ViewDoc, op_name};
 
 /// The session's recipe definitions, by name.
 pub type Recipes = BTreeMap<String, RecipeDoc>;
@@ -199,7 +199,9 @@ impl GraphDoc {
 
     /// Connects `from`'s output to `to`'s input (replacing `to`'s input).
     pub fn connect(&mut self, from: &str, to: &str) -> Result<(), String> {
-        let (Some(a), Some(b)) = (self.node(from), self.node(to)) else { return Err(format!("no node {from:?} or {to:?}")) };
+        let (Some(a), Some(b)) = (self.node(from), self.node(to)) else {
+            return Err(format!("no node {from:?} or {to:?}"));
+        };
         if !a.kind.has_output() {
             return Err(format!("{from} has no output (views and writes end a chain)"));
         }
@@ -258,11 +260,17 @@ impl GraphDoc {
         let mut ops = Vec::new();
         for n in &path[1..path.len() - 1] {
             match &self.node(n)?.kind {
-                NodeKind::Op { enabled, node } => ops.push(OpDoc { id: n.clone(), enabled: *enabled, node: node.clone() }),
+                NodeKind::Op { enabled, node } => {
+                    ops.push(OpDoc { id: n.clone(), enabled: *enabled, node: node.clone() })
+                }
                 NodeKind::Recipe { recipe, enabled, overrides } => {
                     // A use of a recipe the session does not define breaks the chain
                     let def = recipes.get(recipe)?;
-                    ops.extend(def.ops_with(overrides).into_iter().map(|op| OpDoc { id: format!("{n}.{}", op.id), enabled: op.enabled && *enabled, node: op.node }));
+                    ops.extend(def.ops_with(overrides).into_iter().map(|op| OpDoc {
+                        id: format!("{n}.{}", op.id),
+                        enabled: op.enabled && *enabled,
+                        node: op.node,
+                    }));
                 }
                 _ => {}
             }
@@ -277,7 +285,15 @@ impl GraphDoc {
             .filter_map(|n| {
                 let NodeKind::View { name, drv_id, display, plugins } = &n.kind else { return None };
                 let (recording, ops) = self.chain(&n.id, recipes)?;
-                Some(ViewDoc { id: n.id.clone(), drv_id: drv_id.clone(), name: name.clone(), recording, ops, display: display.clone(), plugins: plugins.clone() })
+                Some(ViewDoc {
+                    id: n.id.clone(),
+                    drv_id: drv_id.clone(),
+                    name: name.clone(),
+                    recording,
+                    ops,
+                    display: display.clone(),
+                    plugins: plugins.clone(),
+                })
             })
             .collect()
     }
@@ -290,15 +306,34 @@ impl GraphDoc {
         for (row, v) in views.iter().enumerate() {
             let y = row as f32 * ROW;
             let s = g.numbered_id("s", |id| view_ids.contains(id));
-            g.nodes.push(GraphNode { id: s.clone(), x: 0.0, y, kind: NodeKind::Source { recording: v.recording.clone() } });
+            g.nodes.push(GraphNode {
+                id: s.clone(),
+                x: 0.0,
+                y,
+                kind: NodeKind::Source { recording: v.recording.clone() },
+            });
             let mut last = s;
             for (k, op) in v.ops.iter().enumerate() {
-                let id = if g.contains(&op.id) || view_ids.contains(op.id.as_str()) { g.fresh_id(op_name(&op.node)) } else { op.id.clone() };
-                g.nodes.push(GraphNode { id: id.clone(), x: (k + 1) as f32 * COLUMN, y, kind: NodeKind::Op { enabled: op.enabled, node: op.node.clone() } });
+                let id = if g.contains(&op.id) || view_ids.contains(op.id.as_str()) {
+                    g.fresh_id(op_name(&op.node))
+                } else {
+                    op.id.clone()
+                };
+                g.nodes.push(GraphNode {
+                    id: id.clone(),
+                    x: (k + 1) as f32 * COLUMN,
+                    y,
+                    kind: NodeKind::Op { enabled: op.enabled, node: op.node.clone() },
+                });
                 g.edges.push(EdgeDoc { from: last, to: id.clone() });
                 last = id;
             }
-            let kind = NodeKind::View { name: v.name.clone(), drv_id: v.drv_id.clone(), display: v.display.clone(), plugins: v.plugins.clone() };
+            let kind = NodeKind::View {
+                name: v.name.clone(),
+                drv_id: v.drv_id.clone(),
+                display: v.display.clone(),
+                plugins: v.plugins.clone(),
+            };
             g.nodes.push(GraphNode { id: v.id.clone(), x: (v.ops.len() + 1) as f32 * COLUMN, y, kind });
             g.edges.push(EdgeDoc { from: last, to: v.id.clone() });
         }
@@ -321,8 +356,10 @@ mod tests {
     /// s1 → hp → cmr → spikes, and s1 → lp → lfp
     fn branched() -> GraphDoc {
         let rec = RecordingRef { path: "/d/rec.bin".into(), source: None, channels: None };
-        let hp: Node = serde_json::from_value(serde_json::json!({"op": "iir", "band": "highpass", "cutoff": [300.0]})).unwrap();
-        let lp: Node = serde_json::from_value(serde_json::json!({"op": "iir", "band": "lowpass", "cutoff": [300.0]})).unwrap();
+        let hp: Node =
+            serde_json::from_value(serde_json::json!({"op": "iir", "band": "highpass", "cutoff": [300.0]})).unwrap();
+        let lp: Node =
+            serde_json::from_value(serde_json::json!({"op": "iir", "band": "lowpass", "cutoff": [300.0]})).unwrap();
         let mut g = GraphDoc::default();
         g.nodes = vec![
             node("s1", NodeKind::Source { recording: rec }),
@@ -380,6 +417,9 @@ mod tests {
     fn test_from_views_round_trips() {
         let views = branched().compile(&Recipes::new());
         let again = GraphDoc::from_views(&views).compile(&Recipes::new());
-        assert_eq!(again.iter().map(|v| (&v.id, v.ops.len())).collect::<Vec<_>>(), views.iter().map(|v| (&v.id, v.ops.len())).collect::<Vec<_>>());
+        assert_eq!(
+            again.iter().map(|v| (&v.id, v.ops.len())).collect::<Vec<_>>(),
+            views.iter().map(|v| (&v.id, v.ops.len())).collect::<Vec<_>>()
+        );
     }
 }

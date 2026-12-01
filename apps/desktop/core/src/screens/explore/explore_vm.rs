@@ -4,9 +4,9 @@
 
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Subscription};
 
+use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::explore::trace::view::ViewId;
-use crate::data::store::{AppEvent, Store};
 
 use super::trace::trace_vm::{TraceEvent, TraceVm};
 
@@ -40,7 +40,8 @@ impl ExploreVm {
             AppEvent::RecordingChanged => vm.reset(cx),
             AppEvent::Document(dspk_session::command::Changed::Views) => vm.follow_active_view(cx),
             AppEvent::RecordingLoaded(path) => {
-                let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut vm.pending).into_iter().partition(|(p, _)| p == path);
+                let (now, later): (Vec<_>, Vec<_>) =
+                    std::mem::take(&mut vm.pending).into_iter().partition(|(p, _)| p == path);
                 vm.pending = later;
                 for (path, kind) in now {
                     vm.add_beside(kind, &path, cx);
@@ -48,7 +49,15 @@ impl ExploreVm {
             }
             _ => {}
         });
-        let mut vm = Self { store, views: Vec::new(), focused: None, next_id: 1, subs: Vec::new(), pending: Vec::new(), _store: sub };
+        let mut vm = Self {
+            store,
+            views: Vec::new(),
+            focused: None,
+            next_id: 1,
+            subs: Vec::new(),
+            pending: Vec::new(),
+            _store: sub,
+        };
         if vm.store.read(cx).recording.is_some() {
             vm.reset(cx);
         }
@@ -59,7 +68,13 @@ impl ExploreVm {
         &self.store
     }
 
-    fn make(&mut self, kind: TimeViewKind, source: &str, saved: Option<&crate::data::preferences::SavedTimeView>, cx: &mut Context<Self>) -> Entity<TraceVm> {
+    fn make(
+        &mut self,
+        kind: TimeViewKind,
+        source: &str,
+        saved: Option<&crate::data::preferences::SavedTimeView>,
+        cx: &mut Context<Self>,
+    ) -> Entity<TraceVm> {
         let id = self.next_id;
         self.next_id += 1;
         let store = self.store.clone();
@@ -90,7 +105,8 @@ impl ExploreVm {
     }
 
     fn persist_views(&self, cx: &mut Context<Self>) {
-        let saved: Vec<crate::data::preferences::SavedTimeView> = self.views.iter().map(|v| crate::data::preferences::SavedTimeView::from_view(&v.read(cx).view)).collect();
+        let saved: Vec<crate::data::preferences::SavedTimeView> =
+            self.views.iter().map(|v| crate::data::preferences::SavedTimeView::from_view(&v.read(cx).view)).collect();
         self.store.update(cx, |s, _| s.set_explore_views(saved));
     }
 
@@ -111,7 +127,10 @@ impl ExploreVm {
         let known = |id: &str| sources.entries().iter().any(|e| e.id == id);
         let saved: Vec<_> = self.store.read(cx).session.explore.views.clone();
         let created: Vec<Entity<TraceVm>> = if saved.is_empty() {
-            vec![self.make(TimeViewKind::Traces, &default_source, None, cx), self.make(TimeViewKind::Heatmap, &default_source, None, cx)]
+            vec![
+                self.make(TimeViewKind::Traces, &default_source, None, cx),
+                self.make(TimeViewKind::Heatmap, &default_source, None, cx),
+            ]
         } else {
             saved
                 .iter()
@@ -140,7 +159,11 @@ impl ExploreVm {
     /// A new view beside the focused one, on its source (heatmaps go under it, traces to its right).
     pub fn add(&mut self, kind: TimeViewKind, cx: &mut Context<Self>) -> Option<Entity<TraceVm>> {
         let sources = self.store.read(cx).sources().cloned()?;
-        let source = self.focused.as_ref().map(|f| f.read(cx).view.source.clone()).unwrap_or_else(|| sources.default_entry().id.clone());
+        let source = self
+            .focused
+            .as_ref()
+            .map(|f| f.read(cx).view.source.clone())
+            .unwrap_or_else(|| sources.default_entry().id.clone());
         Some(self.add_on(kind, &source, cx))
     }
 
@@ -195,11 +218,14 @@ impl ExploreVm {
             return;
         }
         let (id, source) = (active.id.clone(), store.view_source(active));
-        let reads = |v: &Entity<TraceVm>, cx: &App| v.read(cx).view.source == source && !v.read(cx).view.doc_view.is_empty();
+        let reads =
+            |v: &Entity<TraceVm>, cx: &App| v.read(cx).view.source == source && !v.read(cx).view.doc_view.is_empty();
         // Every view of that source drawing it unprocessed follows (traces and heatmap together);
         // a view drawing another chain keeps it, except the focused one
-        let raw = |v: &Entity<TraceVm>, cx: &App| store.doc.view(&v.read(cx).view.doc_view).is_none_or(|d| d.ops.is_empty());
-        let mut targets: Vec<Entity<TraceVm>> = self.views.iter().filter(|v| reads(v, cx) && raw(v, cx)).cloned().collect();
+        let raw =
+            |v: &Entity<TraceVm>, cx: &App| store.doc.view(&v.read(cx).view.doc_view).is_none_or(|d| d.ops.is_empty());
+        let mut targets: Vec<Entity<TraceVm>> =
+            self.views.iter().filter(|v| reads(v, cx) && raw(v, cx)).cloned().collect();
         if let Some(f) = self.focused.clone().filter(|v| reads(v, cx) && !targets.contains(v)) {
             targets.push(f);
         }

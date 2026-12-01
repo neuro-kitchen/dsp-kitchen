@@ -6,14 +6,14 @@
 //! pursuit). Implements `crate::core::SpikeMatcher`.
 
 use cubecl::prelude::*;
-use dspk_ops::core::buffer;
-use dspk_ops::peaks::{find_peak_candidates, select_by_distance, DistanceRule, Polarity};
-use dspk_core::compute::LaunchGeometry;
 use dspk_core::DspResult;
+use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::peaks::{DistanceRule, Polarity, find_peak_candidates, select_by_distance};
 
+use super::kernels::{mp_gather_picks_kernel, mp_score_kernel, mp_subtract_kernel};
 use crate::core::{MatchedSpike, SpikeMatcher, WaveformTemplate};
 use dspk_ops::math::parabolic_vertex_offset;
-use super::kernels::{mp_gather_picks_kernel, mp_score_kernel, mp_subtract_kernel};
 
 /// Template energy floor (µV²) so an all-zero template divides safely.
 const MIN_TEMPLATE_ENERGY: f32 = 1e-8;
@@ -40,7 +40,14 @@ struct MatchingPursuitParams {
 /// with no larger one within a template length (so a pass's picks never overlap), and subtracts
 /// them from the device residual; overlapping spikes are resolved by later passes. Only the picks
 /// are downloaded.
-pub fn match_spikes_matching_pursuit(client: &Client, data: &[f32], channels: usize, samples: usize, templates: &[WaveformTemplate], settings: &MatchingPursuitMatcher) -> Vec<MatchedSpike> {
+pub fn match_spikes_matching_pursuit(
+    client: &Client,
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    templates: &[WaveformTemplate],
+    settings: &MatchingPursuitMatcher,
+) -> Vec<MatchedSpike> {
     let params = MatchingPursuitParams {
         min_amplitude_scale: settings.min_amplitude_scale,
         max_amplitude_scale: settings.max_amplitude_scale,
@@ -127,7 +134,15 @@ fn matching_pursuit_on(
             );
         }
         // Local maxima of the energy reduction above the floor, found and compacted on the device
-        let candidates = find_peak_candidates::<f32>(client, &gain_h, &min_gain_h, 1, valid_starts, 0..valid_starts, Polarity::Positive);
+        let candidates = find_peak_candidates::<f32>(
+            client,
+            &gain_h,
+            &min_gain_h,
+            1,
+            valid_starts,
+            0..valid_starts,
+            Polarity::Positive,
+        );
         let (starts, gains) = candidates.channel(0);
         if starts.is_empty() {
             break;
@@ -256,19 +271,34 @@ mod tests {
     use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     /// Matches on every compiled-in runtime (each result checked by the caller).
-    fn match_everywhere(raw: &[f32], channels: usize, samples: usize, templates: &[WaveformTemplate], max_scale: f32, floor: f32) -> Vec<Vec<MatchedSpike>> {
+    fn match_everywhere(
+        raw: &[f32],
+        channels: usize,
+        samples: usize,
+        templates: &[WaveformTemplate],
+        max_scale: f32,
+        floor: f32,
+    ) -> Vec<Vec<MatchedSpike>> {
         struct Task<'a>(&'a [f32], usize, usize, &'a [WaveformTemplate], f32, f32);
         impl ComputeTask for Task<'_> {
             type Output = Vec<MatchedSpike>;
             fn run(self, client: Client) -> Vec<MatchedSpike> {
                 let min_scale = 2.0 - self.4;
-                let settings = MatchingPursuitMatcher { min_amplitude_scale: min_scale, max_amplitude_scale: self.4, min_explained_energy: self.5, max_passes: 4 };
+                let settings = MatchingPursuitMatcher {
+                    min_amplitude_scale: min_scale,
+                    max_amplitude_scale: self.4,
+                    min_explained_energy: self.5,
+                    max_passes: 4,
+                };
                 match_spikes_matching_pursuit(&client, self.0, self.1, self.2, self.3, &settings)
             }
         }
         let targets = ComputeTarget::for_tests();
         assert!(!targets.is_empty(), "no CubeCL runtime compiled in");
-        targets.into_iter().map(|t| t.run(Task(raw, channels, samples, templates, max_scale, floor)).expect("runtime")).collect()
+        targets
+            .into_iter()
+            .map(|t| t.run(Task(raw, channels, samples, templates, max_scale, floor)).expect("runtime"))
+            .collect()
     }
 
     #[test]
@@ -305,13 +335,13 @@ mod tests {
         }
 
         for matched in match_everywhere(&raw, channels, samples, &templates, 1.3, 1000.0) {
-        assert_eq!(matched.len(), 2);
-        // Reported at the trough (sample 10 of the template), not the template centre.
-        assert_eq!(templates[0].trough_index, 10);
-        assert_eq!(matched[0].unit_id, 0);
-        assert_eq!(matched[0].sample_index, 90);
-        assert_eq!(matched[1].unit_id, 1);
-        assert_eq!(matched[1].sample_index, 94);
+            assert_eq!(matched.len(), 2);
+            // Reported at the trough (sample 10 of the template), not the template centre.
+            assert_eq!(templates[0].trough_index, 10);
+            assert_eq!(matched[0].unit_id, 0);
+            assert_eq!(matched[0].sample_index, 90);
+            assert_eq!(matched[1].unit_id, 1);
+            assert_eq!(matched[1].sample_index, 94);
         }
     }
 

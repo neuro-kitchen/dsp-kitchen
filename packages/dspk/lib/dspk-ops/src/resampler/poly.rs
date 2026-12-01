@@ -6,9 +6,9 @@ use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
 use dspk_core::compute::LaunchGeometry;
 use dspk_core::compute::tune::{size_class, tune_id};
 
-use super::design::{firwin, FirWindow};
+use super::design::{FirWindow, firwin};
 use super::kernels::{upfirdn_kernel, upfirdn_vector_kernel, upfirdn_vector_unaligned_kernel};
-use crate::core::{buffer, cast_all, DspFloat, EdgeMode};
+use crate::core::{DspFloat, EdgeMode, buffer, cast_all};
 
 /// `resample_poly`'s padding (`padtype="constant"`, zeros).
 pub const RESAMPLE_POLY_DEFAULT_EDGE: EdgeMode = EdgeMode::Zeros;
@@ -160,14 +160,22 @@ impl PolyInputs {
     fn run<F: DspFloat>(&self, kernel: ResampleKernel) {
         let client = &self.client;
         let width = match kernel {
-            ResampleKernel::Vectorized { width } => client
-                .io_optimized_vector_sizes(size_of::<F>())
-                .filter(|&w| w > 1 && w <= width)
-                .max(),
+            ResampleKernel::Vectorized { width } => {
+                client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= width).max()
+            }
             ResampleKernel::Direct => None,
         };
         let (in_total, out_total) = (self.channels * self.samples, self.channels * self.out_len);
-        let args = (self.samples as u32, self.out_len as u32, self.taps.len() as u32, self.up as u32, self.down as u32, self.start as i32, self.ext_pad as u32, self.edge.id());
+        let args = (
+            self.samples as u32,
+            self.out_len as u32,
+            self.taps.len() as u32,
+            self.up as u32,
+            self.down as u32,
+            self.start as i32,
+            self.ext_pad as u32,
+            self.edge.id(),
+        );
         match width {
             None => {
                 let taps_h = buffer::upload(client, &cast_all::<F>(&self.taps));
@@ -182,7 +190,14 @@ impl PolyInputs {
                         BufferArg::from_raw_parts(taps_h, self.taps.len()),
                         BufferArg::from_raw_parts(self.output.clone(), out_total),
                         self.channels as u32,
-                        args.0, args.1, args.2, args.3, args.4, args.5, args.6, args.7,
+                        args.0,
+                        args.1,
+                        args.2,
+                        args.3,
+                        args.4,
+                        args.5,
+                        args.6,
+                        args.7,
                     );
                 }
             }
@@ -200,8 +215,21 @@ impl PolyInputs {
                 if self.out_len % width == 0 {
                     let geom = LaunchGeometry::elementwise(client, out_total / width);
                     upfirdn_vector_kernel::launch::<F>(
-                        client, geom.cube_count, geom.cube_dim, width, input, table, output,
-                        args.0, args.1, args.2, args.3, args.4, args.5, args.6, args.7,
+                        client,
+                        geom.cube_count,
+                        geom.cube_dim,
+                        width,
+                        input,
+                        table,
+                        output,
+                        args.0,
+                        args.1,
+                        args.2,
+                        args.3,
+                        args.4,
+                        args.5,
+                        args.6,
+                        args.7,
                     );
                 } else {
                     // Rows the width does not divide: outputs stored lane by lane
@@ -209,8 +237,23 @@ impl PolyInputs {
                     let units = self.channels * per_row;
                     let geom = LaunchGeometry::elementwise(client, units);
                     upfirdn_vector_unaligned_kernel::launch::<F>(
-                        client, geom.cube_count, geom.cube_dim, width, input, table, output,
-                        args.0, args.1, args.2, args.3, args.4, args.5, args.6, per_row as u32, units as u32, args.7,
+                        client,
+                        geom.cube_count,
+                        geom.cube_dim,
+                        width,
+                        input,
+                        table,
+                        output,
+                        args.0,
+                        args.1,
+                        args.2,
+                        args.3,
+                        args.4,
+                        args.5,
+                        args.6,
+                        per_row as u32,
+                        units as u32,
+                        args.7,
                     );
                 }
             }
@@ -253,9 +296,13 @@ fn tuned<F: DspFloat>(inputs: PolyInputs) {
                 p.out_len.trailing_zeros().min(4)
             )
         };
-        let scratch = |_: &String, p: &PolyInputs| PolyInputs { output: buffer::empty::<F>(&p.client, p.channels * p.out_len), ..p.clone() };
+        let scratch = |_: &String, p: &PolyInputs| PolyInputs {
+            output: buffer::empty::<F>(&p.client, p.channels * p.out_len),
+            ..p.clone()
+        };
         let set: TunableSet<String, PolyInputs, ()> = TunableSet::new(key, scratch);
-        let kernels = std::iter::once(ResampleKernel::Direct).chain(widths.iter().map(|&width| ResampleKernel::Vectorized { width }));
+        let kernels = std::iter::once(ResampleKernel::Direct)
+            .chain(widths.iter().map(|&width| ResampleKernel::Vectorized { width }));
         kernels.fold(set, |set, kernel| {
             set.with(Tunable::new(&format!("{kernel:?}"), move |p: PolyInputs| {
                 p.run::<F>(kernel);
@@ -291,12 +338,23 @@ mod tests {
 
     fn matches_host(client: &Client) {
         let samples = 997;
-        let x: Vec<f64> = (0..samples).map(|i| (i as f64 * 0.05).sin() * 10.0 + ((i * 7919) % 31) as f64 * 0.1).collect();
+        let x: Vec<f64> =
+            (0..samples).map(|i| (i as f64 * 0.05).sin() * 10.0 + ((i * 7919) % 31) as f64 * 0.1).collect();
         let input = buffer::upload(client, &x.iter().map(|v| *v as f32).collect::<Vec<_>>());
         for (up, down) in [(1usize, 3usize), (3, 1), (2, 3), (160, 147)] {
             let out_len = resample_poly_len(samples, up, down);
             let output = buffer::empty::<f32>(client, out_len);
-            let n = execute_resample_poly::<f32>(client, &input, &output, 1, samples, up, down, &ResampleFilter::default(), RESAMPLE_POLY_DEFAULT_EDGE);
+            let n = execute_resample_poly::<f32>(
+                client,
+                &input,
+                &output,
+                1,
+                samples,
+                up,
+                down,
+                &ResampleFilter::default(),
+                RESAMPLE_POLY_DEFAULT_EDGE,
+            );
             assert_eq!(n, out_len);
             let got = buffer::download::<f32>(client, output);
             let want = host_resample_poly(&x, up, down);
@@ -312,19 +370,38 @@ mod tests {
     fn vectorized_matches_direct_of<F: DspFloat + std::fmt::Debug>(client: &Client) {
         let channels = 3;
         for samples in [96usize, 997, 1_024] {
-            let x: Vec<F> = (0..channels * samples).map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0)).collect();
+            let x: Vec<F> = (0..channels * samples)
+                .map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0))
+                .collect();
             let input = buffer::upload(client, &x);
             for (up, down) in [(1usize, 3usize), (3, 1), (2, 3), (1, 2), (160, 147)] {
                 for edge in [EdgeMode::Zeros, EdgeMode::Odd, EdgeMode::Reflect, EdgeMode::Nearest] {
                     let out_len = resample_poly_len(samples, up, down);
                     let run = |kernel| {
                         let out = buffer::empty::<F>(client, channels * out_len);
-                        execute_resample_poly_with::<F>(client, &input, &out, channels, samples, up, down, &ResampleFilter::default(), edge, Some(kernel));
+                        execute_resample_poly_with::<F>(
+                            client,
+                            &input,
+                            &out,
+                            channels,
+                            samples,
+                            up,
+                            down,
+                            &ResampleFilter::default(),
+                            edge,
+                            Some(kernel),
+                        );
                         buffer::download::<F>(client, out)
                     };
                     let direct = run(ResampleKernel::Direct);
                     for width in [2usize, 4, 8, 16] {
-                        assert_eq!(run(ResampleKernel::Vectorized { width }), direct, "{} {} {samples} samples {up}/{down} {edge:?} width {width}", client.name(), F::type_name());
+                        assert_eq!(
+                            run(ResampleKernel::Vectorized { width }),
+                            direct,
+                            "{} {} {samples} samples {up}/{down} {edge:?} width {width}",
+                            client.name(),
+                            F::type_name()
+                        );
                     }
                 }
             }

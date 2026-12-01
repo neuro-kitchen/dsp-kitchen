@@ -4,6 +4,9 @@
 //! (`.tasks/next/50_kitchen-shared-views.md`, section 9).
 
 fn main() {
-    println!("dspk-live {}: dsp-kitchen's live app (devices, streaming, director and viewers).", env!("CARGO_PKG_VERSION"));
+    println!(
+        "dspk-live {}: dsp-kitchen's live app (devices, streaming, director and viewers).",
+        env!("CARGO_PKG_VERSION")
+    );
     println!("Not built yet: the live features arrive from Wednesday 2026-12-02. Until then use `dspk device …`.");
 }

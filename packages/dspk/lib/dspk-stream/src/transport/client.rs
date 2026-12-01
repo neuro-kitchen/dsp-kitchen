@@ -8,7 +8,8 @@ use dspk_view::{Envelope, View};
 
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{
-    decode_signal, envelope_from_frame, info_from_header, read_message, request_from_view, wire, write_message, DEFAULT_MAX_MESSAGE_BYTES, PROTOCOL_VERSION,
+    DEFAULT_MAX_MESSAGE_BYTES, PROTOCOL_VERSION, decode_signal, envelope_from_frame, info_from_header, read_message,
+    request_from_view, wire, write_message,
 };
 
 /// A connected session: the server's info, and the recording this client has open.
@@ -28,18 +29,32 @@ impl Session {
     /// Connects to `addr` (certificate checked against `server_name` per `config`) and reads the
     /// server's info. The local endpoint uses the address family of `addr`.
     pub async fn connect(addr: SocketAddr, server_name: &str, config: quinn::ClientConfig) -> StreamResult<Self> {
-        let local: SocketAddr = if addr.is_ipv6() { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };
+        let local: SocketAddr =
+            if addr.is_ipv6() { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };
         let mut endpoint = quinn::Endpoint::client(local)?;
         endpoint.set_default_client_config(config);
         let connection = endpoint.connect(addr, server_name)?.await?;
         let (mut control, mut control_recv) = connection.open_bi().await?;
         write_message(&mut control, &wire::ClientHello { protocol_version: PROTOCOL_VERSION }).await?;
-        let server: wire::ServerInfo = read_message(&mut control_recv, DEFAULT_MAX_MESSAGE_BYTES).await?.ok_or_else(|| StreamError::protocol("no server info"))?;
+        let server: wire::ServerInfo = read_message(&mut control_recv, DEFAULT_MAX_MESSAGE_BYTES)
+            .await?
+            .ok_or_else(|| StreamError::protocol("no server info"))?;
         if server.protocol_version != PROTOCOL_VERSION {
-            return Err(StreamError::protocol(format!("server speaks protocol {}, this client {PROTOCOL_VERSION}", server.protocol_version)));
+            return Err(StreamError::protocol(format!(
+                "server speaks protocol {}, this client {PROTOCOL_VERSION}",
+                server.protocol_version
+            )));
         }
         let recording = server.recording.as_ref().map(info_from_header).transpose()?;
-        Ok(Self { _endpoint: endpoint, connection, control, _control_recv: control_recv, server, recording, max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES })
+        Ok(Self {
+            _endpoint: endpoint,
+            connection,
+            control,
+            _control_recv: control_recv,
+            server,
+            recording,
+            max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES,
+        })
     }
 
     /// Accepts messages up to `bytes` long (default [`DEFAULT_MAX_MESSAGE_BYTES`]).
@@ -61,7 +76,8 @@ impl Session {
 
     /// Starts (or restarts) the signal of the open recording at `first_sample`.
     pub async fn subscribe(&mut self, first_sample: u64) -> StreamResult<SignalReceiver> {
-        let info = self.recording.clone().ok_or_else(|| StreamError::protocol("no recording is open: open one first"))?;
+        let info =
+            self.recording.clone().ok_or_else(|| StreamError::protocol("no recording is open: open one first"))?;
         write_message(&mut self.control, &wire::Subscribe { first_sample }).await?;
         let recv = self.connection.accept_uni().await?;
         Ok(SignalReceiver { recv, info, max_message_bytes: self.max_message_bytes })
@@ -73,7 +89,9 @@ impl Session {
         let (mut send, mut recv) = self.connection.open_bi().await?;
         write_message(&mut send, &wire::Request { kind: Some(kind) }).await?;
         send.finish().map_err(StreamError::protocol)?;
-        let response: wire::Response = read_message(&mut recv, self.max_message_bytes).await?.ok_or_else(|| StreamError::protocol("no response"))?;
+        let response: wire::Response = read_message(&mut recv, self.max_message_bytes)
+            .await?
+            .ok_or_else(|| StreamError::protocol("no response"))?;
         match response.kind {
             Some(wire::response::Kind::Error(message)) => Err(StreamError::Server(message)),
             Some(kind) => Ok(kind),
@@ -146,9 +164,15 @@ impl Session {
     pub async fn fetch_file(&self, path: &str, dest: &std::path::Path) -> StreamResult<u64> {
         use tokio::io::AsyncWriteExt as _;
         let (mut send, mut recv) = self.connection.open_bi().await?;
-        write_message(&mut send, &wire::Request { kind: Some(wire::request::Kind::Fetch(wire::Fetch { path: path.into() })) }).await?;
+        write_message(
+            &mut send,
+            &wire::Request { kind: Some(wire::request::Kind::Fetch(wire::Fetch { path: path.into() })) },
+        )
+        .await?;
         send.finish().map_err(StreamError::protocol)?;
-        let response: wire::Response = read_message(&mut recv, self.max_message_bytes).await?.ok_or_else(|| StreamError::protocol("no response"))?;
+        let response: wire::Response = read_message(&mut recv, self.max_message_bytes)
+            .await?
+            .ok_or_else(|| StreamError::protocol("no response"))?;
         let header = match response.kind {
             Some(wire::response::Kind::File(header)) => header,
             Some(wire::response::Kind::Error(message)) => return Err(StreamError::Server(message)),
@@ -177,12 +201,19 @@ impl Session {
         let parent = path.rsplit_once('/').map_or("", |(dir, _)| dir);
         let name = path.rsplit('/').next().unwrap_or(path);
         let listing = self.list_files(parent).await?;
-        let entry = listing.entries.iter().find(|e| e.name == name).ok_or_else(|| StreamError::Server(format!("{path:?} not found")))?;
+        let entry = listing
+            .entries
+            .iter()
+            .find(|e| e.name == name)
+            .ok_or_else(|| StreamError::Server(format!("{path:?} not found")))?;
         if !entry.directory {
             return Ok((1, self.fetch_file(path, dest).await?));
         }
         if dest.symlink_metadata().is_ok() {
-            return Err(StreamError::Io(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} exists (never overwritten)", dest.display()))));
+            return Err(StreamError::Io(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("{} exists (never overwritten)", dest.display()),
+            )));
         }
         tokio::fs::create_dir(dest).await?;
         let (mut files, mut bytes) = (0usize, 0u64);
@@ -190,7 +221,8 @@ impl Session {
         let mut stack = vec![(path.to_string(), dest.to_path_buf())];
         while let Some((remote, local)) = stack.pop() {
             for e in self.list_files(&remote).await?.entries {
-                let plain = !e.name.is_empty() && !e.name.starts_with('.') && !e.name.contains(['/', '\\']) && e.name != "..";
+                let plain =
+                    !e.name.is_empty() && !e.name.starts_with('.') && !e.name.contains(['/', '\\']) && e.name != "..";
                 if !plain {
                     return Err(StreamError::protocol(format!("the server listed {:?}: not a plain name", e.name)));
                 }

@@ -4,17 +4,17 @@
 //! (channel labels, time axis, readouts), the playhead and the cursor are elements the view lays
 //! out around and over the image.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use dspk_ops::math::percentile;
 use dspk_core::SignalUnit;
-use dspk_view::{min_max_decimate_into, Envelope, SignalBackend, View};
+use dspk_ops::math::percentile;
+use dspk_view::{Envelope, SignalBackend, View, min_max_decimate_into};
 
+use crate::data::recording::SpikeEventStore;
 use crate::ui::plot::canvas::{Canvas, Frame};
 use crate::ui::plot::ticks::nice_step;
 use crate::ui::theme::palette::Palette;
-use crate::data::recording::SpikeEventStore;
 
 /// Voltage that fills `LANE_FILL` of a lane's half-height at gain 1x when a view is not
 /// auto-scaled (80 µV: a large extracellular spike).
@@ -141,7 +141,11 @@ fn visible(req: &RenderRequest) -> Option<(usize, usize, usize, usize)> {
     let s1 = s0 + req.window_sec * sr;
     let (a, b) = (s0.max(0.0), s1.min(samples as f64));
     let w_px = req.width.max(1) as f64;
-    let (x0, x1) = if b > a { (((a - s0) / (s1 - s0) * w_px).round() as usize, ((b - s0) / (s1 - s0) * w_px).round() as usize) } else { (0, 0) };
+    let (x0, x1) = if b > a {
+        (((a - s0) / (s1 - s0) * w_px).round() as usize, ((b - s0) / (s1 - s0) * w_px).round() as usize)
+    } else {
+        (0, 0)
+    };
     let (start, end) = (a.round() as usize, (b.round() as usize).max(a.round() as usize));
     Some((start, end, x0, x1.min(req.width.max(1) as usize)))
 }
@@ -329,7 +333,10 @@ impl WaveformRenderer {
                 let row = &mut self.env[r * width..(r + 1) * width];
                 self.stats.clear();
                 self.stats.extend(row.iter().filter(|v| v[0].is_finite()).map(|v| 0.5 * (v[0] + v[1])));
-                let (Some(q1), Some(q3)) = (percentile(&mut self.stats, 25.0), percentile(&mut self.stats, 75.0)) else { continue };
+                let (Some(q1), Some(q3)) = (percentile(&mut self.stats, 25.0), percentile(&mut self.stats, 75.0))
+                else {
+                    continue;
+                };
                 let offset = 0.5 * (q1 + q3);
                 for v in row.iter_mut() {
                     v[0] -= offset;
@@ -342,7 +349,12 @@ impl WaveformRenderer {
         }
         self.stats.clear();
         for r in (0..rows).filter(|&r| self.valid[r]) {
-            self.stats.extend(self.env[r * width..(r + 1) * width].iter().filter(|v| v[0].is_finite()).map(|v| v[0].abs().max(v[1].abs())));
+            self.stats.extend(
+                self.env[r * width..(r + 1) * width]
+                    .iter()
+                    .filter(|v| v[0].is_finite())
+                    .map(|v| v[0].abs().max(v[1].abs())),
+            );
         }
         choose_scale(percentile(&mut self.stats, 99.0).unwrap_or(0.0), req.scale_hint, req.nominal)
     }
@@ -353,7 +365,15 @@ impl WaveformRenderer {
     /// samples and is spread over the columns. Every sample of the window lands in a column, so no
     /// peak is dropped. Rows of channels the signal lacks, and every row when it cannot answer,
     /// stay NaN (drawn empty).
-    fn envelope(&mut self, signal: &dyn SignalBackend, rows: &[usize], start: usize, end: usize, width: usize, cancel: &AtomicBool) -> bool {
+    fn envelope(
+        &mut self,
+        signal: &dyn SignalBackend,
+        rows: &[usize],
+        start: usize,
+        end: usize,
+        width: usize,
+        cancel: &AtomicBool,
+    ) -> bool {
         let total = signal.info().channel_count();
         self.complete = true;
         self.env.clear();
@@ -400,7 +420,14 @@ impl WaveformRenderer {
         true
     }
 
-    fn draw_traces(&mut self, canvas: &mut Canvas, events: &SpikeEventStore, req: &RenderRequest, has_samples: bool, scale: f32) {
+    fn draw_traces(
+        &mut self,
+        canvas: &mut Canvas,
+        events: &SpikeEventStore,
+        req: &RenderRequest,
+        has_samples: bool,
+        scale: f32,
+    ) {
         let num_channels = req.channels.len();
         if num_channels == 0 {
             return;
@@ -486,7 +513,8 @@ impl WaveformRenderer {
                         continue;
                     }
                     let x0 = ((m.start_sec - req.window_start_sec) * px_per_sec).floor().max(0.0) as usize;
-                    let x1 = (((m.end_sec - req.window_start_sec) * px_per_sec).ceil().max(0.0) as usize).min(w.saturating_sub(1));
+                    let x1 = (((m.end_sec - req.window_start_sec) * px_per_sec).ceil().max(0.0) as usize)
+                        .min(w.saturating_sub(1));
                     for x in x0..=x1 {
                         if let Some((a, b)) = column_span(row, x, center, k, clip) {
                             canvas.span_aa(x, a - thickness * 0.5, b + thickness * 0.5, unit.color);
@@ -618,7 +646,12 @@ mod tests {
     #[test]
     fn test_auto_scale_dc_and_hysteresis() {
         let mut r = WaveformRenderer::default();
-        let base = RenderRequest { channels: vec![0], window_sec: 0.5, auto_scale: true, ..request(offset_square(), TimeViewKind::Traces) };
+        let base = RenderRequest {
+            channels: vec![0],
+            window_sec: 0.5,
+            auto_scale: true,
+            ..request(offset_square(), TimeViewKind::Traces)
+        };
         // Without DC removal the offset dominates the scale
         let (_, with_dc) = r.render_scaled(&base);
         assert!((with_dc - 1100.0).abs() < 1.0, "{with_dc}");
@@ -655,7 +688,11 @@ mod tests {
         let buf = WaveformRenderer::default().render(&req);
         let (w, h) = (buf.width as usize, buf.height as usize);
         let px = buf.pixels();
-        let drawn = |x0: usize, x1: usize| (0..h).any(|y| (x0..x1).any(|x| px[y * w + x] != Palette::DARK.background && px[y * w + x] != Palette::DARK.baseline));
+        let drawn = |x0: usize, x1: usize| {
+            (0..h).any(|y| {
+                (x0..x1).any(|x| px[y * w + x] != Palette::DARK.background && px[y * w + x] != Palette::DARK.baseline)
+            })
+        };
         assert!(!drawn(0, w / 2 - 2), "no data before the source starts");
         assert!(drawn(w / 2 + 2, w - 20), "data after it starts");
     }

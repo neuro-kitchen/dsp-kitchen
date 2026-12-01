@@ -9,21 +9,22 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::dock::{Panel, PanelControl};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
-    canvas, div, point, px, relative, rgb, size, App, Bounds, Context, Corners, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement as _,
-    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Render, ScrollEvent, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, WeakEntity, Window,
+    App, Bounds, Context, Corners, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Render, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, WeakEntity, Window, canvas, div, point, px, relative, rgb, size,
 };
 
 use crate::navigation::actions::*;
-use crate::ui::plot::canvas::Pixel;
 use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::explore::{ExploreVm, TraceVm};
+use crate::ui::plot::canvas::Pixel;
 
 /// Channel label column and time axis heights (logical px).
 pub const GUTTER: f32 = 64.;
@@ -101,7 +102,17 @@ pub struct TracePanel {
 impl TracePanel {
     pub fn new(vm: Entity<TraceVm>, explore: WeakEntity<ExploreVm>, cx: &mut Context<Self>) -> Self {
         let sub = cx.observe(&vm, |_, _, cx| cx.notify());
-        Self { vm, explore, focus: cx.focus_handle(), plot: Rc::new(Cell::new(Bounds::default())), drag: None, wheel: 0.0, pointer: None, ruler_drag: None, _vm: sub }
+        Self {
+            vm,
+            explore,
+            focus: cx.focus_handle(),
+            plot: Rc::new(Cell::new(Bounds::default())),
+            drag: None,
+            wheel: 0.0,
+            pointer: None,
+            ruler_drag: None,
+            _vm: sub,
+        }
     }
 
     /// Position of `p` in the plot as fractions (clamped).
@@ -111,7 +122,11 @@ impl TracePanel {
         (((p.x - b.origin.x).as_f32() / w).clamp(0.0, 1.0), ((p.y - b.origin.y).as_f32() / h).clamp(0.0, 1.0))
     }
 
-    fn store_update(&self, cx: &mut Context<Self>, f: impl FnOnce(&mut crate::data::store::Store, &mut Context<crate::data::store::Store>)) {
+    fn store_update(
+        &self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut crate::data::store::Store, &mut Context<crate::data::store::Store>),
+    ) {
         let store = self.vm.read(cx).store().clone();
         store.update(cx, f);
     }
@@ -128,7 +143,8 @@ impl TracePanel {
         let op = v.ops.iter().rev().find(|o| o.enabled)?;
         let dspk_pipeline::Node::Crossings { level, release, direction, .. } = &op.node else { return None };
         let both = *direction == dspk_pipeline::Direction::Both;
-        let (level, release) = if both { (level.abs(), release.unwrap_or(*level).abs()) } else { (*level, release.unwrap_or(*level)) };
+        let (level, release) =
+            if both { (level.abs(), release.unwrap_or(*level).abs()) } else { (*level, release.unwrap_or(*level)) };
         Some(Ruler { view: id, op: op.id.clone(), node: op.node.clone(), level, release, both })
     }
 
@@ -313,26 +329,28 @@ impl TracePanel {
         let palette = vm.store().read(cx).palette();
         if vm.view.remove_dc {
             let vm_entity = self.vm.clone();
-            return vec![div()
-                .id("ruler-dc")
-                .absolute()
-                .top(px(6.))
-                .left(px(8.))
-                .h(px(24.))
-                .px_2()
-                .flex()
-                .items_center()
-                .rounded(px(4.))
-                .bg(color(palette.background))
-                .text_xs()
-                .text_color(color(palette.text))
-                .cursor(CursorStyle::PointingHand)
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                    cx.stop_propagation();
-                    vm_entity.update(cx, |vm, cx| vm.set_remove_dc(false, cx));
-                })
-                .child("Level ruler: turn off Remove DC")
-                .into_any_element()];
+            return vec![
+                div()
+                    .id("ruler-dc")
+                    .absolute()
+                    .top(px(6.))
+                    .left(px(8.))
+                    .h(px(24.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(color(palette.background))
+                    .text_xs()
+                    .text_color(color(palette.text))
+                    .cursor(CursorStyle::PointingHand)
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        cx.stop_propagation();
+                        vm_entity.update(cx, |vm, cx| vm.set_remove_dc(false, cx));
+                    })
+                    .child("Level ruler: turn off Remove DC")
+                    .into_any_element(),
+            ];
         }
         let (k, lane_h) = self.lane_scale(cx);
         let h = vm.view.canvas_height.max(1) as f32;
@@ -356,17 +374,44 @@ impl TracePanel {
                     if !(0.0..=1.0).contains(&y) {
                         continue;
                     }
-                    out.push(div().absolute().left_0().right_0().top(relative(y)).mt(px(-thick / 2.0)).h(px(thick)).bg(amber.opacity(alpha)).into_any_element());
+                    out.push(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top(relative(y))
+                            .mt(px(-thick / 2.0))
+                            .h(px(thick))
+                            .bg(amber.opacity(alpha))
+                            .into_any_element(),
+                    );
                 }
             }
         }
         // The values, once, at the top lane's line
-        let mut label = if (release - level).abs() > f32::EPSILON { format!("level {} · release {} {unit}", fmt_value(level), fmt_value(release)) } else { format!("level {} {unit}", fmt_value(level)) };
+        let mut label = if (release - level).abs() > f32::EPSILON {
+            format!("level {} · release {} {unit}", fmt_value(level), fmt_value(release))
+        } else {
+            format!("level {} {unit}", fmt_value(level))
+        };
         if let Some((_, events)) = &vm.live {
             label.push_str(&format!(" · {} event{} here", events.len(), if events.len() == 1 { "" } else { "s" }));
         }
         let y0 = ((0.5 * lane_h - level * k) / h).clamp(0.0, 0.95);
-        out.push(div().absolute().left(px(8.)).top(relative(y0)).mt(px(-18.)).px_1().rounded(px(3.)).bg(color(palette.background)).text_xs().text_color(amber).child(label).into_any_element());
+        out.push(
+            div()
+                .absolute()
+                .left(px(8.))
+                .top(relative(y0))
+                .mt(px(-18.))
+                .px_1()
+                .rounded(px(3.))
+                .bg(color(palette.background))
+                .text_xs()
+                .text_color(amber)
+                .child(label)
+                .into_any_element(),
+        );
         out
     }
 
@@ -380,20 +425,22 @@ impl TracePanel {
         let store = vm.store().read(cx);
         let palette = store.palette();
         if let Some(note) = &vm.live_note {
-            return vec![div()
-                .absolute()
-                .top(px(6.))
-                .right(px(8.))
-                .h(px(24.))
-                .px_2()
-                .flex()
-                .items_center()
-                .rounded(px(4.))
-                .bg(color(palette.background))
-                .text_xs()
-                .text_color(color(palette.text))
-                .child(format!("Live events: {note}"))
-                .into_any_element()];
+            return vec![
+                div()
+                    .absolute()
+                    .top(px(6.))
+                    .right(px(8.))
+                    .h(px(24.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(color(palette.background))
+                    .text_xs()
+                    .text_color(color(palette.text))
+                    .child(format!("Live events: {note}"))
+                    .into_any_element(),
+            ];
         }
         let Some((_, events)) = &vm.live else { return Vec::new() };
         let drawn = vm.view.drawn_channels();
@@ -409,11 +456,30 @@ impl TracePanel {
             if let Some(off) = e.offset_s {
                 let x1 = (((off - t0) / win) as f32).min(1.0);
                 if x1 > x {
-                    out.push(div().absolute().left(relative(x.max(0.0))).w(relative(x1 - x.max(0.0))).top(relative(top + 0.1 * h)).h(relative(0.8 * h)).bg(amber.opacity(0.10)).into_any_element());
+                    out.push(
+                        div()
+                            .absolute()
+                            .left(relative(x.max(0.0)))
+                            .w(relative(x1 - x.max(0.0)))
+                            .top(relative(top + 0.1 * h))
+                            .h(relative(0.8 * h))
+                            .bg(amber.opacity(0.10))
+                            .into_any_element(),
+                    );
                 }
             }
             if (0.0..=1.0).contains(&x) {
-                out.push(div().absolute().left(relative(x)).ml(px(-1.)).w(px(2.)).top(relative(top + 0.1 * h)).h(relative(0.8 * h)).bg(amber.opacity(0.95)).into_any_element());
+                out.push(
+                    div()
+                        .absolute()
+                        .left(relative(x))
+                        .ml(px(-1.))
+                        .w(px(2.))
+                        .top(relative(top + 0.1 * h))
+                        .h(relative(0.8 * h))
+                        .bg(amber.opacity(0.95))
+                        .into_any_element(),
+                );
             }
         }
         out
@@ -490,7 +556,16 @@ impl TracePanel {
         // Playhead
         let t = (tl.current_time_sec - tl.window_start_sec) / tl.visible_window_sec.max(1e-12);
         if (0.0..=1.0).contains(&t) {
-            out.push(div().absolute().top_0().bottom_0().left(relative(t as f32)).w(px(1.5)).bg(color(palette.playhead)).into_any_element());
+            out.push(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(relative(t as f32))
+                    .w(px(1.5))
+                    .bg(color(palette.playhead))
+                    .into_any_element(),
+            );
         }
         // Crosshair
         if let Some((fx, _)) = self.pointer {
@@ -534,10 +609,13 @@ impl TracePanel {
                     .text_xs()
                     .text_color(color(palette.text))
                     .cursor(CursorStyle::PointingHand)
-                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.vm.update(cx, |vm, cx| vm.leave_solo(cx));
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.vm.update(cx, |vm, cx| vm.leave_solo(cx));
+                        }),
+                    )
                     .child(format!("Ch {ch} alone · Show all (Esc)"))
                     .into_any_element(),
             );
@@ -564,20 +642,28 @@ impl Render for TracePanel {
         let muted = color(palette.text);
         let _ = window;
 
-        let gutter = div().w(px(GUTTER)).h_full().relative().overflow_hidden().children(lanes.into_iter().enumerate().map(|(i, l)| {
-            let strong = !heatmap && hovered_lane == Some(i);
-            // Labels at the very top or bottom stay inside the gutter
-            let nudge = if l.y_frac <= 0.04 { 0. } else if l.y_frac >= 0.96 { -16. } else { -8. };
-            div()
-                .absolute()
-                .left(px(10.))
-                .top(relative(l.y_frac))
-                .mt(px(nudge))
-                .text_xs()
-                .text_color(color(l.color))
-                .when(strong, |d| d.font_weight(FontWeight::BOLD))
-                .child(SharedString::from(l.label))
-        }));
+        let gutter = div().w(px(GUTTER)).h_full().relative().overflow_hidden().children(
+            lanes.into_iter().enumerate().map(|(i, l)| {
+                let strong = !heatmap && hovered_lane == Some(i);
+                // Labels at the very top or bottom stay inside the gutter
+                let nudge = if l.y_frac <= 0.04 {
+                    0.
+                } else if l.y_frac >= 0.96 {
+                    -16.
+                } else {
+                    -8.
+                };
+                div()
+                    .absolute()
+                    .left(px(10.))
+                    .top(relative(l.y_frac))
+                    .mt(px(nudge))
+                    .text_xs()
+                    .text_color(color(l.color))
+                    .when(strong, |d| d.font_weight(FontWeight::BOLD))
+                    .child(SharedString::from(l.label))
+            }),
+        );
 
         let plot_cell = self.plot.clone();
         let vm_handle = self.vm.downgrade();
@@ -585,7 +671,10 @@ impl Render for TracePanel {
             move |bounds, window, cx| {
                 plot_cell.set(bounds);
                 let scale = window.scale_factor();
-                let (w, h) = ((bounds.size.width.as_f32() * scale).round() as u32, (bounds.size.height.as_f32() * scale).round() as u32);
+                let (w, h) = (
+                    (bounds.size.width.as_f32() * scale).round() as u32,
+                    (bounds.size.height.as_f32() * scale).round() as u32,
+                );
                 if (w, h, scale) != (canvas_w, canvas_h, canvas_scale) && w > 0 && h > 0 {
                     let vm = vm_handle.clone();
                     cx.defer(move |cx| {
@@ -628,13 +717,35 @@ impl Render for TracePanel {
             .when(!events_only, |d| d.child(raster))
             .children(self.overlays(cx))
             .when(empty, |d| {
-                d.child(div().absolute().size_full().flex().items_center().justify_center().text_sm().text_color(muted).child("No channels selected: pick some in Channels"))
+                d.child(
+                    div()
+                        .absolute()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_sm()
+                        .text_color(muted)
+                        .child("No channels selected: pick some in Channels"),
+                )
             });
 
         // Ticks at the ends align inward so they are never cut off; the hover readout sits at the
         // right of the axis (off the traces)
         let readout = (!self.vm.read(cx).hover.is_empty() && self.pointer.is_some()).then(|| {
-            div().absolute().right_0().top_0().h_full().pl_3().pr_1().flex().items_center().bg(color(palette.background)).text_xs().text_color(color(palette.text)).child(self.vm.read(cx).hover.clone())
+            div()
+                .absolute()
+                .right_0()
+                .top_0()
+                .h_full()
+                .pl_3()
+                .pr_1()
+                .flex()
+                .items_center()
+                .bg(color(palette.background))
+                .text_xs()
+                .text_color(color(palette.text))
+                .child(self.vm.read(cx).hover.clone())
         });
         let axis = div().h(px(AXIS)).flex().child(div().w(px(GUTTER))).child(
             div()
@@ -642,7 +753,15 @@ impl Render for TracePanel {
                 .h_full()
                 .relative()
                 .children(ticks.into_iter().map(|t| {
-                    let tick = div().absolute().left(relative(t.frac)).top(px(3.)).w(px(48.)).flex().text_xs().text_color(muted).child(t.label);
+                    let tick = div()
+                        .absolute()
+                        .left(relative(t.frac))
+                        .top(px(3.))
+                        .w(px(48.))
+                        .flex()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(t.label);
                     if t.frac < 0.04 {
                         tick.justify_start()
                     } else if t.frac > 0.96 {
@@ -665,9 +784,13 @@ impl Render for TracePanel {
             .bg(color(palette.background))
             .on_action(cx.listener(|this, _: &PlayPause, _, cx| this.store_update(cx, |s, cx| s.toggle_play(cx))))
             .on_action(cx.listener(|this, _: &PanBack, _, cx| this.store_update(cx, |s, cx| s.pan_fraction(-0.1, cx))))
-            .on_action(cx.listener(|this, _: &PanForward, _, cx| this.store_update(cx, |s, cx| s.pan_fraction(0.1, cx))))
+            .on_action(
+                cx.listener(|this, _: &PanForward, _, cx| this.store_update(cx, |s, cx| s.pan_fraction(0.1, cx))),
+            )
             .on_action(cx.listener(|this, _: &PageBack, _, cx| this.store_update(cx, |s, cx| s.pan_fraction(-1.0, cx))))
-            .on_action(cx.listener(|this, _: &PageForward, _, cx| this.store_update(cx, |s, cx| s.pan_fraction(1.0, cx))))
+            .on_action(
+                cx.listener(|this, _: &PageForward, _, cx| this.store_update(cx, |s, cx| s.pan_fraction(1.0, cx))),
+            )
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.store_update(cx, |s, cx| s.zoom_at(0.8, 0.5, cx))))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.store_update(cx, |s, cx| s.zoom_at(1.25, 0.5, cx))))
             .on_action(cx.listener(|this, _: &JumpStart, _, cx| this.store_update(cx, |s, cx| s.jump_to_start(cx))))
@@ -722,7 +845,12 @@ impl Panel for TracePanel {
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = &self.vm.read(cx).view;
         let full = SharedString::from(view.title.clone());
-        div().id(("view-title", view.id as usize)).max_w(px(280.)).truncate().child(full.clone()).tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(full.clone()).build(window, cx))
+        div()
+            .id(("view-title", view.id as usize))
+            .max_w(px(280.))
+            .truncate()
+            .child(full.clone())
+            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(full.clone()).build(window, cx))
     }
 
     /// Maximise / restore as a button in the view's toolbar.
@@ -751,13 +879,20 @@ impl Panel for TracePanel {
                 PopupMenuItem::new("Copy with shown channels").on_click(move |_, _, cx| {
                     let (store, doc_view, source) = {
                         let v = vm.read(cx);
-                        (v.store().clone(), v.shown_view(v.store().read(cx)).map(|d| d.id.clone()), v.view.source.clone())
+                        (
+                            v.store().clone(),
+                            v.shown_view(v.store().read(cx)).map(|d| d.id.clone()),
+                            v.view.source.clone(),
+                        )
                     };
                     let Some(view) = doc_view else { return };
                     store.update(cx, |s, cx| {
                         let sel = s.selection(&source).to_vec();
                         let channels = (!sel.is_empty()).then_some(sel);
-                        let _ = s.execute(dspk_session::command::SessionCommand::CopyView { view, channels, name: None }, cx);
+                        let _ = s.execute(
+                            dspk_session::command::SessionCommand::CopyView { view, channels, name: None },
+                            cx,
+                        );
                     });
                     // This panel now shows (and the Inspector edits) the copy
                     if let Some(copy) = store.read(cx).doc.active_view.clone() {

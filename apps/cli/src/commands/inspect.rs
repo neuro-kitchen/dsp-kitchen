@@ -33,7 +33,10 @@ impl ComputeTask for Inspect {
         println!("Plane lanes:      {}", LaunchGeometry::plane_lanes(&client));
         println!("Buffer:           {channels} channels × {samples} samples\n");
         let show = |label: &str, g: LaunchGeometry| {
-            println!("  {label:<36} CubeDim ({}, {}, {})  CubeCount {:?}", g.cube_dim.x, g.cube_dim.y, g.cube_dim.z, g.cube_count);
+            println!(
+                "  {label:<36} CubeDim ({}, {}, {})  CubeCount {:?}",
+                g.cube_dim.x, g.cube_dim.y, g.cube_dim.z, g.cube_count
+            );
         };
         show("elementwise (scale, clamp)", LaunchGeometry::elementwise(&client, channels * samples));
         show("channels × samples (median, TKEO)", LaunchGeometry::channels_samples(&client, channels, samples));

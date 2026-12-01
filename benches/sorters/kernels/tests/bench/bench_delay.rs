@@ -5,11 +5,11 @@
 //! cargo test -p dspk-benchmarks-sorters --profile validate --test bench -- --ignored --nocapture bench_delay::
 //! ```
 
-use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use cubecl::Device;
-use dspk_ops::core::buffer;
+use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use dspk_benchmarks::Report;
 use dspk_core::compute::bench::time_device;
+use dspk_ops::core::buffer;
 use dspk_sorter_kilosort::delays::ChannelDelayEstimator;
 
 /// HD-EMG grid channels, window samples (interior plus halos), halo, and ±2 ms of lag at 30 kHz.
@@ -30,7 +30,13 @@ fn bench_delay_estimation() {
     let mut estimator = ChannelDelayEstimator::new(&client, CHANNELS, MAX_LAG);
     let t = time_device(&client, ITERATIONS, || estimator.add(&handle, row_len, HALO..HALO + WINDOW));
     println!("delay add | {CHANNELS} ch x {WINDOW} | lags ±{MAX_LAG} | {:.2} ms / window", t.as_secs_f64() * 1e3);
-    let mut record = Report::new("sorters/emusort-delays", "wgpu dGPU", &format!("one fit window added to the channel-delay estimator (lags ±{MAX_LAG}); median of {ITERATIONS} after a warm-up"));
+    let mut record = Report::new(
+        "sorters/emusort-delays",
+        "wgpu dGPU",
+        &format!(
+            "one fit window added to the channel-delay estimator (lags ±{MAX_LAG}); median of {ITERATIONS} after a warm-up"
+        ),
+    );
     record.case("delay estimator, one window", &[CHANNELS, WINDOW], t.as_secs_f64() * 1e3, &[]);
     record.write_to(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("results")).expect("writing the record");
 }

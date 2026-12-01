@@ -17,19 +17,19 @@
 use std::ops::Range;
 
 use cubecl::prelude::Client;
+use dspk_core::progress::Stages;
+use dspk_core::{DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::filter::FilterSpec;
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
-use dspk_core::progress::Stages;
-use dspk_core::{DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::core::{SortingOutput, WaveformTemplate};
+use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
 
 use super::detect::{DetectOptions, Detector};
-use super::scheme1::{cluster_events_with_progress, Events, Scheme1Output};
-use super::scheme2::{noise_times, remove_duplicate_events, subsample_indices, Classifiers};
+use super::scheme1::{Events, Scheme1Output, cluster_events_with_progress};
+use super::scheme2::{Classifiers, noise_times, remove_duplicate_events, subsample_indices};
 use super::snippets::MaskedSnippets;
 use super::templates::median_templates;
 use super::{Mountainsort5Config, Scheme, TrainingSampling};
@@ -103,7 +103,11 @@ impl Mountainsort5Result {
             spike_samples: self.spike_samples.clone(),
             spike_units: self.spike_units.clone(),
             spike_amplitudes: self.spike_amplitudes.clone(),
-            spike_locations: self.spike_channels.iter().map(|&c| [self.positions[c as usize][0], self.positions[c as usize][1], 0.0]).collect(),
+            spike_locations: self
+                .spike_channels
+                .iter()
+                .map(|&c| [self.positions[c as usize][0], self.positions[c as usize][1], 0.0])
+                .collect(),
             templates,
             amplitude_scale: AmplitudeScale::Whitened,
             label_refractory: RefractoryOptions::default(),
@@ -192,11 +196,20 @@ fn local(range: &Range<u64>, window: &HaloWindow) -> Range<usize> {
 }
 
 /// Runs MountainSort 5 (module docs).
-pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, cfg: &Mountainsort5Config, progress: &dyn ProgressSink) -> DspResult<Mountainsort5Result> {
+pub fn run(
+    client: &Client,
+    source: &dyn RecordingSource,
+    probe: &SensorLayout,
+    cfg: &Mountainsort5Config,
+    progress: &dyn ProgressSink,
+) -> DspResult<Mountainsort5Result> {
     let info = source.info();
     let (channels, total, fs) = (info.channel_count(), info.samples, info.sample_rate_hz());
     if probe.total_channels() != channels {
-        return Err(DspError::InvalidConfig(format!("probe has {} sites, recording {channels} channels", probe.total_channels())));
+        return Err(DspError::InvalidConfig(format!(
+            "probe has {} sites, recording {channels} channels",
+            probe.total_channels()
+        )));
     }
     let (t1, t2) = (cfg.snippet_t1, cfg.snippet_t2);
     if total < (t1 + t2) as u64 {
@@ -239,7 +252,8 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
             })
             .collect();
         let read = windows.iter().map(HaloWindow::read_len).max().unwrap_or(1);
-        let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs).map_err(filter_error)?;
+        let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs)
+            .map_err(filter_error)?;
         let mut device = DeviceWindows::new(source, workspace, None);
         let mut moment = SecondMomentAccumulator::<f32>::new(client, channels);
         let mut done = 0u64;
@@ -254,7 +268,8 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         pipeline_stages.push(PipelineStage::SpatialWhitening(w));
     }
     let pipeline = Pipeline::with_stages(pipeline_stages);
-    let workspace = PipelineWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs).map_err(filter_error)?;
+    let workspace = PipelineWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs)
+        .map_err(filter_error)?;
     let mut device = DeviceWindows::new(source, workspace, None);
 
     // 2. Phase 1
@@ -281,7 +296,11 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     let training = segment_windows(&segments, chunk, halos, total);
     let windows: Vec<HaloWindow> = training.iter().map(|(w, _)| w.clone()).collect();
     let detector = Detector::new(client, &positions, detect1);
-    let mut events = Events { samples: Vec::new(), segments: Vec::new(), snippets: MaskedSnippets::new(&positions, cfg.snippet_mask_radius_um, t1, t2) };
+    let mut events = Events {
+        samples: Vec::new(),
+        segments: Vec::new(),
+        snippets: MaskedSnippets::new(&positions, cfg.snippet_mask_radius_um, t1, t2),
+    };
     let (mut values, mut det_channels) = (Vec::new(), Vec::new());
     let mut done = 0u64;
     let n_windows = windows.len() as u64;
@@ -290,7 +309,8 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         let si = training[w.index].1;
         let seg = &segments[si];
         let valid = local(&(seg.start + t1 as u64..seg.end.saturating_sub(t2 as u64)), w);
-        let det = detector.detect(client, prepared, w.read_len(), valid, w.valid_local.clone(), w.read_global.start, fs);
+        let det =
+            detector.detect(client, prepared, w.read_len(), valid, w.valid_local.clone(), w.read_global.start, fs);
         let local_samples: Vec<u32> = det.samples.iter().map(|&s| (s - w.read_global.start) as u32).collect();
         events.snippets.extract(client, prepared, w.read_len(), &local_samples, &det.channels);
         events.segments.extend(std::iter::repeat_n(si as u32, det.samples.len()));
@@ -302,27 +322,31 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         Ok(true)
     })?;
     let phase1: Scheme1Output =
-        cluster_events_with_progress(client, events, &segments, &cfg.clustering(), &mut |done, total| stages.report(STAGE_CLUSTERING, done, total));
+        cluster_events_with_progress(client, events, &segments, &cfg.clustering(), &mut |done, total| {
+            stages.report(STAGE_CLUSTERING, done, total)
+        });
     let mask_rows = MaskedSnippets::new(&positions, cfg.snippet_mask_radius_um, t1, t2).mask;
     let unit_channels = |peak: usize| -> Vec<usize> { mask_rows.of(peak).collect() };
 
     let width = t1 + t2;
-    let result = |n_units: usize, samples, units, amps, chans, templates, peaks: Vec<usize>, phase1_spikes| Mountainsort5Result {
-        sample_rate_hz: fs,
-        total_samples: total,
-        n_units,
-        spike_samples: samples,
-        spike_units: units,
-        spike_amplitudes: amps,
-        spike_channels: chans,
-        templates,
-        template_channels: peaks.iter().map(|&p| unit_channels(p)).collect(),
-        peak_channels: peaks,
-        width,
-        channels,
-        positions: positions.clone(),
-        phase1_spikes,
-        pipeline: pipeline.clone(),
+    let result = |n_units: usize, samples, units, amps, chans, templates, peaks: Vec<usize>, phase1_spikes| {
+        Mountainsort5Result {
+            sample_rate_hz: fs,
+            total_samples: total,
+            n_units,
+            spike_samples: samples,
+            spike_units: units,
+            spike_amplitudes: amps,
+            spike_channels: chans,
+            templates,
+            template_channels: peaks.iter().map(|&p| unit_channels(p)).collect(),
+            peak_channels: peaks,
+            width,
+            channels,
+            positions: positions.clone(),
+            phase1_spikes,
+            pipeline: pipeline.clone(),
+        }
     };
     if cfg.scheme == Scheme::One {
         let amps = phase1.events.iter().map(|&e| values[e]).collect();
@@ -339,7 +363,11 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         limit.is_none_or(|l| (positions[a][0] - positions[b][0]).hypot(positions[a][1] - positions[b][1]) <= l)
     };
     let rows_within = |limit: Option<f32>| -> Vec<Vec<u32>> {
-        phase1.peak_channels.iter().map(|&p| (0..channels).filter(|&c| near(p, c, limit)).map(|c| c as u32).collect()).collect()
+        phase1
+            .peak_channels
+            .iter()
+            .map(|&p| (0..channels).filter(|&c| near(p, c, limit)).map(|c| c as u32).collect())
+            .collect()
     };
     let mut all = MaskedSnippets::with_rows(&rows_within(r), channels, t1, t2);
     let mut sub = MaskedSnippets::with_rows(&rows_within(r.map(|x| 2.0 * x)), channels, t1, t2);
@@ -479,7 +507,10 @@ mod tests {
                 let truth = rec.spike_times(g, 0..total);
                 (0..out.n_units)
                     .map(|u| {
-                        let mine: Vec<u64> = (0..out.spike_samples.len()).filter(|&i| out.spike_units[i] == u as u32).map(|i| out.spike_samples[i]).collect();
+                        let mine: Vec<u64> = (0..out.spike_samples.len())
+                            .filter(|&i| out.spike_units[i] == u as u32)
+                            .map(|i| out.spike_samples[i])
+                            .collect();
                         let mut j = 0;
                         let mut hits = 0usize;
                         for &t in &truth {
@@ -503,7 +534,14 @@ mod tests {
     fn sorts_synthetic_units() {
         let Ok(target) = ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
-        let params = SyntheticParams { channels: 32, duration_sec: 30.0, line_noise_uv: 0.0, units: 6, drift_channels: 0.0, ..Default::default() };
+        let params = SyntheticParams {
+            channels: 32,
+            duration_sec: 30.0,
+            line_noise_uv: 0.0,
+            units: 6,
+            drift_channels: 0.0,
+            ..Default::default()
+        };
         let rec = SyntheticRecording::new(params).expect("synthetic recording");
         let ids: Vec<usize> = (0..32).collect();
         let pos: Vec<[f32; 2]> = (0..32).map(|c| [0.0, 25.0 * c as f32]).collect();
@@ -518,7 +556,12 @@ mod tests {
             };
             let out = run(&client, &rec, &probe, &cfg, &log).expect("run");
             let acc = accuracies(&rec, &out, 30);
-            eprintln!("{scheme:?}: {} units, {} spikes, phase 1 {}, accuracies {acc:.3?}", out.n_units, out.spike_samples.len(), out.phase1_spikes);
+            eprintln!(
+                "{scheme:?}: {} units, {} spikes, phase 1 {}, accuracies {acc:.3?}",
+                out.n_units,
+                out.spike_samples.len(),
+                out.phase1_spikes
+            );
             // Scheme 1 splits some of these broad waveforms by detection jitter (their whitened
             // troughs are flat over ±1 sample); scheme 2's classifiers put the pieces back
             let (bar, units) = if scheme == Scheme::Two { (0.95, 6) } else { (0.9, 4) };
@@ -531,10 +574,17 @@ mod tests {
     #[test]
     fn training_chunks_follow_upstream() {
         let fs = 1000.0;
-        assert_eq!(training_segments(100_000, fs, Some(300.0), TrainingSampling::Uniform), vec![0..100_000], "shorter than the stretch");
+        assert_eq!(
+            training_segments(100_000, fs, Some(300.0), TrainingSampling::Uniform),
+            vec![0..100_000],
+            "shorter than the stretch"
+        );
         assert_eq!(training_segments(100_000, fs, Some(25.0), TrainingSampling::Initial), vec![0..25_000]);
         // 25 s: chunks of 10, 10, 5 s; spacing int((100 000 − 25 000) / 2) = 37 500 samples
-        assert_eq!(training_segments(100_000, fs, Some(25.0), TrainingSampling::Uniform), vec![0..10_000, 47_500..57_500, 95_000..100_000]);
+        assert_eq!(
+            training_segments(100_000, fs, Some(25.0), TrainingSampling::Uniform),
+            vec![0..10_000, 47_500..57_500, 95_000..100_000]
+        );
         assert_eq!(training_segments(100_000, fs, None, TrainingSampling::Uniform), vec![0..100_000]);
     }
 }

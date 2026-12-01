@@ -6,7 +6,11 @@ use std::path::{Component, Path};
 /// `…/sessions/run-12.bin` for `/home/<user>/data/sessions/run-12.bin`; a relative path of two
 /// parts or fewer as it is. A server path (`dspk://lab/data/x.bin`) keeps its last two parts too.
 pub fn short_path(path: &Path) -> String {
-    let parts: Vec<String> = path.components().filter(|c| matches!(c, Component::Normal(_))).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let parts: Vec<String> = path
+        .components()
+        .filter(|c| matches!(c, Component::Normal(_)))
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
     if parts.len() <= 2 && !path.is_absolute() {
         return parts.join("/");
     }

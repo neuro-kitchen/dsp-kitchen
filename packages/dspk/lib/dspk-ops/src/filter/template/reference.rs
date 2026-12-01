@@ -2,15 +2,12 @@
 //! is checked against. Events are subtracted one by one, in order, so an event's alignment sees the
 //! residual left by earlier overlapping events.
 
-use super::subtraction::{TemplateFilter, MIN_TEMPLATE_ENERGY};
+use super::subtraction::{MIN_TEMPLATE_ENERGY, TemplateFilter};
 
 impl TemplateFilter {
     /// Applies in-place template subtraction to a 1D continuous signal.
     pub fn apply_1d(&self, signal: &mut [f32], event_indices: &[u64]) {
-        assert_eq!(
-            self.template_channels, 1,
-            "apply_1d requires a 1D template"
-        );
+        assert_eq!(self.template_channels, 1, "apply_1d requires a 1D template");
         subtract_template_1d(
             signal,
             &self.template,
@@ -22,13 +19,7 @@ impl TemplateFilter {
     }
 
     /// Applies in-place template subtraction to a multi-channel continuous signal [channels, samples].
-    pub fn apply_multichannel(
-        &self,
-        signal: &mut [f32],
-        channels: usize,
-        samples: usize,
-        event_indices: &[u64],
-    ) {
+    pub fn apply_multichannel(&self, signal: &mut [f32], channels: usize, samples: usize, event_indices: &[u64]) {
         subtract_template_multichannel(
             signal,
             channels,
@@ -128,10 +119,7 @@ pub fn subtract_template_multichannel(
 ) {
     assert_eq!(signal.len(), channels * samples);
     assert_eq!(template.len(), template_channels * template_samples);
-    assert_eq!(
-        channels, template_channels,
-        "Channel count must match between signal and template"
-    );
+    assert_eq!(channels, template_channels, "Channel count must match between signal and template");
 
     if template_samples == 0 || samples == 0 || event_indices.is_empty() {
         return;
@@ -146,10 +134,7 @@ pub fn subtract_template_multichannel(
     let mut t_energies = vec![0.0f32; channels];
     for ch in 0..channels {
         let offset = ch * template_samples;
-        t_energies[ch] = template[offset..offset + template_samples]
-            .iter()
-            .map(|&v| v * v)
-            .sum();
+        t_energies[ch] = template[offset..offset + template_samples].iter().map(|&v| v * v).sum();
     }
 
     for &ev in event_indices {
@@ -233,9 +218,7 @@ mod tests {
         // Before subtraction, peak is 10.0
         assert_eq!(signal[20], 10.0);
 
-        let filter = TemplateFilter::new_1d(template.clone(), center_offset)
-            .with_max_lag(3)
-            .with_dynamic_scaling(true);
+        let filter = TemplateFilter::new_1d(template.clone(), center_offset).with_max_lag(3).with_dynamic_scaling(true);
 
         filter.apply_1d(&mut signal, &[event_sample]);
 
@@ -259,9 +242,7 @@ mod tests {
             signal[actual_start + i] += scale * template[i];
         }
 
-        let filter = TemplateFilter::new_1d(template, center_offset)
-            .with_max_lag(5)
-            .with_dynamic_scaling(true);
+        let filter = TemplateFilter::new_1d(template, center_offset).with_max_lag(5).with_dynamic_scaling(true);
 
         filter.apply_1d(&mut signal, &[nominal_event]);
 
@@ -288,9 +269,8 @@ mod tests {
         signal[0 * samples + 10] = 10.0;
         signal[1 * samples + 10] = 5.0;
 
-        let filter = TemplateFilter::new_multichannel(template, channels, 3, center)
-            .with_max_lag(2)
-            .with_dynamic_scaling(true);
+        let filter =
+            TemplateFilter::new_multichannel(template, channels, 3, center).with_max_lag(2).with_dynamic_scaling(true);
 
         filter.apply_multichannel(&mut signal, channels, samples, &[event]);
 
@@ -298,4 +278,3 @@ mod tests {
         assert!(signal[1 * samples + 10].abs() < 1e-5);
     }
 }
-

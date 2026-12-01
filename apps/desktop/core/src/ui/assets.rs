@@ -30,7 +30,15 @@ mod tests {
         assert!(used.len() > 20, "icons found in the sources: {used:?}");
         kitchen_ui::icons::assert_icons_bundled(&app_assets(), &roots);
         // The frame's own icons (kitchen-shell: Settings, the search, the theme, the meters)
-        let frame: std::collections::BTreeSet<String> = ["Palette", "Search", "Settings", "Sun", "Moon", "Close", "Cpu", "MemoryStick", "Server", "Monitor"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(kitchen_ui::icons::missing_icons(&app_assets(), &frame), Vec::<String>::new(), "the frame's icons are bundled");
+        let frame: std::collections::BTreeSet<String> =
+            ["Palette", "Search", "Settings", "Sun", "Moon", "Close", "Cpu", "MemoryStick", "Server", "Monitor"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+        assert_eq!(
+            kitchen_ui::icons::missing_icons(&app_assets(), &frame),
+            Vec::<String>::new(),
+            "the frame's icons are bundled"
+        );
     }
 }

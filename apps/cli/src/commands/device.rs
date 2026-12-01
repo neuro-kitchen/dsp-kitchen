@@ -18,11 +18,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
-use dspk_device::{serve, DeviceConfig, LiveDevice, DEFAULT_PORT};
+use dspk_device::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
 use dspk_io::live::GeneratorParams;
 use dspk_stream::live::quic::DeviceClient;
 use dspk_stream::live::wire;
-use dspk_stream::transport::{live_client_config, ClientIdentity, ServerTrust};
+use dspk_stream::transport::{ClientIdentity, ServerTrust, live_client_config};
 
 #[derive(Args, Debug)]
 pub struct DeviceArgs {
@@ -129,15 +129,22 @@ pub struct ClientArgs {
 }
 
 async fn connect(args: &ClientArgs) -> anyhow::Result<DeviceClient> {
-    let identity = ClientIdentity::from_file(&args.identity).with_context(|| format!("reading {}", args.identity.display()))?;
+    let identity =
+        ClientIdentity::from_file(&args.identity).with_context(|| format!("reading {}", args.identity.display()))?;
     let config = live_client_config(&ServerTrust::from_identity(&identity), Some(&identity))?;
-    let addr = tokio::net::lookup_host(&args.device).await.with_context(|| format!("resolving {}", args.device))?.next().with_context(|| format!("{}: no address", args.device))?;
+    let addr = tokio::net::lookup_host(&args.device)
+        .await
+        .with_context(|| format!("resolving {}", args.device))?
+        .next()
+        .with_context(|| format!("{}: no address", args.device))?;
     Ok(DeviceClient::connect(addr, &args.name, config).await?)
 }
 
 /// `stopped`, `running`, … (the protocol's names without their prefix).
 fn state_name(state: i32) -> String {
-    wire::DeviceState::try_from(state).map(|s| s.as_str_name().trim_start_matches("DEVICE_STATE_").to_ascii_lowercase()).unwrap_or_else(|_| "?".into())
+    wire::DeviceState::try_from(state)
+        .map(|s| s.as_str_name().trim_start_matches("DEVICE_STATE_").to_ascii_lowercase())
+        .unwrap_or_else(|_| "?".into())
 }
 
 fn print_status(s: &wire::DeviceStatus) {
@@ -150,22 +157,45 @@ fn print_status(s: &wire::DeviceStatus) {
         if waiting {
             println!("run       {what}: starting, waiting for the first data");
         } else {
-            println!("run       {what}: {} samples{}, {} lost", run.head_sample, if run.running { " so far" } else { "" }, run.lost_samples);
+            println!(
+                "run       {what}: {} samples{}, {} lost",
+                run.head_sample,
+                if run.running { " so far" } else { "" },
+                run.lost_samples
+            );
         }
     }
     for src in &s.sources {
-        let health = if waiting { "starting".into() } else if src.connected { format!("connected at {:.1} Hz", src.measured_rate_hz) } else { "SILENT (no data for over a second)".into() };
-        println!("source    {}: {health}, {} checksum errors, {} lost", src.name, src.checksum_errors, src.lost_samples);
+        let health = if waiting {
+            "starting".into()
+        } else if src.connected {
+            format!("connected at {:.1} Hz", src.measured_rate_hz)
+        } else {
+            "SILENT (no data for over a second)".into()
+        };
+        println!(
+            "source    {}: {health}, {} checksum errors, {} lost",
+            src.name, src.checksum_errors, src.lost_samples
+        );
     }
     if let Some(h) = &s.health
         && !waiting
     {
-        println!("health    block latency {} µs median, {} µs max; ring {:.0} %; {} frames dropped", h.block_latency_median_us, h.block_latency_max_us, h.ring_use * 100.0, h.frames_dropped);
+        println!(
+            "health    block latency {} µs median, {} µs max; ring {:.0} %; {} frames dropped",
+            h.block_latency_median_us,
+            h.block_latency_max_us,
+            h.ring_use * 100.0,
+            h.frames_dropped
+        );
     }
 }
 
 /// Runs `f` with a connection, then closes it so the device sees this client leave at once.
-async fn with_device<T>(args: &ClientArgs, f: impl AsyncFnOnce(&DeviceClient) -> anyhow::Result<T>) -> anyhow::Result<T> {
+async fn with_device<T>(
+    args: &ClientArgs,
+    f: impl AsyncFnOnce(&DeviceClient) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
     let device = connect(args).await?;
     let result = f(&device).await;
     device.finish().await;

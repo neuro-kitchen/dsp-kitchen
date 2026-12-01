@@ -33,8 +33,8 @@ use dspk_ops::{Pipeline, PipelineStage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use crate::chain::{op_name, timing, CrossingParams, Refusal, Timing};
-use crate::chain::{stencil_halo, Purpose, Step};
+pub use crate::chain::{CrossingParams, Refusal, Timing, op_name, timing};
+use crate::chain::{Purpose, Step, stencil_halo};
 use crate::{Node, PipelineSpec};
 
 /// Block length of a chain that does not say (ms).
@@ -121,7 +121,8 @@ pub fn parse_live_spec(text: &str) -> Result<(PipelineSpec, BTreeMap<String, (St
     let mut value: Value = match serde_json::from_str(text) {
         Ok(v) => v,
         Err(json_err) => {
-            let toml: toml::Value = toml::from_str(text).map_err(|e| format!("neither JSON ({json_err}) nor TOML ({e})"))?;
+            let toml: toml::Value =
+                toml::from_str(text).map_err(|e| format!("neither JSON ({json_err}) nor TOML ({e})"))?;
             serde_json::to_value(toml).map_err(|e| e.to_string())?
         }
     };
@@ -154,7 +155,8 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
     let mut refusals = Vec::new();
 
     // The chain, from its read
-    let reads: Vec<&String> = spec.nodes.iter().filter(|(_, n)| matches!(n, Node::Read { .. })).map(|(id, _)| id).collect();
+    let reads: Vec<&String> =
+        spec.nodes.iter().filter(|(_, n)| matches!(n, Node::Read { .. })).map(|(id, _)| id).collect();
     let [read] = reads.as_slice() else {
         return Err(vec![Refusal::whole(format!("a live chain has one read node; this spec has {}", reads.len()))]);
     };
@@ -171,32 +173,55 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
                 order.push((*one).clone());
             }
             _ => {
-                refusals.push(Refusal { node: last.clone(), op: op_name(&spec.nodes[&last]), reason: "branches are planned; a live chain is one line of nodes for now".into() });
+                refusals.push(Refusal {
+                    node: last.clone(),
+                    op: op_name(&spec.nodes[&last]),
+                    reason: "branches are planned; a live chain is one line of nodes for now".into(),
+                });
                 break;
             }
         }
     }
     for id in spec.nodes.keys() {
         if !order.contains(id) {
-            refusals.push(Refusal { node: id.clone(), op: op_name(&spec.nodes[id]), reason: "not connected to the chain from the read".into() });
+            refusals.push(Refusal {
+                node: id.clone(),
+                op: op_name(&spec.nodes[id]),
+                reason: "not connected to the chain from the read".into(),
+            });
         }
     }
 
     // The read: the device's source and channels
-    let Node::Read { path, inputs, source, channels: read_channels, start, stop } = &spec.nodes[*read] else { unreachable!() };
+    let Node::Read { path, inputs, source, channels: read_channels, start, stop } = &spec.nodes[*read] else {
+        unreachable!()
+    };
     if path.is_some() || inputs.is_some() || start.is_some() || stop.is_some() {
-        refusals.push(Refusal { node: (*read).clone(), op: "read".into(), reason: "a live chain reads the device's source: no path, inputs, start or stop".into() });
+        refusals.push(Refusal {
+            node: (*read).clone(),
+            op: "read".into(),
+            reason: "a live chain reads the device's source: no path, inputs, start or stop".into(),
+        });
     }
     let source_name = settings.source.clone().or_else(|| source.clone());
     let mut input_channels: Vec<usize> = read_channels.clone().unwrap_or_else(|| (0..channels).collect());
     if let Some(&bad) = input_channels.iter().find(|&&c| c >= channels) {
-        refusals.push(Refusal { node: (*read).clone(), op: "read".into(), reason: format!("channel {bad} does not exist: the source has {channels}") });
+        refusals.push(Refusal {
+            node: (*read).clone(),
+            op: "read".into(),
+            reason: format!("channel {bad} does not exist: the source has {channels}"),
+        });
         input_channels.retain(|&c| c < channels);
     }
 
     // The chain after the read, planned as views and runs plan it (writes record the node before
     // them: they are not steps)
-    let chain_nodes: Vec<(String, Node)> = order.iter().skip(1).filter(|id| !matches!(spec.nodes[*id], Node::Write { .. })).map(|id| (id.clone(), spec.nodes[id].clone())).collect();
+    let chain_nodes: Vec<(String, Node)> = order
+        .iter()
+        .skip(1)
+        .filter(|id| !matches!(spec.nodes[*id], Node::Write { .. }))
+        .map(|id| (id.clone(), spec.nodes[id].clone()))
+        .collect();
     let (plan, refused) = crate::chain::plan_chain_all(&chain_nodes, &input_channels, Purpose::Live, None);
     refusals.extend(refused);
     let crossings = plan.crossings.clone();
@@ -211,7 +236,8 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
     if let Some((id, _)) = &plan.crossings {
         at.insert(id.clone(), (plan.steps.last().map_or(plan.read.len(), |s| s.channels), plan.delay));
     }
-    let mut steps: Vec<LiveStep> = plan.lead.iter().map(|(id, _)| LiveStep { node: id.clone(), op: "remap".into(), stage: None }).collect();
+    let mut steps: Vec<LiveStep> =
+        plan.lead.iter().map(|(id, _)| LiveStep { node: id.clone(), op: "remap".into(), stage: None }).collect();
     steps.extend(plan.steps.iter().map(|s| LiveStep {
         node: s.id.clone(),
         op: s.op.clone(),
@@ -234,26 +260,52 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
                     None => {
                         let (name, _) = tap_decls.remove(prev).unwrap_or_else(|| (prev.clone(), true));
                         let (channels, delay_samples) = at.get(prev).copied().unwrap_or((plan.read.len(), plan.delay));
-                        taps.push(LiveTap { name, node: prev.clone(), kind: kind_of(&crossings, prev), record: true, channels, delay_samples });
+                        taps.push(LiveTap {
+                            name,
+                            node: prev.clone(),
+                            kind: kind_of(&crossings, prev),
+                            record: true,
+                            channels,
+                            delay_samples,
+                        });
                     }
                 },
-                None => refusals.push(Refusal { node: id.clone(), op: op_name(node), reason: "a write needs a processing node before it: the raw data is always recorded".into() }),
+                None => refusals.push(Refusal {
+                    node: id.clone(),
+                    op: op_name(node),
+                    reason: "a write needs a processing node before it: the raw data is always recorded".into(),
+                }),
             }
             continue;
         }
         let Some(&(channels, delay_samples)) = at.get(id) else { continue };
         last_processing = Some(id.clone());
         if let Some((name, record)) = tap_decls.remove(id) {
-            taps.push(LiveTap { name, node: id.clone(), kind: kind_of(&crossings, id), record, channels, delay_samples });
+            taps.push(LiveTap {
+                name,
+                node: id.clone(),
+                kind: kind_of(&crossings, id),
+                record,
+                channels,
+                delay_samples,
+            });
         }
     }
     let (input_channels, delay) = (plan.read.clone(), plan.delay);
     // A tap on the read itself is the source's raw data, which every device publishes
     if let Some((name, _)) = tap_decls.remove(*read) {
-        refusals.push(Refusal { node: (*read).clone(), op: "read".into(), reason: format!("tap {name}: the raw data is published already, under the source's name") });
+        refusals.push(Refusal {
+            node: (*read).clone(),
+            op: "read".into(),
+            reason: format!("tap {name}: the raw data is published already, under the source's name"),
+        });
     }
     for (node, (name, _)) in tap_decls {
-        refusals.push(Refusal { node, op: String::new(), reason: format!("tap {name}: the node is not part of the chain") });
+        refusals.push(Refusal {
+            node,
+            op: String::new(),
+            reason: format!("tap {name}: the node is not part of the chain"),
+        });
     }
     let mut names: Vec<&str> = taps.iter().map(|t| t.name.as_str()).collect();
     names.sort_unstable();
@@ -268,7 +320,17 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
         return Err(refusals);
     }
     let spec_json = canonical_json(&spec, &taps, &settings);
-    Ok(LiveChain { spec, spec_json, source: source_name, block_ms, input_channels, steps, crossings, taps, delay_samples: delay })
+    Ok(LiveChain {
+        spec,
+        spec_json,
+        source: source_name,
+        block_ms,
+        input_channels,
+        steps,
+        crossings,
+        taps,
+        delay_samples: delay,
+    })
 }
 
 fn kind_of(crossings: &Option<(String, CrossingParams)>, node: &str) -> LiveTapKind {
@@ -281,7 +343,11 @@ fn canonical_json(spec: &PipelineSpec, taps: &[LiveTap], settings: &LiveSettings
     if let Some(nodes) = value.get_mut("nodes").and_then(Value::as_object_mut) {
         for tap in taps {
             if let Some(node) = nodes.get_mut(&tap.node).and_then(Value::as_object_mut) {
-                let decl = if tap.record { serde_json::json!({"name": tap.name, "record": true}) } else { Value::String(tap.name.clone()) };
+                let decl = if tap.record {
+                    serde_json::json!({"name": tap.name, "record": true})
+                } else {
+                    Value::String(tap.name.clone())
+                };
                 node.insert("tap".into(), decl);
             }
         }
@@ -348,7 +414,14 @@ pub struct LiveRunner {
 impl LiveRunner {
     /// Prepares `chain` for a source of `gains.len()` channels stored as `format` at
     /// `sample_rate`, on `target`.
-    pub fn new(chain: LiveChain, target: ComputeTarget, sample_rate: f64, format: dspk_core::SampleFormat, gains: Vec<f32>, offsets: Vec<f32>) -> DspResult<Self> {
+    pub fn new(
+        chain: LiveChain,
+        target: ComputeTarget,
+        sample_rate: f64,
+        format: dspk_core::SampleFormat,
+        gains: Vec<f32>,
+        offsets: Vec<f32>,
+    ) -> DspResult<Self> {
         let client = target.client().map_err(|e| DspError::ComputeError(e.to_string()))?;
         let channels = chain.input_channels.len();
         let block = ((chain.block_ms / 1000.0 * sample_rate).round() as usize).max(1);
@@ -357,12 +430,20 @@ impl LiveRunner {
         let mut stages: Vec<PipelineStage> = Vec::new();
         let mut delay = 0u64;
         let mut last_node = String::new();
-        let close = |stages: &mut Vec<PipelineStage>, tap: Option<usize>, node: &str, delay: u64, segments: &mut Vec<Segment>| -> DspResult<()> {
+        let close = |stages: &mut Vec<PipelineStage>,
+                     tap: Option<usize>,
+                     node: &str,
+                     delay: u64,
+                     segments: &mut Vec<Segment>|
+         -> DspResult<()> {
             let workspace = if stages.is_empty() {
                 None
             } else {
                 let pipeline = Pipeline::with_stages(std::mem::take(stages));
-                Some(PipelineWorkspace::new_stateful(client.clone(), pipeline, channels, block, sample_rate).map_err(config)?)
+                Some(
+                    PipelineWorkspace::new_stateful(client.clone(), pipeline, channels, block, sample_rate)
+                        .map_err(config)?,
+                )
             };
             segments.push(Segment { kind: SegmentKind::Stateful(workspace), tap, node: node.to_string(), delay });
             Ok(())
@@ -374,10 +455,17 @@ impl LiveRunner {
                         close(&mut stages, None, &last_node, delay, &mut segments)?;
                     }
                     let pipeline = Pipeline::with_stages(vec![stage.clone()]);
-                    let workspace = PipelineWorkspace::new(client.clone(), pipeline, channels, block + before + after, sample_rate).map_err(config)?;
+                    let workspace =
+                        PipelineWorkspace::new(client.clone(), pipeline, channels, block + before + after, sample_rate)
+                            .map_err(config)?;
                     delay += after as u64;
                     let history = vec![0.0; channels * (before + after)];
-                    segments.push(Segment { kind: SegmentKind::Stencil { workspace, before, after, history }, tap: None, node: step.node.clone(), delay });
+                    segments.push(Segment {
+                        kind: SegmentKind::Stencil { workspace, before, after, history },
+                        tap: None,
+                        node: step.node.clone(),
+                        delay,
+                    });
                 } else {
                     stages.push(stage.clone());
                 }
@@ -403,7 +491,18 @@ impl LiveRunner {
             None => None,
         };
         let source_channels = gains.len();
-        Ok(Self { chain, client, segments, tracker, tracker_delay: delay, gains, offsets, format, source_channels, block })
+        Ok(Self {
+            chain,
+            client,
+            segments,
+            tracker,
+            tracker_delay: delay,
+            gains,
+            offsets,
+            format,
+            source_channels,
+            block,
+        })
     }
 
     pub fn chain(&self) -> &LiveChain {
@@ -442,7 +541,8 @@ impl LiveRunner {
             }
         }
         if let Some((_, tracker, options)) = self.tracker.as_mut() {
-            *tracker = CrossingTracker::new(self.chain.input_channels.len(), options).map_err(|e| DspError::InvalidConfig(e.to_string()))?;
+            *tracker = CrossingTracker::new(self.chain.input_channels.len(), options)
+                .map_err(|e| DspError::InvalidConfig(e.to_string()))?;
         }
         Ok(())
     }
@@ -453,7 +553,10 @@ impl LiveRunner {
     pub fn process(&mut self, stored: &[u8], samples: usize, first_sample: u64) -> DspResult<Vec<TapOutput>> {
         let bytes = self.format.bytes();
         if stored.len() != self.source_channels * samples * bytes {
-            return Err(DspError::ShapeMismatch { expected: vec![self.source_channels * samples * bytes], actual: vec![stored.len()] });
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.source_channels * samples * bytes],
+                actual: vec![stored.len()],
+            });
         }
         // The chain's channels, scaled, on the host (small blocks: one upload of f32)
         let channels = &self.chain.input_channels;
@@ -499,7 +602,8 @@ impl LiveRunner {
                     // Output for the input `after` samples earlier: columns `before .. before + samples`
                     let mut result = vec![0.0f32; n * samples];
                     for c in 0..n {
-                        result[c * samples..(c + 1) * samples].copy_from_slice(&out[c * len + *before..c * len + *before + samples]);
+                        result[c * samples..(c + 1) * samples]
+                            .copy_from_slice(&out[c * len + *before..c * len + *before + samples]);
                         // The last `h` input samples are the next block's history
                         history[c * h..(c + 1) * h].copy_from_slice(&buf[(c + 1) * len - h..(c + 1) * len]);
                     }
@@ -533,7 +637,13 @@ impl LiveRunner {
 
 /// A block's output `delay` samples late: its first sample, and the samples from the run's start
 /// on (`None` when all of it is before the start).
-fn trim_delayed(values: Vec<f32>, channels: usize, samples: usize, first_sample: u64, delay: u64) -> Option<(u64, usize, Vec<f32>)> {
+fn trim_delayed(
+    values: Vec<f32>,
+    channels: usize,
+    samples: usize,
+    first_sample: u64,
+    delay: u64,
+) -> Option<(u64, usize, Vec<f32>)> {
     let cut = delay.saturating_sub(first_sample).min(samples as u64) as usize;
     let kept = samples - cut;
     if kept == 0 {
@@ -587,8 +697,13 @@ pub fn with_parameter(spec_json: &str, node: &str, parameter: &str, value_json: 
         return Err(format!("{node}.{parameter}: the op and its tap are the chain's shape: configure a new chain"));
     }
     let mut spec: Value = serde_json::from_str(spec_json).map_err(|e| e.to_string())?;
-    let value: Value = serde_json::from_str(value_json).map_err(|e| format!("{node}.{parameter}: the value is not JSON: {e}"))?;
-    let target = spec.get_mut("nodes").and_then(|n| n.get_mut(node)).and_then(Value::as_object_mut).ok_or_else(|| format!("no node {node}"))?;
+    let value: Value =
+        serde_json::from_str(value_json).map_err(|e| format!("{node}.{parameter}: the value is not JSON: {e}"))?;
+    let target = spec
+        .get_mut("nodes")
+        .and_then(|n| n.get_mut(node))
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| format!("no node {node}"))?;
     if !target.contains_key(parameter) && target.get("op").and_then(Value::as_str) == Some("read") {
         return Err(format!("{node}: the read's settings are the source's"));
     }
@@ -601,7 +716,9 @@ mod tests {
     use super::*;
 
     fn spec(nodes: &str, edges: &str) -> String {
-        format!(r#"{{"dspk_pipeline": 1, "nodes": {{{nodes}}}, "edges": [{edges}], "live": {{"source": "gen", "block_ms": 5}}}}"#)
+        format!(
+            r#"{{"dspk_pipeline": 1, "nodes": {{{nodes}}}, "edges": [{edges}], "live": {{"source": "gen", "block_ms": 5}}}}"#
+        )
     }
 
     #[test]
@@ -668,14 +785,24 @@ mod tests {
             r#"["in", "hp"], ["hp", "sq"]"#,
         );
         let (channels, total, rate) = (3usize, 600usize, 1000.0);
-        let signal: Vec<f32> = (0..channels).flat_map(|c| (0..total).map(move |s| ((s as f32 * 0.05 + c as f32).sin() * 100.0).round())).collect();
+        let signal: Vec<f32> = (0..channels)
+            .flat_map(|c| (0..total).map(move |s| ((s as f32 * 0.05 + c as f32).sin() * 100.0).round()))
+            .collect();
         // int16 stored, gain 0.5
         let stored: Vec<u8> = signal.iter().flat_map(|&v| ((v / 0.5) as i16).to_le_bytes()).collect();
         let row = |data: &[u8], c: usize, a: usize, b: usize| data[(c * total + a) * 2..(c * total + b) * 2].to_vec();
         for target in ComputeTarget::for_tests() {
             let chain = check_live(&text, channels).unwrap();
             let run = |block: usize| {
-                let mut runner = LiveRunner::new(chain.clone(), target, rate, dspk_core::SampleFormat::I16, vec![0.5; channels], vec![0.0; channels]).unwrap();
+                let mut runner = LiveRunner::new(
+                    chain.clone(),
+                    target,
+                    rate,
+                    dspk_core::SampleFormat::I16,
+                    vec![0.5; channels],
+                    vec![0.0; channels],
+                )
+                .unwrap();
                 let mut power = vec![0.0f32; channels * total];
                 let mut s0 = 0;
                 while s0 < total {
@@ -711,14 +838,31 @@ mod stencil_tests {
 
     /// Runs `chain` over `signal` (`channels × total`, f32 stored, gain 1) in blocks of `block`,
     /// and returns the tap's output and the sample its first value belongs to.
-    fn run(chain: &LiveChain, target: ComputeTarget, signal: &[f32], channels: usize, total: usize, block: usize) -> (u64, Vec<Vec<f32>>) {
-        let mut runner = LiveRunner::new(chain.clone(), target, 1000.0, dspk_core::SampleFormat::F32, vec![1.0; channels], vec![0.0; channels]).unwrap();
+    fn run(
+        chain: &LiveChain,
+        target: ComputeTarget,
+        signal: &[f32],
+        channels: usize,
+        total: usize,
+        block: usize,
+    ) -> (u64, Vec<Vec<f32>>) {
+        let mut runner = LiveRunner::new(
+            chain.clone(),
+            target,
+            1000.0,
+            dspk_core::SampleFormat::F32,
+            vec![1.0; channels],
+            vec![0.0; channels],
+        )
+        .unwrap();
         let mut rows = vec![Vec::new(); channels];
         let mut first = None;
         let mut s0 = 0;
         while s0 < total {
             let n = block.min(total - s0);
-            let chunk: Vec<u8> = (0..channels).flat_map(|c| signal[c * total + s0..c * total + s0 + n].iter().flat_map(|v| v.to_le_bytes())).collect();
+            let chunk: Vec<u8> = (0..channels)
+                .flat_map(|c| signal[c * total + s0..c * total + s0 + n].iter().flat_map(|v| v.to_le_bytes()))
+                .collect();
             for out in runner.process(&chunk, n, s0 as u64).unwrap() {
                 if let TapOutput::Samples { first_sample, samples, values, .. } = out {
                     first.get_or_insert(first_sample);
@@ -757,7 +901,10 @@ mod stencil_tests {
     /// gives back the input, sample for sample.
     #[test]
     fn delayed_frames_line_up_with_the_input() {
-        let text = spec(r#""in": {"op": "read"}, "id": {"op": "fir", "taps": [0, 1, 0], "centered": true, "tap": "x"}"#, r#"["in", "id"]"#);
+        let text = spec(
+            r#""in": {"op": "read"}, "id": {"op": "fir", "taps": [0, 1, 0], "centered": true, "tap": "x"}"#,
+            r#"["in", "id"]"#,
+        );
         let chain = check_live(&text, 1).unwrap();
         let signal: Vec<f32> = (0..50).map(|i| i as f32).collect();
         for target in ComputeTarget::for_tests() {
@@ -769,7 +916,10 @@ mod stencil_tests {
 
     #[test]
     fn viewer_ops_and_parameters() {
-        let ops = vec![r#"{"op": "iir", "band": "highpass", "cutoff": [5], "mode": "forward"}"#.to_string(), r#"{"op": "rectify"}"#.to_string()];
+        let ops = vec![
+            r#"{"op": "iir", "band": "highpass", "cutoff": [5], "mode": "forward"}"#.to_string(),
+            r#"{"op": "rectify"}"#.to_string(),
+        ];
         let chain = chain_of_ops(&ops, 3, 10.0).unwrap();
         assert_eq!(chain.taps.len(), 1);
         assert_eq!(chain.taps[0].name, "view");

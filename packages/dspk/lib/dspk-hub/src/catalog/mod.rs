@@ -193,6 +193,9 @@ mod tests {
         catalog.merge(Catalog::from_json_str(&doc("f/b", "https://three")).unwrap());
         assert_eq!(catalog.entries().len(), 2);
         assert_eq!(catalog.get("f/a").unwrap().url, "https://two");
-        assert!(Catalog::from_json_str(r#"{"schema_version": 1, "artifacts": []}"#).is_err(), "other schema versions are refused");
+        assert!(
+            Catalog::from_json_str(r#"{"schema_version": 1, "artifacts": []}"#).is_err(),
+            "other schema versions are refused"
+        );
     }
 }

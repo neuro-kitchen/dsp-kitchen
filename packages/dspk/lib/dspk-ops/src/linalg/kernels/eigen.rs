@@ -83,8 +83,12 @@ pub fn jacobi_rotations_kernel<F: Float + CubeElement + LaunchArg>(
         let (p, q) = round_pair(round, unit - b * half, m);
         let (mat, idx) = ((b * n * n) as usize, (b * n) as usize);
         if q < n {
-            let (c, s) =
-                rotation::<F>(a[mat + (p * n + p) as usize], a[mat + (q * n + q) as usize], a[mat + (p * n + q) as usize], tolerance);
+            let (c, s) = rotation::<F>(
+                a[mat + (p * n + p) as usize],
+                a[mat + (q * n + q) as usize],
+                a[mat + (p * n + q) as usize],
+                tolerance,
+            );
             partner[idx + p as usize] = q;
             partner[idx + q as usize] = p;
             coef_self[idx + p as usize] = c;
@@ -117,7 +121,8 @@ pub fn jacobi_rows_kernel<F: Float>(
         let (i, j) = (r / n, r % n);
         let idx = b * n + i;
         let pi = partner[idx as usize];
-        out[e as usize] = coef_self[idx as usize] * a[e as usize] + coef_other[idx as usize] * a[(b * n * n + pi * n + j) as usize];
+        out[e as usize] =
+            coef_self[idx as usize] * a[e as usize] + coef_other[idx as usize] * a[(b * n * n + pi * n + j) as usize];
     }
 }
 
@@ -169,7 +174,11 @@ pub fn jacobi_offdiag_ratio_kernel<F: Float>(a: &[F], ratio: &mut [F], batch: u3
         while e < n * n {
             let (i, j) = (e / n, e % n);
             if i != j {
-                let r = offdiag_ratio::<F>(a[base + e as usize], a[base + (i * n + i) as usize], a[base + (j * n + j) as usize]);
+                let r = offdiag_ratio::<F>(
+                    a[base + e as usize],
+                    a[base + (i * n + i) as usize],
+                    a[base + (j * n + j) as usize],
+                );
                 worst = F::max(worst, r);
             }
             e += units;
@@ -250,7 +259,10 @@ pub fn jacobi_shared_kernel<F: Float + CubeElement + LaunchArg>(
                 while e < nn {
                     let (i, j) = (e / n, e % n);
                     if i != j {
-                        worst = F::max(worst, offdiag_ratio::<F>(sa[e as usize], sa[(i * n + i) as usize], sa[(j * n + j) as usize]));
+                        worst = F::max(
+                            worst,
+                            offdiag_ratio::<F>(sa[e as usize], sa[(i * n + i) as usize], sa[(j * n + j) as usize]),
+                        );
                     }
                     e += units;
                 }
@@ -279,7 +291,12 @@ pub fn jacobi_shared_kernel<F: Float + CubeElement + LaunchArg>(
                         while k < m / 2u32 {
                             let (p, q) = round_pair(round, k, m);
                             if q < n {
-                                let (c, s) = rotation::<F>(sa[(p * n + p) as usize], sa[(q * n + q) as usize], sa[(p * n + q) as usize], tolerance);
+                                let (c, s) = rotation::<F>(
+                                    sa[(p * n + p) as usize],
+                                    sa[(q * n + q) as usize],
+                                    sa[(p * n + q) as usize],
+                                    tolerance,
+                                );
                                 partner[p as usize] = q;
                                 partner[q as usize] = p;
                                 coef_self[p as usize] = c;
@@ -298,7 +315,8 @@ pub fn jacobi_shared_kernel<F: Float + CubeElement + LaunchArg>(
                         let mut e = unit;
                         while e < nn {
                             let (i, j) = (e / n, e % n);
-                            tmp[e as usize] = coef_self[i as usize] * sa[e as usize] + coef_other[i as usize] * sa[(partner[i as usize] * n + j) as usize];
+                            tmp[e as usize] = coef_self[i as usize] * sa[e as usize]
+                                + coef_other[i as usize] * sa[(partner[i as usize] * n + j) as usize];
                             e += units;
                         }
                         sync_cube();
@@ -320,7 +338,8 @@ pub fn jacobi_shared_kernel<F: Float + CubeElement + LaunchArg>(
                         let mut e = unit;
                         while e < nn {
                             let (i, j) = (e / n, e % n);
-                            tmp[e as usize] = coef_self[j as usize] * sv[e as usize] + coef_other[j as usize] * sv[(i * n + partner[j as usize]) as usize];
+                            tmp[e as usize] = coef_self[j as usize] * sv[e as usize]
+                                + coef_other[j as usize] * sv[(i * n + partner[j as usize]) as usize];
                             e += units;
                         }
                         sync_cube();

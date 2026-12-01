@@ -2,12 +2,10 @@
 //! with full sinc taps and safe handling of spikes at the buffer edges.
 
 use cubecl::prelude::*;
-use dspk_synapse::detection::DeduplicatedSpike;
-use dspk_synapse::extraction::{
-    extract_snippet_batch, extract_snippets, snippet_fits, SnippetOptions,
-};
 use dspk_ops::math::parabolic_vertex_offset;
+use dspk_synapse::detection::DeduplicatedSpike;
 use dspk_synapse::extraction::execute_extract_sinc_in_vram;
+use dspk_synapse::extraction::{SnippetOptions, extract_snippet_batch, extract_snippets, snippet_fits};
 use dspk_synapse::io::probe::{precompute_knn_table, tetrode};
 
 const CHANNELS: usize = 4;
@@ -65,8 +63,34 @@ fn setup() -> (Vec<f32>, Vec<DeduplicatedSpike>, Vec<f32>) {
 fn cpu_extractors_put_trough_on_centre() {
     let (trace, spikes, fracs) = setup();
     let layout = tetrode();
-    let snippets = extract_snippets(&trace, CHANNELS, SAMPLES, &spikes, &layout, &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: true, subtract_mean: false });
-    let batch = extract_snippet_batch(&trace, CHANNELS, SAMPLES, &spikes, &layout, &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: true, subtract_mean: false });
+    let snippets = extract_snippets(
+        &trace,
+        CHANNELS,
+        SAMPLES,
+        &spikes,
+        &layout,
+        &SnippetOptions {
+            k_neighbors: K,
+            pre_samples: PRE,
+            post_samples: POST,
+            sinc_shift: true,
+            subtract_mean: false,
+        },
+    );
+    let batch = extract_snippet_batch(
+        &trace,
+        CHANNELS,
+        SAMPLES,
+        &spikes,
+        &layout,
+        &SnippetOptions {
+            k_neighbors: K,
+            pre_samples: PRE,
+            post_samples: POST,
+            sinc_shift: true,
+            subtract_mean: false,
+        },
+    );
     assert_eq!(snippets.len(), fracs.len());
     assert_eq!(batch.num_spikes, fracs.len());
     for (i, (snip, f)) in snippets.iter().zip(&fracs).enumerate() {
@@ -76,7 +100,20 @@ fn cpu_extractors_put_trough_on_centre() {
         assert_eq!(&batch.snippet_slice(i)[..], &snip.waveform[..]);
     }
     // Without realignment the residual is the fractional offset itself.
-    let raw = extract_snippets(&trace, CHANNELS, SAMPLES, &spikes, &layout, &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: false, subtract_mean: false });
+    let raw = extract_snippets(
+        &trace,
+        CHANNELS,
+        SAMPLES,
+        &spikes,
+        &layout,
+        &SnippetOptions {
+            k_neighbors: K,
+            pre_samples: PRE,
+            post_samples: POST,
+            sinc_shift: false,
+            subtract_mean: false,
+        },
+    );
     let worst = raw.iter().map(|s| residual(&s.waveform[..PRE + POST]).abs()).fold(0.0, f32::max);
     assert!(worst > 0.4, "unaligned residual {worst}");
 }
@@ -91,9 +128,8 @@ fn test_clients() -> Vec<Client> {
 fn gpu_extract(client: &Client, trace: &[f32], spikes: &[DeduplicatedSpike]) -> Option<(Vec<f32>, Vec<usize>, usize)> {
     let trace_h = client.create_from_slice(f32::as_bytes(trace));
     let knn_h = client.create_from_slice(u32::as_bytes(&precompute_knn_table(&tetrode(), CHANNELS, K)));
-    let out = execute_extract_sinc_in_vram::<f32>(
-        &client, &trace_h, &knn_h, CHANNELS, SAMPLES, spikes, K, PRE, POST, true,
-    )?;
+    let out =
+        execute_extract_sinc_in_vram::<f32>(&client, &trace_h, &knn_h, CHANNELS, SAMPLES, spikes, K, PRE, POST, true)?;
     let data = f32::from_bytes(&client.read_one_unchecked(out.snippets.clone())).to_vec();
     Some((data, out.kept, out.dropped))
 }
@@ -101,7 +137,20 @@ fn gpu_extract(client: &Client, trace: &[f32], spikes: &[DeduplicatedSpike]) -> 
 #[test]
 fn gpu_kernel_matches_cpu_and_centres_trough() {
     let (trace, spikes, fracs) = setup();
-    let cpu = extract_snippets(&trace, CHANNELS, SAMPLES, &spikes, &tetrode(), &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: true, subtract_mean: false });
+    let cpu = extract_snippets(
+        &trace,
+        CHANNELS,
+        SAMPLES,
+        &spikes,
+        &tetrode(),
+        &SnippetOptions {
+            k_neighbors: K,
+            pre_samples: PRE,
+            post_samples: POST,
+            sinc_shift: true,
+            subtract_mean: false,
+        },
+    );
     for client in test_clients() {
         let (gpu, kept, dropped) = gpu_extract(&client, &trace, &spikes).unwrap();
         assert_eq!((kept.len(), dropped), (fracs.len(), 0));
@@ -123,12 +172,37 @@ fn edge_spikes_are_skipped_and_counted() {
     let expected: Vec<usize> = centers
         .iter()
         .enumerate()
-        .filter(|(_, c)| snippet_fits(**c, SAMPLES, &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: true, subtract_mean: false }))
+        .filter(|(_, c)| {
+            snippet_fits(
+                **c,
+                SAMPLES,
+                &SnippetOptions {
+                    k_neighbors: K,
+                    pre_samples: PRE,
+                    post_samples: POST,
+                    sinc_shift: true,
+                    subtract_mean: false,
+                },
+            )
+        })
         .map(|(i, _)| i)
         .collect();
     assert_eq!(expected, vec![3, 4, 5]);
 
-    let cpu = extract_snippets(&trace, CHANNELS, SAMPLES, &spikes, &tetrode(), &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: true, subtract_mean: false });
+    let cpu = extract_snippets(
+        &trace,
+        CHANNELS,
+        SAMPLES,
+        &spikes,
+        &tetrode(),
+        &SnippetOptions {
+            k_neighbors: K,
+            pre_samples: PRE,
+            post_samples: POST,
+            sinc_shift: true,
+            subtract_mean: false,
+        },
+    );
     let cpu_centers: Vec<usize> = cpu.iter().map(|s| s.center_sample as usize).collect();
     assert_eq!(cpu_centers, expected.iter().map(|&i| centers[i]).collect::<Vec<_>>());
 
@@ -144,7 +218,10 @@ fn every_snippet_sample_uses_full_sinc_taps() {
     // A band-limited trace: realigned snippets must equal the signal at the shifted times, including
     // the first and last samples (a truncated kernel there is off by percent-level errors).
     let freq = 1_000.0f32 / 30_000.0;
-    let signal = |t: f32| 50.0 * (2.0 * std::f32::consts::PI * freq * t).sin() + 20.0 * (2.0 * std::f32::consts::PI * 2.3 * freq * t + 0.4).cos();
+    let signal = |t: f32| {
+        50.0 * (2.0 * std::f32::consts::PI * freq * t).sin()
+            + 20.0 * (2.0 * std::f32::consts::PI * 2.3 * freq * t + 0.4).cos()
+    };
     let mut trace = vec![0.0f32; CHANNELS * SAMPLES];
     for ch in 0..CHANNELS {
         for t in 0..SAMPLES {
@@ -159,7 +236,20 @@ fn every_snippet_sample_uses_full_sinc_taps() {
     trace[center + 1] = c;
     let delta = parabolic_vertex_offset(a, b, c);
 
-    let snip = &extract_snippets(&trace, CHANNELS, SAMPLES, &[spike(center)], &tetrode(), &SnippetOptions { k_neighbors: K, pre_samples: PRE, post_samples: POST, sinc_shift: true, subtract_mean: false })[0];
+    let snip = &extract_snippets(
+        &trace,
+        CHANNELS,
+        SAMPLES,
+        &[spike(center)],
+        &tetrode(),
+        &SnippetOptions {
+            k_neighbors: K,
+            pre_samples: PRE,
+            post_samples: POST,
+            sinc_shift: true,
+            subtract_mean: false,
+        },
+    )[0];
     // Rows 1.. are other channels (untouched by the forced parabola).
     let row = &snip.waveform[(PRE + POST)..2 * (PRE + POST)];
     let err = row

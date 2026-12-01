@@ -14,14 +14,14 @@ pub mod snippets;
 pub mod templates;
 
 pub use detect::{DetectOptions, Detections, Detector};
-pub use runner::{run, Mountainsort5Result, MOUNTAINSORT5_SORTER};
-pub use scheme1::{cluster_events, cluster_events_with_progress, ClusteringParams, Events, Scheme1Output};
+pub use runner::{MOUNTAINSORT5_SORTER, Mountainsort5Result, run};
+pub use scheme1::subdivision::{SubdivisionOptions, isosplit6_subdivision, isosplit6_subdivision_with_progress};
+pub use scheme1::{ClusteringParams, Events, Scheme1Output, cluster_events, cluster_events_with_progress};
 pub use scheme2::{ClassifierParams, Classifiers};
 pub use snippets::{MaskedSnippets, SnippetRows};
-pub use scheme1::subdivision::{isosplit6_subdivision, isosplit6_subdivision_with_progress, SubdivisionOptions};
 
-use dspk_ops::linalg::TopComponentsOptions;
 use crate::isosplit6::IsosplitOptions;
+use dspk_ops::linalg::TopComponentsOptions;
 
 use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 

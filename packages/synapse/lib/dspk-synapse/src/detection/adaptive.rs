@@ -1,9 +1,9 @@
-use dspk_ops::peaks::{local_extrema, DistanceRule};
+use dspk_ops::peaks::{DistanceRule, local_extrema};
 
-use crate::core::{SpikeDetector, SpikeEvent};
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikePolarity;
+use crate::core::{SpikeDetector, SpikeEvent};
 
 /// Shortest noise block (samples) and smallest EMA weight of a new block's σ.
 const MIN_BLOCK_SAMPLES: usize = 32;

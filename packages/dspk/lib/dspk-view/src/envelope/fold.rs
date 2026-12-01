@@ -58,7 +58,10 @@ pub fn finish(acc: &mut [[f32; 2]]) {
 pub fn mean_range(env: &[[f32; 2]], rows: usize, width: usize) -> Vec<f32> {
     (0..width)
         .map(|x| {
-            let (sum, n) = (0..rows).map(|r| env[r * width + x]).filter(|v| v[0].is_finite() && v[1].is_finite()).fold((0.0f64, 0usize), |(s, n), v| (s + (v[1] - v[0]) as f64, n + 1));
+            let (sum, n) = (0..rows)
+                .map(|r| env[r * width + x])
+                .filter(|v| v[0].is_finite() && v[1].is_finite())
+                .fold((0.0f64, 0usize), |(s, n), v| (s + (v[1] - v[0]) as f64, n + 1));
             if n == 0 { f32::NAN } else { (sum / n as f64) as f32 }
         })
         .collect()
@@ -108,7 +111,9 @@ impl Columns {
                     (((s - start + 1) * width as u64 - 1) / len).min(width as u64 - 1) as usize
                 }
             }
-            Columns::Buckets { origin, size, count } => (s.saturating_sub(origin) / size).min(count as u64 - 1) as usize,
+            Columns::Buckets { origin, size, count } => {
+                (s.saturating_sub(origin) / size).min(count as u64 - 1) as usize
+            }
         }
     }
 
@@ -143,9 +148,11 @@ pub fn fold_block(block: &Block, range: Range<usize>, columns: Columns, acc: &mu
         MemoryOrder::ChannelMajor => {
             // In a browser: in turn (rayon cannot start threads there, see `crate::read`)
             #[cfg(not(target_family = "wasm"))]
-            acc.par_chunks_mut(count).zip(block.data.par_chunks(block.samples)).take(block.channels).for_each(|(acc, row)| {
-                fold_row(&row[range.clone()], first, columns, acc);
-            });
+            acc.par_chunks_mut(count).zip(block.data.par_chunks(block.samples)).take(block.channels).for_each(
+                |(acc, row)| {
+                    fold_row(&row[range.clone()], first, columns, acc);
+                },
+            );
             #[cfg(target_family = "wasm")]
             acc.chunks_mut(count).zip(block.data.chunks(block.samples)).take(block.channels).for_each(|(acc, row)| {
                 fold_row(&row[range.clone()], first, columns, acc);
@@ -282,7 +289,10 @@ mod tests {
             assert!(even.start(x) <= s && s < even.start(x + 1), "sample {s} in column {x}");
         }
         let buckets = Columns::Buckets { origin: 64, size: 10, count: 5 };
-        assert_eq!((buckets.column_of(64), buckets.column_of(73), buckets.column_of(74), buckets.column_of(500)), (0, 0, 1, 4));
+        assert_eq!(
+            (buckets.column_of(64), buckets.column_of(73), buckets.column_of(74), buckets.column_of(500)),
+            (0, 0, 1, 4)
+        );
     }
 
     /// Both layouts, any block split, give the brute-force min/max of every column.
@@ -292,12 +302,18 @@ mod tests {
         let value = |c: usize, t: usize| ((t * 7919 + c * 104_729) % 2003) as f32 - 1000.0;
         let cm: Vec<f32> = (0..channels).flat_map(|c| (0..samples).map(move |t| value(c, t))).collect();
         let tm: Vec<f32> = (0..samples).flat_map(|t| (0..channels).map(move |c| value(c, t))).collect();
-        for columns in [Columns::Even { start: 1000, len: samples as u64, width: 97 }, Columns::Buckets { origin: 1000, size: 64, count: samples.div_ceil(64) }] {
+        for columns in [
+            Columns::Even { start: 1000, len: samples as u64, width: 97 },
+            Columns::Buckets { origin: 1000, size: 64, count: samples.div_ceil(64) },
+        ] {
             let count = columns.count();
             let mut want = vec![EMPTY; channels * count];
             for c in 0..channels {
                 for x in 0..count {
-                    let (a, b) = ((columns.start(x) - 1000) as usize, ((if x + 1 < count { columns.start(x + 1) } else { 1000 + samples as u64 }) - 1000) as usize);
+                    let (a, b) = (
+                        (columns.start(x) - 1000) as usize,
+                        ((if x + 1 < count { columns.start(x + 1) } else { 1000 + samples as u64 }) - 1000) as usize,
+                    );
                     want[c * count + x] = brute(&cm[c * samples + a..c * samples + b.min(samples)]);
                 }
             }

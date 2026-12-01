@@ -41,7 +41,8 @@ pub fn new_uuid() -> String {
 }
 
 fn sanitize(s: &str, fallback: &str) -> String {
-    let id: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    let id: String =
+        s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     if id.is_empty() { fallback.to_string() } else { id }
 }
 
@@ -73,7 +74,8 @@ pub fn recording_uuid(path: &Path) -> DspResult<String> {
             Ok(id)
         }
         Err(_) => {
-            let existing = fs::read_to_string(&id_file).map_err(|e| DspError::Io(format!("{}: {e}", id_file.display())))?;
+            let existing =
+                fs::read_to_string(&id_file).map_err(|e| DspError::Io(format!("{}: {e}", id_file.display())))?;
             let trimmed = existing.trim();
             if trimmed.is_empty() { Ok(id) } else { Ok(trimmed.to_string()) }
         }
@@ -128,9 +130,11 @@ impl PyramidIdentity {
     /// Identity of source `source_id` of the recording at `path` with `source`'s shape. For a
     /// folder store the modification time of its `zarr.json` is used when present.
     pub fn of(path: &Path, source_id: &str, source: &dyn RecordingSource) -> DspResult<Self> {
-        let stamp = if path.is_dir() && path.join("zarr.json").exists() { path.join("zarr.json") } else { path.to_path_buf() };
+        let stamp =
+            if path.is_dir() && path.join("zarr.json").exists() { path.join("zarr.json") } else { path.to_path_buf() };
         let meta = fs::metadata(&stamp).map_err(|e| DspError::Io(format!("{}: {e}", stamp.display())))?;
-        let mtime_ns = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+        let mtime_ns =
+            meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
         let info = source.info();
         Ok(Self {
             source_id: source_id.to_string(),
@@ -199,7 +203,13 @@ impl Storage {
     /// long and `bitmap_words` ready-page words. Returns `(storage, ready_words, complete)` for
     /// both complete and partial builds; `None` when missing, wrong size, older version, or
     /// mismatched identity / chain signature.
-    pub fn open_file(path: &Path, identity: &PyramidIdentity, base: u64, bytes: usize, bitmap_words: usize) -> DspResult<Option<(Self, Vec<u64>, bool)>> {
+    pub fn open_file(
+        path: &Path,
+        identity: &PyramidIdentity,
+        base: u64,
+        bytes: usize,
+        bitmap_words: usize,
+    ) -> DspResult<Option<(Self, Vec<u64>, bool)>> {
         let Ok(file) = OpenOptions::new().read(true).write(true).open(path) else { return Ok(None) };
         if file.metadata().map(|m| m.len()).unwrap_or(0) != bytes as u64 {
             return Ok(None);
@@ -209,7 +219,8 @@ impl Storage {
         let header = unsafe { std::slice::from_raw_parts(map.as_ptr(), HEADER_BYTES) };
         let expected = identity.header(base);
         let complete = u32::from_le_bytes(header[COMPLETE_AT..COMPLETE_AT + 4].try_into().expect("4 bytes")) == 1;
-        if header[..COMPLETE_AT] != expected[..COMPLETE_AT] || header[COMPLETE_AT + 4..] != expected[COMPLETE_AT + 4..] {
+        if header[..COMPLETE_AT] != expected[..COMPLETE_AT] || header[COMPLETE_AT + 4..] != expected[COMPLETE_AT + 4..]
+        {
             return Ok(None);
         }
         let bm_bytes = (bitmap_words * std::mem::size_of::<u64>()).div_ceil(HEADER_BYTES) * HEADER_BYTES;
@@ -221,19 +232,39 @@ impl Storage {
                 *w = u64::from_le_bytes(chunk.try_into().expect("8 bytes"));
             }
         }
-        Ok(Some((Self { map: Some(ManuallyDrop::new(map)), heap: None, path: Some(path.to_path_buf()), bitmap_bytes: bm_bytes }, ready_words, complete)))
+        Ok(Some((
+            Self {
+                map: Some(ManuallyDrop::new(map)),
+                heap: None,
+                path: Some(path.to_path_buf()),
+                bitmap_bytes: bm_bytes,
+            },
+            ready_words,
+            complete,
+        )))
     }
 
     /// A new, empty file at `path` (replacing any other in place), `bytes` long, headed by
     /// `identity` with a zeroed ready-page bitmap.
-    pub fn create_file(path: &Path, identity: &PyramidIdentity, base: u64, bytes: usize, bitmap_words: usize) -> DspResult<Self> {
+    pub fn create_file(
+        path: &Path,
+        identity: &PyramidIdentity,
+        base: u64,
+        bytes: usize,
+        bitmap_words: usize,
+    ) -> DspResult<Self> {
         if identity.source_id.len() > MAX_ID_BYTES {
             return Err(DspError::InvalidConfig(format!("source id longer than {MAX_ID_BYTES} bytes")));
         }
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|e| DspError::Io(format!("{}: {e}", dir.display())))?;
         }
-        let file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(path)
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)
             .map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
         file.set_len(bytes as u64)?;
         let map = MmapRaw::map_raw(&file)?;
@@ -241,7 +272,12 @@ impl Storage {
         // SAFETY: the mapping is `bytes ≥ HEADER_BYTES` long and nothing else uses it yet.
         unsafe { std::ptr::copy_nonoverlapping(header.as_ptr(), map.as_mut_ptr(), HEADER_BYTES) };
         let bm_bytes = (bitmap_words * std::mem::size_of::<u64>()).div_ceil(HEADER_BYTES) * HEADER_BYTES;
-        Ok(Self { map: Some(ManuallyDrop::new(map)), heap: None, path: Some(path.to_path_buf()), bitmap_bytes: bm_bytes })
+        Ok(Self {
+            map: Some(ManuallyDrop::new(map)),
+            heap: None,
+            path: Some(path.to_path_buf()),
+            bitmap_bytes: bm_bytes,
+        })
     }
 
     pub fn path(&self) -> Option<&Path> {

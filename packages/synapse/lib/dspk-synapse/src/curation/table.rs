@@ -31,7 +31,16 @@ fn rows_of(sorting: &SortingData) -> Vec<Row> {
             Row {
                 index: i,
                 label: x.quality_label.clone(),
-                numbers: [x.unit_id as f64, x.num_spikes as f64, x.firing_rate_hz, x.snr as f64, x.isi_violation_ratio, x.presence_ratio, x.amplitude_cutoff, x.composite_score],
+                numbers: [
+                    x.unit_id as f64,
+                    x.num_spikes as f64,
+                    x.firing_rate_hz,
+                    x.snr as f64,
+                    x.isi_violation_ratio,
+                    x.presence_ratio,
+                    x.amplitude_cutoff,
+                    x.composite_score,
+                ],
             }
         })
         .collect()
@@ -70,7 +79,7 @@ mod frame {
     use dspk_table::prelude::*;
     use dspk_table::{Only, TableResult};
 
-    use super::{labels_of, rows_of, SortingData};
+    use super::{SortingData, labels_of, rows_of};
 
     pub struct UnitTable {
         df: DataFrame,
@@ -113,7 +122,7 @@ mod frame {
 
 #[cfg(not(feature = "table"))]
 mod plain {
-    use super::{labels_of, plain_order, rows_of, Row, SortingData};
+    use super::{Row, SortingData, labels_of, plain_order, rows_of};
 
     pub struct UnitTable {
         rows: Vec<Row>,
@@ -137,8 +146,8 @@ mod plain {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::sorting::{Extent, Unit};
+    use super::*;
     use crate::io::sorting_zarr::SortingZarrUnit;
 
     fn unit(id: usize, label: &str, spikes: usize) -> Unit {
@@ -154,7 +163,13 @@ mod tests {
             composite_score: f64::NAN,
             num_spikes: spikes,
         };
-        Unit { info, extent: Extent { before: 1, after: 1, channels: vec![0] }, template: Vec::new(), template_row: None, merged_into: None }
+        Unit {
+            info,
+            extent: Extent { before: 1, after: 1, channels: vec![0] },
+            template: Vec::new(),
+            template_row: None,
+            merged_into: None,
+        }
     }
 
     #[test]
@@ -179,15 +194,28 @@ mod tests {
         assert_eq!(t.order("spikes", false, Some("good")).unwrap(), [0, 2]);
         // The browser's table (no Polars) orders as the frame does, NaN as the largest value
         let rows = rows_of(&sorting);
-        for (column, descending, label) in [("spikes", true, None), ("spikes", false, Some("good")), ("unit", false, None), ("rate", true, Some("mua"))] {
-            assert_eq!(plain_order(&rows, column, descending, label).unwrap(), t.order(column, descending, label).unwrap(), "{column} {descending} {label:?}");
+        for (column, descending, label) in [
+            ("spikes", true, None),
+            ("spikes", false, Some("good")),
+            ("unit", false, None),
+            ("rate", true, Some("mua")),
+        ] {
+            assert_eq!(
+                plain_order(&rows, column, descending, label).unwrap(),
+                t.order(column, descending, label).unwrap(),
+                "{column} {descending} {label:?}"
+            );
         }
         let mut with_nan = sorting.clone();
         with_nan.units[1].info.snr = f32::NAN;
         let rows = rows_of(&with_nan);
         let frame = UnitTable::new(&with_nan).unwrap();
         for descending in [false, true] {
-            assert_eq!(plain_order(&rows, "snr", descending, None).unwrap(), frame.order("snr", descending, None).unwrap(), "NaN, descending {descending}");
+            assert_eq!(
+                plain_order(&rows, "snr", descending, None).unwrap(),
+                frame.order("snr", descending, None).unwrap(),
+                "NaN, descending {descending}"
+            );
         }
         assert!(plain_order(&rows, "missing", false, None).is_none());
     }

@@ -24,7 +24,10 @@ fn designs_match_scipy() {
                 assert!(
                     (gc - ec).abs() <= 1e-9 * scale.max(1e-300) + 1e-15,
                     "{name} section {i}: got {:?} / {:?}, scipy {:?} / {:?}",
-                    g.b, g.a, e.b, e.a
+                    g.b,
+                    g.a,
+                    e.b,
+                    e.a
                 );
             }
         }
@@ -125,7 +128,11 @@ fn device_low_cutoffs_match_f64_reference() {
                 } else {
                     LOW_CUTOFF_TOLERANCE
                 };
-                assert!(err < limit, "{} {name} {mode:?} {start:?}: max error {err:.2e} of the peak (limit {limit:.1e})", client.name());
+                assert!(
+                    err < limit,
+                    "{} {name} {mode:?} {start:?}: max error {err:.2e} of the peak (limit {limit:.1e})",
+                    client.name()
+                );
             }
         }
     }

@@ -4,7 +4,7 @@
 //! table `iC2[j, centre]` (`[n_neighbours, n_centres]`).
 
 use cubecl::prelude::*;
-use dspk_core::compute::{element_position, channel_position, sample_position};
+use dspk_core::compute::{channel_position, element_position, sample_position};
 
 /// `B[ch, k, t] = Σ_j x[ch, t − nt/2 + j] · w[k, j]` (zero outside the row), summed over `j` in
 /// order: every channel correlated with every template, a filter bank. One unit per `(ch, t)`
@@ -462,8 +462,8 @@ pub fn spike_amplitudes_kernel<F: Float>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_ops::core::buffer;
     use dspk_core::compute::{ComputeTarget, LaunchGeometry};
+    use dspk_ops::core::buffer;
 
     /// `correlate_templates_kernel` against the host in `f64` (edges zero-padded), odd sizes.
     #[test]
@@ -517,7 +517,8 @@ mod tests {
     fn centre_response_matches_host() {
         let Ok(target) = ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
-        let (channels, samples, n_chans, n_sizes, n_templates, n_centres) = (7usize, 53usize, 3usize, 2usize, 3usize, 5usize);
+        let (channels, samples, n_chans, n_sizes, n_templates, n_centres) =
+            (7usize, 53usize, 3usize, 2usize, 3usize, 5usize);
         let mut state = 0x1357_9bdfu32;
         let mut next = || {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -527,7 +528,8 @@ mod tests {
         let weights: Vec<f32> = (0..n_sizes * n_chans * n_centres).map(|_| next()).collect();
         let ic: Vec<u32> = (0..n_chans * n_centres).map(|i| ((i * 5 + 1) % channels) as u32).collect();
 
-        let (a_s, arg) = (buffer::empty::<f32>(&client, n_centres * samples), buffer::empty::<i32>(&client, n_centres * samples));
+        let (a_s, arg) =
+            (buffer::empty::<f32>(&client, n_centres * samples), buffer::empty::<i32>(&client, n_centres * samples));
         let geom = LaunchGeometry::channels_samples(&client, n_centres, samples);
         unsafe {
             centre_response_kernel::launch::<f32>(
@@ -557,7 +559,8 @@ mod tests {
                         let acc: f64 = (0..n_chans)
                             .map(|c| {
                                 let ch = ic[c * n_centres + centre] as usize;
-                                weights[(s * n_chans + c) * n_centres + centre] as f64 * b[(ch * n_templates + k) * samples + t] as f64
+                                weights[(s * n_chans + c) * n_centres + centre] as f64
+                                    * b[(ch * n_templates + k) * samples + t] as f64
                             })
                             .sum();
                         if acc.abs() > best {
@@ -590,7 +593,8 @@ mod tests {
             ic_tie[centre] = 0; // c=0 -> ch=0
             ic_tie[n_centres + centre] = 1; // c=1 -> ch=1
         }
-        let (a_tie, arg_tie) = (buffer::empty::<f32>(&client, n_centres * 4), buffer::empty::<i32>(&client, n_centres * 4));
+        let (a_tie, arg_tie) =
+            (buffer::empty::<f32>(&client, n_centres * 4), buffer::empty::<i32>(&client, n_centres * 4));
         let geom_tie = LaunchGeometry::channels_samples(&client, n_centres, 4);
         unsafe {
             centre_response_kernel::launch::<f32>(

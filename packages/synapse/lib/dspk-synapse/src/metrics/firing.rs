@@ -38,10 +38,8 @@ pub fn compute_isi_violations(
     let n = sorted.len();
     let total_duration_sec = total_samples as f64 / sample_rate_hz;
     let threshold_s = isi_threshold_ms * 1e-3;
-    let violations = sorted
-        .windows(2)
-        .filter(|w| w[1] as f64 / sample_rate_hz - w[0] as f64 / sample_rate_hz < threshold_s)
-        .count();
+    let violations =
+        sorted.windows(2).filter(|w| w[1] as f64 / sample_rate_hz - w[0] as f64 / sample_rate_hz < threshold_s).count();
 
     let (ratio, per_sec) = if n > 0 {
         let violation_time = 2.0 * n as f64 * (threshold_s - min_isi_ms * 1e-3);
@@ -55,24 +53,21 @@ pub fn compute_isi_violations(
     IsiMetrics {
         total_spikes: n,
         violation_count: violations,
-        violation_rate_pct: if n > 1 {
-            violations as f32 / (n - 1) as f32 * 100.0
-        } else {
-            0.0
-        },
+        violation_rate_pct: if n > 1 { violations as f32 / (n - 1) as f32 * 100.0 } else { 0.0 },
         isi_violations_ratio: ratio,
         violations_per_sec: per_sec,
-        firing_rate_hz: if total_duration_sec > 0.0 {
-            n as f64 / total_duration_sec
-        } else {
-            0.0
-        },
+        firing_rate_hz: if total_duration_sec > 0.0 { n as f64 / total_duration_sec } else { 0.0 },
     }
 }
 
 /// Inter-spike-interval histogram of a spike train (sample indices, any order): counts of the
 /// intervals in `bin_ms` bins over `[0, max_ms)`, and the bin centres in ms.
-pub fn compute_isi_histogram(spike_samples: &[u64], sample_rate_hz: f64, bin_ms: f64, max_ms: f64) -> (Vec<f64>, Vec<u64>) {
+pub fn compute_isi_histogram(
+    spike_samples: &[u64],
+    sample_rate_hz: f64,
+    bin_ms: f64,
+    max_ms: f64,
+) -> (Vec<f64>, Vec<u64>) {
     let bin_ms = bin_ms.max(1e-3);
     let bins = ((max_ms.max(bin_ms) / bin_ms).round() as usize).max(1);
     let hi = bins as f64 * bin_ms;
@@ -122,7 +117,11 @@ pub struct AmplitudeCutoffOptions {
 
 impl Default for AmplitudeCutoffOptions {
     fn default() -> Self {
-        Self { num_bins: AMPLITUDE_CUTOFF_BINS, smoothing_bins: AMPLITUDE_CUTOFF_SMOOTHING, min_ratio: AMPLITUDE_CUTOFF_MIN_RATIO }
+        Self {
+            num_bins: AMPLITUDE_CUTOFF_BINS,
+            smoothing_bins: AMPLITUDE_CUTOFF_SMOOTHING,
+            min_ratio: AMPLITUDE_CUTOFF_MIN_RATIO,
+        }
     }
 }
 
@@ -146,18 +145,12 @@ pub fn compute_amplitude_cutoff<T: Into<f64> + Copy>(amplitudes: &[T], options: 
 }
 
 fn histogram(values: &[f64], bins: usize) -> Vec<i64> {
-    let (mut lo, mut hi) = values
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &v| {
-            (l.min(v), h.max(v))
-        });
+    let (mut lo, mut hi) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &v| (l.min(v), h.max(v)));
     if lo == hi {
         lo -= 0.5;
         hi += 0.5;
     }
-    let edges: Vec<f64> = (0..=bins)
-        .map(|i| lo + (hi - lo) * i as f64 / bins as f64)
-        .collect();
+    let edges: Vec<f64> = (0..=bins).map(|i| lo + (hi - lo) * i as f64 / bins as f64).collect();
     let norm = bins as f64 / (hi - lo);
     let mut counts = vec![0i64; bins];
     for &v in values {
@@ -178,9 +171,7 @@ fn histogram(values: &[f64], bins: usize) -> Vec<i64> {
 fn gaussian_filter1d_nearest_int(counts: &[i64], sigma: f64) -> Vec<i64> {
     let radius = (4.0 * sigma + 0.5) as i64;
     let sigma2 = sigma * sigma;
-    let mut weights: Vec<f64> = (-radius..=radius)
-        .map(|x| (-0.5 / sigma2 * (x * x) as f64).exp())
-        .collect();
+    let mut weights: Vec<f64> = (-radius..=radius).map(|x| (-0.5 / sigma2 * (x * x) as f64).exp()).collect();
     let sum: f64 = weights.iter().sum();
     weights.iter_mut().for_each(|w| *w /= sum);
     let last = counts.len() as i64 - 1;
@@ -233,13 +224,8 @@ pub fn compute_llobet_contamination(
     let t_r = ms_to_samples(refractory_period_ms, sample_rate_hz);
     let n_v = count_refractory_violations(&sorted, t_r) as f64;
     let n = n as f64;
-    let denom =
-        1.0 - n_v * (total_samples as f64 - 2.0 * n * t_c) / (n * n * (t_r as f64 - t_c));
-    if denom < 0.0 {
-        1.0
-    } else {
-        1.0 - denom.sqrt()
-    }
+    let denom = 1.0 - n_v * (total_samples as f64 - 2.0 * n * t_c) / (n * n * (t_r as f64 - t_c));
+    if denom < 0.0 { 1.0 } else { 1.0 - denom.sqrt() }
 }
 
 #[cfg(test)]
@@ -293,9 +279,6 @@ mod tests {
     fn violations_count_all_close_pairs() {
         assert_eq!(count_refractory_violations(&[0, 10, 20, 100], 25), 3);
         assert!(compute_llobet_contamination(&[5], 1000, 30_000.0, 1.0, 0.0).is_nan());
-        assert_eq!(
-            compute_llobet_contamination(&[0, 1_000, 2_000], 30_000, 30_000.0, 1.0, 0.0),
-            0.0
-        );
+        assert_eq!(compute_llobet_contamination(&[0, 1_000, 2_000], 30_000, 30_000.0, 1.0, 0.0), 0.0);
     }
 }

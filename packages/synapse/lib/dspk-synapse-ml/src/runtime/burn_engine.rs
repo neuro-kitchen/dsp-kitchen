@@ -53,14 +53,11 @@ impl PreparedLinear2d {
                 )));
             }
         }
-        let weight_t = Tensor::<2>::from_data(
-            TensorData::new(weight.to_vec(), Shape::new([out_features, in_features])),
-            dev,
-        )
-        .transpose();
-        let bias = bias.map(|b| {
-            Tensor::<2>::from_data(TensorData::new(b.to_vec(), Shape::new([1, out_features])), dev)
-        });
+        let weight_t =
+            Tensor::<2>::from_data(TensorData::new(weight.to_vec(), Shape::new([out_features, in_features])), dev)
+                .transpose();
+        let bias =
+            bias.map(|b| Tensor::<2>::from_data(TensorData::new(b.to_vec(), Shape::new([1, out_features])), dev));
         Ok(Self { weight_t, bias })
     }
 
@@ -86,13 +83,10 @@ impl PreparedLinear2d {
                 )));
             }
         }
-        let weight_t = Tensor::<2>::from_data(
-            TensorData::new(weight_t.to_vec(), Shape::new([in_features, out_features])),
-            dev,
-        );
-        let bias = bias.map(|b| {
-            Tensor::<2>::from_data(TensorData::new(b.to_vec(), Shape::new([1, out_features])), dev)
-        });
+        let weight_t =
+            Tensor::<2>::from_data(TensorData::new(weight_t.to_vec(), Shape::new([in_features, out_features])), dev);
+        let bias =
+            bias.map(|b| Tensor::<2>::from_data(TensorData::new(b.to_vec(), Shape::new([1, out_features])), dev));
         Ok(Self { weight_t, bias })
     }
 
@@ -141,17 +135,9 @@ impl PreparedConv1d {
             TensorData::new(weight.to_vec(), Shape::new([out_channels, in_per_group, kernel_size])),
             dev,
         );
-        let bias = bias.map(|b_slice| {
-            Tensor::<1>::from_data(TensorData::new(b_slice.to_vec(), Shape::new([out_channels])), dev)
-        });
-        Ok(Self {
-            weight,
-            bias,
-            stride,
-            padding,
-            dilation,
-            groups,
-        })
+        let bias = bias
+            .map(|b_slice| Tensor::<1>::from_data(TensorData::new(b_slice.to_vec(), Shape::new([out_channels])), dev));
+        Ok(Self { weight, bias, stride, padding, dilation, groups })
     }
 
     pub(crate) fn forward(&self, x: Tensor<3>) -> Tensor<3> {
@@ -208,20 +194,11 @@ fn linear_on_device(
     out_features: usize,
     bias: Option<&[f32]>,
 ) -> Vec<f32> {
-    let x = Tensor::<2>::from_data(
-        TensorData::new(input.to_vec(), Shape::new([batch, in_features])),
-        dev,
-    );
-    let w = Tensor::<2>::from_data(
-        TensorData::new(weight.to_vec(), Shape::new([out_features, in_features])),
-        dev,
-    );
+    let x = Tensor::<2>::from_data(TensorData::new(input.to_vec(), Shape::new([batch, in_features])), dev);
+    let w = Tensor::<2>::from_data(TensorData::new(weight.to_vec(), Shape::new([out_features, in_features])), dev);
     let mut y = x.matmul(w.transpose());
     if let Some(b) = bias {
-        let b_tensor = Tensor::<2>::from_data(
-            TensorData::new(b.to_vec(), Shape::new([1, out_features])),
-            dev,
-        );
+        let b_tensor = Tensor::<2>::from_data(TensorData::new(b.to_vec(), Shape::new([1, out_features])), dev);
         y = y + b_tensor;
     }
     y.into_data().try_to_vec::<f32>().expect("f32 tensor output")
@@ -265,8 +242,20 @@ pub fn burn_conv1d(
 
     let dev = burn_device(target)?;
     Ok(conv1d_on_device(
-        &dev, input, batch, in_channels, length, weight, out_channels, in_per_group, kernel_size, bias, stride, padding,
-        dilation, groups,
+        &dev,
+        input,
+        batch,
+        in_channels,
+        length,
+        weight,
+        out_channels,
+        in_per_group,
+        kernel_size,
+        bias,
+        stride,
+        padding,
+        dilation,
+        groups,
     ))
 }
 
@@ -287,23 +276,13 @@ fn conv1d_on_device(
     dilation: usize,
     groups: usize,
 ) -> (Vec<f32>, usize) {
-    let x = Tensor::<3>::from_data(
-        TensorData::new(input.to_vec(), Shape::new([batch, in_channels, length])),
-        dev,
-    );
+    let x = Tensor::<3>::from_data(TensorData::new(input.to_vec(), Shape::new([batch, in_channels, length])), dev);
     let w = Tensor::<3>::from_data(
-        TensorData::new(
-            weight.to_vec(),
-            Shape::new([out_channels, in_per_group, kernel_size]),
-        ),
+        TensorData::new(weight.to_vec(), Shape::new([out_channels, in_per_group, kernel_size])),
         dev,
     );
-    let b = bias.map(|b_slice| {
-        Tensor::<1>::from_data(
-            TensorData::new(b_slice.to_vec(), Shape::new([out_channels])),
-            dev,
-        )
-    });
+    let b =
+        bias.map(|b_slice| Tensor::<1>::from_data(TensorData::new(b_slice.to_vec(), Shape::new([out_channels])), dev));
     let options = ConvOptions::new([stride], [padding], [dilation], groups);
     let y = conv1d(x, w, b, options);
     let out_len = y.dims()[2];

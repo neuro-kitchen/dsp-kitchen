@@ -57,7 +57,9 @@ impl StreamError {
         matches!(
             self,
             Self::Connection(ConnectionError::ApplicationClosed(_) | ConnectionError::LocallyClosed)
-                | Self::Read(ReadExactError::ReadError(ReadError::ConnectionLost(ConnectionError::ApplicationClosed(_) | ConnectionError::LocallyClosed)))
+                | Self::Read(ReadExactError::ReadError(ReadError::ConnectionLost(
+                    ConnectionError::ApplicationClosed(_) | ConnectionError::LocallyClosed
+                )))
         )
     }
 }

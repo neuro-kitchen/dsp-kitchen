@@ -29,17 +29,37 @@ fn metrics_match_spikeinterface() {
         let spikes: Vec<u64> = unit["spike_samples"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
         let amps: Vec<f64> = unit["amplitudes"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
 
-        let isi = compute_isi_violations(&spikes, (duration * fs).round() as u64, fs, fx["isi_threshold_ms"].as_f64().unwrap(), 0.0);
+        let isi = compute_isi_violations(
+            &spikes,
+            (duration * fs).round() as u64,
+            fs,
+            fx["isi_threshold_ms"].as_f64().unwrap(),
+            0.0,
+        );
         assert_eq!(isi.violation_count as u64, unit["isi_violations_count"].as_u64().unwrap(), "{name}: ISI count");
         same(isi.isi_violations_ratio, &unit["isi_violations_ratio"], &format!("{name}: ISI ratio"));
         same(isi.violations_per_sec, &unit["isi_violations_rate"], &format!("{name}: ISI rate"));
 
         let t_r = (fx["refractory_ms"].as_f64().unwrap() * fs * 1e-3).round() as u64;
-        assert_eq!(count_refractory_violations(&spikes, t_r), unit["rp_violations"].as_u64().unwrap(), "{name}: rp violations");
-        let rp = compute_llobet_contamination(&spikes, total, fs, fx["refractory_ms"].as_f64().unwrap(), fx["censored_ms"].as_f64().unwrap());
+        assert_eq!(
+            count_refractory_violations(&spikes, t_r),
+            unit["rp_violations"].as_u64().unwrap(),
+            "{name}: rp violations"
+        );
+        let rp = compute_llobet_contamination(
+            &spikes,
+            total,
+            fs,
+            fx["refractory_ms"].as_f64().unwrap(),
+            fx["censored_ms"].as_f64().unwrap(),
+        );
         same(rp, &unit["rp_contamination"], &format!("{name}: rp contamination"));
 
-        same(compute_amplitude_cutoff(&amps, &Default::default()), &unit["amplitude_cutoff"], &format!("{name}: amplitude cutoff"));
+        same(
+            compute_amplitude_cutoff(&amps, &Default::default()),
+            &unit["amplitude_cutoff"],
+            &format!("{name}: amplitude cutoff"),
+        );
         same(
             compute_presence_ratio(&spikes, total, fs, fx["presence_bin_s"].as_f64().unwrap(), 0.0),
             &unit["presence_ratio"],

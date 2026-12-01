@@ -57,7 +57,9 @@ pub fn neuropixels_2_0() -> SensorLayout {
 /// `(c · pitch, r · pitch)`.
 pub fn hdemg_grid(name: &str, rows: usize, cols: usize, pitch_um: f32) -> SensorLayout {
     let contacts = (0..rows * cols)
-        .map(|ch| SensorSite::new(ch, Position3D::new((ch % cols) as f32 * pitch_um, (ch / cols) as f32 * pitch_um, 0.0), 0))
+        .map(|ch| {
+            SensorSite::new(ch, Position3D::new((ch % cols) as f32 * pitch_um, (ch / cols) as f32 * pitch_um, 0.0), 0)
+        })
         .collect();
     SensorLayout::new(name, contacts)
 }
@@ -79,7 +81,8 @@ const TETRODE_HALF_SPACING_UM: f32 = 12.5;
 pub fn tetrode() -> SensorLayout {
     let h = TETRODE_HALF_SPACING_UM;
     let positions = [(-h, 0.0), (h, 0.0), (0.0, -h), (0.0, h)];
-    let sites = positions.iter().enumerate().map(|(c, &(x, y))| SensorSite::new(c, Position3D::new(x, y, 0.0), 0)).collect();
+    let sites =
+        positions.iter().enumerate().map(|(c, &(x, y))| SensorSite::new(c, Position3D::new(x, y, 0.0), 0)).collect();
     SensorLayout::new("Tetrode (4-Channel)", sites)
 }
 
@@ -94,7 +97,9 @@ pub fn utah_array() -> SensorLayout {
         .map(|i| (i / UTAH_SIDE, i % UTAH_SIDE))
         .filter(|&(row, col)| !((row == 0 || row == last) && (col == 0 || col == last)))
         .enumerate()
-        .map(|(ch, (row, col))| SensorSite::new(ch, Position3D::new(col as f32 * UTAH_PITCH_UM, row as f32 * UTAH_PITCH_UM, 0.0), 0))
+        .map(|(ch, (row, col))| {
+            SensorSite::new(ch, Position3D::new(col as f32 * UTAH_PITCH_UM, row as f32 * UTAH_PITCH_UM, 0.0), 0)
+        })
         .collect();
     SensorLayout::new("Utah Array (96-Channel)", sites)
 }

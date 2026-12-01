@@ -9,7 +9,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Epoch types offered, each with its colour (hue, degrees).
-pub const EPOCH_KINDS: [(&str, f32); 6] = [("baseline", 210.0), ("stimulus", 32.0), ("response", 140.0), ("artefact", 0.0), ("sleep", 265.0), ("other", 180.0)];
+pub const EPOCH_KINDS: [(&str, f32); 6] = [
+    ("baseline", 210.0),
+    ("stimulus", 32.0),
+    ("response", 140.0),
+    ("artefact", 0.0),
+    ("sleep", 265.0),
+    ("other", 180.0),
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +48,10 @@ impl EpochDoc {
 
 /// The hue of an epoch type (unknown types: a hue from their name).
 pub fn kind_hue(kind: &str) -> f32 {
-    EPOCH_KINDS.iter().find(|(k, _)| *k == kind).map_or_else(|| kind.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) as f32 % 360.0, |(_, h)| *h)
+    EPOCH_KINDS.iter().find(|(k, _)| *k == kind).map_or_else(
+        || kind.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) as f32 % 360.0,
+        |(_, h)| *h,
+    )
 }
 
 /// A set of events of a recording (a crossings output, a selection), drawn as ticks over its
@@ -94,7 +104,17 @@ fn shown() -> bool {
 impl EventSetDoc {
     /// A new set with the default look.
     pub fn new(recording: PathBuf, name: impl Into<String>, table: PathBuf) -> Self {
-        Self { id: String::new(), recording, name: name.into(), table, hue: DEFAULT_TICK_HUE, tick_height: DEFAULT_TICK_HEIGHT, tick_width: DEFAULT_TICK_WIDTH, show_offsets: false, visible: true }
+        Self {
+            id: String::new(),
+            recording,
+            name: name.into(),
+            table,
+            hue: DEFAULT_TICK_HUE,
+            tick_height: DEFAULT_TICK_HEIGHT,
+            tick_width: DEFAULT_TICK_WIDTH,
+            show_offsets: false,
+            visible: true,
+        }
     }
 }
 

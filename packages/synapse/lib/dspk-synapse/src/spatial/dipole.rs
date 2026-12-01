@@ -7,11 +7,11 @@
 //! at each candidate $\mathbf{r}_0$) combined with a compass (pattern) search over $\mathbf{r}_0$:
 //! ± step along each axis, keeping improvements, halving the step when none helps.
 
-use crate::io::probe::SensorLayout;
-use serde::{Deserialize, Serialize};
-use crate::core::{PeakLocalizer, SnippetBatch};
-use dspk_ops::math::peak_to_peak;
 use super::center_of_mass::localize_spike_center_of_mass;
+use crate::core::{PeakLocalizer, SnippetBatch};
+use crate::io::probe::SensorLayout;
+use dspk_ops::math::peak_to_peak;
+use serde::{Deserialize, Serialize};
 
 /// Estimated 3D dipole position (`um`) and dipole moment vector $\mathbf{p}$ (`uV * um^2`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -71,21 +71,13 @@ pub fn localize_spike_dipole(
     let mut obs = Vec::with_capacity(channel_ids.len());
     for (&ch, &v) in channel_ids.iter().zip(potentials_uv.iter()) {
         if let Ok(s) = layout.get_site(ch) {
-            sites.push([
-                s.position.x_um as f64,
-                s.position.y_um as f64,
-                s.position.z_um as f64,
-            ]);
+            sites.push([s.position.x_um as f64, s.position.y_um as f64, s.position.z_um as f64]);
             obs.push(v as f64);
         }
     }
 
     if sites.len() < 4 {
-        return DipoleEstimate {
-            position_um: init_com,
-            moment: [0.0, 0.0, 0.0],
-            residual_error: 0.0,
-        };
+        return DipoleEstimate { position_um: init_com, moment: [0.0, 0.0, 0.0], residual_error: 0.0 };
     }
 
     // Variable projection: for any candidate r0 = [x, y, z], solve min_p ||G(r0) p - v||^2 + reg ||p||^2

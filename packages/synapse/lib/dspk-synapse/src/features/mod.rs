@@ -1,7 +1,7 @@
 use cubecl::prelude::Client;
-use dspk_ops::linalg::{PcaModel, PpcaModel};
 use dspk_core::compute::{ComputeTarget, ComputeTask};
 use dspk_core::{DspError, DspResult};
+use dspk_ops::linalg::{PcaModel, PpcaModel};
 
 use crate::core::{FeatureEmbedder, SnippetBatch, WaveformSnippet};
 
@@ -14,8 +14,8 @@ pub mod local_svd;
 pub mod morphology;
 pub mod wavelet;
 
-pub use local_svd::{ChannelNeighbourhoods, LocalSvd, LocalSvdOptions};
 pub use conduction::{ConductionVelocityEstimate, estimate_hdemg_conduction_velocity};
+pub use local_svd::{ChannelNeighbourhoods, LocalSvd, LocalSvdOptions};
 pub use morphology::{SpikeMorphology, compute_morphology};
 pub use wavelet::{WaveletFeatureEmbedder, compute_haar_dwt};
 
@@ -97,7 +97,12 @@ impl ComputeTask for EmbedTask<'_> {
     }
 }
 
-fn embed_linear(model: LinearModel, target: ComputeTarget, components: usize, batch: &SnippetBatch) -> DspResult<(Vec<f32>, usize)> {
+fn embed_linear(
+    model: LinearModel,
+    target: ComputeTarget,
+    components: usize,
+    batch: &SnippetBatch,
+) -> DspResult<(Vec<f32>, usize)> {
     let d = components.max(1);
     if batch.num_spikes == 0 {
         return Ok((Vec::new(), d));

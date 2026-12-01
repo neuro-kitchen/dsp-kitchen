@@ -9,7 +9,7 @@
 
 pub mod runner;
 
-pub use runner::{run, Tridesclous2Result, TRIDESCLOUS2_SORTER};
+pub use runner::{TRIDESCLOUS2_SORTER, Tridesclous2Result, run};
 
 use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 

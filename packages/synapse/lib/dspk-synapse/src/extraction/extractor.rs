@@ -1,6 +1,6 @@
-use dspk_core::RecordingSource;
-use crate::io::probe::{find_k_nearest_neighbors, SensorLayout};
 use crate::core::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
+use crate::io::probe::{SensorLayout, find_k_nearest_neighbors};
+use dspk_core::RecordingSource;
 use dspk_ops::math::parabolic_vertex_offset;
 use dspk_ops::resampler::fractional_delay;
 
@@ -9,11 +9,7 @@ use super::alignment::SINC_KERNEL_RADIUS;
 /// Samples a snippet `[center − pre, center + post)` needs beyond its window on each side: the
 /// sinc taps when realigning, else the ±1 neighbours of the parabolic trough fit.
 pub fn extraction_margin(apply_sinc_shift: bool) -> usize {
-    if apply_sinc_shift {
-        SINC_KERNEL_RADIUS.max(1)
-    } else {
-        1
-    }
+    if apply_sinc_shift { SINC_KERNEL_RADIUS.max(1) } else { 1 }
 }
 
 /// Whether a snippet around `center` (plus [`extraction_margin`]) lies inside `0..samples`.
@@ -30,13 +26,7 @@ pub(crate) fn trough_offset(row: &[f32], center: usize) -> f32 {
 
 /// Copies `[center − pre, center − pre + out.len())` of `row` into `out`, realigned by `+δ` so the
 /// trough at `center + δ` lands on `out[pre]` when `shift` is given.
-pub(crate) fn cut_row(
-    row: &[f32],
-    center: usize,
-    pre: usize,
-    shift: Option<f32>,
-    out: &mut [f32],
-) {
+pub(crate) fn cut_row(row: &[f32], center: usize, pre: usize, shift: Option<f32>, out: &mut [f32]) {
     let start = center - pre;
     match shift {
         Some(delta) => fractional_delay(row, start, delta, SINC_KERNEL_RADIUS, out),
@@ -66,7 +56,13 @@ pub struct SnippetOptions {
 
 impl Default for SnippetOptions {
     fn default() -> Self {
-        Self { k_neighbors: DEFAULT_SNIPPET_K_NEIGHBORS, pre_samples: DEFAULT_SNIPPET_PRE_SAMPLES, post_samples: DEFAULT_SNIPPET_POST_SAMPLES, sinc_shift: true, subtract_mean: false }
+        Self {
+            k_neighbors: DEFAULT_SNIPPET_K_NEIGHBORS,
+            pre_samples: DEFAULT_SNIPPET_PRE_SAMPLES,
+            post_samples: DEFAULT_SNIPPET_POST_SAMPLES,
+            sinc_shift: true,
+            subtract_mean: false,
+        }
     }
 }
 
@@ -80,16 +76,22 @@ impl SnippetOptions {
 
 /// Extracts a contiguous [`SnippetBatch`] directly from multi-channel raw data without intermediate
 /// per-spike heap allocations.
-pub fn extract_snippet_batch(data: &[f32], channels: usize, samples: usize, spikes: &[DeduplicatedSpike], layout: &SensorLayout, options: &SnippetOptions) -> SnippetBatch {
+pub fn extract_snippet_batch(
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    spikes: &[DeduplicatedSpike],
+    layout: &SensorLayout,
+    options: &SnippetOptions,
+) -> SnippetBatch {
     assert_eq!(data.len(), channels * samples, "data is [channels, samples]");
-    let (k_neighbors, pre_samples, post_samples, apply_sinc_shift) = (options.k_neighbors, options.pre_samples, options.post_samples, options.sinc_shift);
+    let (k_neighbors, pre_samples, post_samples, apply_sinc_shift) =
+        (options.k_neighbors, options.pre_samples, options.post_samples, options.sinc_shift);
     let snippet_len = pre_samples + post_samples;
     let total_ch = layout.total_channels();
     let k = k_neighbors.min(total_ch).max(1);
     let stride = k * snippet_len;
-    let knn_per_ch: Vec<Vec<usize>> = (0..total_ch)
-        .map(|ch| find_k_nearest_neighbors(layout, ch, k))
-        .collect();
+    let knn_per_ch: Vec<Vec<usize>> = (0..total_ch).map(|ch| find_k_nearest_neighbors(layout, ch, k)).collect();
 
     let mut flat_data = Vec::with_capacity(spikes.len() * stride);
     let mut primary_channels = Vec::with_capacity(spikes.len());
@@ -105,26 +107,20 @@ pub fn extract_snippet_batch(data: &[f32], channels: usize, samples: usize, spik
             continue;
         }
 
-        let neighbor_channels = knn_per_ch
-            .get(primary_ch)
-            .cloned()
-            .unwrap_or_else(|| find_k_nearest_neighbors(layout, primary_ch, k));
+        let neighbor_channels =
+            knn_per_ch.get(primary_ch).cloned().unwrap_or_else(|| find_k_nearest_neighbors(layout, primary_ch, k));
         if neighbor_channels.len() != k {
             continue;
         }
 
-        let sub_offset = trough_offset(
-            &data[primary_ch * samples..(primary_ch + 1) * samples],
-            center,
-        );
+        let sub_offset = trough_offset(&data[primary_ch * samples..(primary_ch + 1) * samples], center);
         let shift = apply_sinc_shift.then_some(sub_offset);
 
         let dest = flat_data.len();
         flat_data.resize(dest + stride, 0.0);
         for (row_idx, &ch) in neighbor_channels.iter().enumerate() {
             let row = &data[ch * samples..(ch + 1) * samples];
-            let out =
-                &mut flat_data[dest + row_idx * snippet_len..dest + (row_idx + 1) * snippet_len];
+            let out = &mut flat_data[dest + row_idx * snippet_len..dest + (row_idx + 1) * snippet_len];
             cut_row(row, center, pre_samples, shift, out);
         }
 
@@ -149,13 +145,26 @@ pub fn extract_snippet_batch(data: &[f32], channels: usize, samples: usize, spik
 }
 
 /// Extracts multi-channel [`WaveformSnippet`]s across K-nearest neighbors for deduplicated spike events.
-pub fn extract_snippets(data: &[f32], channels: usize, samples: usize, spikes: &[DeduplicatedSpike], layout: &SensorLayout, options: &SnippetOptions) -> Vec<WaveformSnippet> {
+pub fn extract_snippets(
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    spikes: &[DeduplicatedSpike],
+    layout: &SensorLayout,
+    options: &SnippetOptions,
+) -> Vec<WaveformSnippet> {
     extract_snippet_batch(data, channels, samples, spikes, layout, options).to_snippets()
 }
 
 /// Single-channel snippet extraction from raw `SpikeEvent`s.
 /// (`options.k_neighbors` and `sinc_shift` do not apply: each spike's own channel, as recorded.)
-pub fn extract_snippets_single_channel(data: &[f32], channels: usize, samples: usize, spikes: &[SpikeEvent], options: &SnippetOptions) -> Vec<WaveformSnippet> {
+pub fn extract_snippets_single_channel(
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    spikes: &[SpikeEvent],
+    options: &SnippetOptions,
+) -> Vec<WaveformSnippet> {
     assert_eq!(data.len(), channels * samples, "data is [channels, samples]");
     let (pre_samples, post_samples) = (options.pre_samples, options.post_samples);
     let no_shift = SnippetOptions { sinc_shift: false, ..*options };
@@ -192,7 +201,12 @@ pub fn extract_snippets_single_channel(data: &[f32], channels: usize, samples: u
 /// recording, or whose read fails, are skipped. With `options.subtract_mean`, each channel's mean
 /// over the window is removed (raw recordings carry per-channel offsets). `primary_channel` is
 /// `channels[0]`. (`options.k_neighbors` and `sinc_shift` do not apply: `channels` are given.)
-pub fn read_snippets(source: &dyn RecordingSource, centers: &[u64], channels: &[usize], options: &SnippetOptions) -> Vec<WaveformSnippet> {
+pub fn read_snippets(
+    source: &dyn RecordingSource,
+    centers: &[u64],
+    channels: &[usize],
+    options: &SnippetOptions,
+) -> Vec<WaveformSnippet> {
     let (pre_samples, post_samples, subtract_mean) = (options.pre_samples, options.post_samples, options.subtract_mean);
     let total = source.info().samples;
     let len = pre_samples + post_samples;
@@ -213,7 +227,14 @@ pub fn read_snippets(source: &dyn RecordingSource, centers: &[u64], channels: &[
                 row.iter_mut().for_each(|v| *v -= mean);
             }
         }
-        out.push(WaveformSnippet { primary_channel: channels[0], center_sample: center, subsample_offset: 0.0, channel_ids: channels.to_vec(), num_samples: len, waveform });
+        out.push(WaveformSnippet {
+            primary_channel: channels[0],
+            center_sample: center,
+            subsample_offset: 0.0,
+            channel_ids: channels.to_vec(),
+            num_samples: len,
+            waveform,
+        });
     }
     out
 }
@@ -257,7 +278,20 @@ mod tests {
             participating_channels: vec![0, 1, 2, 3],
         }];
 
-        let batch = extract_snippet_batch(&data, channels, samples, &spikes, &layout, &SnippetOptions { k_neighbors: 4, pre_samples: 10, post_samples: 20, sinc_shift: false, subtract_mean: false });
+        let batch = extract_snippet_batch(
+            &data,
+            channels,
+            samples,
+            &spikes,
+            &layout,
+            &SnippetOptions {
+                k_neighbors: 4,
+                pre_samples: 10,
+                post_samples: 20,
+                sinc_shift: false,
+                subtract_mean: false,
+            },
+        );
 
         assert_eq!(batch.shape(), [1, 4, 30]);
         assert_eq!(batch.snippet_slice(0).len(), 120);

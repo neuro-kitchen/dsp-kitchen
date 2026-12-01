@@ -12,20 +12,21 @@ use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::Panel;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, img, px, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, RenderImage, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div, img, px,
 };
 
 use crate::data::events::Event;
 use crate::data::store::{AppEvent, Store};
+use crate::screens::analytics::WINDOWS_MS;
+use crate::screens::analytics::aligned::{self, AlignTo, ChannelAverage, aligned_average};
+use crate::screens::explore::components::timeline_tab::tick_color;
 use dspk_session::command::SessionCommand;
 use dspk_session::session::EpochsFrom;
-use crate::screens::analytics::aligned::{self, aligned_average, AlignTo, ChannelAverage};
-use crate::screens::analytics::WINDOWS_MS;
-use crate::screens::explore::components::timeline_tab::tick_color;
 
 /// Snippets drawn under the mean, per channel.
 const SNIPPETS: usize = 60;
@@ -77,7 +78,8 @@ impl EpochsPanel {
                 this.refresh(cx);
             }
         });
-        let mut this = Self { store, view, shown: None, computing: None, note: None, focus: cx.focus_handle(), _sub: sub };
+        let mut this =
+            Self { store, view, shown: None, computing: None, note: None, focus: cx.focus_handle(), _sub: sub };
         this.refresh(cx);
         this
     }
@@ -90,7 +92,10 @@ impl EpochsPanel {
         match (view.display.epochs_from, saved) {
             (EpochsFrom::Live, _) | (EpochsFrom::Auto, None) => Ok(Source::Live),
             (_, Some(id)) => Ok(Source::Set(id)),
-            (EpochsFrom::Saved, None) => Err("No saved events yet: double-click the Write after Crossings in Pipeline (or switch to Live).".into()),
+            (EpochsFrom::Saved, None) => {
+                Err("No saved events yet: double-click the Write after Crossings in Pipeline (or switch to Live)."
+                    .into())
+            }
         }
     }
 
@@ -116,7 +121,8 @@ impl EpochsPanel {
         let s = self.store.read(cx);
         let Some(view) = s.doc.view(&self.view).cloned() else { return };
         if s.recording.as_ref().and_then(|r| r.path.as_ref()) != Some(&view.recording.path) {
-            (self.note, self.shown) = (Some("Its recording isn't the open one: open it to see its epochs.".into()), None);
+            (self.note, self.shown) =
+                (Some("Its recording isn't the open one: open it to see its epochs.".into()), None);
             cx.notify();
             return;
         }
@@ -143,7 +149,9 @@ impl EpochsPanel {
             Source::Live => match crate::data::live::crossings_of(&view) {
                 Some(n) => (LIVE_HUE, Some(n.clone()), None),
                 None => {
-                    self.note = Some("Its chain doesn't end with Crossings: add Crossings before this output in Pipeline.".into());
+                    self.note = Some(
+                        "Its chain doesn't end with Crossings: add Crossings before this output in Pipeline.".into(),
+                    );
                     self.shown = None;
                     cx.notify();
                     return;
@@ -159,7 +167,9 @@ impl EpochsPanel {
         let scale = 2.0;
         let task = cx.background_spawn(async move {
             let events: Arc<Vec<Event>> = match (live, saved) {
-                (Some(node), _) => Arc::new(crate::data::live::detect(&signal, &selection, span.0..span.1, &node).map_err(|e| e.to_string())?),
+                (Some(node), _) => Arc::new(
+                    crate::data::live::detect(&signal, &selection, span.0..span.1, &node).map_err(|e| e.to_string())?,
+                ),
                 (None, Some(ev)) => ev,
                 _ => return Err("the events could not be read".to_string()),
             };
@@ -169,17 +179,42 @@ impl EpochsPanel {
             channels.truncate(crate::screens::analytics::MAX_CHANNELS);
             let info = signal.info().clone();
             let read = |ch: usize, r: std::ops::Range<u64>, out: &mut [f32]| signal.read(&[ch], r, out);
-            let avg = aligned_average(read, info.samples, info.sample_rate_hz(), &channels, &events, AlignTo::OwnEvents, pre_ms * 1e-3, post_ms * 1e-3, SNIPPETS).map_err(|e| e.to_string())?;
+            let avg = aligned_average(
+                read,
+                info.samples,
+                info.sample_rate_hz(),
+                &channels,
+                &events,
+                AlignTo::OwnEvents,
+                pre_ms * 1e-3,
+                post_ms * 1e-3,
+                SNIPPETS,
+            )
+            .map_err(|e| e.to_string())?;
             let rgb = tick_color(hue, 1.0).to_rgb();
-            let colour = crate::ui::plot::canvas::Pixel::rgb((rgb.r * 255.0) as u8, (rgb.g * 255.0) as u8, (rgb.b * 255.0) as u8);
+            let colour = crate::ui::plot::canvas::Pixel::rgb(
+                (rgb.r * 255.0) as u8,
+                (rgb.g * 255.0) as u8,
+                (rgb.b * 255.0) as u8,
+            );
             let frac = (pre_ms / (pre_ms + post_ms)) as f32;
             let cards = avg
                 .channels
                 .into_iter()
                 .map(|a| {
-                    let frame = aligned::draw(&a, frac, (CARD_W * scale) as u32, (CARD_H * scale) as u32, palette.background, palette.grid, colour, scale);
+                    let frame = aligned::draw(
+                        &a,
+                        frac,
+                        (CARD_W * scale) as u32,
+                        (CARD_H * scale) as u32,
+                        palette.background,
+                        palette.grid,
+                        colour,
+                        scale,
+                    );
                     let (w, h) = (frame.width, frame.height);
-                    let image = image::RgbaImage::from_raw(w, h, frame.into_bgra()).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])));
+                    let image = image::RgbaImage::from_raw(w, h, frame.into_bgra())
+                        .map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])));
                     Card { avg: a, image }
                 })
                 .collect::<Vec<_>>();
@@ -209,7 +244,6 @@ impl EpochsPanel {
         .detach();
         cx.notify();
     }
-
 }
 
 impl Render for EpochsPanel {
@@ -231,7 +265,14 @@ impl Render for EpochsPanel {
         let status = if self.computing.is_some() {
             "Finding and stacking…".to_string()
         } else {
-            self.shown.as_ref().map_or(String::new(), |(_, c, n)| format!("{n} event{} · {} channel{}", if *n == 1 { "" } else { "s" }, c.len(), if c.len() == 1 { "" } else { "s" }))
+            self.shown.as_ref().map_or(String::new(), |(_, c, n)| {
+                format!(
+                    "{n} event{} · {} channel{}",
+                    if *n == 1 { "" } else { "s" },
+                    c.len(),
+                    if c.len() == 1 { "" } else { "s" }
+                )
+            })
         };
         let header = h_flex()
             .h(px(36.))
@@ -239,28 +280,47 @@ impl Render for EpochsPanel {
             .gap_2()
             .border_b_1()
             .border_color(border)
-            .child(Button::new("epochs-source").outline().small().label(source_label).dropdown_menu(move |m: PopupMenu, _, _| {
-                let pick = |label: &str, from: EpochsFrom| {
-                    let me = me.clone();
-                    PopupMenuItem::new(label.to_string()).on_click(move |_, _, cx| me.update(cx, |p, cx| p.set_display(|d| d.epochs_from = from, cx)))
-                };
-                m.item(pick("Auto: saved set, else live", EpochsFrom::Auto)).item(pick("Live: this window", EpochsFrom::Live)).item(pick("Saved: the Write's event set", EpochsFrom::Saved))
-            }))
-            .child(Button::new("epochs-window").outline().small().label(format!("−{pre:.0} … +{post:.0} ms")).dropdown_menu(move |mut m: PopupMenu, _, _| {
-                for (i, (a, b)) in WINDOWS_MS.iter().enumerate() {
-                    let me = me2.clone();
-                    m = m.item(PopupMenuItem::new(format!("−{a:.0} … +{b:.0} ms")).on_click(move |_, _, cx| me.update(cx, |p, cx| p.set_display(|d| d.epochs_window = i, cx))));
-                }
-                m
-            }))
+            .child(Button::new("epochs-source").outline().small().label(source_label).dropdown_menu(
+                move |m: PopupMenu, _, _| {
+                    let pick = |label: &str, from: EpochsFrom| {
+                        let me = me.clone();
+                        PopupMenuItem::new(label.to_string()).on_click(move |_, _, cx| {
+                            me.update(cx, |p, cx| p.set_display(|d| d.epochs_from = from, cx))
+                        })
+                    };
+                    m.item(pick("Auto: saved set, else live", EpochsFrom::Auto))
+                        .item(pick("Live: this window", EpochsFrom::Live))
+                        .item(pick("Saved: the Write's event set", EpochsFrom::Saved))
+                },
+            ))
+            .child(
+                Button::new("epochs-window")
+                    .outline()
+                    .small()
+                    .label(format!("−{pre:.0} … +{post:.0} ms"))
+                    .dropdown_menu(move |mut m: PopupMenu, _, _| {
+                        for (i, (a, b)) in WINDOWS_MS.iter().enumerate() {
+                            let me = me2.clone();
+                            m = m.item(PopupMenuItem::new(format!("−{a:.0} … +{b:.0} ms")).on_click(
+                                move |_, _, cx| me.update(cx, |p, cx| p.set_display(|d| d.epochs_window = i, cx)),
+                            ));
+                        }
+                        m
+                    }),
+            )
             .child(div().flex_1())
             .child(div().text_xs().text_color(muted).child(status));
-        let unit = s.doc.view(&self.view).and_then(|v| s.sources().map(|ss| ss.entry(&s.view_source(v)).unit.symbol().to_string())).unwrap_or_default();
+        let unit = s
+            .doc
+            .view(&self.view)
+            .and_then(|v| s.sources().map(|ss| ss.entry(&s.view_source(v)).unit.symbol().to_string()))
+            .unwrap_or_default();
         let cards = self.shown.as_ref().map(|(_, cards, _)| {
             cards
                 .iter()
                 .map(|c| {
-                    let (lo, hi) = c.avg.mean.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+                    let (lo, hi) =
+                        c.avg.mean.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
                     v_flex()
                         .w(px(CARD_W + 12.))
                         .p_1p5()
@@ -271,33 +331,44 @@ impl Render for EpochsPanel {
                         .child(
                             h_flex()
                                 .gap_2()
-                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(format!("Ch {}", c.avg.channel)))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(format!("Ch {}", c.avg.channel)),
+                                )
                                 .child(div().flex_1())
                                 .child(div().text_xs().text_color(muted).child(format!("{} events", c.avg.trials))),
                         )
                         .children(c.image.clone().map(|i| img(i).w(px(CARD_W)).h(px(CARD_H))))
-                        .child(h_flex().text_xs().text_color(muted).child(format!("−{pre:.0} ms")).child(div().flex_1()).child("0").child(div().flex_1()).child(format!("+{post:.0} ms")))
-                        .when(lo.is_finite(), |d| d.child(div().text_xs().text_color(muted).child(format!("mean {lo:.3} … {hi:.3} {unit}"))))
+                        .child(
+                            h_flex()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("−{pre:.0} ms"))
+                                .child(div().flex_1())
+                                .child("0")
+                                .child(div().flex_1())
+                                .child(format!("+{post:.0} ms")),
+                        )
+                        .when(lo.is_finite(), |d| {
+                            d.child(div().text_xs().text_color(muted).child(format!("mean {lo:.3} … {hi:.3} {unit}")))
+                        })
                         .into_any_element()
                 })
                 .collect::<Vec<_>>()
         });
-        v_flex()
-            .size_full()
-            .bg(crate::ui::theme::color::panel())
-            .track_focus(&self.focus)
-            .child(header)
-            .child(
-                v_flex()
-                    .id("epochs-body")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p_2()
-                    .gap_2()
-                    .when_some(self.note.clone(), |d, n| d.child(div().text_sm().text_color(muted).child(n)))
-                    .child(h_flex().flex_wrap().gap_2().children(cards.unwrap_or_default())),
-            )
+        v_flex().size_full().bg(crate::ui::theme::color::panel()).track_focus(&self.focus).child(header).child(
+            v_flex()
+                .id("epochs-body")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p_2()
+                .gap_2()
+                .when_some(self.note.clone(), |d, n| d.child(div().text_sm().text_color(muted).child(n)))
+                .child(h_flex().flex_wrap().gap_2().children(cards.unwrap_or_default())),
+        )
     }
 }
 

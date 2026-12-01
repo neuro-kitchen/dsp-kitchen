@@ -22,8 +22,8 @@
 use std::path::Path;
 
 use dspk_core::ChannelMap;
-use dspk_ops::crossings::CrossingOptions;
 use dspk_ops::PipelineStage;
+use dspk_ops::crossings::CrossingOptions;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -55,30 +55,53 @@ pub enum Timing {
 
 /// The `op` name of a node (`iir`, `car`, …).
 pub fn op_name(node: &Node) -> String {
-    serde_json::to_value(node).ok().and_then(|v| v.get("op").and_then(Value::as_str).map(str::to_string)).unwrap_or_default()
+    serde_json::to_value(node)
+        .ok()
+        .and_then(|v| v.get("op").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default()
 }
 
 /// When `node`'s output is known, and why when it is not live.
 pub fn timing(node: &Node) -> (Timing, &'static str) {
     let filter = |mode: &Mode| match mode {
         Mode::Forward => (Timing::Causal, ""),
-        Mode::ForwardBackward => (Timing::Offline, "zero-phase (forward-backward) filtering needs future samples: set mode = \"forward\""),
+        Mode::ForwardBackward => {
+            (Timing::Offline, "zero-phase (forward-backward) filtering needs future samples: set mode = \"forward\"")
+        }
     };
     match node {
         Node::Read { .. } | Node::Write { .. } | Node::Remap { .. } | Node::Crossings { .. } => (Timing::Causal, ""),
-        Node::Scale { .. } | Node::SubtractBaseline { .. } | Node::Clamp { .. } | Node::Rectify {} | Node::Square {} | Node::Sqrt {} | Node::Log10 {} => {
-            (Timing::Causal, "")
-        }
+        Node::Scale { .. }
+        | Node::SubtractBaseline { .. }
+        | Node::Clamp { .. }
+        | Node::Rectify {}
+        | Node::Square {}
+        | Node::Sqrt {}
+        | Node::Log10 {} => (Timing::Causal, ""),
         Node::Car {} | Node::Cmr {} | Node::Laplacian { .. } => (Timing::Causal, ""),
         Node::Iir { mode, .. } | Node::Notch { mode, .. } | Node::Sos { mode, .. } => filter(mode),
-        Node::Whiten { .. } => (Timing::Offline, "whitening is fitted on the recording: not on a live source (a fit loaded from an earlier recording is planned)"),
-        Node::Fir { taps, centered: false, .. } => (Timing::History(taps.len().saturating_sub(1)), "a FIR filter needs the samples before each block; carried history is planned"),
-        Node::Fir { taps, centered: true, .. } => (Timing::Delay(taps.len() / 2), "a centred FIR filter needs samples after each one; delayed output is planned"),
-        Node::Median { width, .. } => (Timing::Delay(width / 2), "a running median needs samples after each one; delayed output is planned"),
-        Node::TeagerKaiser { .. } => (Timing::Delay(1), "Teager–Kaiser energy needs the next sample; delayed output is planned"),
-        Node::GaussianSmooth { sigma_samples, .. } => {
-            (Timing::Delay((sigma_samples * 4.0).ceil().max(1.0) as usize), "Gaussian smoothing is zero-phase: it needs samples after each one")
+        Node::Whiten { .. } => (
+            Timing::Offline,
+            "whitening is fitted on the recording: not on a live source (a fit loaded from an earlier recording is planned)",
+        ),
+        Node::Fir { taps, centered: false, .. } => (
+            Timing::History(taps.len().saturating_sub(1)),
+            "a FIR filter needs the samples before each block; carried history is planned",
+        ),
+        Node::Fir { taps, centered: true, .. } => (
+            Timing::Delay(taps.len() / 2),
+            "a centred FIR filter needs samples after each one; delayed output is planned",
+        ),
+        Node::Median { width, .. } => {
+            (Timing::Delay(width / 2), "a running median needs samples after each one; delayed output is planned")
         }
+        Node::TeagerKaiser { .. } => {
+            (Timing::Delay(1), "Teager–Kaiser energy needs the next sample; delayed output is planned")
+        }
+        Node::GaussianSmooth { sigma_samples, .. } => (
+            Timing::Delay((sigma_samples * 4.0).ceil().max(1.0) as usize),
+            "Gaussian smoothing is zero-phase: it needs samples after each one",
+        ),
         Node::Resample { .. } => (Timing::Delay(0), "resampling a live source is planned"),
     }
 }
@@ -102,7 +125,11 @@ impl Refusal {
 
 /// Refusals as one line each, `node "id": reason` (a batch run's or a view's error).
 pub fn refusals_text(refusals: &[Refusal]) -> String {
-    refusals.iter().map(|r| if r.node.is_empty() { r.reason.clone() } else { format!("node {:?}: {}", r.node, r.reason) }).collect::<Vec<_>>().join("; ")
+    refusals
+        .iter()
+        .map(|r| if r.node.is_empty() { r.reason.clone() } else { format!("node {:?}: {}", r.node, r.reason) })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// A crossings node's settings, before the sample rate turns times into samples.
@@ -132,9 +159,10 @@ impl CrossingParams {
 /// smoothing), when it reads any.
 pub(crate) fn stencil_halo(stage: &PipelineStage) -> Option<(usize, usize)> {
     match stage {
-        PipelineStage::Fir { .. } | PipelineStage::Median { .. } | PipelineStage::TeagerKaiser { .. } | PipelineStage::GaussianSmooth { .. } => {
-            stage.settling(1.0).ok().filter(|&(b, a)| b + a > 0)
-        }
+        PipelineStage::Fir { .. }
+        | PipelineStage::Median { .. }
+        | PipelineStage::TeagerKaiser { .. }
+        | PipelineStage::GaussianSmooth { .. } => stage.settling(1.0).ok().filter(|&(b, a)| b + a > 0),
         _ => None,
     }
 }
@@ -188,7 +216,10 @@ pub struct ChainPlan {
 impl ChainPlan {
     /// The device stages in order, a whitening as `whitening(fit, channels)` gives it (unfitted
     /// until it is fitted), with their keys.
-    pub fn stages(&self, mut whitening: impl FnMut(&WhitenFit, usize) -> PipelineStage) -> Vec<(String, PipelineStage)> {
+    pub fn stages(
+        &self,
+        mut whitening: impl FnMut(&WhitenFit, usize) -> PipelineStage,
+    ) -> Vec<(String, PipelineStage)> {
         let mut channels = self.read.len();
         self.steps
             .iter()
@@ -222,14 +253,24 @@ impl ChainPlan {
 /// Plans the chain of `nodes` (ids and nodes after the read, in order; no write nodes) over the
 /// input channels `input`, for `purpose`. `base_dir` is where a remap's channel-map file is read
 /// (`None`: files are not read, as on a device). The rules are in the module's documentation.
-pub fn plan_chain(nodes: &[(String, Node)], input: &[usize], purpose: Purpose, base_dir: Option<&Path>) -> Result<ChainPlan, Vec<Refusal>> {
+pub fn plan_chain(
+    nodes: &[(String, Node)],
+    input: &[usize],
+    purpose: Purpose,
+    base_dir: Option<&Path>,
+) -> Result<ChainPlan, Vec<Refusal>> {
     let (plan, refusals) = plan_chain_all(nodes, input, purpose, base_dir);
     if refusals.is_empty() { Ok(plan) } else { Err(refusals) }
 }
 
 /// [`plan_chain`] with the plan of what was not refused, and the refusals (a live chain names
 /// its taps on the nodes that were planned, and reports every refusal at once).
-pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose: Purpose, base_dir: Option<&Path>) -> (ChainPlan, Vec<Refusal>) {
+pub(crate) fn plan_chain_all(
+    nodes: &[(String, Node)],
+    input: &[usize],
+    purpose: Purpose,
+    base_dir: Option<&Path>,
+) -> (ChainPlan, Vec<Refusal>) {
     let mut refusals = Vec::new();
     let mut plan = ChainPlan { read: input.to_vec(), ..Default::default() };
     let is_processing = |n: &Node| !matches!(n, Node::Remap { .. });
@@ -261,7 +302,8 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
             let map = match node.channel_map(base_dir) {
                 Ok(Some(map)) => map,
                 Ok(None) => {
-                    refusals.push(refuse("a remap on a device gives its pairs in the spec (files are not read)".into()));
+                    refusals
+                        .push(refuse("a remap on a device gives its pairs in the spec (files are not read)".into()));
                     continue;
                 }
                 Err(e) => {
@@ -292,11 +334,22 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
                 let mut seen = order.clone();
                 seen.sort_unstable();
                 if seen != (0..current).collect::<Vec<_>>() {
-                    let what = if purpose == Purpose::Live { "a remap after processing" } else { "a remap between processing nodes" };
+                    let what = if purpose == Purpose::Live {
+                        "a remap after processing"
+                    } else {
+                        "a remap between processing nodes"
+                    };
                     refusals.push(refuse(format!("{what} keeps every channel ({current}; it reorders them): drop channels in a remap right after the read{}", if purpose == Purpose::Live { "" } else { " or after the last processing node" })));
                     continue;
                 }
-                plan.steps.push(PlannedStep { id: id.clone(), op, key, step: Step::Reorder { map, order }, channels: current, delay: plan.delay });
+                plan.steps.push(PlannedStep {
+                    id: id.clone(),
+                    op,
+                    key,
+                    step: Step::Reorder { map, order },
+                    channels: current,
+                    delay: plan.delay,
+                });
             }
             continue;
         }
@@ -315,7 +368,9 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
                     continue;
                 }
                 if purpose == Purpose::Batch && last_processing != Some(i) {
-                    refusals.push(refuse("resample must be the last processing node before write (only remaps may follow)".into()));
+                    refusals.push(refuse(
+                        "resample must be the last processing node before write (only remaps may follow)".into(),
+                    ));
                     continue;
                 }
                 // A view shows the signal at its own rate: nothing to preview
@@ -334,12 +389,23 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
                     continue;
                 }
                 if purpose == Purpose::Batch && last_processing != Some(i) {
-                    refusals.push(refuse("crossings must be the last processing node before write (only remaps may follow)".into()));
+                    refusals.push(refuse(
+                        "crossings must be the last processing node before write (only remaps may follow)".into(),
+                    ));
                     continue;
                 }
                 // A view shows the signal crossings reads: nothing to preview
                 if purpose != Purpose::View {
-                    plan.crossings = Some((id.clone(), CrossingParams { level: *level, release: *release, direction: *direction, min_duration_ms: *min_duration_ms, refractory_ms: *refractory_ms }));
+                    plan.crossings = Some((
+                        id.clone(),
+                        CrossingParams {
+                            level: *level,
+                            release: *release,
+                            direction: *direction,
+                            min_duration_ms: *min_duration_ms,
+                            refractory_ms: *refractory_ms,
+                        },
+                    ));
                     // A live chain ends here (what follows is refused); a batch run checked it
                     // is last above
                     ended = purpose == Purpose::Live;
@@ -351,7 +417,14 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
                         refusals.push(refuse(e.to_string()));
                         continue;
                     }
-                    plan.steps.push(PlannedStep { id: id.clone(), op, key, step: Step::Whiten(fit), channels: current, delay: plan.delay });
+                    plan.steps.push(PlannedStep {
+                        id: id.clone(),
+                        op,
+                        key,
+                        step: Step::Whiten(fit),
+                        channels: current,
+                        delay: plan.delay,
+                    });
                     continue;
                 }
                 match node.stage() {
@@ -360,7 +433,10 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
                         if let PipelineStage::SurfaceLaplacian(lap) = &stage
                             && lap.num_channels != current
                         {
-                            refusals.push(refuse(format!("the Laplacian's grid is made for {} channels; the chain has {current} here", lap.num_channels)));
+                            refusals.push(refuse(format!(
+                                "the Laplacian's grid is made for {} channels; the chain has {current} here",
+                                lap.num_channels
+                            )));
                             continue;
                         }
                         if purpose == Purpose::Live
@@ -368,7 +444,14 @@ pub(crate) fn plan_chain_all(nodes: &[(String, Node)], input: &[usize], purpose:
                         {
                             plan.delay += after as u64;
                         }
-                        plan.steps.push(PlannedStep { id: id.clone(), op, key, step: Step::Stage(stage), channels: current, delay: plan.delay });
+                        plan.steps.push(PlannedStep {
+                            id: id.clone(),
+                            op,
+                            key,
+                            step: Step::Stage(stage),
+                            channels: current,
+                            delay: plan.delay,
+                        });
                     }
                     Ok(None) => {}
                     Err(e) => refusals.push(refuse(e.to_string())),
@@ -395,7 +478,8 @@ mod tests {
     const REMAP_DROP: &str = r#"{"op": "remap", "base": 0, "pairs": [{"from": 2, "to": 0}, {"from": 0, "to": 1}]}"#;
     const REMAP_SWAP: &str = r#"{"op": "remap", "base": 0, "pairs": [{"from": 1, "to": 0}, {"from": 0, "to": 1}]}"#;
     const CAR: &str = r#"{"op": "car"}"#;
-    const ZERO_PHASE: &str = r#"{"op": "iir", "band": "bandpass", "cutoff": [300.0, 3000.0], "order": 3, "mode": "forward_backward"}"#;
+    const ZERO_PHASE: &str =
+        r#"{"op": "iir", "band": "bandpass", "cutoff": [300.0, 3000.0], "order": 3, "mode": "forward_backward"}"#;
     const TK: &str = r#"{"op": "teager_kaiser"}"#;
 
     #[test]

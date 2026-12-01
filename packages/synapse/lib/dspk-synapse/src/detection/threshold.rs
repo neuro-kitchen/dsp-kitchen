@@ -1,5 +1,5 @@
 pub use crate::core::SpikeEvent;
-use dspk_ops::peaks::{find_peaks, DistanceRule, Interval, PeakOptions};
+use dspk_ops::peaks::{DistanceRule, Interval, PeakOptions, find_peaks};
 use serde::{Deserialize, Serialize};
 
 use super::noise::estimate_noise_std;
@@ -20,16 +20,19 @@ pub enum SpikePolarity {
 /// Detection height per channel: `threshold_factor · σ`, `+∞` (no detection) where `σ` is not a
 /// positive number.
 pub fn detection_heights(channel_sigmas: &[f32], threshold_factor: f32) -> Vec<f32> {
-    channel_sigmas
-        .iter()
-        .map(|&sigma| if sigma > 0.0 { threshold_factor * sigma } else { f32::INFINITY })
-        .collect()
+    channel_sigmas.iter().map(|&sigma| if sigma > 0.0 { threshold_factor * sigma } else { f32::INFINITY }).collect()
 }
 
 /// Threshold crossings of every channel of `[channels, samples]` `data` at `sample_rate_hz`: local
 /// extrema of `settings.polarity` reaching `settings.threshold_factor · σ` (σ per channel by
 /// [`estimate_noise_std`]), more than `settings.refractory_ms` apart per channel; sorted by sample.
-pub fn detect_spikes_threshold(data: &[f32], channels: usize, samples: usize, sample_rate_hz: f64, settings: &ThresholdSpikeDetector) -> Vec<SpikeEvent> {
+pub fn detect_spikes_threshold(
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    sample_rate_hz: f64,
+    settings: &ThresholdSpikeDetector,
+) -> Vec<SpikeEvent> {
     assert_eq!(data.len(), channels * samples);
     let sigmas: Vec<f32> = data.chunks_exact(samples.max(1)).take(channels).map(estimate_noise_std).collect();
     detect_spikes_threshold_with_sigma(data, channels, samples, &sigmas, sample_rate_hz, settings)
@@ -61,7 +64,11 @@ pub fn detect_spikes_threshold_with_sigma(
             ..Default::default()
         };
         let peaks = find_peaks(row, polarity.into(), &options);
-        all_spikes.extend(peaks.indices.into_iter().map(|t| SpikeEvent { channel_id: ch, sample_index: t as u64, peak_amplitude_uv: row[t] }));
+        all_spikes.extend(peaks.indices.into_iter().map(|t| SpikeEvent {
+            channel_id: ch,
+            sample_index: t as u64,
+            peak_amplitude_uv: row[t],
+        }));
     }
     all_spikes.sort_by_key(|s| (s.sample_index, s.channel_id));
     all_spikes
@@ -125,7 +132,18 @@ mod tests {
         signal[300] = -120.0;
         signal[301] = -40.0;
 
-        let spikes = detect_spikes_threshold(&signal, 1, 1000, 1000.0, &ThresholdSpikeDetector { threshold_factor: 4.0, refractory_ms: 30.0, polarity: SpikePolarity::Negative, ..Default::default() });
+        let spikes = detect_spikes_threshold(
+            &signal,
+            1,
+            1000,
+            1000.0,
+            &ThresholdSpikeDetector {
+                threshold_factor: 4.0,
+                refractory_ms: 30.0,
+                polarity: SpikePolarity::Negative,
+                ..Default::default()
+            },
+        );
         assert_eq!(spikes.len(), 1);
         assert_eq!(spikes[0].channel_id, 0);
         assert_eq!(spikes[0].sample_index, 300);
@@ -138,7 +156,18 @@ mod tests {
         let mut signal: Vec<f32> = (0..1000).map(|i| ((i % 5) as f32 - 2.0) * 3.0).collect();
         signal[400] = -60.0;
         signal[405] = -150.0;
-        let spikes = detect_spikes_threshold(&signal, 1, 1000, 1000.0, &ThresholdSpikeDetector { threshold_factor: 4.5, refractory_ms: 20.0, polarity: SpikePolarity::Negative, ..Default::default() });
+        let spikes = detect_spikes_threshold(
+            &signal,
+            1,
+            1000,
+            1000.0,
+            &ThresholdSpikeDetector {
+                threshold_factor: 4.5,
+                refractory_ms: 20.0,
+                polarity: SpikePolarity::Negative,
+                ..Default::default()
+            },
+        );
         assert_eq!(spikes.iter().map(|s| s.sample_index).collect::<Vec<_>>(), vec![405]);
     }
 
@@ -151,12 +180,34 @@ mod tests {
         signal[200] = -95.0;
         signal[600] = 110.0;
 
-        let pos = detect_spikes_threshold(&signal, 1, 1000, 1000.0, &ThresholdSpikeDetector { threshold_factor: 4.5, refractory_ms: 20.0, polarity: SpikePolarity::Positive, ..Default::default() });
+        let pos = detect_spikes_threshold(
+            &signal,
+            1,
+            1000,
+            1000.0,
+            &ThresholdSpikeDetector {
+                threshold_factor: 4.5,
+                refractory_ms: 20.0,
+                polarity: SpikePolarity::Positive,
+                ..Default::default()
+            },
+        );
         assert_eq!(pos.len(), 1);
         assert_eq!(pos[0].sample_index, 600);
         assert_eq!(pos[0].peak_amplitude_uv, 110.0);
 
-        let both = detect_spikes_threshold(&signal, 1, 1000, 1000.0, &ThresholdSpikeDetector { threshold_factor: 4.5, refractory_ms: 20.0, polarity: SpikePolarity::Both, ..Default::default() });
+        let both = detect_spikes_threshold(
+            &signal,
+            1,
+            1000,
+            1000.0,
+            &ThresholdSpikeDetector {
+                threshold_factor: 4.5,
+                refractory_ms: 20.0,
+                polarity: SpikePolarity::Both,
+                ..Default::default()
+            },
+        );
         assert_eq!(both.len(), 2);
         assert_eq!(both[0].sample_index, 200);
         assert_eq!(both[1].sample_index, 600);

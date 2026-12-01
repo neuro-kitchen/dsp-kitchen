@@ -29,7 +29,8 @@ pub fn prototype(waveforms: &[f32], len: usize, nbefore: usize) -> Vec<f32> {
             }
             let (lower, mid, _) = column.select_nth_unstable_by(n / 2, f64::total_cmp);
             let mid = *mid;
-            (if n % 2 == 1 { mid } else { 0.5 * (lower.iter().copied().fold(f64::NEG_INFINITY, f64::max) + mid) }) as f32
+            (if n % 2 == 1 { mid } else { 0.5 * (lower.iter().copied().fold(f64::NEG_INFINITY, f64::max) + mid) })
+                as f32
         })
         .collect()
 }

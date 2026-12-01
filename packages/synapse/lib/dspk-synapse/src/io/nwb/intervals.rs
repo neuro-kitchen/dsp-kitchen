@@ -25,7 +25,11 @@ pub struct NwbInterval {
 pub fn read_intervals(nwb: &Path) -> DspResult<Vec<NwbInterval>> {
     let dir = nwb.join("intervals");
     let Ok(entries) = std::fs::read_dir(&dir) else { return Ok(Vec::new()) };
-    let mut tables: Vec<String> = entries.filter_map(Result::ok).filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut tables: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     tables.sort();
     let mut out = Vec::new();
     for table in tables {
@@ -34,7 +38,13 @@ pub fn read_intervals(nwb: &Path) -> DspResult<Vec<NwbInterval>> {
             continue;
         }
         let (a, b) = (read_array::<f64>(nwb, &start)?.data, read_array::<f64>(nwb, &stop)?.data);
-        out.extend(a.iter().zip(&b).enumerate().filter(|(_, (s, e))| e > s).map(|(row, (&start_sec, &stop_sec))| NwbInterval { table: table.clone(), row, start_sec, stop_sec }));
+        out.extend(
+            a.iter()
+                .zip(&b)
+                .enumerate()
+                .filter(|(_, (s, e))| e > s)
+                .map(|(row, (&start_sec, &stop_sec))| NwbInterval { table: table.clone(), row, start_sec, stop_sec }),
+        );
     }
     Ok(out)
 }
@@ -43,7 +53,7 @@ pub fn read_intervals(nwb: &Path) -> DspResult<Vec<NwbInterval>> {
 mod tests {
     use super::*;
     use dspk_io::container::zarr::{open_rw_store, write_array_f64, write_group};
-    use serde_json::{json, Map};
+    use serde_json::{Map, json};
 
     #[test]
     fn epochs_and_trials_tables_are_read() {
@@ -57,8 +67,10 @@ mod tests {
         for (table, start, stop) in [("trials", vec![1.0, 3.0], vec![2.0, 3.0]), ("epochs", vec![0.0], vec![10.0])] {
             write_group(&store, &dir, &format!("/intervals/{table}"), Map::new()).unwrap();
             let n = [start.len()];
-            write_array_f64(&store, &dir, &format!("/intervals/{table}/start_time"), &start, &n, &["rows"], Map::new()).unwrap();
-            write_array_f64(&store, &dir, &format!("/intervals/{table}/stop_time"), &stop, &n, &["rows"], Map::new()).unwrap();
+            write_array_f64(&store, &dir, &format!("/intervals/{table}/start_time"), &start, &n, &["rows"], Map::new())
+                .unwrap();
+            write_array_f64(&store, &dir, &format!("/intervals/{table}/stop_time"), &stop, &n, &["rows"], Map::new())
+                .unwrap();
         }
         let got = read_intervals(&dir).unwrap();
         let rows: Vec<_> = got.iter().map(|i| (i.table.as_str(), i.row, i.start_sec, i.stop_sec)).collect();

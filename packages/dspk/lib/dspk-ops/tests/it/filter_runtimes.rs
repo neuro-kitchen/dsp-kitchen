@@ -25,10 +25,7 @@ fn check(client: &Client) {
     // 130 channels: more than one cube of 64 channels, not a multiple of it.
     let channels = 130;
     for mode in [FilterMode::Forward, FilterMode::ForwardBackward] {
-        for spec in [
-            FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)),
-            FilterSpec::notch(60.0, 30.0),
-        ] {
+        for spec in [FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)), FilterSpec::notch(60.0, 30.0)] {
             let spec = spec.with_mode(mode);
             let sos = spec.design(30_000.0).unwrap();
             let expected = match mode {

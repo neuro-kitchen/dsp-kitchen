@@ -17,9 +17,9 @@ mod state;
 pub mod transport;
 
 pub use clock::{ClockEstimate, ClockSample};
-pub use director::{ControlOutcome, Director, DIRECTOR_GRACE};
+pub use director::{ControlOutcome, DIRECTOR_GRACE, Director};
 pub use state::Lifecycle;
-pub use transport::{parse_endpoint, transport_for, Quic, TapTransport};
+pub use transport::{Quic, TapTransport, parse_endpoint, transport_for};
 
 /// Protocol version sent in `DeviceHello` and `DeviceWelcome`.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -57,7 +57,11 @@ impl LiveError {
         Self { code, message: message.into() }
     }
     pub fn not_director(director: &str) -> Self {
-        let who = if director.is_empty() { "nobody: request control first".to_string() } else { format!("{director}; request control") };
+        let who = if director.is_empty() {
+            "nobody: request control first".to_string()
+        } else {
+            format!("{director}; request control")
+        };
         Self::new(wire::ErrorCode::NotDirector, format!("only the director may do this; the director is {who}"))
     }
     pub fn wrong_state(message: impl Into<String>) -> Self {
@@ -150,7 +154,10 @@ pub enum Followup {
     /// Pump this subscription to the client.
     Subscribe(Subscription),
     /// Stop these subscriptions (by tap name, by plot key).
-    Unsubscribe { taps: Vec<String>, plot_keys: Vec<u64> },
+    Unsubscribe {
+        taps: Vec<String>,
+        plot_keys: Vec<u64>,
+    },
 }
 
 /// Answers one request, for any transport.
@@ -192,7 +199,11 @@ pub fn dispatch(device: &dyn Device, caller: &Caller, request: wire::LiveRequest
             if ping.last_round_trip_ns > 0 {
                 device.clock_reported(caller, ping.last_offset_ns, ping.last_round_trip_ns);
             }
-            Ok(Rs::Clock(wire::ClockPong { client_sent_ns: ping.client_sent_ns, device_received_unix_ns: received, device_sent_unix_ns: unix_now_ns() }))
+            Ok(Rs::Clock(wire::ClockPong {
+                client_sent_ns: ping.client_sent_ns,
+                device_received_unix_ns: received,
+                device_sent_unix_ns: unix_now_ns(),
+            }))
         }
         Some(Rq::Log(l)) => Ok(Rs::Log(device.log(l))),
         Some(Rq::PairingCode(p)) => device.new_pairing_code(caller, p.control).map(Rs::PairingCode),

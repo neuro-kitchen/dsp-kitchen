@@ -5,27 +5,28 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::dock::{DockPlacement, Panel as BasePanel, PanelEvent};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::Disableable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::Panel;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
-    canvas, div, px, relative, uniform_list, App, AppContext as _, Bounds, Context, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Window,
+    App, AppContext as _, Bounds, Context, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, canvas, div, px, relative, uniform_list,
 };
 
-use crate::screens::explore::trace::renderer::{ColorBy, TimeViewKind};
 use crate::data::store::{AppEvent, Store};
-use crate::screens::explore::{ExploreEvent, ExploreVm};
+use crate::screens::explore::trace::renderer::{ColorBy, TimeViewKind};
 use crate::screens::explore::trace::trace_panel::color;
-use crate::ui::widgets::{icon_button, row, Edge, MenuSelect, PanelHeader, Section};
+use crate::screens::explore::{ExploreEvent, ExploreVm};
+use crate::ui::widgets::{Edge, MenuSelect, PanelHeader, Section, icon_button, row};
 
 /// The focused view's source id (else the recording's default source).
 fn focused_source(explore: &Entity<ExploreVm>, cx: &App) -> Option<String> {
@@ -70,14 +71,21 @@ macro_rules! side_panel {
             fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
                 let toggle = self.dock.clone();
                 let open = toggle.is_open(cx);
-                let header = PanelHeader::new(concat!($name, ".toggle"), $title, toggle.edge(), move |window, cx| toggle.toggle(window, cx)).open(open);
+                let header = PanelHeader::new(concat!($name, ".toggle"), $title, toggle.edge(), move |window, cx| {
+                    toggle.toggle(window, cx)
+                })
+                .open(open);
                 let header = match self.header_extra(cx) {
                     Some(extra) => header.extra(extra),
                     None => header,
                 };
                 let body = self.body(window, cx);
                 // The panel colour at the root, as lumen's panels: the dock behind is not shown
-                v_flex().size_full().bg($crate::ui::theme::color::panel()).child(header).child(div().flex_1().min_h_0().child(body))
+                v_flex()
+                    .size_full()
+                    .bg($crate::ui::theme::color::panel())
+                    .child(header)
+                    .child(div().flex_1().min_h_0().child(body))
             }
         }
 
@@ -150,7 +158,12 @@ const ROW_H: f32 = 24.;
 #[derive(Debug, Clone, Copy)]
 enum TreeRow {
     /// Group `g`: channels shown of it, of all, and whether it is unfolded.
-    Group { g: usize, on: usize, of: usize, open: bool },
+    Group {
+        g: usize,
+        on: usize,
+        of: usize,
+        open: bool,
+    },
     Channel(usize),
 }
 
@@ -193,7 +206,15 @@ impl ChannelsPanel {
             }),
         ];
         let small = store.read(cx).sources().is_some_and(|s| s.default_entry().channels <= 2);
-        Self { explore, dock, focus: cx.focus_handle(), filter, range_error: None, expanded: if small { [0].into_iter().collect() } else { Default::default() }, _subs: subs }
+        Self {
+            explore,
+            dock,
+            focus: cx.focus_handle(),
+            filter,
+            range_error: None,
+            expanded: if small { [0].into_iter().collect() } else { Default::default() },
+            _subs: subs,
+        }
     }
 
     fn store(&self, cx: &App) -> Entity<Store> {
@@ -252,7 +273,13 @@ impl ChannelsPanel {
             Some(vm) => vm.read(cx).view.selection.len(),
             None => s.selection(&source).len(),
         };
-        Some(div().text_xs().text_color(cx.theme().muted_foreground).child(format!("{count} / {total}")).into_any_element())
+        Some(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(format!("{count} / {total}"))
+                .into_any_element(),
+        )
     }
 
     /// Shown channels (of the pinned view, else of the source).
@@ -274,7 +301,13 @@ impl ChannelsPanel {
         let store = self.store(cx);
         let muted = cx.theme().muted_foreground;
         let Some(source) = focused_source(&self.explore, cx) else {
-            return v_flex().size_full().p_4().text_sm().text_color(muted).child("No recording open.").into_any_element();
+            return v_flex()
+                .size_full()
+                .p_4()
+                .text_sm()
+                .text_color(muted)
+                .child("No recording open.")
+                .into_any_element();
         };
         let pinned = self.pinned_vm(cx).is_some();
         let focused_vm = self.explore.read(cx).focused.clone();
@@ -296,15 +329,32 @@ impl ChannelsPanel {
         let text = self.filter.read(cx).value().trim().to_lowercase();
         let filtering = !text.is_empty() && !is_range(&text);
         let layout = ds.as_ref().and_then(|d| d.layout.clone());
-        let labels: Rc<Vec<Option<String>>> = Rc::new((0..total).map(|c| layout.as_ref().and_then(|l| l.label(c).map(str::to_string))).collect());
-        let matches = |c: usize| !filtering || c.to_string().contains(&text) || labels[c].as_ref().is_some_and(|s| s.to_lowercase().contains(&text));
+        let labels: Rc<Vec<Option<String>>> =
+            Rc::new((0..total).map(|c| layout.as_ref().and_then(|l| l.label(c).map(str::to_string))).collect());
+        let matches = |c: usize| {
+            !filtering
+                || c.to_string().contains(&text)
+                || labels[c].as_ref().is_some_and(|s| s.to_lowercase().contains(&text))
+        };
         // Groups: the layout's (shanks) when it has several, else blocks of 32 channels
         let groups: Vec<(String, Vec<usize>)> = match &layout {
-            Some(l) if l.groups.len() > 1 => l.groups.iter().map(|g| (format!("{} {}", l.group_kind, g.name), g.channels.iter().copied().filter(|&c| c < total).collect())).collect(),
-            _ => (0..total).step_by(CHANNEL_BLOCK).map(|a| {
-                let b = (a + CHANNEL_BLOCK).min(total);
-                (format!("{a}–{}", b - 1), (a..b).collect())
-            }).collect(),
+            Some(l) if l.groups.len() > 1 => l
+                .groups
+                .iter()
+                .map(|g| {
+                    (
+                        format!("{} {}", l.group_kind, g.name),
+                        g.channels.iter().copied().filter(|&c| c < total).collect(),
+                    )
+                })
+                .collect(),
+            _ => (0..total)
+                .step_by(CHANNEL_BLOCK)
+                .map(|a| {
+                    let b = (a + CHANNEL_BLOCK).min(total);
+                    (format!("{a}–{}", b - 1), (a..b).collect())
+                })
+                .collect(),
         };
         let mut rows: Vec<TreeRow> = Vec::new();
         for (g, (_, chans)) in groups.iter().enumerate() {
@@ -342,22 +392,41 @@ impl ChannelsPanel {
                                 .pr_1()
                                 .gap_2()
                                 .cursor_pointer()
-                                .child(gpui_kit::component::Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).xsmall().text_color(muted))
-                                .child(div().flex_1().text_sm().font_weight(gpui_kit::FontWeight::MEDIUM).child(list_groups[g].0.clone()))
+                                .child(
+                                    gpui_kit::component::Icon::new(if open {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    })
+                                    .xsmall()
+                                    .text_color(muted),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_sm()
+                                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                        .child(list_groups[g].0.clone()),
+                                )
                                 .child(div().text_xs().text_color(muted).child(format!("{on}/{of}")))
                                 .child(
-                                    icon_button(("group-eye", g), if on == 0 { IconName::EyeOff } else { IconName::Eye }, if all { "Hide this group" } else { "Show this group" })
-                                        .xsmall()
-                                        .on_click(move |_, _, cx| {
-                                            let _ = t2.update(cx, |p, cx| {
-                                                let mut next: Vec<usize> = p.shown(&s2, cx).into_iter().filter(|c| !chans.contains(c)).collect();
-                                                if !all {
-                                                    next.extend(chans.iter().copied());
-                                                    next.sort_unstable();
-                                                }
-                                                p.set_shown(&s2, next, cx);
-                                            });
-                                        }),
+                                    icon_button(
+                                        ("group-eye", g),
+                                        if on == 0 { IconName::EyeOff } else { IconName::Eye },
+                                        if all { "Hide this group" } else { "Show this group" },
+                                    )
+                                    .xsmall()
+                                    .on_click(move |_, _, cx| {
+                                        let _ = t2.update(cx, |p, cx| {
+                                            let mut next: Vec<usize> =
+                                                p.shown(&s2, cx).into_iter().filter(|c| !chans.contains(c)).collect();
+                                            if !all {
+                                                next.extend(chans.iter().copied());
+                                                next.sort_unstable();
+                                            }
+                                            p.set_shown(&s2, next, cx);
+                                        });
+                                    }),
                                 )
                                 .on_click(move |_, _, cx| {
                                     let _ = this.update(cx, |p, cx| {
@@ -383,29 +452,41 @@ impl ChannelsPanel {
                                 .rounded_sm()
                                 .cursor_pointer()
                                 .when(is_picked, |d| d.bg(accent).text_color(accent_fg))
-                                .child(div().w(px(36.)).text_sm().text_color(if on { fg } else { muted }).child(ch.to_string()))
+                                .child(
+                                    div()
+                                        .w(px(36.))
+                                        .text_sm()
+                                        .text_color(if on { fg } else { muted })
+                                        .child(ch.to_string()),
+                                )
                                 .child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).children(label))
                                 .child(
-                                    icon_button(("channel-eye", ch), if on { IconName::Eye } else { IconName::EyeOff }, if on { "Hide" } else { "Show" })
-                                        .xsmall()
-                                        .on_click(move |_, _, cx| {
-                                            let _ = t2.update(cx, |p, cx| {
-                                                let mut next = p.shown(&src, cx);
-                                                match next.iter().position(|&c| c == ch) {
-                                                    Some(i) => {
-                                                        next.remove(i);
-                                                    }
-                                                    None => {
-                                                        let at = next.partition_point(|&c| c < ch);
-                                                        next.insert(at, ch);
-                                                    }
+                                    icon_button(
+                                        ("channel-eye", ch),
+                                        if on { IconName::Eye } else { IconName::EyeOff },
+                                        if on { "Hide" } else { "Show" },
+                                    )
+                                    .xsmall()
+                                    .on_click(move |_, _, cx| {
+                                        let _ = t2.update(cx, |p, cx| {
+                                            let mut next = p.shown(&src, cx);
+                                            match next.iter().position(|&c| c == ch) {
+                                                Some(i) => {
+                                                    next.remove(i);
                                                 }
-                                                p.set_shown(&src, next, cx);
-                                            });
-                                        }),
+                                                None => {
+                                                    let at = next.partition_point(|&c| c < ch);
+                                                    next.insert(at, ch);
+                                                }
+                                            }
+                                            p.set_shown(&src, next, cx);
+                                        });
+                                    }),
                                 )
                                 .on_click(move |_, _, cx| {
-                                    let _ = this.update(cx, |p, cx| p.store(cx).update(cx, |s, cx| s.pick_channel(Some(ch), cx)));
+                                    let _ = this.update(cx, |p, cx| {
+                                        p.store(cx).update(cx, |s, cx| s.pick_channel(Some(ch), cx))
+                                    });
                                 })
                                 .into_any_element()
                         }
@@ -420,21 +501,34 @@ impl ChannelsPanel {
         let menu = {
             let this = cx.entity().downgrade();
             let pin_vm = focused_vm.clone();
-            Button::new("channels-menu").ghost().xsmall().icon(IconName::Ellipsis).tooltip("Show all, none, invert; pin to the view").dropdown_menu(move |menu: gpui_kit::component::menu::PopupMenu, _, _| {
-                let item = |label: &'static str, f: fn(&ChannelsPanel, &mut Context<ChannelsPanel>)| {
-                    let this = this.clone();
-                    gpui_kit::component::menu::PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                        let _ = this.update(cx, |p, cx| f(p, cx));
-                    })
-                };
-                let mut menu = menu.item(item("Show all", |p, cx| p.select_all(cx))).item(item("Show none", |p, cx| p.select_none(cx))).item(item("Invert", |p, cx| p.select_invert(cx)));
-                if let Some(vm) = pin_vm.clone() {
-                    menu = menu.separator().item(gpui_kit::component::menu::PopupMenuItem::new(if pinned { "Unpin from this view" } else { "Pin to this view" }).on_click(move |_, _, cx| {
-                        vm.update(cx, |vm, cx| vm.set_pinned_selection(!pinned, cx))
-                    }));
-                }
-                menu
-            })
+            Button::new("channels-menu")
+                .ghost()
+                .xsmall()
+                .icon(IconName::Ellipsis)
+                .tooltip("Show all, none, invert; pin to the view")
+                .dropdown_menu(move |menu: gpui_kit::component::menu::PopupMenu, _, _| {
+                    let item = |label: &'static str, f: fn(&ChannelsPanel, &mut Context<ChannelsPanel>)| {
+                        let this = this.clone();
+                        gpui_kit::component::menu::PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |p, cx| f(p, cx));
+                        })
+                    };
+                    let mut menu = menu
+                        .item(item("Show all", |p, cx| p.select_all(cx)))
+                        .item(item("Show none", |p, cx| p.select_none(cx)))
+                        .item(item("Invert", |p, cx| p.select_invert(cx)));
+                    if let Some(vm) = pin_vm.clone() {
+                        menu = menu.separator().item(
+                            gpui_kit::component::menu::PopupMenuItem::new(if pinned {
+                                "Unpin from this view"
+                            } else {
+                                "Pin to this view"
+                            })
+                            .on_click(move |_, _, cx| vm.update(cx, |vm, cx| vm.set_pinned_selection(!pinned, cx))),
+                        );
+                    }
+                    menu
+                })
         };
 
         v_flex()
@@ -443,7 +537,18 @@ impl ChannelsPanel {
             .size_full()
             .gap_2()
             .p_2()
-            .child(h_flex().gap_1().child(div().flex_1().child(Input::new(&self.filter).small().prefix(gpui_kit::component::Icon::new(IconName::Search).small()))).child(menu))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.filter)
+                                .small()
+                                .prefix(gpui_kit::component::Icon::new(IconName::Search).small()),
+                        ),
+                    )
+                    .child(menu),
+            )
             .when_some(self.range_error.clone(), |d, e| d.child(div().text_xs().text_color(danger).child(e)))
             .when(pinned, |d| d.child(div().text_xs().text_color(muted).child("Pinned to the focused view")))
             .child(list)
@@ -466,7 +571,11 @@ pub struct SettingsPanel {
 side_panel!(SettingsPanel, "dspk-app.view-settings", "Display");
 
 /// Reusable `Processed | Raw` toggle buttons shared by Inspector and Processing.
-pub(crate) fn show_raw_processed_buttons(id_prefix: &'static str, store: &Entity<Store>, cx: &App) -> Option<gpui_kit::AnyElement> {
+pub(crate) fn show_raw_processed_buttons(
+    id_prefix: &'static str,
+    store: &Entity<Store>,
+    cx: &App,
+) -> Option<gpui_kit::AnyElement> {
     let view = store.read(cx).active_view()?.clone();
     let show = |which: dspk_session::session::Show, text: &'static str| {
         let (store, id, display) = (store.clone(), view.id.clone(), view.display.clone());
@@ -476,17 +585,35 @@ pub(crate) fn show_raw_processed_buttons(id_prefix: &'static str, store: &Entity
             .map(|b| if display.show == which { b.primary() } else { b.ghost() })
             .on_click(move |_, _, cx| {
                 let display = dspk_session::session::DisplayDoc { show: which, ..display.clone() };
-                let _ = store.update(cx, |s, cx| s.execute(dspk_session::command::SessionCommand::SetDisplay { view: id.clone(), display }, cx));
+                let _ = store.update(cx, |s, cx| {
+                    s.execute(dspk_session::command::SessionCommand::SetDisplay { view: id.clone(), display }, cx)
+                });
             })
     };
-    Some(h_flex().gap_1().child(show(dspk_session::session::Show::Processed, "Processed")).child(show(dspk_session::session::Show::Raw, "Raw")).into_any_element())
+    Some(
+        h_flex()
+            .gap_1()
+            .child(show(dspk_session::session::Show::Processed, "Processed"))
+            .child(show(dspk_session::session::Show::Raw, "Raw"))
+            .into_any_element(),
+    )
 }
 
 /// Reusable View-kind selector (`Traces`, `Spikes`, `Raster`, `Heatmap`) shared by Inspector and Processing.
-pub(crate) fn view_kind_selector(id_prefix: &'static str, vm: &Entity<crate::screens::explore::TraceVm>, cx: &App) -> gpui_kit::AnyElement {
+pub(crate) fn view_kind_selector(
+    id_prefix: &'static str,
+    vm: &Entity<crate::screens::explore::TraceVm>,
+    cx: &App,
+) -> gpui_kit::AnyElement {
     let v = vm.read(cx).view.clone();
     let traces = v.kind == TimeViewKind::Traces;
-    let layer = |suffix: &'static str, icon: gpui_kit::assets::IconName, label: &'static str, tip: &'static str, on: bool, kind: TimeViewKind, spikes: bool| {
+    let layer = |suffix: &'static str,
+                 icon: gpui_kit::assets::IconName,
+                 label: &'static str,
+                 tip: &'static str,
+                 on: bool,
+                 kind: TimeViewKind,
+                 spikes: bool| {
         let vm = vm.clone();
         Button::new(SharedString::from(format!("{id_prefix}-{suffix}")))
             .xsmall()
@@ -513,14 +640,46 @@ pub(crate) fn view_kind_selector(id_prefix: &'static str, vm: &Entity<crate::scr
     h_flex()
         .gap_1()
         .flex_wrap()
-        .child(layer("traces", gpui_kit::assets::IconName::AudioWaveform, "Traces", "The traces alone", traces && !(v.spikes && has_spikes), TimeViewKind::Traces, false))
+        .child(layer(
+            "traces",
+            gpui_kit::assets::IconName::AudioWaveform,
+            "Traces",
+            "The traces alone",
+            traces && !(v.spikes && has_spikes),
+            TimeViewKind::Traces,
+            false,
+        ))
         .when(has_spikes, |row| {
-            row.child(layer("spikes", gpui_kit::assets::IconName::Activity, "Spikes", "Traces faint, each spike in its unit's colour", traces && v.spikes, TimeViewKind::Traces, true))
+            row.child(layer(
+                "spikes",
+                gpui_kit::assets::IconName::Activity,
+                "Spikes",
+                "Traces faint, each spike in its unit's colour",
+                traces && v.spikes,
+                TimeViewKind::Traces,
+                true,
+            ))
         })
         .when(has_units || v.kind == TimeViewKind::Raster, |row| {
-            row.child(layer("raster", gpui_kit::assets::IconName::GitCommitVertical, "Raster", "Spike times, one row per unit", v.kind == TimeViewKind::Raster, TimeViewKind::Raster, false))
+            row.child(layer(
+                "raster",
+                gpui_kit::assets::IconName::GitCommitVertical,
+                "Raster",
+                "Spike times, one row per unit",
+                v.kind == TimeViewKind::Raster,
+                TimeViewKind::Raster,
+                false,
+            ))
         })
-        .child(layer("heatmap", gpui_kit::assets::IconName::Flame, "Heatmap", "Every channel as a row, colour = amplitude", v.kind == TimeViewKind::Heatmap, TimeViewKind::Heatmap, false))
+        .child(layer(
+            "heatmap",
+            gpui_kit::assets::IconName::Flame,
+            "Heatmap",
+            "Every channel as a row, colour = amplitude",
+            v.kind == TimeViewKind::Heatmap,
+            TimeViewKind::Heatmap,
+            false,
+        ))
         .into_any_element()
 }
 
@@ -550,7 +709,15 @@ impl SettingsPanel {
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let sections = self.sections(window, cx);
-        v_flex().id("settings-panel").test_support().size_full().gap_4().p_3().overflow_y_scroll().children(sections).into_any_element()
+        v_flex()
+            .id("settings-panel")
+            .test_support()
+            .size_full()
+            .gap_4()
+            .p_3()
+            .overflow_y_scroll()
+            .children(sections)
+            .into_any_element()
     }
 
     /// The focused view: its title, its source (picked here only, with what the source is), and
@@ -569,7 +736,9 @@ impl SettingsPanel {
             let vm = vm.clone();
             let names: Vec<SharedString> = ColorBy::ALL.iter().map(|c| SharedString::from(c.name())).collect();
             let sel = ColorBy::ALL.iter().position(|c| *c == v.color_by);
-            MenuSelect::new("color-by", names, sel, move |i, _, cx| vm.update(cx, |vm, cx| vm.set_color_by(ColorBy::ALL[i], cx)))
+            MenuSelect::new("color-by", names, sel, move |i, _, cx| {
+                vm.update(cx, |vm, cx| vm.set_color_by(ColorBy::ALL[i], cx))
+            })
         };
 
         let source = sources.as_ref().map(|ss| {
@@ -583,12 +752,23 @@ impl SettingsPanel {
             })
         });
 
-        let stepper = |id: &'static str, value: String, tip_down: &'static str, tip_up: &'static str, down: Rc<dyn Fn(&mut App)>, up: Rc<dyn Fn(&mut App)>| {
+        let stepper = |id: &'static str,
+                       value: String,
+                       tip_down: &'static str,
+                       tip_up: &'static str,
+                       down: Rc<dyn Fn(&mut App)>,
+                       up: Rc<dyn Fn(&mut App)>| {
             h_flex()
                 .gap_1()
-                .child(icon_button(SharedString::from(format!("{id}-down")), IconName::Minus, tip_down).on_click(move |_, _, cx| down(cx)))
+                .child(
+                    icon_button(SharedString::from(format!("{id}-down")), IconName::Minus, tip_down)
+                        .on_click(move |_, _, cx| down(cx)),
+                )
                 .child(div().min_w(px(64.)).flex().justify_center().text_sm().child(value))
-                .child(icon_button(SharedString::from(format!("{id}-up")), IconName::Plus, tip_up).on_click(move |_, _, cx| up(cx)))
+                .child(
+                    icon_button(SharedString::from(format!("{id}-up")), IconName::Plus, tip_up)
+                        .on_click(move |_, _, cx| up(cx)),
+                )
         };
         // Channels: compact page/range controls (replaces the 3-stepper Start / End / Step wall)
         let total = sources.as_ref().map_or(0, |ss| ss.entry(&v.source).channels);
@@ -610,11 +790,14 @@ impl SettingsPanel {
         };
         let shown = drawn.len();
         let page_len = shown.max(1);
-        let summary = format!("Ch {start}–{end} · {shown} of {total}{}", match (is_slice, step) {
-            (false, _) => " · custom".to_string(),
-            (true, 1) => String::new(),
-            (true, s) => format!(" · every {s}"),
-        });
+        let summary = format!(
+            "Ch {start}–{end} · {shown} of {total}{}",
+            match (is_slice, step) {
+                (false, _) => " · custom".to_string(),
+                (true, 1) => String::new(),
+                (true, s) => format!(" · every {s}"),
+            }
+        );
         let page_prev = {
             let a = apply.clone();
             icon_button("range-prev", IconName::ChevronLeft, "Previous channels")
@@ -628,14 +811,13 @@ impl SettingsPanel {
         };
         let page_next = {
             let a = apply.clone();
-            icon_button("range-next", IconName::ChevronRight, "Next channels")
-                .xsmall()
-                .disabled(end >= total)
-                .on_click(move |_, _, cx| {
+            icon_button("range-next", IconName::ChevronRight, "Next channels").xsmall().disabled(end >= total).on_click(
+                move |_, _, cx| {
                     let e0 = (end + page_len).min(total.max(1));
                     let s0 = e0.saturating_sub(page_len - 1).max(1);
                     a(cx, s0, e0, step);
-                })
+                },
+            )
         };
         let range_head = h_flex()
             .w_full()
@@ -701,11 +883,17 @@ impl SettingsPanel {
         };
         let auto = {
             let vm = vm.clone();
-            Switch::new("auto-scale").checked(v.auto_scale).label("Fit amplitude to what is shown").on_click(move |on, _, cx| vm.update(cx, |vm, cx| vm.set_auto_scale(*on, cx)))
+            Switch::new("auto-scale")
+                .checked(v.auto_scale)
+                .label("Fit amplitude to what is shown")
+                .on_click(move |on, _, cx| vm.update(cx, |vm, cx| vm.set_auto_scale(*on, cx)))
         };
         let dc = {
             let vm = vm.clone();
-            Switch::new("remove-dc").checked(v.remove_dc).label("Remove DC offset").on_click(move |on, _, cx| vm.update(cx, |vm, cx| vm.set_remove_dc(*on, cx)))
+            Switch::new("remove-dc")
+                .checked(v.remove_dc)
+                .label("Remove DC offset")
+                .on_click(move |on, _, cx| vm.update(cx, |vm, cx| vm.set_remove_dc(*on, cx)))
         };
         let tick_w_row = {
             let (a, b) = (vm.clone(), vm.clone());
@@ -735,21 +923,38 @@ impl SettingsPanel {
         // Compact 1-line source metadata summary instead of 4 tall rows
         let compact_facts = sources.as_ref().map(|ss| {
             let e = ss.entry(&v.source);
-            let line = format!("{} ch · {:.1} kHz · {} · {}", e.channels, e.sample_rate.rate_hz() / 1e3, crate::data::store::duration(e.duration_sec()), e.format.name());
+            let line = format!(
+                "{} ch · {:.1} kHz · {} · {}",
+                e.channels,
+                e.sample_rate.rate_hz() / 1e3,
+                crate::data::store::duration(e.duration_sec()),
+                e.format.name()
+            );
             div().text_xs().text_color(muted).truncate().child(line)
         });
         let raw_processed = show_raw_processed_buttons("insp-show", vm.read(cx).store(), cx);
         let mut out = vec![
             Section::new("Source").children(source).children(compact_facts).into_any_element(),
             // View (renamed from Layer) sits directly below Source, with Processed | Raw toggle
-            Section::new("View").child(kind).children(raw_processed).when(traces, |d| d.child(row("Colour", color_by))).into_any_element(),
+            Section::new("View")
+                .child(kind)
+                .children(raw_processed)
+                .when(traces, |d| d.child(row("Colour", color_by)))
+                .into_any_element(),
             Section::new("Channels")
-                .when(v.kind != TimeViewKind::Raster, |s| s.child(range_head).child(count_chips).when(total > 8, |s| s.child(row("Step", step_row))))
+                .when(v.kind != TimeViewKind::Raster, |s| {
+                    s.child(range_head).child(count_chips).when(total > 8, |s| s.child(row("Step", step_row)))
+                })
                 .when(v.kind == TimeViewKind::Raster, |s| s.child(row("Shown", div().text_sm().child(v.range_label()))))
                 .into_any_element(),
         ];
         if v.kind == TimeViewKind::Raster {
-            out.push(Section::new("Raster ticks").child(row("Width", tick_w_row)).child(row("Height", tick_h_row)).into_any_element());
+            out.push(
+                Section::new("Raster ticks")
+                    .child(row("Width", tick_w_row))
+                    .child(row("Height", tick_h_row))
+                    .into_any_element(),
+            );
         }
         if traces {
             out.push(Section::new("Traces").child(row("Gain", gain_row)).into_any_element());
@@ -776,7 +981,12 @@ fn slice_of(selection: &[usize], total: usize) -> (usize, usize, usize, bool) {
 
 /// What a source is: channels, rate, length, how it is stored.
 pub fn source_facts(e: &dspk_io::SourceEntry, muted: gpui_kit::Hsla) -> gpui_kit::Div {
-    let fact = |k: &'static str, v: String| h_flex().gap_2().child(div().w(px(84.)).text_xs().text_color(muted).child(k)).child(div().flex_1().min_w_0().truncate().text_xs().child(v));
+    let fact = |k: &'static str, v: String| {
+        h_flex()
+            .gap_2()
+            .child(div().w(px(84.)).text_xs().text_color(muted).child(k))
+            .child(div().flex_1().min_w_0().truncate().text_xs().child(v))
+    };
     v_flex()
         .gap_0p5()
         .child(fact("Channels", e.channels.to_string()))
@@ -801,13 +1011,21 @@ const SPEEDS: [f64; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
 #[derive(Debug, Clone, Copy)]
 enum TrackDrag {
     /// Moving the window box: seconds between its start and the pointer.
-    Window { grab: f64 },
-    Edge { left: bool },
+    Window {
+        grab: f64,
+    },
+    Edge {
+        left: bool,
+    },
     Scrub,
     /// Marking an area (an epoch to be): where the drag began.
-    Mark { from: f64 },
+    Mark {
+        from: f64,
+    },
     /// Moving an edge of the marked area.
-    MarkEdge { left: bool },
+    MarkEdge {
+        left: bool,
+    },
 }
 
 /// What a right-click on the track was on.
@@ -860,7 +1078,14 @@ impl TimelinePanel {
                 }
                 _ => {}
             }
-            if matches!(e, AppEvent::WindowMoved | AppEvent::PlaybackChanged | AppEvent::RecordingChanged | AppEvent::PyramidProgress(_) | AppEvent::PaletteChanged) {
+            if matches!(
+                e,
+                AppEvent::WindowMoved
+                    | AppEvent::PlaybackChanged
+                    | AppEvent::RecordingChanged
+                    | AppEvent::PyramidProgress(_)
+                    | AppEvent::PaletteChanged
+            ) {
                 cx.notify();
             }
         });
@@ -898,7 +1123,10 @@ impl TimelinePanel {
         let total = tl.total_duration_sec.max(1e-9);
         let w = b.size.width.as_f32();
         let x = (e.position.x - b.origin.x).as_f32();
-        let (x0, x1) = ((tl.window_start_sec / total) as f32 * w, ((tl.window_start_sec + tl.visible_window_sec) / total) as f32 * w);
+        let (x0, x1) = (
+            (tl.window_start_sec / total) as f32 * w,
+            ((tl.window_start_sec + tl.visible_window_sec) / total) as f32 * w,
+        );
         let t = self.time_at(e.position.x, cx);
         // The marked area's edges, then a new mark (Shift+drag, or Mark on)
         if let Some((m0, m1)) = self.marked {
@@ -978,7 +1206,13 @@ impl TimelinePanel {
         let open = s.recording.as_ref().and_then(|r| r.path.clone());
         let hit = match self.marked {
             Some((a, b)) if t >= a && t <= b => TrackHit::Marked(a, b),
-            _ => s.doc.epochs.iter().find(|ep| Some(&ep.recording) == open.as_ref() && t >= ep.start_sec && t <= ep.end_sec).cloned().map_or(TrackHit::Nothing, TrackHit::Epoch),
+            _ => s
+                .doc
+                .epochs
+                .iter()
+                .find(|ep| Some(&ep.recording) == open.as_ref() && t >= ep.start_sec && t <= ep.end_sec)
+                .cloned()
+                .map_or(TrackHit::Nothing, TrackHit::Epoch),
         };
         *self.hit.borrow_mut() = hit;
     }
@@ -993,7 +1227,13 @@ fn overview_status(s: &Store, cx: &App) -> Option<gpui_kit::AnyElement> {
     let (accent, track, muted) = (t.primary, t.border, t.muted_foreground);
     let detail = s.pyramid_detail();
     let bar = s.pyramid_status().map(|(fraction, _)| {
-        div().w(px(48.)).h(px(4.)).rounded_full().bg(track).overflow_hidden().child(div().h_full().w(relative(fraction as f32)).bg(accent))
+        div()
+            .w(px(48.))
+            .h(px(4.))
+            .rounded_full()
+            .bg(track)
+            .overflow_hidden()
+            .child(div().h_full().w(relative(fraction as f32)).bg(accent))
     });
     let ready = bar.is_none();
     let el = h_flex()
@@ -1004,7 +1244,9 @@ fn overview_status(s: &Store, cx: &App) -> Option<gpui_kit::AnyElement> {
         .children(ready.then(|| Icon::new(IconName::Check).xsmall().text_color(muted)))
         .child(div().text_xs().text_color(if ready { muted } else { t.foreground }).whitespace_nowrap().child(label));
     Some(match detail {
-        Some(text) => el.tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(w, cx)).into_any_element(),
+        Some(text) => el
+            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(w, cx))
+            .into_any_element(),
         None => el.into_any_element(),
     })
 }
@@ -1014,7 +1256,13 @@ impl TimelinePanel {
     fn header_extra(&self, cx: &App) -> Option<gpui_kit::AnyElement> {
         let s = self.store.read(cx);
         let muted = cx.theme().muted_foreground;
-        Some(h_flex().gap_3().child(div().text_xs().text_color(muted).child(s.timeline.format_time_readout())).children(overview_status(s, cx)).into_any_element())
+        Some(
+            h_flex()
+                .gap_3()
+                .child(div().text_xs().text_color(muted).child(s.timeline.format_time_readout()))
+                .children(overview_status(s, cx))
+                .into_any_element(),
+        )
     }
 
     fn body(&mut self, _: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
@@ -1032,11 +1280,19 @@ impl TimelinePanel {
         let speed_ix = SPEEDS.iter().position(|v| (*v - tl.playback_speed).abs() < 1e-9);
         let speed = {
             let store = self.store.clone();
-            MenuSelect::new("speed", SPEEDS.iter().map(|v| SharedString::from(format!("{v}×"))).collect(), speed_ix, move |i, _, cx| store.update(cx, |s, cx| s.set_speed(SPEEDS[i], cx)))
+            MenuSelect::new(
+                "speed",
+                SPEEDS.iter().map(|v| SharedString::from(format!("{v}×"))).collect(),
+                speed_ix,
+                move |i, _, cx| store.update(cx, |s, cx| s.set_speed(SPEEDS[i], cx)),
+            )
         };
         let transport = h_flex()
             .gap_0p5()
-            .child(icon_button("jump-start", Lucide::SkipBack, "Start of the recording (Home)").on_click(act(Store::jump_to_start)))
+            .child(
+                icon_button("jump-start", Lucide::SkipBack, "Start of the recording (Home)")
+                    .on_click(act(Store::jump_to_start)),
+            )
             .child(icon_button("step-back", Lucide::StepBack, "Step back").on_click(act(|s, cx| s.step(false, cx))))
             .child(
                 Button::new("play")
@@ -1046,12 +1302,22 @@ impl TimelinePanel {
                     .tooltip(if tl.is_playing { "Pause (Space)" } else { "Play (Space)" })
                     .on_click(act(Store::toggle_play)),
             )
-            .child(icon_button("step-forward", Lucide::StepForward, "Step forward").on_click(act(|s, cx| s.step(true, cx))))
-            .child(icon_button("jump-end", Lucide::SkipForward, "End of the recording (End)").on_click(act(Store::jump_to_end)))
             .child(
-                icon_button("loop", Lucide::Repeat, if tl.loop_playback { "Looping: on (L)" } else { "Looping: off (L)" })
-                    .selected(tl.loop_playback)
-                    .on_click(act(Store::toggle_loop)),
+                icon_button("step-forward", Lucide::StepForward, "Step forward")
+                    .on_click(act(|s, cx| s.step(true, cx))),
+            )
+            .child(
+                icon_button("jump-end", Lucide::SkipForward, "End of the recording (End)")
+                    .on_click(act(Store::jump_to_end)),
+            )
+            .child(
+                icon_button(
+                    "loop",
+                    Lucide::Repeat,
+                    if tl.loop_playback { "Looping: on (L)" } else { "Looping: off (L)" },
+                )
+                .selected(tl.loop_playback)
+                .on_click(act(Store::toggle_loop)),
             )
             .child(speed)
             .children(s.live.as_ref().map(|live| {
@@ -1060,7 +1326,11 @@ impl TimelinePanel {
                     .small()
                     .map(|b| if following { b.primary() } else { b.outline() })
                     .label(if following { "● Live" } else { "● Return to live" })
-                    .tooltip(if following { format!("Following {}: scroll back any time, the run goes on", live.label) } else { format!("Back to the newest data of {} and follow it", live.label) })
+                    .tooltip(if following {
+                        format!("Following {}: scroll back any time, the run goes on", live.label)
+                    } else {
+                        format!("Back to the newest data of {} and follow it", live.label)
+                    })
                     .on_click(act(Store::follow_live))
             }))
             .child({
@@ -1084,16 +1354,26 @@ impl TimelinePanel {
             .epochs
             .iter()
             .filter(|e| Some(&e.recording) == open_path.as_ref())
-            .map(|e| (((e.start_sec / tl.total_duration_sec.max(1e-9)) as f32), (((e.end_sec - e.start_sec) / tl.total_duration_sec.max(1e-9)) as f32), super::timeline_tab::epoch_color(&e.kind), e.name.clone()))
+            .map(|e| {
+                (
+                    ((e.start_sec / tl.total_duration_sec.max(1e-9)) as f32),
+                    (((e.end_sec - e.start_sec) / tl.total_duration_sec.max(1e-9)) as f32),
+                    super::timeline_tab::epoch_color(&e.kind),
+                    e.name.clone(),
+                )
+            })
             .collect();
-        let marked = self.marked.map(|(a, b)| (((a / tl.total_duration_sec.max(1e-9)) as f32), (((b - a) / tl.total_duration_sec.max(1e-9)) as f32)));
+        let marked = self.marked.map(|(a, b)| {
+            (((a / tl.total_duration_sec.max(1e-9)) as f32), (((b - a) / tl.total_duration_sec.max(1e-9)) as f32))
+        });
         // Activity of the whole recording behind the window box (columns of ~2 px), throttled while
         // the raw pyramid builds so derived pyramid ticks never thrash the background thread or
         // flicker existing bars.
         let columns = (self.track.get().size.width.as_f32() / 2.0).round().max(1.0) as usize;
         let raw_pyramid_complete = self.store.read(cx).pyramid_status().is_none();
         let need_refresh = self.activity.as_ref().is_none_or(|(w, _)| *w != columns)
-            || (self.activity_dirty && self.last_activity_at.is_none_or(|t| t.elapsed().as_secs_f64() >= 1.0 || raw_pyramid_complete));
+            || (self.activity_dirty
+                && self.last_activity_at.is_none_or(|t| t.elapsed().as_secs_f64() >= 1.0 || raw_pyramid_complete));
         if need_refresh && !self.activity_in_flight {
             self.activity_in_flight = true;
             self.activity_dirty = false;
@@ -1103,13 +1383,17 @@ impl TimelinePanel {
             if let Some(ds) = s_sources_default(&self.store, cx) {
                 let done_before = ds.signal().progress().done;
                 cx.spawn(async move |this, cx| {
-                    let values = cx.background_spawn(async move { crate::data::recording::dataset::activity(&ds, columns) }).await;
+                    let values = cx
+                        .background_spawn(async move { crate::data::recording::dataset::activity(&ds, columns) })
+                        .await;
                     let _ = this.update(cx, |panel, cx| {
                         panel.activity_in_flight = false;
                         if panel.activity.as_ref().is_some_and(|(w, _)| *w == columns) {
                             panel.activity = Some((columns, Rc::new(values)));
                             panel.activity_raw_done = done_before;
-                            if s_sources_default(&panel.store, cx).is_some_and(|d| d.signal().progress().done != done_before) {
+                            if s_sources_default(&panel.store, cx)
+                                .is_some_and(|d| d.signal().progress().done != done_before)
+                            {
                                 panel.activity_dirty = true;
                             }
                             cx.notify();
@@ -1128,7 +1412,8 @@ impl TimelinePanel {
         let bar = color(palette.text).opacity(0.55);
 
         let total = tl.total_duration_sec.max(1e-9);
-        let (a, b) = ((tl.window_start_sec / total) as f32, ((tl.window_start_sec + tl.visible_window_sec) / total) as f32);
+        let (a, b) =
+            ((tl.window_start_sec / total) as f32, ((tl.window_start_sec + tl.visible_window_sec) / total) as f32);
         let p = (tl.current_time_sec / total) as f32;
         let cell = self.track.clone();
         let track = div()
@@ -1159,7 +1444,10 @@ impl TimelinePanel {
                                 continue;
                             }
                             let h = bounds.size.height * v.min(1.0);
-                            let origin = gpui_kit::point(bounds.origin.x + w * i as f32, bounds.origin.y + bounds.size.height - h);
+                            let origin = gpui_kit::point(
+                                bounds.origin.x + w * i as f32,
+                                bounds.origin.y + bounds.size.height - h,
+                            );
                             window.paint_quad(gpui_kit::fill(Bounds { origin, size: gpui_kit::size(w, h) }, bar));
                         }
                     },
@@ -1177,7 +1465,10 @@ impl TimelinePanel {
                         let y = bounds.origin.y + bounds.size.height - h;
                         for (i, b) in built.iter().enumerate() {
                             let origin = gpui_kit::point(bounds.origin.x + w * i as f32, y);
-                            window.paint_quad(gpui_kit::fill(Bounds { origin, size: gpui_kit::size(w, h) }, if *b { have } else { missing }));
+                            window.paint_quad(gpui_kit::fill(
+                                Bounds { origin, size: gpui_kit::size(w, h) },
+                                if *b { have } else { missing },
+                            ));
                         }
                     },
                 )
@@ -1232,7 +1523,15 @@ impl TimelinePanel {
                     .border_color(fg)
                     .cursor(CursorStyle::ResizeLeftRight)
             }))
-            .child(div().absolute().top_0().bottom_0().left(relative(p)).w(px(2.)).bg(color(self.store.read(cx).palette().playhead)))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(relative(p))
+                    .w(px(2.))
+                    .bg(color(self.store.read(cx).palette().playhead)),
+            )
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right))
             .context_menu({
                 let (hit, store, me) = (self.hit.clone(), self.store.clone(), cx.entity().downgrade());
@@ -1242,7 +1541,15 @@ impl TimelinePanel {
                         m.item(PopupMenuItem::new("Save as epoch…").on_click(move |_, _, cx| {
                             store.update(cx, |s, cx| {
                                 if let Some(path) = s.recording.as_ref().and_then(|r| r.path.clone()) {
-                                    let epoch = dspk_session::epoch::EpochDoc { id: String::new(), recording: path, name: String::new(), kind: "stimulus".into(), start_sec: a, end_sec: b, notes: String::new() };
+                                    let epoch = dspk_session::epoch::EpochDoc {
+                                        id: String::new(),
+                                        recording: path,
+                                        name: String::new(),
+                                        kind: "stimulus".into(),
+                                        start_sec: a,
+                                        end_sec: b,
+                                        notes: String::new(),
+                                    };
                                     s.open_floating(crate::data::store::Floating::Epoch(epoch), cx);
                                 }
                             });
@@ -1251,28 +1558,45 @@ impl TimelinePanel {
                                 cx.notify();
                             });
                         }))
-                        .item(PopupMenuItem::new("Clear the mark").on_click(move |_, _, cx| {
-                            let _ = me2.update(cx, |p, cx| {
-                                p.marked = None;
-                                cx.notify();
-                            });
-                        }))
+                        .item(PopupMenuItem::new("Clear the mark").on_click(
+                            move |_, _, cx| {
+                                let _ = me2.update(cx, |p, cx| {
+                                    p.marked = None;
+                                    cx.notify();
+                                });
+                            },
+                        ))
                     }
                     TrackHit::Epoch(e) => {
                         let (store, store2, e2) = (store.clone(), store.clone(), e.clone());
                         m.label(e.name.clone())
-                            .item(PopupMenuItem::new("Edit…").on_click(move |_, _, cx| store.update(cx, |s, cx| s.open_floating(crate::data::store::Floating::Epoch(e.clone()), cx))))
+                            .item(PopupMenuItem::new("Edit…").on_click(move |_, _, cx| {
+                                store.update(cx, |s, cx| {
+                                    s.open_floating(crate::data::store::Floating::Epoch(e.clone()), cx)
+                                })
+                            }))
                             .item(PopupMenuItem::new("Delete").on_click(move |_, _, cx| {
-                                let _ = store2.update(cx, |s, cx| s.execute(dspk_session::command::SessionCommand::RemoveEpoch { id: e2.id.clone() }, cx));
+                                let _ = store2.update(cx, |s, cx| {
+                                    s.execute(
+                                        dspk_session::command::SessionCommand::RemoveEpoch { id: e2.id.clone() },
+                                        cx,
+                                    )
+                                });
                             }))
                     }
                     TrackHit::Nothing => {
                         let store = store.clone();
-                        m.item(PopupMenuItem::new("New epoch from the visible window…").on_click(move |_, _, cx| super::timeline_tab::new_epoch(&store, cx)))
+                        m.item(
+                            PopupMenuItem::new("New epoch from the visible window…")
+                                .on_click(move |_, _, cx| super::timeline_tab::new_epoch(&store, cx)),
+                        )
                     }
                 }
             });
-        let ruler = h_flex().justify_between().children((0..=4).map(|q| div().text_xs().text_color(muted).child(crate::data::store::duration(total * q as f64 / 4.0))));
+        let ruler =
+            h_flex().justify_between().children((0..=4).map(|q| {
+                div().text_xs().text_color(muted).child(crate::data::store::duration(total * q as f64 / 4.0))
+            }));
 
         v_flex()
             .id("timeline-panel")

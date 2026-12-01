@@ -87,7 +87,10 @@ pub fn run<'py>(
     let observe = |p: &Progress| {
         Python::attach(|py| {
             let keep_going = py.check_signals().and_then(|()| match &progress {
-                Some(f) => f.call1(py, (p.input, p.inputs, p.windows_done, p.windows))?.extract::<Option<bool>>(py).map(|r| r != Some(false)),
+                Some(f) => f
+                    .call1(py, (p.input, p.inputs, p.windows_done, p.windows))?
+                    .extract::<Option<bool>>(py)
+                    .map(|r| r != Some(false)),
                 None => Ok(true),
             });
             keep_going.unwrap_or_else(|e| {
@@ -176,7 +179,12 @@ pub fn schema() -> String {
 }
 
 pyo3_stub_gen::module_variable!("dspk._native.pipeline", "SPEC_VERSION", u32, dspk_pipeline::SPEC_VERSION);
-pyo3_stub_gen::module_variable!("dspk._native.pipeline", "DEFAULT_CHUNK_SAMPLES", usize, dspk_pipeline::DEFAULT_CHUNK_SAMPLES);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.pipeline",
+    "DEFAULT_CHUNK_SAMPLES",
+    usize,
+    dspk_pipeline::DEFAULT_CHUNK_SAMPLES
+);
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(canonical, m)?)?;

@@ -72,7 +72,15 @@ pub fn decode_frames(
 
 /// Copies the stored values of block columns `cols` into channel-major `out` (`bytes` per value).
 /// The block is `[n][width]` values when `time_major`, else `[width][n]`.
-pub fn select_stored(block: &[u8], time_major: bool, width: usize, n: usize, cols: &[usize], bytes: usize, out: &mut [u8]) {
+pub fn select_stored(
+    block: &[u8],
+    time_major: bool,
+    width: usize,
+    n: usize,
+    cols: &[usize],
+    bytes: usize,
+    out: &mut [u8],
+) {
     fn frames<const B: usize>(block: &[u8], width: usize, n: usize, cols: &[usize], out: &mut [u8]) {
         let (block, _) = block.as_chunks::<B>();
         let (out, _) = out.as_chunks_mut::<B>();
@@ -115,7 +123,9 @@ pub fn encode(format: SampleFormat, value_uv: f32, gain: f32, offset: f32, dst: 
         SampleFormat::U8 => dst.push(stored.round() as u8),
         SampleFormat::I16 => dst.extend_from_slice(&(stored.round() as i16).to_le_bytes()),
         SampleFormat::U16 => dst.extend_from_slice(&(stored.round() as u16).to_le_bytes()),
-        SampleFormat::I24 => dst.extend_from_slice(&(stored.round() as i32).clamp(-(1 << 23), (1 << 23) - 1).to_le_bytes()[..3]),
+        SampleFormat::I24 => {
+            dst.extend_from_slice(&(stored.round() as i32).clamp(-(1 << 23), (1 << 23) - 1).to_le_bytes()[..3])
+        }
         SampleFormat::I32 => dst.extend_from_slice(&(stored.round() as i32).to_le_bytes()),
         SampleFormat::F16 => dst.extend_from_slice(&dspk_core::recording::f32_to_f16(stored).to_le_bytes()),
         SampleFormat::F32 => dst.extend_from_slice(&stored.to_le_bytes()),

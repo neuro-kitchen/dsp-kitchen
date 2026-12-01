@@ -13,7 +13,7 @@ use dspk_benchmarks::Report;
 use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
 use dspk_ops::core::buffer;
-use dspk_ops::linalg::{symmetric_eigen_batched, EigenOptions, SymmetricEigen};
+use dspk_ops::linalg::{EigenOptions, SymmetricEigen, symmetric_eigen_batched};
 
 /// Channels of a Neuropixels probe, and a local whitening neighbourhood.
 const CHANNELS: usize = 384;
@@ -63,7 +63,12 @@ fn bench(device: &str, client: &Client, report: &mut Report) {
         let ms = start.elapsed().as_secs_f64() * 1e3;
         let worst = worst_relative_residual(&mats[..n * n], &eig[0]);
         println!("{device:>6} | {batch:>3} x {n:>3}x{n:<3} | {ms:>9.2} ms | worst relative residual {worst:.2e}");
-        report.case(&format!("{batch} × {n}x{n} symmetric eigen"), &[batch, n, n], ms, &[("worst_relative_residual", worst)]);
+        report.case(
+            &format!("{batch} × {n}x{n} symmetric eigen"),
+            &[batch, n, n],
+            ms,
+            &[("worst_relative_residual", worst)],
+        );
     }
 }
 
@@ -71,7 +76,11 @@ fn bench(device: &str, client: &Client, report: &mut Report) {
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_eigensolver() {
     for (name, kind) in [("dGPU", WgpuDeviceKind::DiscreteGpu(0)), ("iGPU", WgpuDeviceKind::IntegratedGpu(0))] {
-        let mut report = Report::new("kernels/eigen", &format!("wgpu {name}"), "one timed solve after a warm-up (the readback waits for the device); SPD matrices with eigenvalues over 3 decades");
+        let mut report = Report::new(
+            "kernels/eigen",
+            &format!("wgpu {name}"),
+            "one timed solve after a warm-up (the readback waits for the device); SPD matrices with eigenvalues over 3 decades",
+        );
         bench(name, &dspk_core::compute::open_device(cubecl::Device::Wgpu(WgpuDevice::new(kind))), &mut report);
         report.write().expect("writing the record");
     }

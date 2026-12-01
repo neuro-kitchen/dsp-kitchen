@@ -34,7 +34,13 @@ fn bench_uploads() {
     // Every runtime the tests run on (`DSPK_TEST_RUNTIMES`), opened through dspk
     for target in dspk_core::ComputeTarget::for_tests() {
         println!("{}:", target.name());
-        let mut report = Report::new("kernels/upload", target.name(), &format!("one {CHANNELS} × {WINDOW} float32 window per upload, each ending in a device sync; mean of {ITERATIONS} after a warm-up"));
+        let mut report = Report::new(
+            "kernels/upload",
+            target.name(),
+            &format!(
+                "one {CHANNELS} × {WINDOW} float32 window per upload, each ending in a device sync; mean of {ITERATIONS} after a warm-up"
+            ),
+        );
         uploads(&target.client().expect("compiled-in runtime"), &mut report);
         report.write().expect("writing the record");
     }
@@ -50,7 +56,13 @@ fn uploads(client: &Client, record: &mut Report) {
     };
 
     report("(a) create_from_slice (new buffer)", time(&client, || drop(client.create_from_slice(f32::as_bytes(&x)))));
-    report("(b) create(Bytes) (new buffer, owned)", time(&client, || drop(client.create(Bytes::from_elems(x.clone())))));
+    report(
+        "(b) create(Bytes) (new buffer, owned)",
+        time(&client, || drop(client.create(Bytes::from_elems(x.clone())))),
+    );
     let persistent = client.empty(bytes);
-    report("(c) write into a persistent buffer", time(&client, || client.write(&persistent, Bytes::from_elems(x.clone()))));
+    report(
+        "(c) write into a persistent buffer",
+        time(&client, || client.write(&persistent, Bytes::from_elems(x.clone()))),
+    );
 }

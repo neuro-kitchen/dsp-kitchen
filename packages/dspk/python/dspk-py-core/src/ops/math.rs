@@ -6,7 +6,10 @@
 use crate::ops::device::DeviceInput;
 use dspk_ops::core::buffer;
 use dspk_ops::math::stats::MAD_TO_SIGMA;
-use dspk_ops::math::{execute_channel_mad, execute_channel_mean_std, execute_channel_noise_std, gaussian_window, hamming_window, hann_window, kaiser_window};
+use dspk_ops::math::{
+    execute_channel_mad, execute_channel_mean_std, execute_channel_noise_std, gaussian_window, hamming_window,
+    hann_window, kaiser_window,
+};
 use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -25,7 +28,10 @@ pub fn channel_mean_std<'py>(py: Python<'py>, data: DeviceInput, runtime: Option
     let (mean, std) = device::with_input(py, data, runtime, |client, input, channels, samples| {
         let (mean, std) = (buffer::empty::<f32>(client, channels), buffer::empty::<f32>(client, channels));
         execute_channel_mean_std::<f32>(client, input, &mean, &std, channels, samples);
-        Ok((buffer::download_prefix::<f32>(client, mean, channels), buffer::download_prefix::<f32>(client, std, channels)))
+        Ok((
+            buffer::download_prefix::<f32>(client, mean, channels),
+            buffer::download_prefix::<f32>(client, std, channels),
+        ))
     })?;
     Ok((mean.into_pyarray(py), std.into_pyarray(py)))
 }
@@ -35,7 +41,11 @@ pub fn channel_mean_std<'py>(py: Python<'py>, data: DeviceInput, runtime: Option
 #[gen_stub_pyfunction(module = "dspk._native.ops.math")]
 #[pyfunction]
 #[pyo3(signature = (data, *, runtime))]
-pub fn channel_noise_std<'py>(py: Python<'py>, data: DeviceInput, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+pub fn channel_noise_std<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let noise = device::with_input(py, data, runtime, |client, input, channels, samples| {
         Ok(execute_channel_noise_std::<f32>(client, input, channels, samples, 0..samples))
     })?;
@@ -48,7 +58,11 @@ pub fn channel_noise_std<'py>(py: Python<'py>, data: DeviceInput, runtime: Optio
 #[gen_stub_pyfunction(module = "dspk._native.ops.math")]
 #[pyfunction]
 #[pyo3(signature = (data, *, runtime))]
-pub fn channel_mad<'py>(py: Python<'py>, data: DeviceInput, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+pub fn channel_mad<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let mad = device::with_input(py, data, runtime, |client, input, channels, samples| {
         Ok(execute_channel_mad::<f32>(client, input, channels, samples, 0..samples))
     })?;
@@ -60,7 +74,13 @@ pub fn channel_mad<'py>(py: Python<'py>, data: DeviceInput, runtime: Option<&str
 #[gen_stub_pyfunction(module = "dspk._native.ops.math")]
 #[pyfunction]
 #[pyo3(signature = (name, length, *, sigma, beta))]
-pub fn window<'py>(py: Python<'py>, name: &str, length: usize, sigma: Option<f32>, beta: Option<f64>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+pub fn window<'py>(
+    py: Python<'py>,
+    name: &str,
+    length: usize,
+    sigma: Option<f32>,
+    beta: Option<f64>,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let values: Vec<f64> = match (name, sigma, beta) {
         ("hann", None, None) => hann_window(length).into_iter().map(f64::from).collect(),
         ("hamming", None, None) => hamming_window(length).into_iter().map(f64::from).collect(),
@@ -68,8 +88,14 @@ pub fn window<'py>(py: Python<'py>, name: &str, length: usize, sigma: Option<f32
         ("kaiser", None, Some(beta)) => kaiser_window(length, beta),
         ("gaussian", None, _) => return Err(PyValueError::new_err("window \"gaussian\" needs sigma")),
         ("kaiser", _, None) => return Err(PyValueError::new_err("window \"kaiser\" needs beta")),
-        ("hann" | "hamming" | "gaussian" | "kaiser", _, _) => return Err(PyValueError::new_err(format!("sigma applies to gaussian and beta to kaiser only, not {name}"))),
-        (other, _, _) => return Err(PyValueError::new_err(format!("unknown window {other:?} (hann, hamming, gaussian, kaiser)"))),
+        ("hann" | "hamming" | "gaussian" | "kaiser", _, _) => {
+            return Err(PyValueError::new_err(format!(
+                "sigma applies to gaussian and beta to kaiser only, not {name}"
+            )));
+        }
+        (other, _, _) => {
+            return Err(PyValueError::new_err(format!("unknown window {other:?} (hann, hamming, gaussian, kaiser)")));
+        }
     };
     Ok(values.into_pyarray(py))
 }

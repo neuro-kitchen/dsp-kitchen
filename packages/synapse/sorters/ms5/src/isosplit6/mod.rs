@@ -196,13 +196,15 @@ pub fn parcelate(x: &[f64], n: usize, m: usize, target_parcel_size: usize, targe
                         best
                     })
                     .collect();
-                let kept: Vec<usize> = inds.iter().zip(&assignments).filter(|(_, a)| **a == 0).map(|(&i, _)| i).collect();
+                let kept: Vec<usize> =
+                    inds.iter().zip(&assignments).filter(|(_, a)| **a == 0).map(|(&i, _)| i).collect();
                 kept.iter().for_each(|&i| labels[i] = p as u32 + 1);
                 let c = centroid(&kept);
                 parcels[p].radius = radius(&c, &kept);
                 parcels[p].indices = kept;
                 for j in 1..seeds.len() {
-                    let part: Vec<usize> = inds.iter().zip(&assignments).filter(|(_, a)| **a == j).map(|(&i, _)| i).collect();
+                    let part: Vec<usize> =
+                        inds.iter().zip(&assignments).filter(|(_, a)| **a == j).map(|(&i, _)| i).collect();
                     if !part.is_empty() {
                         part.iter().for_each(|&i| labels[i] = parcels.len() as u32 + 1);
                         let c = centroid(&part);
@@ -256,7 +258,14 @@ fn compute_centroids(centroids: &mut [f64], x: &[f64], m: usize, members: &[Vec<
 const COV_CHUNK: usize = 2048;
 
 /// Covariances (divided by the count) of the clusters flagged in `which`.
-fn compute_covmats(covmats: &mut [f64], x: &[f64], m: usize, members: &[Vec<usize>], centroids: &[f64], which: &[bool]) {
+fn compute_covmats(
+    covmats: &mut [f64],
+    x: &[f64],
+    m: usize,
+    members: &[Vec<usize>],
+    centroids: &[f64],
+    which: &[bool],
+) {
     use rayon::prelude::*;
     for (k, idx) in members.iter().enumerate() {
         if !which[k] {
@@ -301,13 +310,22 @@ fn compute_covmats(covmats: &mut [f64], x: &[f64], m: usize, members: &[Vec<usiz
 }
 
 /// Upstream `get_pairs_to_compare`: mutual nearest active centroids among pairs not compared yet.
-fn pairs_to_compare(centroids: &[f64], m: usize, active: &[usize], compared: &[bool], kmax: usize) -> Vec<(usize, usize)> {
+fn pairs_to_compare(
+    centroids: &[f64],
+    m: usize,
+    active: &[usize],
+    compared: &[bool],
+    kmax: usize,
+) -> Vec<(usize, usize)> {
     let k = active.len();
     let mut dists = vec![-1.0; k * k];
     for a in 0..k {
         for b in 0..k {
             if a != b && !compared[(active[a] - 1) * kmax + (active[b] - 1)] {
-                dists[a * k + b] = dist(&centroids[(active[a] - 1) * m..active[a] * m], &centroids[(active[b] - 1) * m..active[b] * m]);
+                dists[a * k + b] = dist(
+                    &centroids[(active[a] - 1) * m..active[a] * m],
+                    &centroids[(active[b] - 1) * m..active[b] * m],
+                );
             }
         }
     }
@@ -371,7 +389,8 @@ fn compare_pairs(
             }
             let c1 = &centroids[(k1 - 1) * m..k1 * m];
             let c2 = &centroids[(k2 - 1) * m..k2 * m];
-            let avg: Vec<f64> = (0..m * m).map(|e| (covmats[(k1 - 1) * m * m + e] + covmats[(k2 - 1) * m * m + e]) / 2.0).collect();
+            let avg: Vec<f64> =
+                (0..m * m).map(|e| (covmats[(k1 - 1) * m * m + e] + covmats[(k2 - 1) * m * m + e]) / 2.0).collect();
             let inv = invert(&avg, m);
             let diff: Vec<f64> = (0..m).map(|d| c2[d] - c1[d]).collect();
             let mut v: Vec<f64> = (0..m).map(|a| (0..m).map(|b| inv[a * m + b] * diff[b]).sum()).collect();
@@ -379,7 +398,8 @@ fn compare_pairs(
             if norm > 0.0 {
                 v.iter_mut().for_each(|t| *t /= norm);
             }
-            let proj: Vec<f64> = inds1.iter().chain(inds2.iter()).map(|&i| (0..m).map(|d| v[d] * x[i * m + d]).sum()).collect();
+            let proj: Vec<f64> =
+                inds1.iter().chain(inds2.iter()).map(|&i| (0..m).map(|d| v[d] * x[i * m + d]).sum()).collect();
             let (dipscore, cutpoint) = isocut6(&proj);
             let side = proj.iter().map(|&p| if p < cutpoint { 1u8 } else { 2 }).collect();
             Some((dipscore < opts.isocut_threshold, side))
@@ -476,7 +496,8 @@ pub fn isocut6(samples: &[f64]) -> (f64, f64) {
     }
     let spacings: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
     let multiplicities = vec![1.0; n - 1];
-    let log_densities: Vec<f64> = spacings.iter().map(|&s| if s != 0.0 { (1.0 / s).ln() } else { ZERO_SPACING_DENSITY.ln() }).collect();
+    let log_densities: Vec<f64> =
+        spacings.iter().map(|&s| if s != 0.0 { (1.0 / s).ln() } else { ZERO_SPACING_DENSITY.ln() }).collect();
     let fit = isotonic_updown(&log_densities, &multiplicities);
     let fit_times_spacings: Vec<f64> = fit.iter().zip(&spacings).map(|(f, s)| f.exp() * s).collect();
     let peak = index_of_max(&fit);
@@ -544,11 +565,7 @@ fn ks5(c1: &[f64], c2: &[f64], peak: usize) -> (f64, usize, usize) {
         }
     }
     // The right side wins only when strictly better
-    if right_best > left_best {
-        (right_best, right_lo, right_hi)
-    } else {
-        (left_best, lo, hi)
-    }
+    if right_best > left_best { (right_best, right_lo, right_hi) } else { (left_best, lo, hi) }
 }
 
 /// Upstream `jisotonic5`: the non-decreasing least-squares fit of `a` (weights `w`) by pooling
@@ -573,8 +590,10 @@ fn isotonic(a: &[f64], w: &[f64]) -> (Vec<f64>, Vec<f64>) {
             if sum[last - 1] / count[last - 1] < sum[last] / count[last] {
                 break;
             }
-            let prev = sumsqr[last - 1] - sum[last - 1] * sum[last - 1] / count[last - 1] + sumsqr[last] - sum[last] * sum[last] / count[last];
-            let (c, s, q, u) = (count.pop().unwrap(), sum.pop().unwrap(), sumsqr.pop().unwrap(), members.pop().unwrap());
+            let prev = sumsqr[last - 1] - sum[last - 1] * sum[last - 1] / count[last - 1] + sumsqr[last]
+                - sum[last] * sum[last] / count[last];
+            let (c, s, q, u) =
+                (count.pop().unwrap(), sum.pop().unwrap(), sumsqr.pop().unwrap(), members.pop().unwrap());
             let last = count.len() - 1;
             count[last] += c;
             sum[last] += s;
@@ -617,7 +636,6 @@ fn isotonic_updown(a: &[f64], w: &[f64]) -> Vec<f64> {
     }
     out
 }
-
 
 #[cfg(test)]
 mod tests {

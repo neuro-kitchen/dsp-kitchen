@@ -1,7 +1,7 @@
+use crate::error::{DspError, DspResult};
 use num_rational::Ratio;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use crate::error::{DspError, DspResult};
 
 /// `value` as the exact fraction of its shortest decimal form (`30000.12` → `750003/25`); a
 /// continued-fraction approximation when that does not fit in `u64`. `value` must be finite and

@@ -34,10 +34,10 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
-use super::eigen::{symmetric_eigen, EigenOptions, SymmetricEigen};
-use super::tridiagonal::symmetric_eigen_cpu;
+use super::eigen::{EigenOptions, SymmetricEigen, symmetric_eigen};
 use super::kernels::{add_assign_kernel, centre_columns_kernel, gather_rows_kernel};
-use super::matmul::{matmul, MatrixView};
+use super::matmul::{MatrixView, matmul};
+use super::tridiagonal::symmetric_eigen_cpu;
 use crate::core::buffer;
 
 /// Matrices up to this size are eigendecomposed on the host ([`symmetric_eigen_cpu`], `f64`): the
@@ -237,7 +237,13 @@ impl TopComponents {
         for r in batches(l, batch_rows) {
             let b = r.len();
             let x = src.batch(client, r);
-            matmul::<f32>(client, &MatrixView::row_major(&ones, batch_rows, 1, b), &MatrixView::row_major(&x, b * d, b, d), &row, d);
+            matmul::<f32>(
+                client,
+                &MatrixView::row_major(&ones, batch_rows, 1, b),
+                &MatrixView::row_major(&x, b * d, b, d),
+                &row,
+                d,
+            );
             for (s, v) in sums.iter_mut().zip(buffer::download::<f32>(client, row.clone())) {
                 *s += v as f64;
             }
@@ -290,7 +296,11 @@ impl TopComponents {
             if exact {
                 let lead = &sigmas[..k];
                 if let Some(p) = &previous {
-                    let change = lead.iter().zip(p).map(|(a, b)| (a - b).abs() / a.abs().max(f64::MIN_POSITIVE)).fold(0.0, f64::max);
+                    let change = lead
+                        .iter()
+                        .zip(p)
+                        .map(|(a, b)| (a - b).abs() / a.abs().max(f64::MIN_POSITIVE))
+                        .fold(0.0, f64::max);
                     if change < opts.tolerance {
                         break;
                     }
@@ -351,7 +361,13 @@ impl TopComponents {
             }
         }
         let v = buffer::empty::<f32>(client, d * k);
-        matmul::<f32>(client, &xv.transposed(), &MatrixView::row_major(&buffer::upload(client, &w), l * k, l, k), &v, d * k);
+        matmul::<f32>(
+            client,
+            &xv.transposed(),
+            &MatrixView::row_major(&buffer::upload(client, &w), l * k, l, k),
+            &v,
+            d * k,
+        );
         let vectors: Vec<f64> = buffer::download::<f32>(client, v).into_iter().map(f64::from).collect();
         let values = eig.values[..k].iter().map(|v| v.max(0.0) / denom).collect();
         Self::finish(client, d, k, mean, mean_h, vectors, values, 0)
@@ -359,7 +375,16 @@ impl TopComponents {
 
     /// Sign convention and device copies; `vectors` is `[d, k]` (components as columns).
     #[allow(clippy::too_many_arguments)]
-    fn finish(client: &Client, d: usize, k: usize, mean: Vec<f32>, mean_h: Handle, vectors: Vec<f64>, variances: Vec<f64>, iterations: usize) -> Self {
+    fn finish(
+        client: &Client,
+        d: usize,
+        k: usize,
+        mean: Vec<f32>,
+        mean_h: Handle,
+        vectors: Vec<f64>,
+        variances: Vec<f64>,
+        iterations: usize,
+    ) -> Self {
         let mut components = vec![0.0f32; k * d];
         for c in 0..k {
             let big = (0..d).map(|t| vectors[t * k + c]).fold(0.0f64, |m, v| if v.abs() > m.abs() { v } else { m });
@@ -386,7 +411,13 @@ impl TopComponents {
         for r in batches(l, batch_rows) {
             let b = r.len();
             let x = centred(client, src, r, &self.mean_h);
-            matmul::<f32>(client, &MatrixView::row_major(&x, b * d, b, d), &MatrixView::row_major(&self.v_h, d * k, d, k), &f, batch_rows * k);
+            matmul::<f32>(
+                client,
+                &MatrixView::row_major(&x, b * d, b, d),
+                &MatrixView::row_major(&self.v_h, d * k, d, k),
+                &f,
+                batch_rows * k,
+            );
             out.extend(buffer::download_prefix::<f32>(client, f.clone(), b * k));
         }
         out
@@ -397,7 +428,8 @@ impl TopComponents {
 /// [`HOST_EIGEN_MAX`], else on the device.
 fn eigen_of(client: &Client, m: &Handle, n: usize) -> SymmetricEigen {
     if n <= HOST_EIGEN_MAX {
-        let host: Vec<f64> = buffer::download::<f32>(client, m.clone()).into_iter().take(n * n).map(f64::from).collect();
+        let host: Vec<f64> =
+            buffer::download::<f32>(client, m.clone()).into_iter().take(n * n).map(f64::from).collect();
         // Rounding leaves the device product slightly asymmetric
         let sym: Vec<f64> = (0..n * n).map(|e| 0.5 * (host[e] + host[(e % n) * n + e / n])).collect();
         symmetric_eigen_cpu(&sym, n)
@@ -447,7 +479,16 @@ fn add_assign(client: &Client, acc: &Handle, x: &Handle, n: usize) {
 
 /// `C · Q` (`[d, r]`).
 #[allow(clippy::too_many_arguments)]
-fn apply<S: RowSource>(client: &Client, op: &Operator<'_, S>, q: &Handle, d: usize, r: usize, l: usize, batch_rows: usize, mean: &Handle) -> Handle {
+fn apply<S: RowSource>(
+    client: &Client,
+    op: &Operator<'_, S>,
+    q: &Handle,
+    d: usize,
+    r: usize,
+    l: usize,
+    batch_rows: usize,
+    mean: &Handle,
+) -> Handle {
     let qv = MatrixView::row_major(q, d * r, d, r);
     let y = buffer::empty::<f32>(client, d * r);
     match op {
@@ -557,7 +598,11 @@ mod tests {
         // Exact subspace iteration (oversamples small against D)
         check(client, TopComponentsOptions { oversamples: 3, ..base }, true);
         // Implicit ("randomized"), more iterations than scikit-learn's to reach the test tolerance
-        check(client, TopComponentsOptions { exact_cap: 10, oversamples: 10, randomized_iterations: Some(12), ..base }, true);
+        check(
+            client,
+            TopComponentsOptions { exact_cap: 10, oversamples: 10, randomized_iterations: Some(12), ..base },
+            true,
+        );
     }
     runtime_test!(test_top_components_match_the_covariance, all_paths);
 

@@ -37,14 +37,22 @@ pub fn host_label() -> String {
 pub fn record_frame_timing(render_ms: f64, samples_per_px: f64, complete: bool) {
     let Some(window) = web_sys::window() else { return };
     let key = wasm_bindgen::JsValue::from_str("dspkTimings");
-    let list = js_sys::Reflect::get(&window, &key).ok().and_then(|v| wasm_bindgen::JsCast::dyn_into::<js_sys::Array>(v).ok()).unwrap_or_else(|| {
-        let list = js_sys::Array::new();
-        let _ = js_sys::Reflect::set(&window, &key, &list);
-        list
-    });
+    let list = js_sys::Reflect::get(&window, &key)
+        .ok()
+        .and_then(|v| wasm_bindgen::JsCast::dyn_into::<js_sys::Array>(v).ok())
+        .unwrap_or_else(|| {
+            let list = js_sys::Array::new();
+            let _ = js_sys::Reflect::set(&window, &key, &list);
+            list
+        });
     let t = js_sys::Reflect::get(&window, &"performance".into())
         .ok()
-        .and_then(|p| js_sys::Reflect::get(&p, &"now".into()).ok().and_then(|f| wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(f).ok()).and_then(|f| f.call0(&p).ok()))
+        .and_then(|p| {
+            js_sys::Reflect::get(&p, &"now".into())
+                .ok()
+                .and_then(|f| wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(f).ok())
+                .and_then(|f| f.call0(&p).ok())
+        })
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0);
     let entry = js_sys::Object::new();
@@ -60,7 +68,6 @@ pub fn record_frame_timing(render_ms: f64, samples_per_px: f64, complete: bool) 
 
 /// A page has no file dialog of the system's: its recordings are its server's.
 pub const LOCAL_FILES: bool = false;
-
 
 /// The page's GPU is asked for when work first needs it.
 #[cfg(feature = "wgpu")]

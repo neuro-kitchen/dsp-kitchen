@@ -129,7 +129,12 @@ impl LiveRing {
         let mut out = vec![0.0f32; channels.len() * n];
         for (row, &c) in channels.iter().enumerate() {
             let ch = &self.layout.channels[c];
-            self.layout.format.decode(&stored[row * row_bytes..(row + 1) * row_bytes], &mut out[row * n..(row + 1) * n], ch.gain, ch.offset);
+            self.layout.format.decode(
+                &stored[row * row_bytes..(row + 1) * row_bytes],
+                &mut out[row * n..(row + 1) * n],
+                ch.gain,
+                ch.offset,
+            );
         }
         Some(out)
     }
@@ -142,14 +147,29 @@ mod tests {
     use dspk_core::{ChannelInfo, SampleFormat, SampleRate, SignalUnit};
 
     fn layout() -> LiveLayout {
-        let channels = (0..2).map(|i| ChannelInfo { name: format!("ch{i}"), gain: 1.0, offset: 0.0, unit: SignalUnit::Microvolt }).collect();
-        LiveLayout { name: "r".into(), channels, sample_rate: SampleRate::new(100.0).unwrap(), format: SampleFormat::I16 }
+        let channels = (0..2)
+            .map(|i| ChannelInfo { name: format!("ch{i}"), gain: 1.0, offset: 0.0, unit: SignalUnit::Microvolt })
+            .collect();
+        LiveLayout {
+            name: "r".into(),
+            channels,
+            sample_rate: SampleRate::new(100.0).unwrap(),
+            format: SampleFormat::I16,
+        }
     }
 
     fn block(l: &LiveLayout, first: u64, samples: usize) -> Arc<LiveBlock> {
-        let values: Vec<f32> = (0..2).flat_map(|c| (0..samples).map(move |s| (c * 1000 + first as usize + s) as f32)).collect();
+        let values: Vec<f32> =
+            (0..2).flat_map(|c| (0..samples).map(move |s| (c * 1000 + first as usize + s) as f32)).collect();
         let data = encode_stored(&values, &l.channels, samples, l.format).unwrap();
-        Arc::new(LiveBlock { first_sample: first, samples, source_time_ns: 0, received_unix_ns: 0, lost_before: 0, data })
+        Arc::new(LiveBlock {
+            first_sample: first,
+            samples,
+            source_time_ns: 0,
+            received_unix_ns: 0,
+            lost_before: 0,
+            data,
+        })
     }
 
     #[test]

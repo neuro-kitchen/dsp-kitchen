@@ -9,8 +9,8 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
-use super::kernels::{row_kth_radix_kernel, row_mean_std_kernel, KEY_ABS, KEY_ABS_DEV, KEY_SIGNED};
 use super::DspFloat;
+use super::kernels::{KEY_ABS, KEY_ABS_DEV, KEY_SIGNED, row_kth_radix_kernel, row_mean_std_kernel};
 
 /// Per-row mean and population standard deviation of a `[rows, cols]` buffer of `F` into `out_mean`
 /// and `out_std` (`rows` values each).
@@ -47,7 +47,8 @@ mod tests {
         // Rows longer and shorter than a cube, one empty-ish row of a single value
         for cols in [1usize, 5, 1_000, 70_001] {
             let rows = 3;
-            let data: Vec<f32> = (0..rows * cols).map(|i| ((i * 7919) % 1013) as f32 * 0.1 - 40.0 + (i / cols) as f32 * 100.0).collect();
+            let data: Vec<f32> =
+                (0..rows * cols).map(|i| ((i * 7919) % 1013) as f32 * 0.1 - 40.0 + (i / cols) as f32 * 100.0).collect();
             let input = buffer::upload(client, &data);
             let (mean, std) = (buffer::empty::<f32>(client, rows), buffer::empty::<f32>(client, rows));
             row_mean_std::<f32>(client, &input, &mean, &std, rows, cols);
@@ -56,8 +57,18 @@ mod tests {
                 let row: Vec<f64> = data[r * cols..(r + 1) * cols].iter().map(|v| *v as f64).collect();
                 let m = row.iter().sum::<f64>() / cols as f64;
                 let s = (row.iter().map(|v| (v - m).powi(2)).sum::<f64>() / cols as f64).sqrt();
-                assert!((mean[r] as f64 - m).abs() < 1e-3 * m.abs().max(1.0), "{} cols {cols} row {r}: mean {} vs {m}", client.name(), mean[r]);
-                assert!((std[r] as f64 - s).abs() < 1e-3 * s.max(1.0), "{} cols {cols} row {r}: std {} vs {s}", client.name(), std[r]);
+                assert!(
+                    (mean[r] as f64 - m).abs() < 1e-3 * m.abs().max(1.0),
+                    "{} cols {cols} row {r}: mean {} vs {m}",
+                    client.name(),
+                    mean[r]
+                );
+                assert!(
+                    (std[r] as f64 - s).abs() < 1e-3 * s.max(1.0),
+                    "{} cols {cols} row {r}: std {} vs {s}",
+                    client.name(),
+                    std[r]
+                );
             }
         }
     }
@@ -74,7 +85,8 @@ mod tests {
                 row_abs_kth::<f32>(client, &input, &out, rows, stride, cols.clone(), k);
                 let got = buffer::download::<f32>(client, out);
                 for r in 0..rows {
-                    let mut abs: Vec<f32> = data[r * stride + cols.start..r * stride + cols.end].iter().map(|v| v.abs()).collect();
+                    let mut abs: Vec<f32> =
+                        data[r * stride + cols.start..r * stride + cols.end].iter().map(|v| v.abs()).collect();
                     abs.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
                     assert_eq!(got[r], abs[k], "{} cols {cols:?} k {k} row {r}", client.name());
                 }
@@ -89,7 +101,8 @@ mod tests {
             return;
         }
         let (rows, cols) = (2usize, 1_001usize);
-        let data: Vec<f64> = (0..rows * cols).map(|i| ((i * 7919) % 211) as f64 * 0.125 - 13.0 + 1e-9 * i as f64).collect();
+        let data: Vec<f64> =
+            (0..rows * cols).map(|i| ((i * 7919) % 211) as f64 * 0.125 - 13.0 + 1e-9 * i as f64).collect();
         let input = buffer::upload(client, &data);
         for k in [0, cols / 2, cols - 1] {
             let out = buffer::empty::<f64>(client, rows);
@@ -108,7 +121,8 @@ mod tests {
     /// odd / even lengths, a column sub-range).
     fn signed_and_dev_kth_of<F: DspFloat + std::fmt::Debug>(client: &Client) {
         let (rows, stride) = (3usize, 1_003usize);
-        let data: Vec<F> = (0..rows * stride).map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.25 - 26.0)).collect();
+        let data: Vec<F> =
+            (0..rows * stride).map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.25 - 26.0)).collect();
         let centers: Vec<F> = (0..rows).map(|r| crate::core::cast::<F>(r as f64 * 3.5 - 2.0)).collect();
         let (input, center) = (buffer::upload(client, &data), buffer::upload(client, &centers));
         let sorted_k = |mut v: Vec<F>, k: usize| {
@@ -123,10 +137,16 @@ mod tests {
                 let (signed, dev) = (buffer::download::<F>(client, signed), buffer::download::<F>(client, dev));
                 for r in 0..rows {
                     let row = &data[r * stride + cols.start..r * stride + cols.end];
-                    assert_eq!(signed[r], sorted_k(row.to_vec(), k), "{} signed cols {cols:?} k {k} row {r}", client.name());
+                    assert_eq!(
+                        signed[r],
+                        sorted_k(row.to_vec(), k),
+                        "{} signed cols {cols:?} k {k} row {r}",
+                        client.name()
+                    );
                     // Host |d| (`.abs()` on `F` is CubeCL's kernel-only `abs`)
                     let zero = crate::core::cast::<F>(0.0);
-                    let devs: Vec<F> = row.iter().map(|&v| v - centers[r]).map(|d| if d < zero { zero - d } else { d }).collect();
+                    let devs: Vec<F> =
+                        row.iter().map(|&v| v - centers[r]).map(|d| if d < zero { zero - d } else { d }).collect();
                     assert_eq!(dev[r], sorted_k(devs, k), "{} deviation cols {cols:?} k {k} row {r}", client.name());
                 }
             }
@@ -204,7 +224,15 @@ fn row_kth_select<F: DspFloat>(
 ) {
     assert!(k < cols.len() && cols.end <= row_stride, "selection outside the rows");
     let geom = LaunchGeometry::per_row(client, rows, cols.len());
-    let args = (rows as u32, row_stride as u32, cols.start as u32, cols.len() as u32, k as u32, (8 * size_of::<F>()) as u32, geom.cube_dim.x);
+    let args = (
+        rows as u32,
+        row_stride as u32,
+        cols.start as u32,
+        cols.len() as u32,
+        k as u32,
+        (8 * size_of::<F>()) as u32,
+        geom.cube_dim.x,
+    );
     // Modes without a centre get a one-value placeholder the kernel never reads (never the output
     // itself: one buffer bound twice, once written, is an aliased binding)
     let (center, center_len) = match center {
@@ -219,8 +247,38 @@ fn row_kth_select<F: DspFloat>(
             BufferArg::from_raw_parts(out.clone(), rows),
         );
         match size_of::<F>() {
-            4 => row_kth_radix_kernel::launch::<F, u32>(client, geom.cube_count, geom.cube_dim, input, center, out, args.0, args.1, args.2, args.3, args.4, args.5, args.6, mode),
-            8 => row_kth_radix_kernel::launch::<F, u64>(client, geom.cube_count, geom.cube_dim, input, center, out, args.0, args.1, args.2, args.3, args.4, args.5, args.6, mode),
+            4 => row_kth_radix_kernel::launch::<F, u32>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                input,
+                center,
+                out,
+                args.0,
+                args.1,
+                args.2,
+                args.3,
+                args.4,
+                args.5,
+                args.6,
+                mode,
+            ),
+            8 => row_kth_radix_kernel::launch::<F, u64>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                input,
+                center,
+                out,
+                args.0,
+                args.1,
+                args.2,
+                args.3,
+                args.4,
+                args.5,
+                args.6,
+                mode,
+            ),
             other => panic!("row_kth: no radix key for {other}-byte floats"),
         }
     }

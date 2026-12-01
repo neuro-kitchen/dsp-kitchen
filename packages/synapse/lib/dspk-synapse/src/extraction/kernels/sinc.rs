@@ -3,10 +3,10 @@
 //! (`dspk_ops::resampler::fractional_delay_taps_device`), one unit per output sample applies them.
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
-use dspk_ops::core::{buffer, DspFloat};
-use dspk_ops::resampler::fractional_delay_taps_device;
 use dspk_core::compute::LaunchGeometry;
+use dspk_core::compute::element_position;
+use dspk_ops::core::{DspFloat, buffer};
+use dspk_ops::resampler::fractional_delay_taps_device;
 
 use crate::detection::DeduplicatedSpike;
 use crate::extraction::{SINC_KERNEL_RADIUS, SnippetOptions, snippet_fits};
@@ -134,7 +134,17 @@ pub fn execute_extract_sinc_in_vram<F: DspFloat>(
         .enumerate()
         .filter(|(_, s)| {
             s.primary_channel < channels
-                && snippet_fits(s.sample_index as usize, samples, &SnippetOptions { k_neighbors: 1, pre_samples, post_samples, sinc_shift: apply_sinc_shift, subtract_mean: false })
+                && snippet_fits(
+                    s.sample_index as usize,
+                    samples,
+                    &SnippetOptions {
+                        k_neighbors: 1,
+                        pre_samples,
+                        post_samples,
+                        sinc_shift: apply_sinc_shift,
+                        subtract_mean: false,
+                    },
+                )
         })
         .map(|(i, _)| i)
         .collect();
@@ -198,5 +208,11 @@ pub fn execute_extract_sinc_in_vram<F: DspFloat>(
         );
     }
 
-    Some(VramSnippets { snippets: out_snippets_handle, primary_channels: prim_handle, primaries: primary_channels, kept, dropped })
+    Some(VramSnippets {
+        snippets: out_snippets_handle,
+        primary_channels: prim_handle,
+        primaries: primary_channels,
+        kept,
+        dropped,
+    })
 }

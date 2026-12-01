@@ -6,11 +6,11 @@ use std::rc::Rc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::resizable::{resize_handle, HandleEdge};
-use gpui_kit::component::{v_flex, Icon, Selectable as _};
+use gpui_kit::component::resizable::{HandleEdge, resize_handle};
+use gpui_kit::component::{Icon, Selectable as _, v_flex};
 use gpui_kit::{
-    div, px, App, AppContext as _, Axis, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    App, AppContext as _, Axis, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use crate::data::store::Store;
@@ -112,7 +112,12 @@ pub fn rail_grouped(groups: Vec<Vec<RailItem>>) -> impl IntoElement + use<> {
         }
         bar = bar.children(group.into_iter().map(|it| {
             let f = it.on_click;
-            Button::new(gpui_kit::ElementId::Name(it.id)).ghost().icon(it.icon).tooltip(it.tip).selected(it.selected).on_click(move |_, window, cx| f(window, cx))
+            Button::new(gpui_kit::ElementId::Name(it.id))
+                .ghost()
+                .icon(it.icon)
+                .tooltip(it.tip)
+                .selected(it.selected)
+                .on_click(move |_, window, cx| f(window, cx))
         }));
     }
     bar
@@ -138,20 +143,15 @@ pub struct RailGroup {
 /// Scrollable Affinity-style left rail with grouped sub-tool flyout menus and an optional
 /// bottom-pinned footer section (e.g. Views, Layout, Shortcuts).
 pub fn rail_affinity(groups: Vec<RailGroup>, footer: Vec<gpui_kit::AnyElement>) -> impl IntoElement + use<> {
-    let mut top = v_flex()
-        .id("affinity-rail-top")
-        .flex_1()
-        .min_h_0()
-        .w_full()
-        .gap_1p5()
-        .items_center()
-        .overflow_y_scroll();
+    let mut top =
+        v_flex().id("affinity-rail-top").flex_1().min_h_0().w_full().gap_1p5().items_center().overflow_y_scroll();
     let corner_color = gpui_kit::hsla(0., 0., 1., 0.55);
     let divider = gpui_kit::hsla(0., 0., 1., 0.10);
     for g in groups {
         if g.items.len() <= 1 {
             let click = g.items.into_iter().next().map(|it| it.on_click);
-            let mut btn = Button::new(gpui_kit::ElementId::Name(g.id)).ghost().icon(g.icon).tooltip(g.tip).selected(g.selected);
+            let mut btn =
+                Button::new(gpui_kit::ElementId::Name(g.id)).ghost().icon(g.icon).tooltip(g.tip).selected(g.selected);
             if let Some(f) = click {
                 btn = btn.on_click(move |_, window, cx| f(window, cx));
             }
@@ -167,24 +167,18 @@ pub fn rail_affinity(groups: Vec<RailGroup>, footer: Vec<gpui_kit::AnyElement>) 
                     let mut menu = menu;
                     for it in items.iter() {
                         let f = it.on_click.clone();
-                        menu = menu.item(PopupMenuItem::new(it.label.clone()).checked(it.checked).on_click(move |_, window, cx| f(window, cx)));
+                        menu = menu.item(
+                            PopupMenuItem::new(it.label.clone())
+                                .checked(it.checked)
+                                .on_click(move |_, window, cx| f(window, cx)),
+                        );
                     }
                     menu
                 });
             // Subtle Affinity-style bottom-right corner indicator showing sub-tools exist
-            let wrapped = div()
-                .relative()
-                .flex_none()
-                .child(btn)
-                .child(
-                    div()
-                        .absolute()
-                        .bottom(px(3.))
-                        .right(px(3.))
-                        .w(px(4.))
-                        .h(px(4.))
-                        .rounded_xs()
-                        .bg(corner_color),
+            let wrapped =
+                div().relative().flex_none().child(btn).child(
+                    div().absolute().bottom(px(3.)).right(px(3.)).w(px(4.)).h(px(4.)).rounded_xs().bg(corner_color),
                 );
             top = top.child(wrapped);
         }

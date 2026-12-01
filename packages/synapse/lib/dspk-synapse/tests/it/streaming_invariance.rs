@@ -1,10 +1,10 @@
 //! The out-of-core sorter returns the same spikes for any batch size, and the same as one pass over
 //! the whole recording (filter → detect → deduplicate).
 
-use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
-use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite};
 use dspk_core::{MemoryRecording, RecordingSource};
+use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_synapse::detection::{DeduplicatedSpike, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma};
+use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite};
 use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector, calibrate_noise};
 
 const FS: f64 = 30_000.0;
@@ -126,10 +126,11 @@ fn whole_recording(rec: &MemoryRecording, cfg: &StreamingDetectionConfig) -> Vec
     let mut filtered = vec![0.0; rec.data().len()];
     ws.process_chunk(rec.data(), n, &mut filtered);
     let range = cfg.detection_range(FS, n as u64);
-    let crossings: Vec<_> = detect_spikes_threshold_with_sigma(&filtered, CHANNELS, n, &sigmas, FS, &cfg.threshold_detector())
-        .into_iter()
-        .filter(|s| range.contains(&s.sample_index))
-        .collect();
+    let crossings: Vec<_> =
+        detect_spikes_threshold_with_sigma(&filtered, CHANNELS, n, &sigmas, FS, &cfg.threshold_detector())
+            .into_iter()
+            .filter(|s| range.contains(&s.sample_index))
+            .collect();
     deduplicate_spikes_spatial(&crossings, &probe(), cfg.spatial_radius_um, cfg.refractory_samples(FS) as u64)
 }
 
@@ -144,10 +145,15 @@ fn spikes_are_identical_for_any_batch_size_and_whole_recording() {
 
     let mut templates = Vec::new();
     for batch in [1.0, 3.7, 10.0] {
-        let result = StreamingDetector::new(config(batch)).run_with(default_target(), &rec, &pipeline(), &layout).unwrap();
+        let result =
+            StreamingDetector::new(config(batch)).run_with(default_target(), &rec, &pipeline(), &layout).unwrap();
         assert_eq!(key(&result.spikes), key(&reference), "batch {batch} s differs from the whole-recording run");
         for (a, b) in result.spikes.iter().zip(&reference) {
-            assert!((a.peak_amplitude_uv - b.peak_amplitude_uv).abs() < 0.05, "amplitude differs at {}", a.sample_index);
+            assert!(
+                (a.peak_amplitude_uv - b.peak_amplitude_uv).abs() < 0.05,
+                "amplitude differs at {}",
+                a.sample_index
+            );
         }
         templates.push(result.channel_templates);
     }
@@ -189,7 +195,10 @@ fn spikes_are_identical_for_any_batch_size_and_whole_recording() {
 fn spikes_are_located_whatever_the_batch_size() {
     let rec = recording();
     let layout = probe();
-    let runs: Vec<_> = [1.0, 10.0].iter().map(|&b| StreamingDetector::new(config(b)).run_with(default_target(), &rec, &pipeline(), &layout).unwrap()).collect();
+    let runs: Vec<_> = [1.0, 10.0]
+        .iter()
+        .map(|&b| StreamingDetector::new(config(b)).run_with(default_target(), &rec, &pipeline(), &layout).unwrap())
+        .collect();
     for r in &runs {
         assert_eq!(r.spike_locations_um.len(), r.spikes.len());
         for (s, p) in r.spikes.iter().zip(&r.spike_locations_um) {
@@ -206,7 +215,13 @@ fn spikes_are_located_whatever_the_batch_size() {
     let (_, _, _, locations) = sorting.flattened_spikes();
     assert!(locations.iter().all(|p| p.iter().all(|v| v.is_finite())), "locations reach the sorting");
     let off = StreamingDetectionConfig { locate: false, ..config(10.0) };
-    assert!(StreamingDetector::new(off).run_with(default_target(), &rec, &pipeline(), &layout).unwrap().spike_locations_um.is_empty());
+    assert!(
+        StreamingDetector::new(off)
+            .run_with(default_target(), &rec, &pipeline(), &layout)
+            .unwrap()
+            .spike_locations_um
+            .is_empty()
+    );
 }
 
 #[test]
@@ -267,7 +282,12 @@ impl RecordingSource for I16Recording {
         }
         Ok(())
     }
-    fn read_stored(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [u8]) -> dspk_core::DspResult<()> {
+    fn read_stored(
+        &self,
+        channels: &[usize],
+        samples: std::ops::Range<u64>,
+        out: &mut [u8],
+    ) -> dspk_core::DspResult<()> {
         let n = dspk_core::recording::check_read_stored(&self.info, channels, &samples, out.len())?;
         let total = self.info.samples as usize;
         for (dst, &c) in out.chunks_exact_mut((2 * n).max(1)).zip(channels) {

@@ -21,10 +21,10 @@ use std::sync::Arc;
 use dspk_core::RecordingSource;
 use dspk_io::{ByteSource, ByteSourceStore, RawParams, RawRecording, ZarrRecording};
 use dspk_pipeline::view::ProcessedChains;
-use dspk_stream::engine::{answer_view, OpenRecording};
+use dspk_stream::engine::{OpenRecording, answer_view};
 use dspk_stream::protocol::{convert, wire};
 use dspk_stream::{StreamError, StreamResult};
-use dspk_view::{Pyramid, MEMORY_BASE, RAW_BLOCK_VALUES};
+use dspk_view::{MEMORY_BASE, Pyramid, RAW_BLOCK_VALUES};
 use prost::Message as _;
 use wasm_bindgen::prelude::*;
 
@@ -107,7 +107,14 @@ impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Engine {
         console_error_panic_hook_set();
-        let inner = Inner { files: std::collections::BTreeMap::new(), current: None, processor: Arc::new(ProcessedChains::new("")), no_compute: Some("WebGPU not opened yet".into()), generation: 0, overview: None };
+        let inner = Inner {
+            files: std::collections::BTreeMap::new(),
+            current: None,
+            processor: Arc::new(ProcessedChains::new("")),
+            no_compute: Some("WebGPU not opened yet".into()),
+            generation: 0,
+            overview: None,
+        };
         let inner = std::rc::Rc::new(std::cell::RefCell::new(inner));
         ENGINE.with(|e| *e.borrow_mut() = Some(inner.clone()));
         Engine { inner }
@@ -130,7 +137,8 @@ impl Engine {
         let mut inner = self.inner.borrow_mut();
         for entry in files.iter() {
             let path = js_sys::Reflect::get(&entry, &"path".into()).ok().and_then(|p| p.as_string());
-            let file = js_sys::Reflect::get(&entry, &"file".into()).ok().and_then(|f| f.dyn_into::<web_sys::File>().ok());
+            let file =
+                js_sys::Reflect::get(&entry, &"file".into()).ok().and_then(|f| f.dyn_into::<web_sys::File>().ok());
             if let (Some(path), Some(file)) = (path, file) {
                 inner.files.insert(path, file);
             }
@@ -185,7 +193,13 @@ impl Engine {
     /// A helper's buckets of pages `first..end` of overview `generation` (see
     /// [`overview::Overview::put`]); resolves whether the overview is complete. A unit of an
     /// earlier recording is dropped.
-    pub fn overview_put(&self, generation: u32, first: u32, end: u32, values: js_sys::Float32Array) -> Result<bool, JsValue> {
+    pub fn overview_put(
+        &self,
+        generation: u32,
+        first: u32,
+        end: u32,
+        values: js_sys::Float32Array,
+    ) -> Result<bool, JsValue> {
         let mut me = self.inner.borrow_mut();
         let Some(o) = me.overview.as_mut().filter(|o| o.generation == generation as u64) else { return Ok(false) };
         o.put(first as u64..end as u64, &values.to_vec()).map_err(|e| JsValue::from_str(&e))
@@ -228,7 +242,9 @@ impl Engine {
         let inner = self.inner.clone();
         wasm_bindgen_futures::future_to_promise(async move {
             let kind = match wire::Request::decode(request.as_slice()) {
-                Ok(request) => Inner::answer_kind(&inner, request).await.unwrap_or_else(|e| wire::response::Kind::Error(e.reason())),
+                Ok(request) => Inner::answer_kind(&inner, request)
+                    .await
+                    .unwrap_or_else(|e| wire::response::Kind::Error(e.reason())),
                 Err(e) => wire::response::Kind::Error(format!("a request that could not be read: {e}")),
             };
             Ok(js_sys::Uint8Array::from(wire::Response { kind: Some(kind) }.encode_to_vec().as_slice()).into())
@@ -239,7 +255,10 @@ impl Engine {
 impl Inner {
     /// One request. The borrow of the engine ends before any await, so nothing is held across
     /// one (the script answers one request at a time anyway).
-    async fn answer_kind(inner: &std::cell::RefCell<Inner>, request: wire::Request) -> StreamResult<wire::response::Kind> {
+    async fn answer_kind(
+        inner: &std::cell::RefCell<Inner>,
+        request: wire::Request,
+    ) -> StreamResult<wire::response::Kind> {
         use wire::request::Kind as Req;
         use wire::response::Kind as Resp;
         match request.kind.ok_or_else(|| StreamError::Server("empty request".into()))? {
@@ -255,7 +274,8 @@ impl Inner {
                     me.current = Some(recording);
                     me.generation += 1;
                     let generation = me.generation;
-                    let (plan, key) = (me.helper_plan(&open.path, source.as_ref()), me.files_key(&open.path, source.as_ref()));
+                    let (plan, key) =
+                        (me.helper_plan(&open.path, source.as_ref()), me.files_key(&open.path, source.as_ref()));
                     me.overview = Some(overview::Overview::new(generation, source, pyramid, plan, key));
                     generation
                 };
@@ -273,20 +293,27 @@ impl Inner {
                 }
                 let (recording, no_compute) = {
                     let me = inner.borrow();
-                    (me.current.clone().ok_or_else(|| StreamError::Server("no recording is open".into()))?, me.no_compute.clone())
+                    (
+                        me.current.clone().ok_or_else(|| StreamError::Server("no recording is open".into()))?,
+                        me.no_compute.clone(),
+                    )
                 };
                 if view.processing.as_ref().is_some_and(|p| !p.ops.is_empty()) {
                     if let Some(why) = no_compute {
                         return Err(StreamError::Server(format!("processing needs WebGPU: {why}")));
                     }
                     if let Some(why) = dspk_core::compute::browser_gpu_lost() {
-                        return Err(StreamError::Server(format!("the browser took its GPU back ({why}): reload the page to process again; the recording itself still shows")));
+                        return Err(StreamError::Server(format!(
+                            "the browser took its GPU back ({why}): reload the page to process again; the recording itself still shows"
+                        )));
                     }
                     dspk_stream::engine::warm_view(&recording, &view).await?;
                 }
                 Ok(Resp::Envelope(convert::frame_from_envelope(answer_view(&recording, &view))))
             }
-            _ => Err(StreamError::Server("not offered by the page's engine (the desktop app or a server does it)".into())),
+            _ => Err(StreamError::Server(
+                "not offered by the page's engine (the desktop app or a server does it)".into(),
+            )),
         }
     }
 
@@ -303,17 +330,39 @@ impl Inner {
                         // A Zarr recording is a folder (as `dspk serve` lists it): dspk's (a
                         // `/traces` array) or NWB's (an `/acquisition` group)
                         let zarr = sub.to_ascii_lowercase().ends_with(".zarr");
-                        let recording = zarr && (self.file(&format!("{prefix}{sub}/traces/zarr.json")).is_some() || self.is_nwb(&format!("{prefix}{sub}")));
-                        let kind = if recording { wire::FileKind::Recording } else if zarr { wire::FileKind::Other } else { wire::FileKind::Directory };
-                        entries.push(wire::FileEntry { name: sub.to_string(), kind: kind as i32, size: 0, modified_unix: 0, directory: true });
+                        let recording = zarr
+                            && (self.file(&format!("{prefix}{sub}/traces/zarr.json")).is_some()
+                                || self.is_nwb(&format!("{prefix}{sub}")));
+                        let kind = if recording {
+                            wire::FileKind::Recording
+                        } else if zarr {
+                            wire::FileKind::Other
+                        } else {
+                            wire::FileKind::Directory
+                        };
+                        entries.push(wire::FileEntry {
+                            name: sub.to_string(),
+                            kind: kind as i32,
+                            size: 0,
+                            modified_unix: 0,
+                            directory: true,
+                        });
                     }
                 }
                 None => {
                     // A `.bin` is a recording when its layout file came with it
                     let lower = rest.to_ascii_lowercase();
-                    let recording = (lower.ends_with(".bin") && self.file(&format!("{}.meta", &path[..path.len() - 4])).is_some()) || dspk_io::generic::wav::is_wav_name(&lower);
+                    let recording = (lower.ends_with(".bin")
+                        && self.file(&format!("{}.meta", &path[..path.len() - 4])).is_some())
+                        || dspk_io::generic::wav::is_wav_name(&lower);
                     let kind = if recording { wire::FileKind::Recording } else { wire::FileKind::Other };
-                    entries.push(wire::FileEntry { name: rest.to_string(), kind: kind as i32, size: file.size() as u64, modified_unix: (file.last_modified() / 1000.0) as u64, directory: false });
+                    entries.push(wire::FileEntry {
+                        name: rest.to_string(),
+                        kind: kind as i32,
+                        size: file.size() as u64,
+                        modified_unix: (file.last_modified() / 1000.0) as u64,
+                        directory: false,
+                    });
                 }
             }
         }
@@ -350,7 +399,13 @@ impl Inner {
             newest = newest.max(file.last_modified());
         }
         let info = source.info();
-        format!("{prefix}|{}|{}|{}|{count}|{bytes}|{newest}|base {}", info.channel_count(), info.samples, info.sample_rate_hz(), MEMORY_BASE)
+        format!(
+            "{prefix}|{}|{}|{}|{count}|{bytes}|{newest}|base {}",
+            info.channel_count(),
+            info.samples,
+            info.sample_rate_hz(),
+            MEMORY_BASE
+        )
     }
 
     /// Whether the Zarr folder `name` is an NWB file (its root says `NWBFile`).
@@ -362,7 +417,11 @@ impl Inner {
     /// The nodes under `/acquisition` of the Zarr folder `name`, from the picked files' paths.
     fn acquisition_of(&self, name: &str) -> Vec<String> {
         let prefix = format!("{}/acquisition/", name.trim_end_matches('/'));
-        let mut out: Vec<String> = self.files.iter().filter_map(|(p, _)| p.strip_prefix(&prefix)?.split_once('/').map(|(node, _)| node.to_string())).collect();
+        let mut out: Vec<String> = self
+            .files
+            .iter()
+            .filter_map(|(p, _)| p.strip_prefix(&prefix)?.split_once('/').map(|(node, _)| node.to_string()))
+            .collect();
         out.sort();
         out.dedup();
         out
@@ -388,7 +447,8 @@ impl Inner {
             self.open_raw(name)?
         };
         let pyramid = Arc::new(Pyramid::in_memory(source.as_ref(), MEMORY_BASE).map_err(|e| fail(e.to_string()))?);
-        let recording = OpenRecording::new(source.clone(), Some(pyramid.clone())).with_processor(self.processor.clone());
+        let recording =
+            OpenRecording::new(source.clone(), Some(pyramid.clone())).with_processor(self.processor.clone());
         Ok((recording, source, pyramid))
     }
 
@@ -400,19 +460,33 @@ impl Inner {
         // `/acquisition`, read by the electrophysiology formats' reader)
         let nwb = self.file(&format!("{prefix}traces/zarr.json")).is_none();
         if nwb && !self.is_nwb(name) {
-            return Err(StreamError::Server(format!("{name} is not a recording dspk reads (no /traces array, not NWB)")));
+            return Err(StreamError::Server(format!(
+                "{name} is not a recording dspk reads (no /traces array, not NWB)"
+            )));
         }
-        let files: Vec<(String, Arc<dyn ByteSource>)> =
-            self.files.iter().filter_map(|(path, file)| path.strip_prefix(&prefix).map(|key| (key.to_string(), Arc::new(FileBytes(file.clone())) as Arc<dyn ByteSource>))).collect();
+        let files: Vec<(String, Arc<dyn ByteSource>)> = self
+            .files
+            .iter()
+            .filter_map(|(path, file)| {
+                path.strip_prefix(&prefix)
+                    .map(|key| (key.to_string(), Arc::new(FileBytes(file.clone())) as Arc<dyn ByteSource>))
+            })
+            .collect();
         if files.is_empty() {
             return Err(StreamError::Server(format!("{name} was not among the folders picked")));
         }
         let store: Arc<dyn zarrs::storage::ReadableStorageTraits + Send + Sync> = Arc::new(ByteSourceStore::new(files));
         if nwb {
-            let recording = dspk_synapse::io::nwb::NwbZarrRecording::open_in(store, name.trim_end_matches('/'), &self.acquisition_of(name)).map_err(|e| StreamError::Server(format!("{name}: {e}")))?;
+            let recording = dspk_synapse::io::nwb::NwbZarrRecording::open_in(
+                store,
+                name.trim_end_matches('/'),
+                &self.acquisition_of(name),
+            )
+            .map_err(|e| StreamError::Server(format!("{name}: {e}")))?;
             return Ok(Arc::new(recording));
         }
-        let recording = ZarrRecording::from_store(name.trim_end_matches('/'), store).map_err(|e| StreamError::Server(format!("{name}: {e}")))?;
+        let recording = ZarrRecording::from_store(name.trim_end_matches('/'), store)
+            .map_err(|e| StreamError::Server(format!("{name}: {e}")))?;
         Ok(Arc::new(recording))
     }
 
@@ -421,14 +495,18 @@ impl Inner {
     fn open_wav(&self, name: &str) -> StreamResult<Arc<dyn RecordingSource>> {
         let fail = |e: String| StreamError::Server(e);
         let data = self.file(name).ok_or_else(|| fail(format!("{name} was not among the files picked")))?;
-        Ok(Arc::new(dspk_io::wav_from_source(name, Arc::new(FileBytes(data.clone()))).map_err(|e| fail(e.to_string()))?))
+        Ok(Arc::new(
+            dspk_io::wav_from_source(name, Arc::new(FileBytes(data.clone()))).map_err(|e| fail(e.to_string()))?,
+        ))
     }
 
     fn open_raw(&self, name: &str) -> StreamResult<Arc<dyn RecordingSource>> {
         let fail = |e: String| StreamError::Server(e);
         let data = self.file(name).ok_or_else(|| fail(format!("{name} was not among the files picked")))?;
         let meta_name = format!("{}.meta", name.strip_suffix(".bin").unwrap_or(name));
-        let meta = self.file(&meta_name).ok_or_else(|| fail(format!("{name} needs its layout file {meta_name} next to it")))?;
+        let meta = self
+            .file(&meta_name)
+            .ok_or_else(|| fail(format!("{name} needs its layout file {meta_name} next to it")))?;
         let text = text_of(meta).map_err(fail)?;
         let params: RawParams = serde_json::from_str(&text).map_err(|e| {
             if text.lines().any(|l| l.starts_with("nSavedChans=")) {
@@ -437,7 +515,10 @@ impl Inner {
                 fail(format!("{meta_name} is not dspk's JSON layout ({e})"))
             }
         })?;
-        Ok(Arc::new(RawRecording::from_source(name, Arc::new(FileBytes(data.clone())), &params).map_err(|e| fail(e.to_string()))?))
+        Ok(Arc::new(
+            RawRecording::from_source(name, Arc::new(FileBytes(data.clone())), &params)
+                .map_err(|e| fail(e.to_string()))?,
+        ))
     }
 }
 
@@ -472,7 +553,9 @@ fn build_overview(engine: Option<Shared>, generation: u64) {
                     return;
                 }
                 let waiting = !o.decided && js_sys::Date::now() - o.opened_ms < overview::DECIDE_WITHIN_MS;
-                (!o.helpers && !waiting).then(|| o.next_run(PAGES_HERE).map(|run| (o.source.clone(), o.pyramid.clone(), run))).flatten()
+                (!o.helpers && !waiting)
+                    .then(|| o.next_run(PAGES_HERE).map(|run| (o.source.clone(), o.pyramid.clone(), run)))
+                    .flatten()
             };
             let Some((source, pyramid, run)) = job else {
                 // The helpers build it, or every free page is with them: look again soon
@@ -494,7 +577,9 @@ fn build_overview(engine: Option<Shared>, generation: u64) {
 async fn wait_ms(ms: i32) {
     let promise = js_sys::Promise::new(&mut |resolve, _| {
         let global = js_sys::global();
-        if let Ok(set_timeout) = js_sys::Reflect::get(&global, &"setTimeout".into()).and_then(|f| f.dyn_into::<js_sys::Function>()) {
+        if let Ok(set_timeout) =
+            js_sys::Reflect::get(&global, &"setTimeout".into()).and_then(|f| f.dyn_into::<js_sys::Function>())
+        {
             let _ = set_timeout.call2(&global, &resolve, &JsValue::from(ms));
         }
     });

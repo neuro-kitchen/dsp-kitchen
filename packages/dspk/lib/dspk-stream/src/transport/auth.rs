@@ -18,7 +18,10 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rcgen::{date_time_ymd, BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose};
+use rcgen::{
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
+    KeyUsagePurpose, date_time_ymd,
+};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
@@ -135,14 +138,23 @@ impl ClientIdentity {
     }
 
     pub fn from_pem(bytes: &[u8]) -> StreamResult<Self> {
-        let certs: Vec<Vec<u8>> = CertificateDer::pem_slice_iter(bytes).filter_map(Result::ok).map(|c| c.to_vec()).collect();
-        let (certificate, authorities) = certs.split_first().ok_or_else(|| StreamError::Tls("no certificate in the identity file".into()))?;
+        let certs: Vec<Vec<u8>> =
+            CertificateDer::pem_slice_iter(bytes).filter_map(Result::ok).map(|c| c.to_vec()).collect();
+        let (certificate, authorities) =
+            certs.split_first().ok_or_else(|| StreamError::Tls("no certificate in the identity file".into()))?;
         if authorities.is_empty() {
             return Err(StreamError::Tls("no authority (CA) certificate in the identity file".into()));
         }
-        let key = PrivateKeyDer::from_pem_slice(bytes).map_err(|e| StreamError::Tls(format!("no private key in the identity file: {e}")))?;
-        let PrivateKeyDer::Pkcs8(key) = key else { return Err(StreamError::Tls("the identity's key is not PKCS #8".into())) };
-        Ok(Self { certificate: certificate.clone(), private_key: key.secret_pkcs8_der().to_vec(), authorities: authorities.to_vec() })
+        let key = PrivateKeyDer::from_pem_slice(bytes)
+            .map_err(|e| StreamError::Tls(format!("no private key in the identity file: {e}")))?;
+        let PrivateKeyDer::Pkcs8(key) = key else {
+            return Err(StreamError::Tls("the identity's key is not PKCS #8".into()));
+        };
+        Ok(Self {
+            certificate: certificate.clone(),
+            private_key: key.secret_pkcs8_der().to_vec(),
+            authorities: authorities.to_vec(),
+        })
     }
 }
 
@@ -171,21 +183,27 @@ impl Authority {
             (true, true) => {
                 let ca_pem = std::fs::read_to_string(&cert_path)?;
                 let ca_key = KeyPair::from_pem(&std::fs::read_to_string(&key_path)?).map_err(tls)?;
-                let ca_der = CertificateDer::from_pem_slice(ca_pem.as_bytes()).map_err(|e| StreamError::Tls(format!("{}: {e}", cert_path.display())))?.into_owned();
+                let ca_der = CertificateDer::from_pem_slice(ca_pem.as_bytes())
+                    .map_err(|e| StreamError::Tls(format!("{}: {e}", cert_path.display())))?
+                    .into_owned();
                 Ok(Self { dir: dir.to_path_buf(), ca_pem, ca_der, ca_key })
             }
             (false, false) => {
                 let ca_key = KeyPair::generate().map_err(tls)?;
                 let mut params = ca_params();
                 let year = this_year();
-                (params.not_before, params.not_after) = (date_time_ymd(year - 1, 1, 1), date_time_ymd(year + CA_YEARS, 1, 1));
+                (params.not_before, params.not_after) =
+                    (date_time_ymd(year - 1, 1, 1), date_time_ymd(year + CA_YEARS, 1, 1));
                 let cert = params.self_signed(&ca_key).map_err(tls)?;
                 write_private(&key_path, ca_key.serialize_pem().as_bytes(), true)?;
                 let ca_pem = cert.pem();
                 std::fs::write(&cert_path, &ca_pem)?;
                 Ok(Self { dir: dir.to_path_buf(), ca_pem, ca_der: cert.der().clone(), ca_key })
             }
-            _ => Err(StreamError::Tls(format!("{} holds only one of {CA_CERT_FILE} and {CA_KEY_FILE}: restore the other or remove both", dir.display()))),
+            _ => Err(StreamError::Tls(format!(
+                "{} holds only one of {CA_CERT_FILE} and {CA_KEY_FILE}: restore the other or remove both",
+                dir.display()
+            ))),
         }
     }
 
@@ -204,14 +222,18 @@ impl Authority {
 
     /// A new server certificate for `names` (host names or addresses clients use), signed by the
     /// CA, and its key; the chain ends with the CA certificate.
-    pub fn server_certificate(&self, names: &[String]) -> StreamResult<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
+    pub fn server_certificate(
+        &self,
+        names: &[String],
+    ) -> StreamResult<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
         let key = KeyPair::generate().map_err(tls)?;
         let mut params = CertificateParams::new(names.to_vec()).map_err(tls)?;
         params.distinguished_name = common_name(SERVER_NAME);
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
         let year = this_year();
-        (params.not_before, params.not_after) = (date_time_ymd(year - 1, 1, 1), date_time_ymd(year + SERVER_YEARS + 1, 1, 1));
+        (params.not_before, params.not_after) =
+            (date_time_ymd(year - 1, 1, 1), date_time_ymd(year + SERVER_YEARS + 1, 1, 1));
         let cert = params.signed_by(&key, &self.issuer()).map_err(tls)?;
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
         Ok((vec![cert.der().clone(), self.ca_der.clone()], key))
@@ -223,7 +245,9 @@ impl Authority {
         check_name(name)?;
         let mut registry = self.registry()?;
         if registry.clients.iter().any(|c| c.name == name && c.active()) {
-            return Err(StreamError::Tls(format!("{name} is already enrolled: revoke it first to issue a new certificate")));
+            return Err(StreamError::Tls(format!(
+                "{name} is already enrolled: revoke it first to issue a new certificate"
+            )));
         }
         let key = KeyPair::generate().map_err(tls)?;
         let mut params = CertificateParams::new(Vec::<String>::new()).map_err(tls)?;
@@ -234,7 +258,14 @@ impl Authority {
         let expires_year = year + CLIENT_YEARS + 1;
         (params.not_before, params.not_after) = (date_time_ymd(year - 1, 1, 1), date_time_ymd(expires_year, 1, 1));
         let cert = params.signed_by(&key, &self.issuer()).map_err(tls)?;
-        let record = ClientRecord { name: name.into(), permission, fingerprint: fingerprint(cert.der()), issued_unix: now_unix(), expires_year, revoked_unix: None };
+        let record = ClientRecord {
+            name: name.into(),
+            permission,
+            fingerprint: fingerprint(cert.der()),
+            issued_unix: now_unix(),
+            expires_year,
+            revoked_unix: None,
+        };
         registry.clients.push(record.clone());
         self.save(&registry)?;
         let pem = format!("{}{}{}", cert.pem(), key.serialize_pem(), self.ca_pem);
@@ -244,11 +275,18 @@ impl Authority {
     /// Enrolls `name` for a key the client made itself (pairing): only its public key
     /// (SubjectPublicKeyInfo, DER) reaches the server. Returns the record and the certificate
     /// (PEM).
-    pub fn enroll_public_key(&self, name: &str, permission: Permission, public_key: &[u8]) -> StreamResult<(ClientRecord, String)> {
+    pub fn enroll_public_key(
+        &self,
+        name: &str,
+        permission: Permission,
+        public_key: &[u8],
+    ) -> StreamResult<(ClientRecord, String)> {
         check_name(name)?;
         let mut registry = self.registry()?;
         if registry.clients.iter().any(|c| c.name == name && c.active()) {
-            return Err(StreamError::Tls(format!("{name} is already paired: revoke it on the server first, or pair under another name")));
+            return Err(StreamError::Tls(format!(
+                "{name} is already paired: revoke it on the server first, or pair under another name"
+            )));
         }
         let key = rcgen::SubjectPublicKeyInfo::from_der(public_key).map_err(tls)?;
         let mut params = CertificateParams::new(Vec::<String>::new()).map_err(tls)?;
@@ -259,7 +297,14 @@ impl Authority {
         let expires_year = year + CLIENT_YEARS + 1;
         (params.not_before, params.not_after) = (date_time_ymd(year - 1, 1, 1), date_time_ymd(expires_year, 1, 1));
         let cert = params.signed_by(&key, &self.issuer()).map_err(tls)?;
-        let record = ClientRecord { name: name.into(), permission, fingerprint: fingerprint(cert.der()), issued_unix: now_unix(), expires_year, revoked_unix: None };
+        let record = ClientRecord {
+            name: name.into(),
+            permission,
+            fingerprint: fingerprint(cert.der()),
+            issued_unix: now_unix(),
+            expires_year,
+            revoked_unix: None,
+        };
         registry.clients.push(record.clone());
         self.save(&registry)?;
         Ok((record, cert.pem()))
@@ -291,7 +336,11 @@ impl Authority {
     pub fn authorize(&self, certificate: &[u8]) -> Option<Peer> {
         let fp = fingerprint(certificate);
         let registry = self.registry().map_err(|e| tracing::warn!("reading the client registry: {e}")).ok()?;
-        registry.clients.into_iter().find(|c| c.fingerprint == fp && c.active()).map(|c| Peer { name: c.name, permission: c.permission })
+        registry
+            .clients
+            .into_iter()
+            .find(|c| c.fingerprint == fp && c.active())
+            .map(|c| Peer { name: c.name, permission: c.permission })
     }
 
     /// Enrolls `name` with a token instead of a certificate (a browser cannot hold a client
@@ -302,13 +351,22 @@ impl Authority {
         check_name(name)?;
         let mut registry = self.registry()?;
         if registry.clients.iter().any(|c| c.name == name && c.active()) {
-            return Err(StreamError::Tls(format!("{name} is already paired: revoke it on the server first, or pair under another name")));
+            return Err(StreamError::Tls(format!(
+                "{name} is already paired: revoke it on the server first, or pair under another name"
+            )));
         }
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(|e| StreamError::Tls(format!("no randomness: {e}")))?;
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         let year = this_year();
-        let record = ClientRecord { name: name.into(), permission, fingerprint: fingerprint(token.as_bytes()), issued_unix: now_unix(), expires_year: year + CLIENT_YEARS + 1, revoked_unix: None };
+        let record = ClientRecord {
+            name: name.into(),
+            permission,
+            fingerprint: fingerprint(token.as_bytes()),
+            issued_unix: now_unix(),
+            expires_year: year + CLIENT_YEARS + 1,
+            revoked_unix: None,
+        };
         registry.clients.push(record.clone());
         self.save(&registry)?;
         Ok((record, token))
@@ -319,7 +377,11 @@ impl Authority {
         let fp = fingerprint(token.as_bytes());
         let registry = self.registry().map_err(|e| tracing::warn!("reading the client registry: {e}")).ok()?;
         let year = this_year();
-        registry.clients.into_iter().find(|c| c.fingerprint == fp && c.active() && c.expires_year >= year).map(|c| Peer { name: c.name, permission: c.permission })
+        registry
+            .clients
+            .into_iter()
+            .find(|c| c.fingerprint == fp && c.active() && c.expires_year >= year)
+            .map(|c| Peer { name: c.name, permission: c.permission })
     }
 
     fn registry(&self) -> StreamResult<Registry> {
@@ -368,8 +430,17 @@ fn common_name(name: &str) -> DistinguishedName {
 
 /// Letters, digits, `.`, `_`, `-`; 1 to [`MAX_NAME_CHARS`] characters (names become file names).
 pub(crate) fn check_name(name: &str) -> StreamResult<()> {
-    let ok = !name.is_empty() && name.len() <= MAX_NAME_CHARS && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) && !name.starts_with('.');
-    if ok { Ok(()) } else { Err(StreamError::Tls(format!("client name {name:?}: use 1–{MAX_NAME_CHARS} letters, digits, '.', '_' or '-', not starting with '.'"))) }
+    let ok = !name.is_empty()
+        && name.len() <= MAX_NAME_CHARS
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && !name.starts_with('.');
+    if ok {
+        Ok(())
+    } else {
+        Err(StreamError::Tls(format!(
+            "client name {name:?}: use 1–{MAX_NAME_CHARS} letters, digits, '.', '_' or '-', not starting with '.'"
+        )))
+    }
 }
 
 /// SHA-256 of `der`, lowercase hex.
@@ -441,7 +512,10 @@ mod tests {
         let alice = auth.enroll("alice", Permission::Control).unwrap();
         let id = ClientIdentity::from_pem(alice.pem.as_bytes()).unwrap();
         assert_eq!(id.authorities, vec![auth.ca_certificate().to_vec()]);
-        assert_eq!(auth.authorize(&id.certificate), Some(Peer { name: "alice".into(), permission: Permission::Control }));
+        assert_eq!(
+            auth.authorize(&id.certificate),
+            Some(Peer { name: "alice".into(), permission: Permission::Control })
+        );
         assert!(auth.enroll("alice", Permission::Read).is_err(), "an active name is not issued twice");
 
         // The same authority after a restart: same CA, same clients

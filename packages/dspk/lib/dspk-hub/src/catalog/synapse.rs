@@ -24,6 +24,10 @@ mod tests {
         }
         let ks = catalog.get(KILOSORT4_WTEMP).unwrap();
         assert_eq!(ks.file_name, "wTEMP.npz");
-        assert!(ks.credit.citation().starts_with("Pachitariu … Stringer (2024). Spike sorting with Kilosort4."), "{}", ks.credit.citation());
+        assert!(
+            ks.credit.citation().starts_with("Pachitariu … Stringer (2024). Spike sorting with Kilosort4."),
+            "{}",
+            ks.credit.citation()
+        );
     }
 }

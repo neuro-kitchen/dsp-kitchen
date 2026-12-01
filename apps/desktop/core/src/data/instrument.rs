@@ -63,7 +63,11 @@ impl LiveColumns {
         }
         self.samples_per_column = frame.samples as f64 / width as f64;
         for col in 0..width {
-            self.columns.push_back((0..channels).map(|row| (columns.min_max[2 * (row * width + col)], columns.min_max[2 * (row * width + col) + 1])).collect());
+            self.columns.push_back(
+                (0..channels)
+                    .map(|row| (columns.min_max[2 * (row * width + col)], columns.min_max[2 * (row * width + col) + 1]))
+                    .collect(),
+            );
         }
         while self.columns.len() > LIVE_COLUMNS_KEPT {
             self.columns.pop_front();
@@ -84,11 +88,18 @@ pub struct Instrument {
 }
 
 /// Connects to `profile`'s device and follows its events into `status`.
-fn connect_client(profile: &ServerProfile, status: Option<&Arc<Mutex<wire::DeviceStatus>>>, on_change: &OnChange) -> anyhow::Result<(Arc<DeviceClient>, Arc<Mutex<wire::DeviceStatus>>)> {
-    let identity = ClientIdentity::from_file(&profile.identity).with_context(|| format!("reading {}", profile.identity.display()))?;
+fn connect_client(
+    profile: &ServerProfile,
+    status: Option<&Arc<Mutex<wire::DeviceStatus>>>,
+    on_change: &OnChange,
+) -> anyhow::Result<(Arc<DeviceClient>, Arc<Mutex<wire::DeviceStatus>>)> {
+    let identity = ClientIdentity::from_file(&profile.identity)
+        .with_context(|| format!("reading {}", profile.identity.display()))?;
     let config = live_client_config(&ServerTrust::from_identity(&identity), Some(&identity))?;
     let addr: SocketAddr = profile.address.parse()?;
-    let client = runtime().block_on(DeviceClient::connect(addr, &profile.server_name, config)).with_context(|| format!("connecting to device {} ({})", profile.name, profile.address))?;
+    let client = runtime()
+        .block_on(DeviceClient::connect(addr, &profile.server_name, config))
+        .with_context(|| format!("connecting to device {} ({})", profile.name, profile.address))?;
     let client = Arc::new(client);
     let first = client.welcome().device.as_ref().and_then(|d| d.status.clone()).unwrap_or_default();
     let status = match status {
@@ -209,8 +220,20 @@ impl Instrument {
 
     /// A live view of `tap` for plot `plot_key` at `columns_per_second`: its newest columns,
     /// filled in the background (the UI is told through `on_change`).
-    pub fn live_view(&self, tap: &str, plot_key: u64, channels: &[u32], columns_per_second: f64) -> anyhow::Result<Arc<Mutex<LiveColumns>>> {
-        let request = wire::SubscribeView { tap: tap.into(), plot_key, channels: channels.to_vec(), columns_per_second, processing: None };
+    pub fn live_view(
+        &self,
+        tap: &str,
+        plot_key: u64,
+        channels: &[u32],
+        columns_per_second: f64,
+    ) -> anyhow::Result<Arc<Mutex<LiveColumns>>> {
+        let request = wire::SubscribeView {
+            tap: tap.into(),
+            plot_key,
+            channels: channels.to_vec(),
+            columns_per_second,
+            processing: None,
+        };
         let mut rx = self.block_on(self.client().subscribe_view(request))?;
         let rows = if channels.is_empty() { rx.info().channels.len() } else { channels.len() };
         let columns = Arc::new(Mutex::new(LiveColumns::default()));
@@ -291,7 +314,10 @@ impl dspk_view::SignalBackend for LiveTapSignal {
         let size = self.info.format.bytes();
         for (row, &ch) in channels.iter().enumerate() {
             let c = &self.info.channels[ch];
-            let bytes = frame.data.get(row * n * size..(row + 1) * n * size).ok_or_else(|| dspk_core::DspError::Io("a short read from the device".into()))?;
+            let bytes = frame
+                .data
+                .get(row * n * size..(row + 1) * n * size)
+                .ok_or_else(|| dspk_core::DspError::Io("a short read from the device".into()))?;
             self.info.format.decode(bytes, &mut out[row * n..(row + 1) * n], c.gain, c.offset);
         }
         Ok(())

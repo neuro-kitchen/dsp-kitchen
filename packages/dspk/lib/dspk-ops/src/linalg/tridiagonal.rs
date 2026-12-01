@@ -242,7 +242,8 @@ mod tests {
             ((state >> 11) as f64 / (1u64 << 53) as f64) - 0.5
         };
         let x: Vec<f64> = (0..n * 5).map(|_| rnd()).collect();
-        let gram: Vec<f64> = (0..n * n).map(|e| (0..5).map(|k| x[(e / n) * 5 + k] * x[(e % n) * 5 + k]).sum()).collect();
+        let gram: Vec<f64> =
+            (0..n * n).map(|e| (0..5).map(|k| x[(e / n) * 5 + k] * x[(e % n) * 5 + k]).sum()).collect();
         check(&gram, n);
         let m: Vec<f64> = (0..n * n).map(|_| rnd()).collect();
         let sym: Vec<f64> = (0..n * n).map(|e| m[e] + m[(e % n) * n + e / n]).collect();

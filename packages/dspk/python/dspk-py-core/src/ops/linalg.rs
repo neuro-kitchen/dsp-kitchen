@@ -17,7 +17,9 @@ use crate::runtime;
 fn fit_input(data: &DeviceInput, n_components: usize) -> PyResult<(Vec<f32>, usize, usize)> {
     let (channels, samples) = data.dim();
     if channels == 0 || samples < 2 {
-        return Err(PyValueError::new_err(format!("need at least one channel and two samples, got {channels} × {samples}")));
+        return Err(PyValueError::new_err(format!(
+            "need at least one channel and two samples, got {channels} × {samples}"
+        )));
     }
     if n_components == 0 || n_components > channels {
         return Err(PyValueError::new_err(format!("n_components must be in 1..={channels}, got {n_components}")));
@@ -26,7 +28,9 @@ fn fit_input(data: &DeviceInput, n_components: usize) -> PyResult<(Vec<f32>, usi
 }
 
 fn rows<'py>(py: Python<'py>, values: &[f32], cols: usize) -> Bound<'py, PyArray2<f32>> {
-    numpy::ndarray::Array2::from_shape_vec((values.len() / cols, cols), values.to_vec()).expect("rows × cols").into_pyarray(py)
+    numpy::ndarray::Array2::from_shape_vec((values.len() / cols, cols), values.to_vec())
+        .expect("rows × cols")
+        .into_pyarray(py)
 }
 
 /// Principal component analysis of `(channels, samples)` data: channels are the features.
@@ -46,7 +50,10 @@ impl Pca {
         let (values, channels, samples) = fit_input(&data, n_components)?;
         let target = runtime::target(runtime)?;
         let model = py
-            .detach(move || runtime::open_client(target).map(|client| PcaModel::fit::<f32>(&client, &values, channels, samples, n_components)))
+            .detach(move || {
+                runtime::open_client(target)
+                    .map(|client| PcaModel::fit::<f32>(&client, &values, channels, samples, n_components))
+            })
             .map_err(PyRuntimeError::new_err)?;
         Ok(Self { model })
     }
@@ -74,13 +81,24 @@ impl Pca {
 
     /// Projects `data` `(channels, samples)` onto the components: `(n_components, samples)`.
     #[pyo3(signature = (data, *, runtime))]
-    fn transform<'py>(&self, py: Python<'py>, data: DeviceInput, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        data: DeviceInput,
+        runtime: Option<&str>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         check_channels(&data, self.model.num_channels)?;
         let (model, samples) = (self.model.clone(), data.dim().1);
-        device::run_shaped(py, data, runtime, (model.num_components, samples), move |client, input, output, channels, samples| {
-            model.project_gpu::<f32>(client, input, output, channels, samples);
-            Ok(())
-        })
+        device::run_shaped(
+            py,
+            data,
+            runtime,
+            (model.num_components, samples),
+            move |client, input, output, channels, samples| {
+                model.project_gpu::<f32>(client, input, output, channels, samples);
+                Ok(())
+            },
+        )
     }
 }
 
@@ -102,7 +120,10 @@ impl Ppca {
         let (values, channels, samples) = fit_input(&data, n_components)?;
         let target = runtime::target(runtime)?;
         let model = py
-            .detach(move || runtime::open_client(target).map(|client| PpcaModel::fit::<f32>(&client, &values, channels, samples, n_components)))
+            .detach(move || {
+                runtime::open_client(target)
+                    .map(|client| PpcaModel::fit::<f32>(&client, &values, channels, samples, n_components))
+            })
             .map_err(PyRuntimeError::new_err)?;
         Ok(Self { model })
     }
@@ -126,13 +147,24 @@ impl Ppca {
 
     /// Posterior mean `E[z | x]` of `data` `(channels, samples)`: `(n_components, samples)`.
     #[pyo3(signature = (data, *, runtime))]
-    fn transform<'py>(&self, py: Python<'py>, data: DeviceInput, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        data: DeviceInput,
+        runtime: Option<&str>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         check_channels(&data, self.model.num_channels)?;
         let (model, samples) = (self.model.clone(), data.dim().1);
-        device::run_shaped(py, data, runtime, (model.num_components, samples), move |client, input, output, channels, samples| {
-            model.project_gpu::<f32>(client, input, output, channels, samples);
-            Ok(())
-        })
+        device::run_shaped(
+            py,
+            data,
+            runtime,
+            (model.num_components, samples),
+            move |client, input, output, channels, samples| {
+                model.project_gpu::<f32>(client, input, output, channels, samples);
+                Ok(())
+            },
+        )
     }
 }
 

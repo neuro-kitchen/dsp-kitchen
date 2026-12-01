@@ -26,15 +26,15 @@
 //! Early development (0.0.x): APIs change between releases.
 
 pub use dspk_core as core;
+#[cfg(feature = "device")]
+pub use dspk_device as device;
+#[cfg(feature = "hub")]
+pub use dspk_hub as hub;
 pub use dspk_io as io;
 pub use dspk_ops as ops;
 #[cfg(feature = "stream")]
 pub use dspk_stream as stream;
-#[cfg(feature = "view")]
-pub use dspk_view as view;
 #[cfg(feature = "synapse")]
 pub use dspk_synapse as synapse;
-#[cfg(feature = "hub")]
-pub use dspk_hub as hub;
-#[cfg(feature = "device")]
-pub use dspk_device as device;
+#[cfg(feature = "view")]
+pub use dspk_view as view;

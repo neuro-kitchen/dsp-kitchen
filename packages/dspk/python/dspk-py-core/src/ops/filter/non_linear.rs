@@ -3,7 +3,7 @@
 use crate::ops::device::DeviceInput;
 use dspk_ops::filter::non_linear::{MAX_MEDIAN_WIDTH, MEDIAN_DEFAULT_EDGE, TEAGER_KAISER_DEFAULT_EDGE};
 use dspk_ops::filter::{execute_median, execute_teager_kaiser};
-use numpy::{PyArray2};
+use numpy::PyArray2;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
@@ -16,9 +16,17 @@ use crate::ops::device;
 #[gen_stub_pyfunction(module = "dspk._native.ops.filter")]
 #[pyfunction]
 #[pyo3(signature = (data, width, *, edge, runtime))]
-pub fn median<'py>(py: Python<'py>, data: DeviceInput, width: usize, edge: &str, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+pub fn median<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    width: usize,
+    edge: &str,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
     if width.is_multiple_of(2) || width > MAX_MEDIAN_WIDTH {
-        return Err(PyValueError::new_err(format!("median width must be odd and at most {MAX_MEDIAN_WIDTH}, got {width}")));
+        return Err(PyValueError::new_err(format!(
+            "median width must be odd and at most {MAX_MEDIAN_WIDTH}, got {width}"
+        )));
     }
     let edge = self::edge(edge)?;
     device::run(py, data, runtime, move |client, input, output, channels, samples| {
@@ -32,7 +40,12 @@ pub fn median<'py>(py: Python<'py>, data: DeviceInput, width: usize, edge: &str,
 #[gen_stub_pyfunction(module = "dspk._native.ops.filter")]
 #[pyfunction]
 #[pyo3(signature = (data, *, edge, runtime))]
-pub fn teager_kaiser<'py>(py: Python<'py>, data: DeviceInput, edge: &str, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+pub fn teager_kaiser<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    edge: &str,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let edge = self::edge(edge)?;
     device::run(py, data, runtime, move |client, input, output, channels, samples| {
         execute_teager_kaiser::<f32>(client, input, output, channels, samples, edge);
@@ -40,8 +53,18 @@ pub fn teager_kaiser<'py>(py: Python<'py>, data: DeviceInput, edge: &str, runtim
     })
 }
 
-pyo3_stub_gen::module_variable!("dspk._native.ops.filter", "MEDIAN_DEFAULT_EDGE", String, edge_name(MEDIAN_DEFAULT_EDGE).to_string());
-pyo3_stub_gen::module_variable!("dspk._native.ops.filter", "TEAGER_KAISER_DEFAULT_EDGE", String, edge_name(TEAGER_KAISER_DEFAULT_EDGE).to_string());
+pyo3_stub_gen::module_variable!(
+    "dspk._native.ops.filter",
+    "MEDIAN_DEFAULT_EDGE",
+    String,
+    edge_name(MEDIAN_DEFAULT_EDGE).to_string()
+);
+pyo3_stub_gen::module_variable!(
+    "dspk._native.ops.filter",
+    "TEAGER_KAISER_DEFAULT_EDGE",
+    String,
+    edge_name(TEAGER_KAISER_DEFAULT_EDGE).to_string()
+);
 pyo3_stub_gen::module_variable!("dspk._native.ops.filter", "MAX_MEDIAN_WIDTH", usize, MAX_MEDIAN_WIDTH);
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

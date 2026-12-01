@@ -8,7 +8,7 @@ use std::path::Path;
 
 use dspk_core::{DspError, DspResult};
 
-use super::{read_npy_bytes, NpyArray, NpyElement};
+use super::{NpyArray, NpyElement, read_npy_bytes};
 
 /// Signatures of the zip records used here.
 const EOCD_SIGNATURE: u32 = 0x0605_4b50;

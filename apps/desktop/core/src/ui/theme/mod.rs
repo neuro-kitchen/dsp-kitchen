@@ -8,7 +8,8 @@ pub mod palette;
 
 use gpui_kit::{App, Window};
 pub use kitchen_ui::theme::{
-    contrast, is_dark, rgb_hsla, sp, system_dark, Look, Rgb, FONT_RANGE, FONT_SIZE, LG, MD, PANE_GAP, PANE_PADDING, RADIUS, RADIUS_LG, RADIUS_SM, SM, TARGET_MIN, XL, XS, XXL,
+    FONT_RANGE, FONT_SIZE, LG, Look, MD, PANE_GAP, PANE_PADDING, RADIUS, RADIUS_LG, RADIUS_SM, Rgb, SM, TARGET_MIN, XL,
+    XS, XXL, contrast, is_dark, rgb_hsla, sp, system_dark,
 };
 
 /// Height of the status bar (px).

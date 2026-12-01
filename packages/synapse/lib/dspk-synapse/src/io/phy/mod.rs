@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 
 use dspk_core::{DspError, DspResult, SampleFormat};
 
-use dspk_io::container::npy::{read_npy, write_npy, NpyArray, NpyElement};
 use crate::io::templates::DenseTemplates;
+use dspk_io::container::npy::{NpyArray, NpyElement, read_npy, write_npy};
 
 /// Cluster (and template) ids as phy stores them.
 pub type ClusterId = u32;
@@ -121,7 +121,8 @@ pub struct ClusterTables {
 impl ClusterTables {
     /// Reads every table present in `dir`.
     pub fn read(dir: &Path) -> Self {
-        let number = |m: BTreeMap<ClusterId, String>| m.into_iter().filter_map(|(k, v)| Some((k, v.parse().ok()?))).collect();
+        let number =
+            |m: BTreeMap<ClusterId, String>| m.into_iter().filter_map(|(k, v)| Some((k, v.parse().ok()?))).collect();
         let (info, info_columns) = read_table(&dir.join("cluster_info.tsv"));
         Self {
             group: read_two_columns(&dir.join("cluster_group.tsv")),
@@ -135,7 +136,8 @@ impl ClusterTables {
 
     /// Writes every non-empty table into `dir`.
     pub fn write(&self, dir: &Path) -> DspResult<()> {
-        let text = |m: &BTreeMap<ClusterId, f32>| m.iter().map(|(&k, v)| (k, v.to_string())).collect::<BTreeMap<_, _>>();
+        let text =
+            |m: &BTreeMap<ClusterId, f32>| m.iter().map(|(&k, v)| (k, v.to_string())).collect::<BTreeMap<_, _>>();
         let two: [(&str, &str, BTreeMap<ClusterId, String>); 4] = [
             ("cluster_group.tsv", "group", self.group.clone()),
             ("cluster_KSLabel.tsv", "KSLabel", self.ks_label.clone()),
@@ -188,7 +190,12 @@ fn read_table(path: &Path) -> (BTreeMap<ClusterId, BTreeMap<String, String>>, Ve
         .filter_map(|line| {
             let cells: Vec<&str> = line.split('\t').collect();
             let id = cells.get(id_col)?.trim().parse().ok()?;
-            let row = columns.iter().zip(&cells).filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_string())).collect();
+            let row = columns
+                .iter()
+                .zip(&cells)
+                .filter(|(_, v)| !v.trim().is_empty())
+                .map(|(k, v)| (k.clone(), v.trim().to_string()))
+                .collect();
             Some((id, row))
         })
         .collect();
@@ -202,10 +209,17 @@ fn write_table(path: &Path, columns: &[String], rows: &BTreeMap<ClusterId, BTree
     let mut f = BufWriter::new(File::create(path).map_err(&io)?);
     writeln!(f, "{}", columns.join("\t")).map_err(&io)?;
     for (id, row) in rows {
-        let cells: Vec<String> = columns
-            .iter()
-            .map(|c| if c == "cluster_id" || c == "id" { id.to_string() } else { row.get(c).cloned().unwrap_or_default() })
-            .collect();
+        let cells: Vec<String> =
+            columns
+                .iter()
+                .map(|c| {
+                    if c == "cluster_id" || c == "id" {
+                        id.to_string()
+                    } else {
+                        row.get(c).cloned().unwrap_or_default()
+                    }
+                })
+                .collect();
         writeln!(f, "{}", cells.join("\t")).map_err(&io)?;
     }
     f.flush().map_err(&io)
@@ -269,23 +283,55 @@ impl PhyFolder {
     pub fn read(dir: &Path) -> DspResult<Self> {
         let need = |name: &str| {
             let p = dir.join(name);
-            if p.exists() { Ok(p) } else { Err(DspError::UnsupportedFormat(format!("{} has no {name}: not a phy / Kilosort folder", dir.display()))) }
+            if p.exists() {
+                Ok(p)
+            } else {
+                Err(DspError::UnsupportedFormat(format!(
+                    "{} has no {name}: not a phy / Kilosort folder",
+                    dir.display()
+                )))
+            }
         };
         let spike_times = read_npy::<u64>(&need("spike_times.npy")?)?.data;
         let clusters = read_npy::<i64>(&need("spike_clusters.npy")?)?.data;
         if let Some(bad) = clusters.iter().find(|&&c| c < 0) {
-            return Err(DspError::UnsupportedFormat(format!("{}: negative cluster id {bad} in spike_clusters.npy", dir.display())));
+            return Err(DspError::UnsupportedFormat(format!(
+                "{}: negative cluster id {bad} in spike_clusters.npy",
+                dir.display()
+            )));
         }
         let n = spike_times.len().min(clusters.len());
         let spike_clusters: Vec<ClusterId> = clusters[..n].iter().map(|&c| c as ClusterId).collect();
         let spike_times = spike_times[..n].to_vec();
-        let per_spike = |v: Option<Vec<ClusterId>>| v.filter(|v| v.len() >= n).map(|mut v| { v.truncate(n); v });
-        let spike_templates = per_spike(optional::<ClusterId>(dir, "spike_templates.npy").map(|a| a.data)).unwrap_or_else(|| spike_clusters.clone());
-        let amplitudes = optional::<f32>(dir, "amplitudes.npy").map(|a| a.data).filter(|a| a.len() >= n).map(|mut a| { a.truncate(n); a }).unwrap_or_default();
-        let spike_positions = optional::<f32>(dir, "spike_positions.npy").as_ref().and_then(xy_rows).filter(|p| p.len() >= n).map(|mut p| { p.truncate(n); p }).unwrap_or_default();
+        let per_spike = |v: Option<Vec<ClusterId>>| {
+            v.filter(|v| v.len() >= n).map(|mut v| {
+                v.truncate(n);
+                v
+            })
+        };
+        let spike_templates = per_spike(optional::<ClusterId>(dir, "spike_templates.npy").map(|a| a.data))
+            .unwrap_or_else(|| spike_clusters.clone());
+        let amplitudes = optional::<f32>(dir, "amplitudes.npy")
+            .map(|a| a.data)
+            .filter(|a| a.len() >= n)
+            .map(|mut a| {
+                a.truncate(n);
+                a
+            })
+            .unwrap_or_default();
+        let spike_positions = optional::<f32>(dir, "spike_positions.npy")
+            .as_ref()
+            .and_then(xy_rows)
+            .filter(|p| p.len() >= n)
+            .map(|mut p| {
+                p.truncate(n);
+                p
+            })
+            .unwrap_or_default();
 
         let params = PhyParams::read(&dir.join("params.py"));
-        let channel_positions = optional::<f32>(dir, "channel_positions.npy").as_ref().and_then(xy_rows).unwrap_or_default();
+        let channel_positions =
+            optional::<f32>(dir, "channel_positions.npy").as_ref().and_then(xy_rows).unwrap_or_default();
         let channel_map = optional::<usize>(dir, "channel_map.npy").map(|a| a.data).unwrap_or_default();
         let channel_shanks = optional::<usize>(dir, "channel_shanks.npy").map(|a| a.data).unwrap_or_default();
         let channels = channel_positions.len().max(channel_map.len());
@@ -295,11 +341,17 @@ impl PhyFolder {
             // Sparse templates (Kilosort 1–3): `templates_ind.npy` names each stored column's channel
             let ind = optional::<usize>(dir, "templates_ind.npy").filter(|i| i.shape == [count, stored]);
             match ind {
-                Some(ind) if stored < channels => DenseTemplates::from_sparse(&a.data, count, samples, stored, &ind.data, channels),
+                Some(ind) if stored < channels => {
+                    DenseTemplates::from_sparse(&a.data, count, samples, stored, &ind.data, channels)
+                }
                 _ => DenseTemplates { data: a.data, count, samples, channels: stored },
             }
         });
-        let same_shape = |name: &str| optional::<f32>(dir, name).filter(|a| templates.as_ref().is_some_and(|t| a.data.len() == t.data.len())).map(|a| a.data);
+        let same_shape = |name: &str| {
+            optional::<f32>(dir, name)
+                .filter(|a| templates.as_ref().is_some_and(|t| a.data.len() == t.data.len()))
+                .map(|a| a.data)
+        };
         let (templates_std, templates_se) = (same_shape("templates_std.npy"), same_shape("templates_se.npy"));
         let similar_templates = optional::<f32>(dir, "similar_templates.npy")
             .filter(|a| templates.as_ref().is_some_and(|t| a.shape == [t.count, t.count]))
@@ -481,7 +533,12 @@ mod tests {
         write_npy(&dir.join("spike_clusters.npy"), &[0i32, 1, 0, 1, 1], &[5]).unwrap();
         write_npy(&dir.join("spike_templates.npy"), &[0u32, 1, 0, 1, 1], &[5]).unwrap();
         write_npy(&dir.join("amplitudes.npy"), &[1.0f64, 2.0, 1.5, 2.5, 3.0], &[5]).unwrap();
-        write_npy(&dir.join("spike_positions.npy"), &[0.0f32, 10.0, 0.0, 30.0, 0.0, 10.0, 0.0, 30.0, 0.0, 30.0], &[5, 2]).unwrap();
+        write_npy(
+            &dir.join("spike_positions.npy"),
+            &[0.0f32, 10.0, 0.0, 30.0, 0.0, 10.0, 0.0, 30.0, 0.0, 30.0],
+            &[5, 2],
+        )
+        .unwrap();
         write_npy(&dir.join("channel_positions.npy"), &[0.0f64, 0.0, 0.0, 20.0, 0.0, 40.0], &[3, 2]).unwrap();
         write_npy(&dir.join("channel_map.npy"), &[0i64, 1, 2], &[3]).unwrap();
         // Template 0 peaks on channel 2, template 1 on channel 0; [template, sample, channel] 2 × 4 × 3
@@ -544,7 +601,8 @@ mod tests {
         write_kilosort4_like(&dir);
         let groups = BTreeMap::from([(0, "good".to_string()), (2, "noise".to_string())]);
         let columns = vec!["cluster_id".to_string(), "group".to_string()];
-        let rows = BTreeMap::from([(0, BTreeMap::from([("group".to_string(), "good".to_string())])), (2, BTreeMap::new())]);
+        let rows =
+            BTreeMap::from([(0, BTreeMap::from([("group".to_string(), "good".to_string())])), (2, BTreeMap::new())]);
         PhyFolder::write_curation(&dir, &[0, 2, 0, 2, 2], &groups, &columns, &rows).unwrap();
         let s = PhyFolder::read(&dir).unwrap();
         assert_eq!(s.spike_clusters, vec![0, 2, 0, 2, 2]);
@@ -556,7 +614,10 @@ mod tests {
         PhyFolder::write_curation(&dir, &[1, 1, 1, 1, 1], &groups, &columns, &rows).unwrap();
         let original = read_npy::<i32>(&dir.join("spike_clusters.npy.bak")).unwrap().data;
         assert_eq!(original, vec![0, 1, 0, 1, 1]);
-        assert!(dir.join("amplitudes.npy").exists() && !dir.join("amplitudes.npy.bak").exists(), "other files untouched");
+        assert!(
+            dir.join("amplitudes.npy").exists() && !dir.join("amplitudes.npy.bak").exists(),
+            "other files untouched"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -574,7 +635,15 @@ mod tests {
         let Some(dir) = std::env::var_os("DSP_KS4_FOLDER") else { return };
         let s = PhyFolder::read(Path::new(&dir)).unwrap();
         let t = s.templates.as_ref().unwrap();
-        println!("{} spikes, {} templates × {} samples × {} channels, {} clusters, recording {:?}", s.spike_times.len(), t.count, t.samples, t.channels, s.tables.ks_label.len(), s.recording_path());
+        println!(
+            "{} spikes, {} templates × {} samples × {} channels, {} clusters, recording {:?}",
+            s.spike_times.len(),
+            t.count,
+            t.samples,
+            t.channels,
+            s.tables.ks_label.len(),
+            s.recording_path()
+        );
         assert_eq!(s.spike_times.len(), s.spike_clusters.len());
     }
 }

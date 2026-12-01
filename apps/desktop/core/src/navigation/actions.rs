@@ -4,7 +4,7 @@
 //! Plot keys (pan, zoom, scroll, gain, play) work while a time view has focus (a click on it), so
 //! typing in a text field never moves the recording.
 
-use gpui_kit::{actions, App, KeyBinding};
+use gpui_kit::{App, KeyBinding, actions};
 
 /// Key context of a focused time view.
 pub const PLOT: &str = "TimePlot";
@@ -79,7 +79,8 @@ fn plot_action(name: &str) -> Box<dyn gpui_kit::Action> {
 /// Binds the time views' keys: the defaults, or what `keybindings.toml` says in `[plot]`.
 pub fn bind_keys(cx: &mut App) {
     let context = gpui_kit::KeyBindingContextPredicate::parse(PLOT).ok().map(std::rc::Rc::new);
-    let load = |key: &str, name: &str, cx: &App| KeyBinding::load(key, plot_action(name), context.clone(), false, None, cx);
+    let load =
+        |key: &str, name: &str, cx: &App| KeyBinding::load(key, plot_action(name), context.clone(), false, None, cx);
     let resolved = crate::data::settings::resolve("plot", PLOT_KEYS, |key| load(key, "play_pause", cx).is_ok());
     let mut bindings = Vec::new();
     for (name, keys) in &resolved {

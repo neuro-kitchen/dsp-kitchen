@@ -13,14 +13,14 @@ use web_time::Instant;
 use gpui_kit::{App, Context, Entity, EventEmitter, RenderImage, Subscription, Task};
 
 use crate::data::recording::SourceSet;
-use crate::data::work_pool::JobKey;
-use crate::screens::explore::trace::hover::{HoverReply, HoverRequest};
-use crate::screens::explore::trace::renderer::{render_on_worker, TimeViewKind};
-use crate::screens::explore::trace::view::{HoverTarget, TimeView, ViewId};
-use crate::navigation::route::Workspace;
 use crate::data::store::{AppEvent, Store};
+use crate::data::work_pool::JobKey;
+use crate::navigation::route::Workspace;
+use crate::screens::explore::trace::hover::{HoverReply, HoverRequest};
+use crate::screens::explore::trace::renderer::{TimeViewKind, render_on_worker};
+use crate::screens::explore::trace::view::{HoverTarget, TimeView, ViewId};
 
-use crate::data::services::{Services, RENDER_SLOT};
+use crate::data::services::{RENDER_SLOT, Services};
 
 /// The frame on screen and what it shows.
 #[derive(Clone)]
@@ -152,7 +152,11 @@ impl TraceVm {
     /// the channels shown or the chain changed (in the background; the ticks follow).
     fn update_live(&mut self, signal: &Arc<dyn dspk_view::SignalBackend>, window: (f64, f64), cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let node = if self.view.kind == TimeViewKind::Traces { self.shown_view(store).and_then(|v| crate::data::live::crossings_of(v).map(|n| (v.clone(), n.clone()))) } else { None };
+        let node = if self.view.kind == TimeViewKind::Traces {
+            self.shown_view(store).and_then(|v| crate::data::live::crossings_of(v).map(|n| (v.clone(), n.clone())))
+        } else {
+            None
+        };
         let Some((doc, node)) = node else {
             if self.live.is_some() || self.live_note.is_some() {
                 (self.live, self.live_note) = (None, None);
@@ -169,7 +173,9 @@ impl TraceVm {
         }
         self.live_pending = Some(key.clone());
         let signal = signal.clone();
-        let task = gpui_kit::AppContext::background_spawn(cx, async move { crate::data::live::detect(&signal, &channels, samples, &node) });
+        let task = gpui_kit::AppContext::background_spawn(cx, async move {
+            crate::data::live::detect(&signal, &channels, samples, &node)
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |vm, cx| {
@@ -327,10 +333,16 @@ impl TraceVm {
         let window = req.window_start_sec..req.window_start_sec + req.window_sec;
         match req.mode {
             TimeViewKind::Traces if self.view.spikes => {
-                req.overlay = shown.and_then(|v| crate::plugin::plugins().iter().find_map(|p| p.trace_overlay(store, v, window.clone(), cx))).map(Arc::new);
+                req.overlay = shown
+                    .and_then(|v| {
+                        crate::plugin::plugins().iter().find_map(|p| p.trace_overlay(store, v, window.clone(), cx))
+                    })
+                    .map(Arc::new);
             }
             TimeViewKind::Raster => {
-                req.raster = shown.and_then(|v| crate::plugin::plugins().iter().find_map(|p| p.raster(store, v, window.clone(), cx))).map(Arc::new);
+                req.raster = shown
+                    .and_then(|v| crate::plugin::plugins().iter().find_map(|p| p.raster(store, v, window.clone(), cx)))
+                    .map(Arc::new);
             }
             _ => {}
         }
@@ -347,7 +359,8 @@ impl TraceVm {
             // Converted here, on the work thread: the UI thread only shows it
             let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
             let shown = Shown { image, start, window };
-            let _ = tx.try_send(Delivered { shown, scale: Some(scale), complete, elapsed: t0.elapsed(), samples_per_px });
+            let _ =
+                tx.try_send(Delivered { shown, scale: Some(scale), complete, elapsed: t0.elapsed(), samples_per_px });
         });
         cx.global::<Services>().pool.request(JobKey::new(self.view.id, RENDER_SLOT), work);
         if let Some(signal) = live_signal {
@@ -444,7 +457,11 @@ impl TraceVm {
         }
     }
 
-    pub fn set_color_by(&mut self, color_by: crate::screens::explore::trace::renderer::ColorBy, cx: &mut Context<Self>) {
+    pub fn set_color_by(
+        &mut self,
+        color_by: crate::screens::explore::trace::renderer::ColorBy,
+        cx: &mut Context<Self>,
+    ) {
         if self.view.color_by != color_by {
             self.view.color_by = color_by;
             cx.emit(TraceEvent::Changed);
@@ -683,7 +700,15 @@ impl TraceVm {
                 cx.notify();
             }
             HoverTarget::Sample { channel, sample, prefix, unit } => {
-                let req = HoverRequest { seq: self.view.hover_seq, dataset, channel, sample, prefix, unit, reply: self.hover_reply.clone() };
+                let req = HoverRequest {
+                    seq: self.view.hover_seq,
+                    dataset,
+                    channel,
+                    sample,
+                    prefix,
+                    unit,
+                    reply: self.hover_reply.clone(),
+                };
                 cx.global::<Services>().hover.request(req);
             }
         }

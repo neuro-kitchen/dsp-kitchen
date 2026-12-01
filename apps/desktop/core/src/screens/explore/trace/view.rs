@@ -3,16 +3,16 @@
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use dspk_view::SignalBackend;
+use serde::{Deserialize, Serialize};
 
+use crate::data::recording::{Dataset, SpikeEventStore};
 use crate::ui::plot::canvas::Pixel;
 use crate::ui::plot::ticks::{nice_step, ticks};
-use crate::data::recording::{Dataset, SpikeEventStore};
 
 use dspk_core::SignalUnit;
 
-use super::renderer::{nominal_amplitude, px_per_unit, scale_bar_value, ColorBy, RenderRequest, TimeViewKind};
+use super::renderer::{ColorBy, RenderRequest, TimeViewKind, nominal_amplitude, px_per_unit, scale_bar_value};
 use crate::ui::theme::palette::Palette;
 use dspk_session::timeline::TimelineState;
 
@@ -36,7 +36,6 @@ pub struct LaneLabel {
     /// Vertical center as a fraction of the plot height.
     pub y_frac: f32,
 }
-
 
 /// See [`TimeView::hover_target`].
 #[derive(Debug, Clone, PartialEq)]
@@ -248,11 +247,7 @@ impl TimeView {
             TimeViewKind::Traces => {
                 let start = self.scroll.min(self.max_scroll());
                 let shown = self.drawn_channels().len();
-                if n == 0 {
-                    "No channels".into()
-                } else {
-                    format!("{}–{} of {n}", start + 1, start + shown)
-                }
+                if n == 0 { "No channels".into() } else { format!("{}–{} of {n}", start + 1, start + shown) }
             }
         }
     }
@@ -295,10 +290,8 @@ impl TimeView {
     /// Replaces the selection (duplicates and out-of-range channels removed, order kept).
     pub fn set_selection(&mut self, channels: impl IntoIterator<Item = usize>, total: usize) {
         let mut seen = vec![false; total];
-        self.selection = channels
-            .into_iter()
-            .filter(|&c| c < total && !std::mem::replace(&mut seen[c], true))
-            .collect();
+        self.selection =
+            channels.into_iter().filter(|&c| c < total && !std::mem::replace(&mut seen[c], true)).collect();
         self.scroll = self.scroll.min(self.max_scroll());
         self.needs_render = true;
     }
@@ -322,7 +315,13 @@ impl TimeView {
         if self.solo.is_some() {
             return false;
         }
-        let before = Solo { channel: ch, selection: std::mem::replace(&mut self.selection, vec![ch]), lanes: self.lanes, scroll: self.scroll, pinned_selection: self.pinned_selection };
+        let before = Solo {
+            channel: ch,
+            selection: std::mem::replace(&mut self.selection, vec![ch]),
+            lanes: self.lanes,
+            scroll: self.scroll,
+            pinned_selection: self.pinned_selection,
+        };
         self.solo = Some(Box::new(before));
         (self.lanes, self.scroll, self.pinned_selection) = (1, 0, true);
         self.needs_render = true;
@@ -356,7 +355,10 @@ impl TimeView {
         let logical_w = self.canvas_width as f32 / self.scale_factor.max(0.1);
         let target = (logical_w / 110.0).clamp(2.0, 12.0) as usize;
         let (values, decimals) = ticks(t0, t0 + win, target);
-        values.into_iter().map(|t| AxisTick { time_sec: t, frac: ((t - t0) / win) as f32, label: format!("{t:.decimals$} s") }).collect()
+        values
+            .into_iter()
+            .map(|t| AxisTick { time_sec: t, frac: ((t - t0) / win) as f32, label: format!("{t:.decimals$} s") })
+            .collect()
     }
 
     /// Channel labels for the left gutter (every lane for traces, sparse rows for heatmap).
@@ -441,7 +443,12 @@ impl TimeView {
         if rel < 0.0 || rel >= dataset.total_samples as f64 {
             return HoverTarget::Text(format!("Ch {ch}  ·  {t:.4} s  ·  no data"));
         }
-        HoverTarget::Sample { channel: ch, sample: rel as u64, prefix: format!("Ch {ch}  ·  {t:.4} s  ·  "), unit: self.unit.clone() }
+        HoverTarget::Sample {
+            channel: ch,
+            sample: rel as u64,
+            prefix: format!("Ch {ch}  ·  {t:.4} s  ·  "),
+            unit: self.unit.clone(),
+        }
     }
 
     pub fn render_request(

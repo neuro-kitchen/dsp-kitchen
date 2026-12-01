@@ -12,9 +12,8 @@ use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 use dspk_core::{DspError, DspResult};
 
-use super::fold::{finish, Columns};
-use super::kernels::{envelope_kernel, PAIR};
-
+use super::fold::{Columns, finish};
+use super::kernels::{PAIR, envelope_kernel};
 
 /// `[min, max]` per column of every channel of a `[channels, samples]` buffer on the device
 /// (channel-major; it holds recording samples `first..first + samples`), as
@@ -29,7 +28,9 @@ pub fn envelope_on_device<F: Float + CubeElement>(
     columns: Columns,
 ) -> DspResult<Vec<[f32; 2]>> {
     let last = first + samples as u64;
-    let Some(out) = envelope_launch::<F>(client, input, channels, samples, first, first..last, columns)? else { return Ok(Vec::new()) };
+    let Some(out) = envelope_launch::<F>(client, input, channels, samples, first, first..last, columns)? else {
+        return Ok(Vec::new());
+    };
     let mut env = envelope_pairs::<F>(&client.read_one_unchecked(out));
     finish(&mut env);
     Ok(env)
@@ -96,7 +97,11 @@ pub fn envelope_launch_mapped<F: Float + CubeElement>(
     // No map: one identity op bound but not applied (a binding may not be empty)
     let (map_codes, map_params, map_count) = match &map {
         Some(m) if m.count > 0 => (m.codes.clone(), m.params.clone(), m.count),
-        _ => (client.create_from_slice(u32::as_bytes(&[0u32])), client.create_from_slice(&vec![0u8; 2 * size_of::<F>()]), 0),
+        _ => (
+            client.create_from_slice(u32::as_bytes(&[0u32])),
+            client.create_from_slice(&vec![0u8; 2 * size_of::<F>()]),
+            0,
+        ),
     };
     let out = client.empty(rows * PAIR as usize * std::mem::size_of::<F>());
     let geom = LaunchGeometry::per_row(client, rows, longest);
@@ -123,13 +128,18 @@ pub fn envelope_launch_mapped<F: Float + CubeElement>(
 /// The `[min, max]` pairs of an [`envelope_launch`] output read back as bytes (before
 /// [`finish`]: columns no sample reached are still `[+∞, −∞]`, so parts merge).
 pub fn envelope_pairs<F: Float + CubeElement>(bytes: &[u8]) -> Vec<[f32; 2]> {
-    F::from_bytes(bytes).as_chunks::<{ PAIR as usize }>().0.iter().map(|p| [p[0].to_f32().unwrap_or(f32::NAN), p[1].to_f32().unwrap_or(f32::NAN)]).collect()
+    F::from_bytes(bytes)
+        .as_chunks::<{ PAIR as usize }>()
+        .0
+        .iter()
+        .map(|p| [p[0].to_f32().unwrap_or(f32::NAN), p[1].to_f32().unwrap_or(f32::NAN)])
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::envelope::fold::{fold_row, EMPTY};
+    use crate::envelope::fold::{EMPTY, fold_row};
     use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     fn host(row: &[f32], columns: Columns) -> Vec<[f32; 2]> {
@@ -163,7 +173,11 @@ mod tests {
                     let got = &env[c * columns.count()..(c + 1) * columns.count()];
                     for (x, (g, e)) in got.iter().zip(&expected).enumerate() {
                         let same = |a: f32, b: f32| a == b || (a.is_nan() && b.is_nan());
-                        assert!(same(g[0], e[0]) && same(g[1], e[1]), "{} channel {c} column {x}: {g:?} vs {e:?} ({columns:?})", client.name());
+                        assert!(
+                            same(g[0], e[0]) && same(g[1], e[1]),
+                            "{} channel {c} column {x}: {g:?} vs {e:?} ({columns:?})",
+                            client.name()
+                        );
                     }
                 }
             }
@@ -178,10 +192,13 @@ mod tests {
         fn run(self, client: Client) {
             let (samples, first) = (1_000usize, 500u64);
             // Halo values far outside the interior's range
-            let data: Vec<f32> = (0..samples).map(|i| if !(100..900).contains(&i) { 1e6 } else { (i % 17) as f32 }).collect();
+            let data: Vec<f32> =
+                (0..samples).map(|i| if !(100..900).contains(&i) { 1e6 } else { (i % 17) as f32 }).collect();
             let input = client.create_from_slice(f32::as_bytes(&data));
             let columns = Columns::Even { start: first, len: samples as u64, width: 10 };
-            let out = envelope_launch::<f32>(&client, &input, 1, samples, first, first + 100..first + 900, columns).unwrap().unwrap();
+            let out = envelope_launch::<f32>(&client, &input, 1, samples, first, first + 100..first + 900, columns)
+                .unwrap()
+                .unwrap();
             let mut env = envelope_pairs::<f32>(&client.read_one_unchecked(out));
             finish(&mut env);
             assert!(env[0][0].is_nan() && env[9][0].is_nan(), "columns wholly in the halo are empty: {env:?}");

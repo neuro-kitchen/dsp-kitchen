@@ -18,7 +18,6 @@ use crate::core::DspFloat;
 /// Bytes per upload word (WGSL has no 8- or 16-bit integers).
 const WORD_BYTES: usize = size_of::<u32>();
 
-
 /// Device buffer of `stored` little-endian values as 32-bit words for [`execute_unpack_stored`].
 /// Uploaded as is when it fills whole words; otherwise padded through [`stored_words`]. Words are
 /// read little-endian on the device, which every CubeCL target is.
@@ -55,11 +54,14 @@ fn stored_bytes(stored: &[u8]) -> Vec<u8> {
 
 /// Uploads-ready words for `stored` little-endian values (padded to whole 32-bit words).
 pub fn stored_words(stored: &[u8]) -> Vec<u32> {
-    stored.chunks(WORD_BYTES).map(|c| {
-        let mut w = [0u8; WORD_BYTES];
-        w[..c.len()].copy_from_slice(c);
-        u32::from_le_bytes(w)
-    }).collect()
+    stored
+        .chunks(WORD_BYTES)
+        .map(|c| {
+            let mut w = [0u8; WORD_BYTES];
+            w[..c.len()].copy_from_slice(c);
+            u32::from_le_bytes(w)
+        })
+        .collect()
 }
 
 /// Converts a device buffer of stored `format` values (`[channels, samples]`, as uploaded from
@@ -89,7 +91,12 @@ pub fn execute_unpack_stored<F: DspFloat>(
         SampleFormat::I24 => (3, SIGNED),
         SampleFormat::I32 => (4, SIGNED),
         SampleFormat::F32 => (4, FLOAT),
-        SampleFormat::F16 => return Err(DspError::UnsupportedFormat("float16 samples on the device (they are scaled on the host)".into()).into()),
+        SampleFormat::F16 => {
+            return Err(DspError::UnsupportedFormat(
+                "float16 samples on the device (they are scaled on the host)".into(),
+            )
+            .into());
+        }
         SampleFormat::F64 => return Err(DspError::UnsupportedFormat("float64 samples on the device".into()).into()),
     };
     let total = channels * samples;

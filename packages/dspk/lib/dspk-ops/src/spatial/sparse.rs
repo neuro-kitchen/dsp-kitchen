@@ -6,8 +6,8 @@ use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::sparse_rows_multiply_kernel;
-use crate::core::{buffer, cast_f32, DspFloat};
-use crate::linalg::{matmul, MatrixView};
+use crate::core::{DspFloat, buffer, cast_f32};
+use crate::linalg::{MatrixView, matmul};
 
 /// A matrix is stored as sparse rows when its widest row holds at most this fraction of the
 /// columns; denser matrices run the dense kernel (fewer index reads).
@@ -120,9 +120,18 @@ impl DeviceSpatialMatrix {
     }
 
     /// `output = W · input` on a `[channels, samples]` buffer of `F`.
-    pub fn apply<F: DspFloat>(&self, client: &Client, input: &Handle, output: &Handle, channels: usize, samples: usize) {
+    pub fn apply<F: DspFloat>(
+        &self,
+        client: &Client,
+        input: &Handle,
+        output: &Handle,
+        channels: usize,
+        samples: usize,
+    ) {
         match self {
-            Self::Dense { weights } => execute_spatial_matrix_multiply::<F>(client, input, weights, output, channels, samples),
+            Self::Dense { weights } => {
+                execute_spatial_matrix_multiply::<F>(client, input, weights, output, channels, samples)
+            }
             Self::Sparse { values, indices, width } => {
                 execute_sparse_rows_multiply::<F>(client, input, values, indices, output, channels, samples, *width)
             }
@@ -142,7 +151,10 @@ mod tests {
         let input = buffer::upload(client, &x);
 
         let op = DeviceSpatialMatrix::upload::<f32>(client, &lap.matrix, channels);
-        assert!(matches!(op, DeviceSpatialMatrix::Sparse { width: 5, .. }), "a 5-point Laplacian is stored as 5-wide rows");
+        assert!(
+            matches!(op, DeviceSpatialMatrix::Sparse { width: 5, .. }),
+            "a 5-point Laplacian is stored as 5-wide rows"
+        );
         let out = buffer::empty::<f32>(client, x.len());
         op.apply::<f32>(client, &input, &out, channels, samples);
         let got = buffer::download::<f32>(client, out);

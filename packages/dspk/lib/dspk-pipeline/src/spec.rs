@@ -11,17 +11,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use dspk_core::{ChannelMap, ChannelPair};
+use dspk_ops::PipelineStage;
 use dspk_ops::core::EdgeMode;
 use dspk_ops::filter::design::DEFAULT_BUTTERWORTH_ORDER;
 use dspk_ops::filter::fir::{FIR_DEFAULT_EDGE, GAUSSIAN_DEFAULT_EDGE};
 use dspk_ops::filter::non_linear::{MEDIAN_DEFAULT_EDGE, TEAGER_KAISER_DEFAULT_EDGE};
 use dspk_ops::filter::{FilterBand, FilterDesign, FilterMode, FilterSpec, FilterStart, Section, Sos};
-use dspk_ops::resampler::poly::{RESAMPLE_POLY_DEFAULT_EDGE, RESAMPLE_POLY_WINDOW};
-use dspk_ops::resampler::FirWindow;
-use dspk_core::{ChannelMap, ChannelPair};
 use dspk_ops::math::Elementwise;
+use dspk_ops::resampler::FirWindow;
+use dspk_ops::resampler::poly::{RESAMPLE_POLY_DEFAULT_EDGE, RESAMPLE_POLY_WINDOW};
 use dspk_ops::spatial::SurfaceLaplacian;
-use dspk_ops::PipelineStage;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -422,7 +422,12 @@ pub enum Upload {
 
 impl Default for Execution {
     fn default() -> Self {
-        Self { mode: ExecMode::default(), chunk_samples: DEFAULT_CHUNK_SAMPLES, runtime: None, upload: Upload::default() }
+        Self {
+            mode: ExecMode::default(),
+            chunk_samples: DEFAULT_CHUNK_SAMPLES,
+            runtime: None,
+            upload: Upload::default(),
+        }
     }
 }
 
@@ -566,13 +571,22 @@ impl PipelineSpec {
     pub fn chain(&self) -> Result<Chain<'_>, PipelineError> {
         let invalid = |msg: String| Err(PipelineError::Invalid(msg));
         if self.dspk_pipeline != SPEC_VERSION {
-            return invalid(format!("spec version {} is not supported (this dspk reads version {SPEC_VERSION})", self.dspk_pipeline));
+            return invalid(format!(
+                "spec version {} is not supported (this dspk reads version {SPEC_VERSION})",
+                self.dspk_pipeline
+            ));
         }
-        let of_op = |want: fn(&Node) -> bool| self.nodes.iter().filter(|(_, n)| want(n)).map(|(id, _)| id.as_str()).collect::<Vec<_>>();
+        let of_op = |want: fn(&Node) -> bool| {
+            self.nodes.iter().filter(|(_, n)| want(n)).map(|(id, _)| id.as_str()).collect::<Vec<_>>()
+        };
         let reads = of_op(|n| matches!(n, Node::Read { .. }));
         let writes = of_op(|n| matches!(n, Node::Write { .. }));
         if reads.len() != 1 || writes.len() != 1 {
-            return invalid(format!("version 1 runs one chain: exactly one read and one write node (found {} read, {} write)", reads.len(), writes.len()));
+            return invalid(format!(
+                "version 1 runs one chain: exactly one read and one write node (found {} read, {} write)",
+                reads.len(),
+                writes.len()
+            ));
         }
         let mut next: BTreeMap<&str, &str> = BTreeMap::new();
         let mut has_input: BTreeSet<&str> = BTreeSet::new();
@@ -586,7 +600,9 @@ impl PipelineSpec {
                 return invalid(format!("edge [{from:?}, {to:?}] connects a node to itself"));
             }
             if next.insert(from, to).is_some() {
-                return invalid(format!("node {from:?} has more than one output (branching is not supported in version 1)"));
+                return invalid(format!(
+                    "node {from:?} has more than one output (branching is not supported in version 1)"
+                ));
             }
             if !has_input.insert(to) {
                 return invalid(format!("node {to:?} has more than one input (merging is not supported in version 1)"));
@@ -598,7 +614,9 @@ impl PipelineSpec {
                 (Some(_), None) => {}
                 (None, Some(list)) if !list.is_empty() => {
                     if source.is_some() {
-                        return invalid("read: `source` goes with `path`; give each merge part its own `source`".into());
+                        return invalid(
+                            "read: `source` goes with `path`; give each merge part its own `source`".into(),
+                        );
                     }
                     if list.iter().any(|i| matches!(i, Input::Merge { merge } if merge.is_empty())) {
                         return invalid("read: a merge needs at least one recording".into());
@@ -628,7 +646,8 @@ impl PipelineSpec {
             let unused: Vec<&str> = self.nodes.keys().map(String::as_str).filter(|id| !order.contains(id)).collect();
             return invalid(format!("nodes not on the chain from {read:?} to {write:?}: {unused:?}"));
         }
-        let node = |id: &'_ str| (self.nodes.get_key_value(id).map(|(k, _)| k.as_str()).expect("checked"), &self.nodes[id]);
+        let node =
+            |id: &'_ str| (self.nodes.get_key_value(id).map(|(k, _)| k.as_str()).expect("checked"), &self.nodes[id]);
         Ok(Chain {
             read: node(read),
             stages: order[1..order.len() - 1].iter().map(|id| node(id)).collect(),
@@ -684,7 +703,13 @@ impl PipelineSpec {
             let nodes = path.iter().map(|n| (n.to_string(), self.nodes[*n].clone())).collect();
             let edges = path.windows(2).map(|w| (w[0].to_string(), w[1].to_string())).collect();
             let name = Some(format!("{} · {id}", self.name.clone().unwrap_or_else(|| "pipeline".into())));
-            out.push(PipelineSpec { dspk_pipeline: self.dspk_pipeline, name, nodes, edges, execution: self.execution.clone() });
+            out.push(PipelineSpec {
+                dspk_pipeline: self.dspk_pipeline,
+                name,
+                nodes,
+                edges,
+                execution: self.execution.clone(),
+            });
         }
         if let Some(unused) = self.nodes.keys().find(|k| !used.contains(k.as_str())) {
             return invalid(format!("node {unused:?} leads to no write"));
@@ -723,7 +748,10 @@ impl PipelineSpec {
             match item {
                 Input::Path(p) => {
                     for path in expand_glob(base_dir, &p)? {
-                        concrete.push(Concrete { parts: vec![MergePart { path, source: source.clone(), channels: None }], merged: false });
+                        concrete.push(Concrete {
+                            parts: vec![MergePart { path, source: source.clone(), channels: None }],
+                            merged: false,
+                        });
                     }
                 }
                 Input::Merge { merge } => concrete.push(Concrete { parts: merge, merged: true }),
@@ -740,7 +768,12 @@ impl PipelineSpec {
             .into_iter()
             .enumerate()
             .map(|(index, input)| {
-                let stem = input.parts.iter().map(|p| p.path.file_stem().unwrap_or_default().to_string_lossy().to_string()).collect::<Vec<_>>().join("+");
+                let stem = input
+                    .parts
+                    .iter()
+                    .map(|p| p.path.file_stem().unwrap_or_default().to_string_lossy().to_string())
+                    .collect::<Vec<_>>()
+                    .join("+");
                 let mut one = self.clone();
                 if let Some(Node::Read { path, inputs, source, .. }) = one.nodes.get_mut(&read_id) {
                     if input.merged {
@@ -810,7 +843,9 @@ impl Node {
             (None, true) => Err(PipelineError::Invalid("remap: give pairs or path".into())),
             (None, false) => Ok(Some(ChannelMap { base: *base, pairs: pairs.clone() })),
             (Some(p), true) => match base_dir {
-                Some(dir) => dspk_io::read_channel_map(&dir.join(p)).map(Some).map_err(|e| PipelineError::Invalid(format!("remap: {e}"))),
+                Some(dir) => dspk_io::read_channel_map(&dir.join(p))
+                    .map(Some)
+                    .map_err(|e| PipelineError::Invalid(format!("remap: {e}"))),
                 None => Ok(None),
             },
         }
@@ -819,7 +854,9 @@ impl Node {
     /// How a `whiten` node is fitted (`None` for other nodes).
     pub fn whiten_fit(&self) -> Option<crate::WhitenFit> {
         match self {
-            Node::Whiten { epsilon, fit_s, chunks } => Some(crate::WhitenFit { epsilon: *epsilon, fit_s: *fit_s, chunks: *chunks }),
+            Node::Whiten { epsilon, fit_s, chunks } => {
+                Some(crate::WhitenFit { epsilon: *epsilon, fit_s: *fit_s, chunks: *chunks })
+            }
             _ => None,
         }
     }
@@ -844,11 +881,15 @@ impl Node {
                         Direction::Both => (r.abs() > level.abs(), "in magnitude at most the level's"),
                     };
                     if bad {
-                        return Err(PipelineError::Invalid(format!("crossings: the release ({r}) must be {rule}, which is {level}; change the release first")));
+                        return Err(PipelineError::Invalid(format!(
+                            "crossings: the release ({r}) must be {rule}, which is {level}; change the release first"
+                        )));
                     }
                 }
                 if !(*min_duration_ms >= 0.0 && *refractory_ms >= 0.0) {
-                    return Err(PipelineError::Invalid("crossings: min_duration_ms and refractory_ms must be at least 0".into()));
+                    return Err(PipelineError::Invalid(
+                        "crossings: min_duration_ms and refractory_ms must be at least 0".into(),
+                    ));
                 }
                 Ok(None)
             }
@@ -860,7 +901,9 @@ impl Node {
             }
             Node::Resample { up, down, .. } => {
                 if *up == 0 || *down == 0 {
-                    return Err(PipelineError::Invalid(format!("resample: up and down must be at least 1, got {up} / {down}")));
+                    return Err(PipelineError::Invalid(format!(
+                        "resample: up and down must be at least 1, got {up} / {down}"
+                    )));
                 }
                 Ok(None)
             }
@@ -878,21 +921,38 @@ impl Node {
                     (Band::Highpass, [f]) => FilterBand::Highpass(*f),
                     (Band::Bandpass, [lo, hi]) => FilterBand::Bandpass(*lo, *hi),
                     (Band::Bandstop, [lo, hi]) => FilterBand::Bandstop(*lo, *hi),
-                    (b, c) => return Err(PipelineError::Invalid(format!("iir {b:?}: wrong number of cutoff frequencies ({})", c.len()))),
+                    (b, c) => {
+                        return Err(PipelineError::Invalid(format!(
+                            "iir {b:?}: wrong number of cutoff frequencies ({})",
+                            c.len()
+                        )));
+                    }
                 };
                 let order = *order;
                 let design = match (design, ripple_db) {
                     (Design::Butterworth, None) => FilterDesign::Butterworth { order, band },
                     (Design::Bessel, None) => FilterDesign::Bessel { order, band },
-                    (Design::Chebyshev1, Some(ripple_db)) => FilterDesign::Chebyshev1 { order, ripple_db: *ripple_db, band },
-                    (Design::Chebyshev1, None) => return Err(PipelineError::Invalid("iir chebyshev1 needs ripple_db".into())),
-                    (d, Some(_)) => return Err(PipelineError::Invalid(format!("iir: ripple_db applies to chebyshev1 only, not {d:?}"))),
+                    (Design::Chebyshev1, Some(ripple_db)) => {
+                        FilterDesign::Chebyshev1 { order, ripple_db: *ripple_db, band }
+                    }
+                    (Design::Chebyshev1, None) => {
+                        return Err(PipelineError::Invalid("iir chebyshev1 needs ripple_db".into()));
+                    }
+                    (d, Some(_)) => {
+                        return Err(PipelineError::Invalid(format!(
+                            "iir: ripple_db applies to chebyshev1 only, not {d:?}"
+                        )));
+                    }
                 };
                 filter(design, *mode, *start)
             }
-            Node::Notch { freq, q, mode, start } => filter(FilterDesign::Notch { freq_hz: *freq, q: *q }, *mode, *start),
+            Node::Notch { freq, q, mode, start } => {
+                filter(FilterDesign::Notch { freq_hz: *freq, q: *q }, *mode, *start)
+            }
             Node::Sos { sections, mode, start } => {
-                let sos = Sos::new(sections.iter().map(|r| Section { b: [r[0], r[1], r[2]], a: [r[3], r[4], r[5]] }).collect());
+                let sos = Sos::new(
+                    sections.iter().map(|r| Section { b: [r[0], r[1], r[2]], a: [r[3], r[4], r[5]] }).collect(),
+                );
                 sos.validate().map_err(|e| PipelineError::Invalid(format!("sos: {e}")))?;
                 filter(FilterDesign::Sos(sos), *mode, *start)
             }
@@ -901,7 +961,10 @@ impl Node {
                     return Err(PipelineError::Invalid("fir: taps is empty".into()));
                 }
                 if *centered && taps.len() % 2 == 0 {
-                    return Err(PipelineError::Invalid(format!("fir: centered needs an odd number of taps, got {}", taps.len())));
+                    return Err(PipelineError::Invalid(format!(
+                        "fir: centered needs an odd number of taps, got {}",
+                        taps.len()
+                    )));
                 }
                 Ok(Some(PipelineStage::Fir { taps: taps.clone(), centered: *centered, edge: (*edge).into() }))
             }
@@ -913,18 +976,24 @@ impl Node {
             // Fitted on the data before a run (`crate::fit_whitening`)
             Node::Whiten { epsilon, fit_s, chunks } => {
                 if !(epsilon.is_finite() && *epsilon > 0.0) || !(fit_s.is_finite() && *fit_s > 0.0) || *chunks == 0 {
-                    return Err(PipelineError::Invalid(format!("whiten: epsilon and fit_s positive, chunks at least 1; got {epsilon}, {fit_s}, {chunks}")));
+                    return Err(PipelineError::Invalid(format!(
+                        "whiten: epsilon and fit_s positive, chunks at least 1; got {epsilon}, {fit_s}, {chunks}"
+                    )));
                 }
                 Ok(None)
             }
             Node::Laplacian { grid: [rows, cols] } => {
                 if *rows == 0 || *cols == 0 || rows * cols < 2 {
-                    return Err(PipelineError::Invalid(format!("laplacian: a grid of at least two electrodes, got {rows} × {cols}")));
+                    return Err(PipelineError::Invalid(format!(
+                        "laplacian: a grid of at least two electrodes, got {rows} × {cols}"
+                    )));
                 }
                 Ok(Some(PipelineStage::SurfaceLaplacian(SurfaceLaplacian::from_grid_2d(*rows, *cols))))
             }
             Node::Cmr {} => Ok(Some(PipelineStage::CommonMedianReference)),
-            Node::GaussianSmooth { sigma_samples, edge } => Ok(Some(PipelineStage::GaussianSmooth { sigma_samples: *sigma_samples, edge: (*edge).into() })),
+            Node::GaussianSmooth { sigma_samples, edge } => {
+                Ok(Some(PipelineStage::GaussianSmooth { sigma_samples: *sigma_samples, edge: (*edge).into() }))
+            }
             Node::Median { width, edge } => Ok(Some(PipelineStage::Median { width: *width, edge: (*edge).into() })),
             Node::TeagerKaiser { edge } => Ok(Some(PipelineStage::TeagerKaiser { edge: (*edge).into() })),
         }

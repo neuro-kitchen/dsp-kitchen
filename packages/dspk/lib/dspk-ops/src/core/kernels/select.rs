@@ -145,7 +145,11 @@ pub fn row_kth_radix_kernel<F: Float, K: Int>(
         }
         if unit == 0u32 {
             // The value of the key found: signed keys are encoded, |x| keys are the bits themselves
-            out[row as usize] = if comptime!(mode == KEY_SIGNED) { key_value::<F, K>(fixed[0], key_bits) } else { F::reinterpret(fixed[0]) };
+            out[row as usize] = if comptime!(mode == KEY_SIGNED) {
+                key_value::<F, K>(fixed[0], key_bits)
+            } else {
+                F::reinterpret(fixed[0])
+            };
         }
     }
 }

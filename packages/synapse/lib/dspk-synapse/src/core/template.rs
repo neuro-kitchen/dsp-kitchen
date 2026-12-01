@@ -1,8 +1,8 @@
-use dspk_ops::math::peak_to_peak;
-use dspk_ops::math::RunningMoments;
-use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
-use serde::{Deserialize, Serialize};
 use super::snippets::WaveformSnippet;
+use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
+use dspk_ops::math::RunningMoments;
+use dspk_ops::math::peak_to_peak;
+use serde::{Deserialize, Serialize};
 
 /// Automated or curated unit quality classification (Allen / IBL / Phy standard).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
@@ -86,23 +86,11 @@ impl WaveformTemplate {
         let num_channels = channel_ids.len();
         assert_eq!(mean.len(), num_channels * num_samples, "mean shape");
         assert_eq!(std.len(), num_channels * num_samples, "std shape");
-        let trough_index = mean
-            .iter()
-            .enumerate()
-            .min_by(|a, b| a.1.total_cmp(b.1))
-            .map_or(0, |(i, _)| i % num_samples.max(1));
+        let trough_index =
+            mean.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |(i, _)| i % num_samples.max(1));
         let denom = (count.max(1) as f32).sqrt();
         let se = std.iter().map(|&s| s / denom).collect();
-        Self {
-            channel_ids,
-            num_channels,
-            num_samples,
-            count: count.max(1),
-            trough_index,
-            mean,
-            std,
-            se,
-        }
+        Self { channel_ids, num_channels, num_samples, count: count.max(1), trough_index, mean, std, se }
     }
 
     /// Mean waveform of row `r`.
@@ -151,11 +139,7 @@ pub fn pack_templates<'a>(
     let count = list.iter().map(|&(slot, _)| slot + 1).max().unwrap_or(0);
     let samples = list.iter().filter_map(|(_, t)| t.map(|w| w.num_samples)).max().unwrap_or(0);
     let channels = num_channels.max(
-        list.iter()
-            .filter_map(|(_, t)| *t)
-            .flat_map(|t| t.channel_ids.iter().copied())
-            .max()
-            .map_or(0, |c| c + 1),
+        list.iter().filter_map(|(_, t)| *t).flat_map(|t| t.channel_ids.iter().copied()).max().map_or(0, |c| c + 1),
     );
     if count == 0 || samples == 0 || channels == 0 {
         return None;
@@ -264,10 +248,8 @@ pub fn compute_mean_template(snippets: &[WaveformSnippet]) -> Option<WaveformTem
     let first = snippets.first()?;
     let n_s = first.num_samples;
     let total_elements = first.num_channels() * n_s;
-    let used: Vec<&WaveformSnippet> = snippets
-        .iter()
-        .filter(|s| s.waveform.len() == total_elements && s.channel_ids == first.channel_ids)
-        .collect();
+    let used: Vec<&WaveformSnippet> =
+        snippets.iter().filter(|s| s.waveform.len() == total_elements && s.channel_ids == first.channel_ids).collect();
     if used.is_empty() {
         return None;
     }
@@ -297,7 +279,13 @@ pub struct UnitTemplateAccumulator {
 impl UnitTemplateAccumulator {
     /// Templates of `n_units` units on `channels` channels, `width` samples starting `n_before`
     /// before each peak.
-    pub fn new(client: &cubecl::prelude::Client, n_units: usize, channels: usize, n_before: usize, width: usize) -> Self {
+    pub fn new(
+        client: &cubecl::prelude::Client,
+        n_units: usize,
+        channels: usize,
+        n_before: usize,
+        width: usize,
+    ) -> Self {
         let len = n_units * channels * width;
         Self {
             client: client.clone(),
@@ -399,7 +387,13 @@ impl UnitTemplateAccumulator {
                 (n > 0).then(|| {
                     let denom = n.saturating_sub(TEMPLATE_STD_DDOF).max(1) as f32;
                     let std = m2[u * per..(u + 1) * per].iter().map(|&v| (v.max(0.0) / denom).sqrt()).collect();
-                    WaveformTemplate::with_count((0..self.channels).collect(), self.width, n as usize, mean[u * per..(u + 1) * per].to_vec(), std)
+                    WaveformTemplate::with_count(
+                        (0..self.channels).collect(),
+                        self.width,
+                        n as usize,
+                        mean[u * per..(u + 1) * per].to_vec(),
+                        std,
+                    )
                 })
             })
             .collect()
@@ -409,16 +403,26 @@ impl UnitTemplateAccumulator {
 #[cfg(test)]
 mod unit_template_tests {
     use super::*;
-    use dspk_ops::core::buffer;
     use dspk_core::compute::ComputeTarget;
+    use dspk_ops::core::buffer;
 
     /// Two units with known shapes on 3 channels, plus small deterministic noise; spike times on a
     /// fixed grid. Returns `(data, samples, peak_samples, labels, shapes)`.
     fn recording() -> (Vec<f32>, usize, Vec<u32>, Vec<i32>, [Vec<f32>; 2]) {
         let (channels, samples, width, n_before) = (3usize, 40_000usize, 20usize, 5usize);
         let shapes = [
-            (0..channels * width).map(|i| { let (c, t) = (i / width, i % width); -(10.0 - 3.0 * c as f32) * (-0.5 * ((t as f32 - 5.0) / 2.0).powi(2)).exp() }).collect::<Vec<f32>>(),
-            (0..channels * width).map(|i| { let (c, t) = (i / width, i % width); 4.0 * (c as f32 + 1.0) * (-0.5 * ((t as f32 - 8.0) / 3.0).powi(2)).exp() }).collect::<Vec<f32>>(),
+            (0..channels * width)
+                .map(|i| {
+                    let (c, t) = (i / width, i % width);
+                    -(10.0 - 3.0 * c as f32) * (-0.5 * ((t as f32 - 5.0) / 2.0).powi(2)).exp()
+                })
+                .collect::<Vec<f32>>(),
+            (0..channels * width)
+                .map(|i| {
+                    let (c, t) = (i / width, i % width);
+                    4.0 * (c as f32 + 1.0) * (-0.5 * ((t as f32 - 8.0) / 3.0).powi(2)).exp()
+                })
+                .collect::<Vec<f32>>(),
         ];
         let mut data: Vec<f32> = (0..channels * samples).map(|i| ((i * 7919 % 101) as f32 - 50.0) / 500.0).collect();
         let (mut peaks, mut labels) = (Vec::new(), Vec::new());

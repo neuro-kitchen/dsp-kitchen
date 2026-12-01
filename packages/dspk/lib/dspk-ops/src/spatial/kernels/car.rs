@@ -152,7 +152,8 @@ pub fn common_median_bitonic_kernel<F: Float>(
             }
             k.store(kk * 2u32);
         }
-        let median = (col[((num_channels - 1u32) / 2u32) as usize] + col[(num_channels / 2u32) as usize]) * F::new(0.5f32);
+        let median =
+            (col[((num_channels - 1u32) / 2u32) as usize] + col[(num_channels / 2u32) as usize]) * F::new(0.5f32);
         let mut c = unit;
         while c < num_channels {
             let idx = (c * num_samples + s) as usize;
@@ -169,7 +170,12 @@ pub fn common_median_bitonic_kernel<F: Float>(
 /// so the output is bit-identical; no shared memory or barriers (CubeCL's CPU runtime maps the
 /// vectors to SIMD).
 #[cube(launch)]
-pub fn common_median_vector_kernel<F: Float, N: Size>(input: &[Vector<F, N>], output: &mut [Vector<F, N>], num_channels: u32, vectors_per_row: u32) {
+pub fn common_median_vector_kernel<F: Float, N: Size>(
+    input: &[Vector<F, N>],
+    output: &mut [Vector<F, N>],
+    num_channels: u32,
+    vectors_per_row: u32,
+) {
     let v = element_position();
     if v < vectors_per_row as usize {
         let row = vectors_per_row as usize;
@@ -210,7 +216,12 @@ pub fn common_median_vector_kernel<F: Float, N: Size>(input: &[Vector<F, N>], ou
 /// channel `c` of the unit's samples is one aligned vector load; channels are summed in the same
 /// order, so the output is bit-identical.
 #[cube(launch)]
-pub fn direct_car_vector_kernel<F: Float, N: Size>(input: &[Vector<F, N>], output: &mut [Vector<F, N>], num_channels: u32, vectors_per_row: u32) {
+pub fn direct_car_vector_kernel<F: Float, N: Size>(
+    input: &[Vector<F, N>],
+    output: &mut [Vector<F, N>],
+    num_channels: u32,
+    vectors_per_row: u32,
+) {
     let v = element_position();
     if v < vectors_per_row as usize {
         let row = vectors_per_row as usize;
@@ -234,7 +245,13 @@ pub fn direct_car_vector_kernel<F: Float, N: Size>(input: &[Vector<F, N>], outpu
 /// `c`'s samples gathered lane by lane ([`fn@load_lanes`]) and the result stored lane by lane
 /// ([`fn@store_lanes`]); the same comparisons per lane, so bit-identical to the scalar kernel.
 #[cube(launch)]
-pub fn common_median_vector_unaligned_kernel<F: Float, N: Size>(input: &[F], output: &mut [F], num_channels: u32, num_samples: u32, num_units: u32) {
+pub fn common_median_vector_unaligned_kernel<F: Float, N: Size>(
+    input: &[F],
+    output: &mut [F],
+    num_channels: u32,
+    num_samples: u32,
+    num_units: u32,
+) {
     let v = element_position() as u32;
     if v < num_units {
         let n = N::value() as u32;
@@ -276,7 +293,13 @@ pub fn common_median_vector_unaligned_kernel<F: Float, N: Size>(input: &[F], out
 /// [`fn@direct_car_vector_kernel`] for any `num_samples` (as
 /// [`fn@common_median_vector_unaligned_kernel`]): channels summed in the same order, bit-identical.
 #[cube(launch)]
-pub fn direct_car_vector_unaligned_kernel<F: Float, N: Size>(input: &[F], output: &mut [F], num_channels: u32, num_samples: u32, num_units: u32) {
+pub fn direct_car_vector_unaligned_kernel<F: Float, N: Size>(
+    input: &[F],
+    output: &mut [F],
+    num_channels: u32,
+    num_samples: u32,
+    num_units: u32,
+) {
     let v = element_position() as u32;
     if v < num_units {
         let n = N::value() as u32;

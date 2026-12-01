@@ -11,13 +11,15 @@
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{sync_channel, Receiver};
+use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::Duration;
 use web_time::Instant;
 
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
-use dspk_core::{ComputeTarget, DspError, DspResult, HaloWindow, MemoryOrder, RecordingSource, SampleFormat, WindowLoader};
+use dspk_core::{
+    ComputeTarget, DspError, DspResult, HaloWindow, MemoryOrder, RecordingSource, SampleFormat, WindowLoader,
+};
 use dspk_io::{RawParams, ZarrWriter};
 use dspk_ops::core::buffer;
 use dspk_ops::core::layout::execute_gather_rows;
@@ -25,9 +27,9 @@ use dspk_ops::math::stored_word_bytes;
 use dspk_ops::pipeline::{Pipeline, PipelineWorkspace};
 use dspk_ops::resampler::{execute_resample_poly, resample_poly_len};
 
-use crate::prepare::{default_open, prepare, ExecutedMode, Prepared};
-use crate::spec::{OutputFormat, PipelineSpec};
 use crate::PipelineError;
+use crate::prepare::{ExecutedMode, Prepared, default_open, prepare};
+use crate::spec::{OutputFormat, PipelineSpec};
 
 /// Appended to the output path for the canonical spec written next to it (provenance).
 pub const PROVENANCE_SUFFIX: &str = ".pipeline.json";
@@ -135,7 +137,9 @@ pub fn run_with(
         for branch in spec.branches()? {
             let mut expanded = branch.expand_inputs(base_dir)?;
             if expanded.len() != 1 {
-                return Err(PipelineError::Invalid("a branched spec reads one recording (no globs or input lists)".into()));
+                return Err(PipelineError::Invalid(
+                    "a branched spec reads one recording (no globs or input lists)".into(),
+                ));
             }
             let one = expanded.remove(0);
             prepared.push(prepare(&one, base_dir, &open)?);
@@ -143,7 +147,9 @@ pub fn run_with(
         }
         let started_at = dspk_core::time::wall::now_rfc3339();
         let paths: Vec<Vec<PathBuf>> = prepared.iter().map(|p| p.input_paths.clone()).collect();
-        let reports = execute_fanout(&ones, prepared, |windows_done, windows, bytes| observe(&Progress { input: 0, inputs: 1, windows_done, windows, bytes }))?;
+        let reports = execute_fanout(&ones, prepared, |windows_done, windows, bytes| {
+            observe(&Progress { input: 0, inputs: 1, windows_done, windows, bytes })
+        })?;
         for (report, inputs) in reports.iter().zip(&paths) {
             write_run_record(report, inputs, &started_at)?;
         }
@@ -230,8 +236,25 @@ fn execute(
         return execute_events(spec, p, target, started, observe);
     }
     let Prepared {
-        source, pipeline, resample, channels, range, unit, sample_rate, stored_format, stored_upload, mode, schedule,
-        out_rate, out_samples, output, format, zarr, names, keep, ..
+        source,
+        pipeline,
+        resample,
+        channels,
+        range,
+        unit,
+        sample_rate,
+        stored_format,
+        stored_upload,
+        mode,
+        schedule,
+        out_rate,
+        out_samples,
+        output,
+        format,
+        zarr,
+        names,
+        keep,
+        ..
     } = p;
     let info = source.info();
     let nch = channels.len();
@@ -288,7 +311,9 @@ fn execute(
         };
         // Downloads a processed window (resampled on the device first, when the chain ends with
         // one) and queues the samples it owns for the writer
-        let keep_rows = keep.as_ref().map(|k| buffer::upload(workspace.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()));
+        let keep_rows = keep
+            .as_ref()
+            .map(|k| buffer::upload(workspace.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()));
         let finish = |win: &HaloWindow, handle: Handle, client: &Client, bytes: &mut DataMovement| -> Block {
             let n = win.read_len();
             let handle = match &keep_rows {
@@ -301,7 +326,11 @@ fn execute(
             };
             let nch = out_nch;
             let block = match &resample {
-                None => Block { rows: buffer::download_prefix::<f32>(client, handle, nch * n), row_len: n, cols: win.valid_local.clone() },
+                None => Block {
+                    rows: buffer::download_prefix::<f32>(client, handle, nch * n),
+                    row_len: n,
+                    cols: win.valid_local.clone(),
+                },
                 Some(r) => {
                     let out_len = resample_poly_len(n, r.up, r.down);
                     let out = buffer::empty::<f32>(client, nch * out_len);
@@ -311,7 +340,11 @@ fn execute(
                     let to_end = resample_poly_len((win.valid_global.end - origin) as usize, r.up, r.down);
                     let start = ((win.valid_global.start - origin) as usize) * r.up / r.down;
                     let count = to_end - start;
-                    Block { rows: buffer::download_prefix::<f32>(client, out, nch * out_len), row_len: out_len, cols: first..(first + count).min(out_len) }
+                    Block {
+                        rows: buffer::download_prefix::<f32>(client, out, nch * out_len),
+                        row_len: out_len,
+                        cols: first..(first + count).min(out_len),
+                    }
                 }
             };
             bytes.downloaded += (block.rows.len() * 4) as u64;
@@ -390,7 +423,8 @@ fn execute(
     }
 
     let provenance = provenance_path(&output);
-    std::fs::write(&provenance, spec.to_json()).map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
+    std::fs::write(&provenance, spec.to_json())
+        .map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
 
     Ok(RunReport {
         mode,
@@ -413,7 +447,9 @@ fn execute(
 fn shared_stages(prepared: &[Prepared]) -> usize {
     let Some(first) = prepared.first() else { return 0 };
     let mut n = 0;
-    while n < first.stages.len() && prepared.iter().all(|p| p.stages.get(n).is_some_and(|(id, _)| *id == first.stages[n].0)) {
+    while n < first.stages.len()
+        && prepared.iter().all(|p| p.stages.get(n).is_some_and(|(id, _)| *id == first.stages[n].0))
+    {
         n += 1;
     }
     n
@@ -441,7 +477,12 @@ fn execute_fanout(
     }
     let invalid = |m: &str| Err(PipelineError::Invalid(m.to_string()));
     let first = &prepared[0];
-    if prepared.iter().any(|p| p.channels != first.channels || p.range != first.range || p.stored_upload != first.stored_upload || p.stored_format != first.stored_format) {
+    if prepared.iter().any(|p| {
+        p.channels != first.channels
+            || p.range != first.range
+            || p.stored_upload != first.stored_upload
+            || p.stored_format != first.stored_format
+    }) {
         return invalid("the branches of one spec read the same recording the same way (channels, range, upload)");
     }
     if prepared.iter().any(|p| p.resample.is_some()) {
@@ -457,16 +498,25 @@ fn execute_fanout(
         for p in &prepared {
             let (l, r) = match p.mode {
                 ExecutedMode::Windows { left, right } => (left, right),
-                ExecutedMode::Stream => p.pipeline.settling(p.sample_rate).map_err(|e| PipelineError::Invalid(e.to_string()))?,
+                ExecutedMode::Stream => {
+                    p.pipeline.settling(p.sample_rate).map_err(|e| PipelineError::Invalid(e.to_string()))?
+                }
             };
             halo = (halo.0.max(l), halo.1.max(r));
         }
     }
     let mode = if stream { ExecutedMode::Stream } else { ExecutedMode::Windows { left: halo.0, right: halo.1 } };
-    let (channels, range, stored_upload, stored_format) = (first.channels.clone(), first.range.clone(), first.stored_upload, first.stored_format);
+    let (channels, range, stored_upload, stored_format) =
+        (first.channels.clone(), first.range.clone(), first.stored_upload, first.stored_format);
     let info = first.source.info();
     let nch = channels.len();
-    let schedule = dspk_core::ChunkSchedule::new(range.clone(), specs[0].execution.chunk_samples.max(1) as u64, halo.0 as u64, halo.1 as u64, info.samples);
+    let schedule = dspk_core::ChunkSchedule::new(
+        range.clone(),
+        specs[0].execution.chunk_samples.max(1) as u64,
+        halo.0 as u64,
+        halo.1 as u64,
+        info.samples,
+    );
     let target = match &specs[0].execution.runtime {
         Some(name) => ComputeTarget::parse(name).and_then(ComputeTarget::checked),
         None => ComputeTarget::from_env(),
@@ -500,14 +550,19 @@ fn execute_fanout(
     let mut workspaces = Vec::with_capacity(prepared.len());
     let mut sinks = Vec::with_capacity(prepared.len());
     for p in &prepared {
-        let pipeline = if shared > 0 { Pipeline::with_stages(p.stages[shared..].iter().map(|(_, s)| s.clone()).collect()) } else { p.pipeline.clone() };
+        let pipeline = if shared > 0 {
+            Pipeline::with_stages(p.stages[shared..].iter().map(|(_, s)| s.clone()).collect())
+        } else {
+            p.pipeline.clone()
+        };
         workspaces.push(make(pipeline, prefix.is_none())?);
         if let Some(dir) = p.output.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))?;
         }
         sinks.push(match p.format {
             OutputFormat::Raw => {
-                let file = File::create(&p.output).map_err(|e| PipelineError::Io(format!("{}: {e}", p.output.display())))?;
+                let file =
+                    File::create(&p.output).map_err(|e| PipelineError::Io(format!("{}: {e}", p.output.display())))?;
                 Sink::Raw { file: BufWriter::new(file), frames: Vec::new(), parallel: p.zarr.parallel }
             }
             OutputFormat::Zarr => {
@@ -522,7 +577,9 @@ fn execute_fanout(
     let keep_rows: Vec<Option<Handle>> = prepared
         .iter()
         .zip(&workspaces)
-        .map(|(p, ws)| p.keep.as_ref().map(|k| buffer::upload(ws.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>())))
+        .map(|(p, ws)| {
+            p.keep.as_ref().map(|k| buffer::upload(ws.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()))
+        })
         .collect();
     let mut bytes = DataMovement::default();
     let mut timings = StageTimings::default();
@@ -540,7 +597,11 @@ fn execute_fanout(
             writers.push(scope.spawn(move || sink.drain(blocks, out_nch)));
         }
         let mut idle = Instant::now();
-        let mut each = |win: &HaloWindow, input: Input<'_>, bytes: &mut DataMovement, timings: &mut StageTimings| -> DspResult<bool> {
+        let mut each = |win: &HaloWindow,
+                        input: Input<'_>,
+                        bytes: &mut DataMovement,
+                        timings: &mut StageTimings|
+         -> DspResult<bool> {
             let t = Instant::now();
             timings.read_wait += (t - idle).as_secs_f64();
             bytes.read += (nch * win.read_len() * stored_format.bytes()) as u64;
@@ -570,16 +631,20 @@ fn execute_fanout(
                     ws.process_handle(shared, n)
                 } else {
                     match &input {
-                    Input::Stored(_) => {
-                        // Each branch takes the stored values (the last one takes them as they are)
-                        let stored = if i == last { owned.take().unwrap_or_default() } else { owned.clone().unwrap_or_default() };
-                        bytes.uploaded += stored_word_bytes(stored.len()) as u64;
-                        ws.process_owned_stored_chunk_in_vram(stored, stored_format, n)?
-                    }
-                    Input::Values(samples) => {
-                        bytes.uploaded += (samples.len() * 4) as u64;
-                        ws.process_chunk_in_vram(samples, n)
-                    }
+                        Input::Stored(_) => {
+                            // Each branch takes the stored values (the last one takes them as they are)
+                            let stored = if i == last {
+                                owned.take().unwrap_or_default()
+                            } else {
+                                owned.clone().unwrap_or_default()
+                            };
+                            bytes.uploaded += stored_word_bytes(stored.len()) as u64;
+                            ws.process_owned_stored_chunk_in_vram(stored, stored_format, n)?
+                        }
+                        Input::Values(samples) => {
+                            bytes.uploaded += (samples.len() * 4) as u64;
+                            ws.process_chunk_in_vram(samples, n)
+                        }
                     }
                 };
                 // A branch that writes fewer channels gathers them on the device first
@@ -596,7 +661,9 @@ fn execute_fanout(
                 bytes.downloaded += (rows.len() * 4) as u64;
                 bytes.written += (win.valid_local.len() * out_nch * 4) as u64;
                 let waited = Instant::now();
-                queues[i].send(Block { rows, row_len: n, cols: win.valid_local.clone() }).map_err(|_| writer_stopped())?;
+                queues[i]
+                    .send(Block { rows, row_len: n, cols: win.valid_local.clone() })
+                    .map_err(|_| writer_stopped())?;
                 timings.write_wait += waited.elapsed().as_secs_f64();
             }
             timings.device += t.elapsed().as_secs_f64();
@@ -606,9 +673,13 @@ fn execute_fanout(
             Ok(!cancelled)
         };
         let streamed = if stored_upload {
-            loader.stream_stored_owned_while(schedule.windows(), |win, stored| each(win, Input::Stored(stored), &mut bytes, &mut timings))
+            loader.stream_stored_owned_while(schedule.windows(), |win, stored| {
+                each(win, Input::Stored(stored), &mut bytes, &mut timings)
+            })
         } else {
-            loader.stream_while(schedule.windows(), |win, samples| each(win, Input::Values(samples), &mut bytes, &mut timings))
+            loader.stream_while(schedule.windows(), |win, samples| {
+                each(win, Input::Values(samples), &mut bytes, &mut timings)
+            })
         };
         drop(queues);
         let mut written = Vec::new();
@@ -655,7 +726,8 @@ fn execute_fanout(
             params.write_sidecar(&p.output)?;
         }
         let provenance = provenance_path(&p.output);
-        std::fs::write(&provenance, one.to_json()).map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
+        std::fs::write(&provenance, one.to_json())
+            .map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
         reports.push(RunReport {
             mode,
             runtime: target.name(),
@@ -694,7 +766,11 @@ struct Block {
 /// Where the writer thread puts blocks.
 enum Sink {
     /// Raw float32, time-major (frames of all channels, sample after sample).
-    Raw { file: BufWriter<File>, frames: Vec<u8>, parallel: bool },
+    Raw {
+        file: BufWriter<File>,
+        frames: Vec<u8>,
+        parallel: bool,
+    },
     Zarr(ZarrWriter),
 }
 
@@ -766,7 +842,23 @@ fn execute_events(
     started: Instant,
     mut observe: impl FnMut(usize, usize, DataMovement) -> bool,
 ) -> Result<RunReport, PipelineError> {
-    let Prepared { source, pipeline, channels, range, sample_rate, stored_format, stored_upload, mode, schedule, out_samples, output, names, keep, crossings, .. } = p;
+    let Prepared {
+        source,
+        pipeline,
+        channels,
+        range,
+        sample_rate,
+        stored_format,
+        stored_upload,
+        mode,
+        schedule,
+        out_samples,
+        output,
+        names,
+        keep,
+        crossings,
+        ..
+    } = p;
     let options = crossings.expect("a crossings chain");
     let info = source.info();
     let nch = channels.len();
@@ -783,8 +875,10 @@ fn execute_events(
         let offsets: Vec<f32> = channels.iter().map(|&c| info.channels[c].offset).collect();
         workspace.set_stored_scaling(&gains, &offsets);
     }
-    let mut tracker = dspk_ops::crossings::CrossingTracker::new(out_nch, &options).map_err(|e| PipelineError::Invalid(format!("crossings: {e}")))?;
-    let keep_rows = keep.as_ref().map(|k| buffer::upload(workspace.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()));
+    let mut tracker = dspk_ops::crossings::CrossingTracker::new(out_nch, &options)
+        .map_err(|e| PipelineError::Invalid(format!("crossings: {e}")))?;
+    let keep_rows =
+        keep.as_ref().map(|k| buffer::upload(workspace.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()));
 
     let mut bytes = DataMovement::default();
     let mut timings = StageTimings::default();
@@ -793,18 +887,19 @@ fn execute_events(
     let mut done = 0;
     let mut cancelled = false;
     let read_bytes = |win: &HaloWindow| (nch * win.read_len() * stored_format.bytes()) as u64;
-    let detect = |win: &HaloWindow, handle: Handle, client: &Client, tracker: &mut dspk_ops::crossings::CrossingTracker| {
-        let n = win.read_len();
-        let handle = match &keep_rows {
-            Some(rows) => {
-                let kept = buffer::empty::<f32>(client, out_nch * n);
-                execute_gather_rows::<f32>(client, &handle, rows, &kept, nch, out_nch, n);
-                kept
-            }
-            None => handle,
+    let detect =
+        |win: &HaloWindow, handle: Handle, client: &Client, tracker: &mut dspk_ops::crossings::CrossingTracker| {
+            let n = win.read_len();
+            let handle = match &keep_rows {
+                Some(rows) => {
+                    let kept = buffer::empty::<f32>(client, out_nch * n);
+                    execute_gather_rows::<f32>(client, &handle, rows, &kept, nch, out_nch, n);
+                    kept
+                }
+                None => handle,
+            };
+            tracker.push_device_window::<f32>(client, &handle, n, win.valid_local.clone(), win.read_global.start);
         };
-        tracker.push_device_window::<f32>(client, &handle, n, win.valid_local.clone(), win.read_global.start);
-    };
     let mut idle = Instant::now();
     let streamed = if stored_upload {
         loader.stream_stored_owned_while(schedule.windows(), |win, stored| {
@@ -848,7 +943,8 @@ fn execute_events(
     bytes.downloaded += (events.len() * 24) as u64;
     bytes.written += write_events(&output, &events, &names, sample_rate)?;
     let provenance = provenance_path(&output);
-    std::fs::write(&provenance, spec.to_json()).map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
+    std::fs::write(&provenance, spec.to_json())
+        .map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
     timings.disk = disk.elapsed().as_secs_f64();
     let _ = range;
 
@@ -873,7 +969,11 @@ fn execute_events(
 /// null when the range ended inside the event), `peak_value` (f32), `onset_s` / `offset_s` /
 /// `duration_s` (f64).
 #[cfg(not(target_family = "wasm"))]
-pub fn events_frame(events: &[dspk_ops::crossings::CrossingEvent], names: &[String], sample_rate: f64) -> dspk_table::prelude::PolarsResult<dspk_table::prelude::DataFrame> {
+pub fn events_frame(
+    events: &[dspk_ops::crossings::CrossingEvent],
+    names: &[String],
+    sample_rate: f64,
+) -> dspk_table::prelude::PolarsResult<dspk_table::prelude::DataFrame> {
     use dspk_table::prelude::*;
     let secs = |s: u64| s as f64 / sample_rate;
     df!(
@@ -895,7 +995,12 @@ pub const EVENTS_VERSION: u32 = 1;
 /// Writes the events at `path`: a Zarr group when it ends in `.zarr` or lies inside a `.zarr`
 /// store (e.g. `rec.dspk.zarr/events/biceps`; see [`write_events_zarr`]), CSV when it ends in `.csv`, Parquet otherwise. Returns the bytes
 /// written (Zarr: the values).
-pub fn write_events(path: &Path, events: &[dspk_ops::crossings::CrossingEvent], names: &[String], sample_rate: f64) -> Result<u64, PipelineError> {
+pub fn write_events(
+    path: &Path,
+    events: &[dspk_ops::crossings::CrossingEvent],
+    names: &[String],
+    sample_rate: f64,
+) -> Result<u64, PipelineError> {
     let io = |e: std::io::Error| PipelineError::Io(format!("{}: {e}", path.display()));
     #[cfg(not(target_family = "wasm"))]
     if path.ancestors().any(|a| a.extension().is_some_and(|e| e.eq_ignore_ascii_case("zarr"))) {
@@ -912,7 +1017,8 @@ pub fn write_events(path: &Path, events: &[dspk_ops::crossings::CrossingEvent], 
     return Err(PipelineError::Io(format!("{}: only CSV event tables can be written in a browser", path.display())));
     #[cfg(not(target_family = "wasm"))]
     {
-        let mut df = events_frame(events, names, sample_rate).map_err(|e| PipelineError::Io(format!("events table: {e}")))?;
+        let mut df =
+            events_frame(events, names, sample_rate).map_err(|e| PipelineError::Io(format!("events table: {e}")))?;
         dspk_table::write_parquet(path, &mut df).map_err(|e| PipelineError::Io(e.to_string()))
     }
 }
@@ -924,9 +1030,16 @@ pub fn write_events(path: &Path, events: &[dspk_ops::crossings::CrossingEvent], 
 /// `channel_names`. A group inside another store (e.g. `rec.dspk.zarr/events/<name>`) is written
 /// the same way.
 #[cfg(not(target_family = "wasm"))]
-pub fn write_events_zarr(dir: &Path, events: &[dspk_ops::crossings::CrossingEvent], names: &[String], sample_rate: f64) -> Result<(), PipelineError> {
-    use dspk_io::container::zarr::{open_rw_store, write_array_f32, write_array_i32, write_array_i64, write_array_u64, write_group};
-    use serde_json::{json, Map};
+pub fn write_events_zarr(
+    dir: &Path,
+    events: &[dspk_ops::crossings::CrossingEvent],
+    names: &[String],
+    sample_rate: f64,
+) -> Result<(), PipelineError> {
+    use dspk_io::container::zarr::{
+        open_rw_store, write_array_f32, write_array_i32, write_array_i64, write_array_u64, write_group,
+    };
+    use serde_json::{Map, json};
     if dir.exists() {
         std::fs::remove_dir_all(dir).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))?;
     }
@@ -938,25 +1051,71 @@ pub fn write_events_zarr(dir: &Path, events: &[dspk_ops::crossings::CrossingEven
     write_group(&store, dir, "/", attrs)?;
     let n = [events.len()];
     let dims = ["events"];
-    write_array_i32(&store, dir, "/channel", &events.iter().map(|e| e.channel as i32).collect::<Vec<_>>(), &n, &dims, Map::new())?;
-    write_array_u64(&store, dir, "/onset_sample", &events.iter().map(|e| e.onset).collect::<Vec<_>>(), &n, &dims, Map::new())?;
-    write_array_i64(&store, dir, "/offset_sample", &events.iter().map(|e| e.offset.map_or(-1, |o| o as i64)).collect::<Vec<_>>(), &n, &dims, Map::new())?;
-    write_array_u64(&store, dir, "/peak_sample", &events.iter().map(|e| e.peak_sample).collect::<Vec<_>>(), &n, &dims, Map::new())?;
-    write_array_f32(&store, dir, "/peak_value", &events.iter().map(|e| e.peak_value).collect::<Vec<_>>(), &n, &dims, Map::new())?;
+    write_array_i32(
+        &store,
+        dir,
+        "/channel",
+        &events.iter().map(|e| e.channel as i32).collect::<Vec<_>>(),
+        &n,
+        &dims,
+        Map::new(),
+    )?;
+    write_array_u64(
+        &store,
+        dir,
+        "/onset_sample",
+        &events.iter().map(|e| e.onset).collect::<Vec<_>>(),
+        &n,
+        &dims,
+        Map::new(),
+    )?;
+    write_array_i64(
+        &store,
+        dir,
+        "/offset_sample",
+        &events.iter().map(|e| e.offset.map_or(-1, |o| o as i64)).collect::<Vec<_>>(),
+        &n,
+        &dims,
+        Map::new(),
+    )?;
+    write_array_u64(
+        &store,
+        dir,
+        "/peak_sample",
+        &events.iter().map(|e| e.peak_sample).collect::<Vec<_>>(),
+        &n,
+        &dims,
+        Map::new(),
+    )?;
+    write_array_f32(
+        &store,
+        dir,
+        "/peak_value",
+        &events.iter().map(|e| e.peak_value).collect::<Vec<_>>(),
+        &n,
+        &dims,
+        Map::new(),
+    )?;
     Ok(())
 }
 
 /// The events of a Zarr group written by [`write_events_zarr`], with its sample rate and channel
 /// names.
 #[cfg(not(target_family = "wasm"))]
-pub fn read_events_zarr(dir: &Path) -> Result<(Vec<dspk_ops::crossings::CrossingEvent>, f64, Vec<String>), PipelineError> {
+pub fn read_events_zarr(
+    dir: &Path,
+) -> Result<(Vec<dspk_ops::crossings::CrossingEvent>, f64, Vec<String>), PipelineError> {
     use dspk_io::container::zarr::{read_array, read_node_attributes};
     let attrs = read_node_attributes(dir, "/").unwrap_or_default();
     if attrs.get("dspk_events").is_none() {
         return Err(PipelineError::Io(format!("{}: not an events group (no dspk_events attribute)", dir.display())));
     }
     let rate = attrs.get("sample_rate_hz").and_then(|v| v.as_f64()).unwrap_or(1.0);
-    let names: Vec<String> = attrs.get("channel_names").and_then(|v| v.as_array()).map(|a| a.iter().map(|v| v.as_str().unwrap_or_default().to_string()).collect()).unwrap_or_default();
+    let names: Vec<String> = attrs
+        .get("channel_names")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().map(|v| v.as_str().unwrap_or_default().to_string()).collect())
+        .unwrap_or_default();
     let channel = read_array::<i32>(dir, "/channel")?.data;
     let onset = read_array::<u64>(dir, "/onset_sample")?.data;
     let offset = read_array::<i64>(dir, "/offset_sample")?.data;
@@ -976,16 +1135,34 @@ pub fn read_events_zarr(dir: &Path) -> Result<(Vec<dspk_ops::crossings::Crossing
 
 /// The events table as CSV (the columns of [`events_frame`]).
 pub fn events_csv(events: &[dspk_ops::crossings::CrossingEvent], names: &[String], sample_rate: f64) -> String {
-    let mut out = String::from("channel,channel_name,onset_sample,offset_sample,peak_sample,peak_value,onset_s,offset_s,duration_s\n");
-    let quote = |s: &str| if s.contains([',', '"', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
+    let mut out = String::from(
+        "channel,channel_name,onset_sample,offset_sample,peak_sample,peak_value,onset_s,offset_s,duration_s\n",
+    );
+    let quote =
+        |s: &str| if s.contains([',', '"', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
     for e in events {
         let name = names.get(e.channel).map(String::as_str).unwrap_or("");
         let onset_s = e.onset as f64 / sample_rate;
         let (offset, offset_s, duration_s) = match e.offset {
-            Some(o) => (o.to_string(), format!("{}", o as f64 / sample_rate), format!("{}", (o - e.onset) as f64 / sample_rate)),
+            Some(o) => (
+                o.to_string(),
+                format!("{}", o as f64 / sample_rate),
+                format!("{}", (o - e.onset) as f64 / sample_rate),
+            ),
             None => (String::new(), String::new(), String::new()),
         };
-        out.push_str(&format!("{},{},{},{},{},{},{},{},{}\n", e.channel, quote(name), e.onset, offset, e.peak_sample, e.peak_value, onset_s, offset_s, duration_s));
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{}\n",
+            e.channel,
+            quote(name),
+            e.onset,
+            offset,
+            e.peak_sample,
+            e.peak_value,
+            onset_s,
+            offset_s,
+            duration_s
+        ));
     }
     out
 }

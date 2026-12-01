@@ -52,13 +52,10 @@ impl<T: Float> LagPeak<T> {
 /// The largest entry of `corr` (lags `−max_lag..=max_lag`), refined parabolically; `None` when
 /// `corr` is empty.
 pub fn peak_lag<T: Float>(corr: &[T], max_lag: usize) -> Option<LagPeak<T>> {
-    let (best, &value) = corr
-        .iter()
-        .enumerate()
-        .fold(None, |best: Option<(usize, &T)>, (i, v)| match best {
-            Some((_, b)) if *v <= *b => best,
-            _ => Some((i, v)),
-        })?;
+    let (best, &value) = corr.iter().enumerate().fold(None, |best: Option<(usize, &T)>, (i, v)| match best {
+        Some((_, b)) if *v <= *b => best,
+        _ => Some((i, v)),
+    })?;
     let offset = if best > 0 && best + 1 < corr.len() {
         parabolic_vertex_offset(corr[best - 1], corr[best], corr[best + 1])
     } else {

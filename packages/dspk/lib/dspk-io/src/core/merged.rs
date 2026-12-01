@@ -56,7 +56,11 @@ impl MergedRecording {
             let picked = picked.clone().unwrap_or_else(|| (0..info.channel_count()).collect());
             for c in picked {
                 let ch = info.channels.get(c).ok_or_else(|| {
-                    DspError::InvalidConfig(format!("merge: {} has no channel {c} ({} channels)", info.name, info.channel_count()))
+                    DspError::InvalidConfig(format!(
+                        "merge: {} has no channel {c} ({} channels)",
+                        info.name,
+                        info.channel_count()
+                    ))
                 })?;
                 map.push((p, c));
                 channels.push(ch.clone());
@@ -64,7 +68,14 @@ impl MergedRecording {
             names.push(info.name.clone());
         }
         let stored_format = if stored_passthrough { format } else { SampleFormat::F32 };
-        let mut info = RecordingInfo::new(names.join("+"), channels.len(), samples, rate, stored_format, MemoryOrder::ChannelMajor);
+        let mut info = RecordingInfo::new(
+            names.join("+"),
+            channels.len(),
+            samples,
+            rate,
+            stored_format,
+            MemoryOrder::ChannelMajor,
+        );
         if !stored_passthrough {
             // Stored reads become the scaled values as float32
             for ch in &mut channels {
@@ -150,7 +161,9 @@ mod tests {
 
     #[test]
     fn channels_from_each_part_side_by_side() {
-        let merged = MergedRecording::new(vec![(rec("a", 3, 50, 0.0), Some(vec![2, 0])), (rec("b", 2, 50, 1_000.0), None)]).unwrap();
+        let merged =
+            MergedRecording::new(vec![(rec("a", 3, 50, 0.0), Some(vec![2, 0])), (rec("b", 2, 50, 1_000.0), None)])
+                .unwrap();
         assert_eq!(merged.info().channel_count(), 4);
         assert_eq!(merged.info().name, "a+b");
         let mut out = vec![0.0f32; 3 * 10];

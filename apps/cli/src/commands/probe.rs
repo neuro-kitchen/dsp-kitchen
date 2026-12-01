@@ -76,7 +76,8 @@ pub fn run(args: &ProbeArgs) -> anyhow::Result<()> {
     }
     let sites = layout.sites();
     let span = |coord: fn(&probe::SensorSite) -> f32| {
-        let (lo, hi) = sites.iter().map(coord).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
+        let (lo, hi) =
+            sites.iter().map(coord).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
         if lo <= hi { hi - lo } else { 0.0 }
     };
     let shanks = sites.iter().map(|s| s.shank_id).max().map_or(0, |m| m + 1);
@@ -85,7 +86,10 @@ pub fn run(args: &ProbeArgs) -> anyhow::Result<()> {
     println!("Extent:   {:.0} µm × {:.0} µm", span(|s| s.position.x_um), span(|s| s.position.y_um));
     for site in sites.iter().take(1).chain(sites.last()) {
         let p = &site.position;
-        println!("  channel {:>4}: ({:.1}, {:.1}, {:.1}) µm, shank {}", site.channel_id, p.x_um, p.y_um, p.z_um, site.shank_id);
+        println!(
+            "  channel {:>4}: ({:.1}, {:.1}, {:.1}) µm, shank {}",
+            site.channel_id, p.x_um, p.y_um, p.z_um, site.shank_id
+        );
     }
     Ok(())
 }

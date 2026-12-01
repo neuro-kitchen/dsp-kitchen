@@ -28,7 +28,12 @@ pub struct LiveOverview {
 
 impl LiveOverview {
     pub fn new(channels: usize) -> Self {
-        let level = |per| Level { per, buckets: vec![Vec::new(); channels], partial: vec![(f32::INFINITY, f32::NEG_INFINITY); channels], partial_samples: 0 };
+        let level = |per| Level {
+            per,
+            buckets: vec![Vec::new(); channels],
+            partial: vec![(f32::INFINITY, f32::NEG_INFINITY); channels],
+            partial_samples: 0,
+        };
         Self { channels, levels: LEVELS.iter().map(|&p| level(p)).collect(), samples: 0 }
     }
 
@@ -98,7 +103,11 @@ impl LiveOverview {
         }
         let per_column = (range.end - range.start) as f64 / width as f64;
         // The coarsest level whose buckets fit in a column, and that covers the range
-        let level = self.levels.iter().rev().find(|l| (l.per as f64) <= per_column && l.buckets[0].len() as u64 * l.per >= range.end)?;
+        let level = self
+            .levels
+            .iter()
+            .rev()
+            .find(|l| (l.per as f64) <= per_column && l.buckets[0].len() as u64 * l.per >= range.end)?;
         let mut out = Vec::with_capacity(2 * channels.len() * width);
         for &ch in channels {
             let buckets = &level.buckets[ch];
@@ -139,7 +148,8 @@ mod tests {
         let mut first = 0;
         while first < samples {
             let n = block.min(samples - first);
-            let values: Vec<f32> = (0..2).flat_map(|ch| signal[ch * samples + first..ch * samples + first + n].to_vec()).collect();
+            let values: Vec<f32> =
+                (0..2).flat_map(|ch| signal[ch * samples + first..ch * samples + first + n].to_vec()).collect();
             o.push(first as u64, &values, n);
             first += n;
         }

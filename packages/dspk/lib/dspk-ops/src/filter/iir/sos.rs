@@ -12,8 +12,8 @@ use dspk_core::compute::LaunchGeometry;
 use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::sos::{SVF_COEFFS, coeffs_len, sos_block_kernel, sos_block_scan_kernel, sos_block_vector_kernel};
-use crate::core::{buffer, cast, cast_all, layout, to_f64, DspFloat, Scratch};
-use crate::filter::design::{OpsError, FilterMode, FilterSpec, FilterStart, Sos};
+use crate::core::{DspFloat, Scratch, buffer, cast, cast_all, layout, to_f64};
+use crate::filter::design::{FilterMode, FilterSpec, FilterStart, OpsError, Sos};
 
 /// Numbers of time blocks the autotuner tries per pass. One block is a single sequential walk per
 /// channel; more blocks give more parallel units at the cost of a second pass over the data. The
@@ -61,7 +61,9 @@ pub enum PassLayout {
     /// offers (else `TimeMajor`). A channel count it does not divide (385) is padded with zero
     /// channels in the time-major scratch buffers, up to a multiple of the width; their results are
     /// dropped, and every real channel is bit-identical to `TimeMajor`.
-    TimeMajorVectorized { width: usize },
+    TimeMajorVectorized {
+        width: usize,
+    },
 }
 
 /// Device buffers a filter reuses across passes: block start states and time-major staging. Kept per
@@ -228,12 +230,20 @@ impl<F: DspFloat> DeviceFilter<F> {
         };
         let rest = self.start == FilterStart::Rest;
         match self.mode {
-            FilterMode::Forward => self.run(client, pass(input, output, samples, 0, 0, samples, false, rest, PassRole::Single)),
+            FilterMode::Forward => {
+                self.run(client, pass(input, output, samples, 0, 0, samples, false, rest, PassRole::Single))
+            }
             FilterMode::ForwardBackward => {
                 let pad = self.edge_pad(samples);
                 let ext = samples + 2 * pad;
-                self.run(client, pass(input, scratch, samples, pad, 0, ext, false, false, PassRole::ForwardOfZeroPhase));
-                self.run(client, pass(scratch, output, ext, 0, pad, samples, true, false, PassRole::BackwardOfZeroPhase));
+                self.run(
+                    client,
+                    pass(input, scratch, samples, pad, 0, ext, false, false, PassRole::ForwardOfZeroPhase),
+                );
+                self.run(
+                    client,
+                    pass(scratch, output, ext, 0, pad, samples, true, false, PassRole::BackwardOfZeroPhase),
+                );
             }
         }
     }
@@ -282,7 +292,11 @@ impl<F: DspFloat> DeviceFilter<F> {
     /// Panics with `name` when `handle` holds fewer than `len` values of `F`.
     fn check_buffer(&self, name: &str, handle: &Handle, len: usize) {
         let need = (len * size_of::<F>()) as u64;
-        assert!(handle.size_in_used() >= need, "{name} buffer holds {} bytes, the filter needs {need}", handle.size_in_used());
+        assert!(
+            handle.size_in_used() >= need,
+            "{name} buffer holds {} bytes, the filter needs {need}",
+            handle.size_in_used()
+        );
     }
 
     fn run(&self, client: &Client, pass: Pass) {
@@ -370,7 +384,8 @@ fn unit_step_states(coeffs: &[f64], n_sections: usize) -> Vec<f64> {
 /// Solves `m · x = rhs` (`m` row-major `[dim][dim]`) by Gaussian elimination with partial pivoting.
 fn solve(mut m: Vec<f64>, mut rhs: Vec<f64>, dim: usize) -> Vec<f64> {
     for col in 0..dim {
-        let pivot = (col..dim).max_by(|&a, &b| m[a * dim + col].abs().total_cmp(&m[b * dim + col].abs())).unwrap_or(col);
+        let pivot =
+            (col..dim).max_by(|&a, &b| m[a * dim + col].abs().total_cmp(&m[b * dim + col].abs())).unwrap_or(col);
         if pivot != col {
             for k in 0..dim {
                 m.swap(col * dim + k, pivot * dim + k);
@@ -488,7 +503,8 @@ impl<F: DspFloat> PassInputs<F> {
             }
             PassRole::Single => None,
         };
-        let reuse_forward_t = time_major && p.role == PassRole::BackwardOfZeroPhase && prev_forward_lanes == Some(lanes);
+        let reuse_forward_t =
+            time_major && p.role == PassRole::BackwardOfZeroPhase && prev_forward_lanes == Some(lanes);
         if let (false, Some(prev_lanes)) = (reuse_forward_t, prev_forward_lanes) {
             let forward_t = ws.forward_t.get::<F>(client, prev_lanes * p.in_len);
             layout::transpose_strided::<F>(client, &forward_t, &p.input, p.in_len, p.channels, prev_lanes, p.in_len);
@@ -650,8 +666,11 @@ fn tuned_pass<F: DspFloat>(inputs: PassInputs<F>) {
             PassInputs { client: p.client.clone(), filter: p.filter.clone(), pass }
         };
         let set: TunableSet<String, PassInputs<F>, ()> = TunableSet::new(key, scratch);
-        let layouts = [PassLayout::ChannelMajor, PassLayout::TimeMajor].into_iter().chain(widths.iter().map(|&width| PassLayout::TimeMajorVectorized { width }));
-        let candidates = layouts.flat_map(|layout| BLOCK_COUNT_CANDIDATES.into_iter().map(move |blocks| (layout, blocks)));
+        let layouts = [PassLayout::ChannelMajor, PassLayout::TimeMajor]
+            .into_iter()
+            .chain(widths.iter().map(|&width| PassLayout::TimeMajorVectorized { width }));
+        let candidates =
+            layouts.flat_map(|layout| BLOCK_COUNT_CANDIDATES.into_iter().map(move |blocks| (layout, blocks)));
         candidates.fold(set, |set, (layout, blocks)| {
             set.with(Tunable::new(&format!("{layout:?}-blocks{blocks}"), move |p: PassInputs<F>| {
                 p.run(p.steps().div_ceil(blocks), layout);

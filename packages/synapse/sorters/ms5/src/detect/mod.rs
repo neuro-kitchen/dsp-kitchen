@@ -23,9 +23,9 @@ use std::ops::Range;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::peaks::{find_peak_candidates_on_device, Polarity};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
 use dspk_synapse::features::ChannelNeighbourhoods;
 
 use self::kernels::locally_exclusive_kernel;
@@ -85,7 +85,8 @@ pub struct Detector {
 impl Detector {
     /// `positions`: `(x, y)` µm per channel.
     pub fn new(client: &Client, positions: &[[f32; 2]], opts: DetectOptions) -> Self {
-        let neighbourhoods = ChannelNeighbourhoods::within_radius(positions, opts.channel_radius_um.unwrap_or(f32::INFINITY));
+        let neighbourhoods =
+            ChannelNeighbourhoods::within_radius(positions, opts.channel_radius_um.unwrap_or(f32::INFINITY));
         let channels = positions.len();
         Self {
             table: buffer::upload(client, &neighbourhoods.table),
@@ -124,7 +125,15 @@ impl Detector {
         let (polarity, mode) = self.opts.polarity();
         // Candidates are local extrema: a detection at the buffer's edge has no neighbour sample
         // there, so the candidate scan includes the edges (the peak finder skips them)
-        let cand = find_peak_candidates_on_device::<f32>(client, trace, &self.heights, channels, samples, scan.clone(), polarity);
+        let cand = find_peak_candidates_on_device::<f32>(
+            client,
+            trace,
+            &self.heights,
+            channels,
+            samples,
+            scan.clone(),
+            polarity,
+        );
         let n = cand.total;
         let mut found: Vec<(u64, u32, f32)> = Vec::new();
         if n > 0 {
@@ -160,7 +169,16 @@ impl Detector {
         let host_edges = [scan.start, scan.end - 1];
         let edges: Vec<usize> = host_edges.iter().copied().filter(|&t| t == 0 || t + 1 == samples).collect();
         if !edges.is_empty() {
-            found.extend(self.edge_detections(client, trace, samples, &valid, &edges, global_offset, sample_rate_hz, mode));
+            found.extend(self.edge_detections(
+                client,
+                trace,
+                samples,
+                &valid,
+                &edges,
+                global_offset,
+                sample_rate_hz,
+                mode,
+            ));
         }
         found.sort_unstable_by_key(|d| (d.0, d.1));
         found.dedup_by_key(|d| d.0);
@@ -199,7 +217,8 @@ impl Detector {
                     continue;
                 }
                 let window = t.saturating_sub(r).max(valid.start)..(t + r + 1).min(valid.end);
-                let lower = self.neighbourhoods.of(ch).any(|nb| window.clone().any(|tt| signed(x[nb * samples + tt]) < v));
+                let lower =
+                    self.neighbourhoods.of(ch).any(|nb| window.clone().any(|tt| signed(x[nb * samples + tt]) < v));
                 if !lower {
                     out.push((global_offset + t as u64, ch as u32, x[ch * samples + t]));
                 }
@@ -215,7 +234,16 @@ mod tests {
     use dspk_core::compute::ComputeTarget;
 
     /// Upstream `detect_spikes` + `remove_duplicate_times`, as written.
-    fn reference(x: &[f32], m: usize, n: usize, pos: &[[f32; 2]], opts: &DetectOptions, r: usize, ml: usize, mr: usize) -> Vec<(u64, u32)> {
+    fn reference(
+        x: &[f32],
+        m: usize,
+        n: usize,
+        pos: &[[f32; 2]],
+        opts: &DetectOptions,
+        r: usize,
+        ml: usize,
+        mr: usize,
+    ) -> Vec<(u64, u32)> {
         let signed = |v: f32| match opts.sign {
             s if s < 0 => v,
             s if s > 0 => -v,
@@ -282,7 +310,8 @@ mod tests {
                 let want = reference(&x, m, n, &pos, &opts, r, ml, mr);
                 let det = Detector::new(&client, &pos, opts);
                 let got = det.detect(&client, &trace, n, ml..n - mr, 0..n, 1000, fs);
-                let got: Vec<(u64, u32)> = got.samples.iter().zip(&got.channels).map(|(&s, &c)| (s - 1000, c)).collect();
+                let got: Vec<(u64, u32)> =
+                    got.samples.iter().zip(&got.channels).map(|(&s, &c)| (s - 1000, c)).collect();
                 assert!(!want.is_empty(), "sign {sign}: spikes planted");
                 assert_eq!(got, want, "sign {sign}, radius {radius:?}");
                 // Two windows with context give the same result

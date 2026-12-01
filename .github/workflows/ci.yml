@@ -95,6 +95,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: rustfmt
       # ~/.local/share/tracel: the LLVM bundle the CPU runtime downloads at build time
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -105,6 +106,8 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
+      - name: Formatted (rustfmt.toml)
+        run: cargo fmt --all --check
       # Every crate builds with wgpu + cuda + cpu by default (one feature set, so steps share builds)
       - name: Check the workspace
         run: cargo check --workspace --all-targets

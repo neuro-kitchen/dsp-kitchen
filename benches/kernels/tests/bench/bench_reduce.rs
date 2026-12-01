@@ -9,10 +9,10 @@
 use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
 use cubecl::zspace::{Shape, Strides};
-use dspk_ops::core::buffer;
-use dspk_ops::math::execute_channel_noise_std;
 use dspk_benchmarks::Report;
 use dspk_core::compute::bench::time_device;
+use dspk_ops::core::buffer;
+use dspk_ops::math::execute_channel_noise_std;
 
 /// Timed runs per case (after the warm-up).
 const ITERATIONS: usize = 5;
@@ -35,14 +35,18 @@ fn bench(device: &str, client: &Client, report: &mut Report) {
         report.case(&format!("median |x|, {c} channels"), &[c, WINDOW], t.as_secs_f64() * 1e3, &[]);
 
         let out = buffer::empty::<f32>(client, c * WINDOW);
-        let t = time_device(client, ITERATIONS, || dspk_ops::core::layout::transpose::<f32>(client, &x, &out, c, WINDOW));
+        let t =
+            time_device(client, ITERATIONS, || dspk_ops::core::layout::transpose::<f32>(client, &x, &out, c, WINDOW));
         println!("{device:>10} | transpose (ours) {c}x{WINDOW:<16} | {:>10.3} ms", t.as_secs_f64() * 1e3);
         report.case(&format!("transpose (ours), {c} channels"), &[c, WINDOW], t.as_secs_f64() * 1e3, &[]);
         let elem = f32::elem_type_native();
         let t = time_device(client, ITERATIONS, || {
             // A transposed view of the input ([cols, rows], strides [1, cols]) copied contiguously
-            let input = unsafe { TensorBinding::from_raw_parts(x.clone(), Strides::new(&[1, WINDOW]), Shape::new([WINDOW, c])) };
-            let output = unsafe { TensorBinding::from_raw_parts(out.clone(), Strides::new(&[c, 1]), Shape::new([WINDOW, c])) };
+            let input = unsafe {
+                TensorBinding::from_raw_parts(x.clone(), Strides::new(&[1, WINDOW]), Shape::new([WINDOW, c]))
+            };
+            let output =
+                unsafe { TensorBinding::from_raw_parts(out.clone(), Strides::new(&[c, 1]), Shape::new([WINDOW, c])) };
             cubecl::std::tensor::copy_into(client, input, output, elem);
         });
         println!("{device:>10} | transpose (cubecl-std) {c}x{WINDOW:<10} | {:>10.3} ms", t.as_secs_f64() * 1e3);
@@ -54,7 +58,11 @@ fn bench(device: &str, client: &Client, report: &mut Report) {
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_reductions() {
     for (name, kind) in [("dGPU", WgpuDeviceKind::DiscreteGpu(0)), ("iGPU", WgpuDeviceKind::IntegratedGpu(0))] {
-        let mut report = Report::new("kernels/reduce", &format!("wgpu {name}"), &format!("median of {ITERATIONS} launches after a warm-up; windows of {WINDOW} samples"));
+        let mut report = Report::new(
+            "kernels/reduce",
+            &format!("wgpu {name}"),
+            &format!("median of {ITERATIONS} launches after a warm-up; windows of {WINDOW} samples"),
+        );
         bench(name, &dspk_core::compute::open_device(cubecl::Device::Wgpu(WgpuDevice::new(kind))), &mut report);
         report.write().expect("writing the record");
     }

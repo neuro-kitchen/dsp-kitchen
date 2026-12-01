@@ -34,13 +34,6 @@ pub struct SensorSite {
 
 impl SensorSite {
     pub fn new(channel_id: usize, position: Position3D, shank_id: usize) -> Self {
-        Self {
-            channel_id,
-            device_index: channel_id,
-            group_id: 0,
-            shank_id,
-            position,
-            enabled: true,
-        }
+        Self { channel_id, device_index: channel_id, group_id: 0, shank_id, position, enabled: true }
     }
 }

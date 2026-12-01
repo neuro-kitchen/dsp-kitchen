@@ -2,7 +2,7 @@
 //! dspk-ops peak finding (`dspk_ops::peaks`), each detector accepts them by its own score, and the
 //! survivors are spaced by [`SpikeSpacing`].
 
-use dspk_ops::peaks::{select_by_distance, DistanceRule, Polarity};
+use dspk_ops::peaks::{DistanceRule, Polarity, select_by_distance};
 
 use super::threshold::SpikePolarity;
 

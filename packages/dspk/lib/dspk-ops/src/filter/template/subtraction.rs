@@ -44,12 +44,7 @@ impl TemplateFilter {
     }
 
     /// Creates a multi-channel template filter [channels, samples].
-    pub fn new_multichannel(
-        template: Vec<f32>,
-        channels: usize,
-        samples: usize,
-        center_offset: usize,
-    ) -> Self {
+    pub fn new_multichannel(template: Vec<f32>, channels: usize, samples: usize, center_offset: usize) -> Self {
         assert_eq!(template.len(), channels * samples);
         Self {
             template,

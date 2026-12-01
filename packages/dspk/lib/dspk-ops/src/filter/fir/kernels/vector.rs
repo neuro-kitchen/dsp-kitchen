@@ -21,7 +21,13 @@ use crate::core::read_extended;
 /// (`table[m]` lane `l` = `taps[m + l − (width − 1)]`) or, if `centered`, of
 /// [`fn@fir_centered_vector_kernel`] (`taps[m − l]`); zero outside `0 … num_taps − 1`.
 #[cube(launch)]
-pub fn fir_vector_table_kernel<F: Float>(taps: &[F], table: &mut [F], num_taps: u32, width: u32, #[comptime] centered: bool) {
+pub fn fir_vector_table_kernel<F: Float>(
+    taps: &[F],
+    table: &mut [F],
+    num_taps: u32,
+    width: u32,
+    #[comptime] centered: bool,
+) {
     let s = element_position();
     if s < table.len() {
         let m = s as u32 / width;
@@ -42,7 +48,15 @@ pub fn fir_vector_table_kernel<F: Float>(taps: &[F], table: &mut [F], num_taps: 
 /// newest first (`x[i + N − 1 − m]`, `m = 0 … K + N − 2`), so lane `l` meets taps
 /// `k = m + l − (N − 1)` in increasing order. Lanes past the row's end read its edge extension.
 #[cube]
-fn fir_vector_at<F: Float, N: Size>(input: &[F], table: &[Vector<F, N>], base: usize, i: u32, num_samples: u32, num_taps: u32, #[comptime] edge: u32) -> Vector<F, N> {
+fn fir_vector_at<F: Float, N: Size>(
+    input: &[F],
+    table: &[Vector<F, N>],
+    base: usize,
+    i: u32,
+    num_samples: u32,
+    num_taps: u32,
+    #[comptime] edge: u32,
+) -> Vector<F, N> {
     let n = N::value() as u32;
     let history = num_taps - 1u32;
     let span = num_taps + n - 1u32;
@@ -57,7 +71,8 @@ fn fir_vector_at<F: Float, N: Size>(input: &[F], table: &[Vector<F, N>], base: u
     } else {
         // Logical sample i + N − 1 − m is extended position i + N − 1 − m + history
         while m < span {
-            acc += table[m as usize] * Vector::new(read_extended::<F>(input, base, num_samples, history, i + n - 1u32 + history - m, edge));
+            acc += table[m as usize]
+                * Vector::new(read_extended::<F>(input, base, num_samples, history, i + n - 1u32 + history - m, edge));
             m += 1u32;
         }
     }
@@ -68,7 +83,15 @@ fn fir_vector_at<F: Float, N: Size>(input: &[F], table: &[Vector<F, N>], base: u
 /// `x[i − radius + m]`, `m = 0 … K + N − 2`, oldest first, so lane `l` meets taps `k = m − l` in
 /// increasing order. Lanes past the row's end read its edge extension.
 #[cube]
-fn fir_centered_vector_at<F: Float, N: Size>(input: &[F], table: &[Vector<F, N>], base: usize, i: u32, num_samples: u32, radius: u32, #[comptime] edge: u32) -> Vector<F, N> {
+fn fir_centered_vector_at<F: Float, N: Size>(
+    input: &[F],
+    table: &[Vector<F, N>],
+    base: usize,
+    i: u32,
+    num_samples: u32,
+    radius: u32,
+    #[comptime] edge: u32,
+) -> Vector<F, N> {
     let n = N::value() as u32;
     let span = 2u32 * radius + n;
     let mut acc = Vector::<F, N>::new(F::new(0.0f32));

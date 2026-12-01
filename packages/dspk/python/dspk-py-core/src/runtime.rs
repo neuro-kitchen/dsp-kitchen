@@ -150,7 +150,12 @@ pub fn set(name: Option<&str>) -> PyResult<()> {
 #[gen_stub_pyfunction(module = "dspk._native.runtime")]
 #[pyfunction]
 #[pyo3(signature = (runtime=None, channels=DEFAULT_CHANNELS.to_vec(), samples=DEFAULT_SAMPLES.to_vec()))]
-pub fn autotune(py: Python<'_>, runtime: Option<&str>, channels: Vec<usize>, samples: Vec<usize>) -> PyResult<HashMap<String, HashMap<String, f64>>> {
+pub fn autotune(
+    py: Python<'_>,
+    runtime: Option<&str>,
+    channels: Vec<usize>,
+    samples: Vec<usize>,
+) -> PyResult<HashMap<String, HashMap<String, f64>>> {
     let targets: Vec<ComputeTarget> = match runtime {
         Some(name) => vec![parse(name)?],
         None => available().into_iter().filter_map(|n| parse(n).ok()).collect(),
@@ -164,8 +169,13 @@ pub fn autotune(py: Python<'_>, runtime: Option<&str>, channels: Vec<usize>, sam
             }
             continue;
         };
-        let summary = py.detach(|| dspk_ops::autotune::autotune(&client, &options, |_, _| {})).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        results.insert(target.name().to_string(), HashMap::from([("sizes".to_string(), summary.sizes as f64), ("seconds".to_string(), summary.seconds)]));
+        let summary = py
+            .detach(|| dspk_ops::autotune::autotune(&client, &options, |_, _| {}))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        results.insert(
+            target.name().to_string(),
+            HashMap::from([("sizes".to_string(), summary.sizes as f64), ("seconds".to_string(), summary.seconds)]),
+        );
     }
     Ok(results)
 }

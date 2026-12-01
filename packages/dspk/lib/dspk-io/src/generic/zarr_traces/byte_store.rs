@@ -24,7 +24,11 @@ impl ByteSourceStore {
 }
 
 impl ReadableStorageTraits for ByteSourceStore {
-    fn get_partial_many<'a>(&'a self, key: &StoreKey, byte_ranges: ByteRangeIterator<'a>) -> Result<MaybeBytesIterator<'a>, StorageError> {
+    fn get_partial_many<'a>(
+        &'a self,
+        key: &StoreKey,
+        byte_ranges: ByteRangeIterator<'a>,
+    ) -> Result<MaybeBytesIterator<'a>, StorageError> {
         let Some(source) = self.files.get(key.as_str()).cloned() else { return Ok(None) };
         let size = source.len();
         Ok(Some(Box::new(byte_ranges.map(move |range| {
@@ -50,7 +54,7 @@ impl ReadableStorageTraits for ByteSourceStore {
 #[cfg(all(test, feature = "zarr"))]
 mod tests {
     use super::*;
-    use crate::{write_zarr, ZarrCompression, ZarrOptions, ZarrRecording};
+    use crate::{ZarrCompression, ZarrOptions, ZarrRecording, write_zarr};
     use dspk_core::{MemoryRecording, RecordingSource};
 
     struct InMemory(Vec<u8>);
@@ -60,7 +64,11 @@ mod tests {
         }
         fn read_at(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
             let at = offset as usize;
-            out.copy_from_slice(self.0.get(at..at + out.len()).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?);
+            out.copy_from_slice(
+                self.0
+                    .get(at..at + out.len())
+                    .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?,
+            );
             Ok(())
         }
     }
@@ -75,7 +83,13 @@ mod tests {
                 if path.is_dir() {
                     stack.push(path);
                 } else {
-                    let key = path.strip_prefix(dir).unwrap().components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+                    let key = path
+                        .strip_prefix(dir)
+                        .unwrap()
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/");
                     out.push((key, Arc::new(InMemory(std::fs::read(&path).unwrap())) as Arc<dyn ByteSource>));
                 }
             }
@@ -89,13 +103,24 @@ mod tests {
     fn a_zarr_recording_reads_through_byte_sources_as_from_disk() {
         let data: Vec<f32> = (0..3 * 2500).map(|i| ((i % 997) as f32 * 0.31).sin() * 50.0).collect();
         let source = MemoryRecording::new("rec", data, 3, 30_000.0).unwrap();
-        for (i, compression) in [ZarrCompression::None, ZarrCompression::Zstd { level: 3 }, ZarrCompression::BloscLz4 { level: 5 }].into_iter().enumerate() {
+        for (i, compression) in
+            [ZarrCompression::None, ZarrCompression::Zstd { level: 3 }, ZarrCompression::BloscLz4 { level: 5 }]
+                .into_iter()
+                .enumerate()
+        {
             let dir = std::env::temp_dir().join(format!("dspk_io_byte_store_{}_{i}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             let path = dir.join("rec.zarr");
-            write_zarr(&source, &path, &ZarrOptions { chunk_samples: 700, compression, ..Default::default() }, |_, _| {}).unwrap();
+            write_zarr(
+                &source,
+                &path,
+                &ZarrOptions { chunk_samples: 700, compression, ..Default::default() },
+                |_, _| {},
+            )
+            .unwrap();
             let on_disk = ZarrRecording::open(&path).unwrap();
-            let through = ZarrRecording::from_store("rec.zarr", Arc::new(ByteSourceStore::new(files_of(&path)))).unwrap();
+            let through =
+                ZarrRecording::from_store("rec.zarr", Arc::new(ByteSourceStore::new(files_of(&path)))).unwrap();
             assert_eq!(through.info().samples, on_disk.info().samples);
             assert_eq!(through.info().sample_rate_hz(), on_disk.info().sample_rate_hz());
             let (mut a, mut b) = (vec![0.0f32; 2 * 900], vec![0.0f32; 2 * 900]);

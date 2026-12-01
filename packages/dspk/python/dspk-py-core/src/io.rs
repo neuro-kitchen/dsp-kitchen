@@ -7,9 +7,9 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use dspk_core::recording::{check_read, check_read_stored};
 use dspk_core::{DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit};
 use dspk_io::{Format, SourceEntry};
-use dspk_core::recording::{check_read, check_read_stored};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
@@ -36,7 +36,12 @@ pub fn use_formats(set: FormatSet) {
 }
 
 fn format_set() -> &'static FormatSet {
-    FORMAT_SET.get_or_init(|| FormatSet { open: dspk_io::open, open_source: dspk_io::open_source, sources: dspk_io::sources, all: dspk_io::formats })
+    FORMAT_SET.get_or_init(|| FormatSet {
+        open: dspk_io::open,
+        open_source: dspk_io::open_source,
+        sources: dspk_io::sources,
+        all: dspk_io::formats,
+    })
 }
 
 /// Samples per channel each writer step reads from the source (bounds memory while writing).
@@ -149,7 +154,13 @@ impl Recording {
     /// OSError
     ///     When the file cannot be read.
     #[pyo3(signature = (channels=None, start=0, stop=None))]
-    fn read<'py>(&self, py: Python<'py>, channels: Option<Vec<usize>>, start: u64, stop: Option<u64>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    fn read<'py>(
+        &self,
+        py: Python<'py>,
+        channels: Option<Vec<usize>>,
+        start: u64,
+        stop: Option<u64>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         let info = self.inner.info();
         let channels = channels.unwrap_or_else(|| (0..info.channel_count()).collect());
         let samples = start..stop.unwrap_or(info.samples);
@@ -204,7 +215,10 @@ pub struct Source {
 #[pymethods]
 impl Source {
     fn __repr__(&self) -> String {
-        format!("Source(id={:?}, channels={}, samples={}, sample_rate={} Hz)", self.id, self.channel_count, self.samples, self.sample_rate)
+        format!(
+            "Source(id={:?}, channels={}, samples={}, sample_rate={} Hz)",
+            self.id, self.channel_count, self.samples, self.sample_rate
+        )
     }
 }
 
@@ -326,7 +340,9 @@ fn stored_array(data: &Bound<'_, PyAny>) -> PyResult<(SampleFormat, usize, usize
     try_dtype!(i32, SampleFormat::I32);
     try_dtype!(f32, SampleFormat::F32);
     try_dtype!(f64, SampleFormat::F64);
-    Err(PyValueError::new_err("data must be a 2-D int8, uint8, int16, uint16, int32, float32 or float64 array (channels, samples)"))
+    Err(PyValueError::new_err(
+        "data must be a 2-D int8, uint8, int16, uint16, int32, float32 or float64 array (channels, samples)",
+    ))
 }
 
 impl ArrayRecording {
@@ -338,8 +354,15 @@ impl ArrayRecording {
             return Err(PyValueError::new_err("data has no channels (expected shape (channels, samples))"));
         }
         let gain = if matches!(format, SampleFormat::F32 | SampleFormat::F64) { 1.0 } else { gain };
-        let info = RecordingInfo::new("array", channels, samples as u64, SampleRate::new(sample_rate).map_err(to_py)?, format, MemoryOrder::ChannelMajor)
-            .with_gain(gain, parse_unit(unit));
+        let info = RecordingInfo::new(
+            "array",
+            channels,
+            samples as u64,
+            SampleRate::new(sample_rate).map_err(to_py)?,
+            format,
+            MemoryOrder::ChannelMajor,
+        )
+        .with_gain(gain, parse_unit(unit));
         Ok(Self { info, stored })
     }
 }
@@ -387,7 +410,9 @@ fn parse_unit(symbol: &str) -> SignalUnit {
 }
 
 fn parse_format(name: &str) -> PyResult<SampleFormat> {
-    SampleFormat::parse(name).ok_or_else(|| PyValueError::new_err(format!("unknown sample format {name:?} (int8, int16, uint16, int32, float32, float64)")))
+    SampleFormat::parse(name).ok_or_else(|| {
+        PyValueError::new_err(format!("unknown sample format {name:?} (int8, int16, uint16, int32, float32, float64)"))
+    })
 }
 
 fn parse_order(name: &str) -> PyResult<MemoryOrder> {
@@ -454,17 +479,25 @@ pub fn write_zarr(
 }
 
 /// The Zarr options of `write_zarr` and `ZarrWriter`.
-fn zarr_options(chunk_samples: usize, compression: &str, level: Option<i32>, parallel: bool) -> PyResult<dspk_io::ZarrOptions> {
+fn zarr_options(
+    chunk_samples: usize,
+    compression: &str,
+    level: Option<i32>,
+    parallel: bool,
+) -> PyResult<dspk_io::ZarrOptions> {
     let compression = match (compression, level) {
         ("zstd", level) => dspk_io::ZarrCompression::Zstd { level: level.unwrap_or(DEFAULT_ZSTD_LEVEL) },
         ("blosc_lz4", level) => {
             let level = level.unwrap_or(DEFAULT_BLOSC_LEVEL);
-            let level = u8::try_from(level).map_err(|_| PyValueError::new_err(format!("blosc level {level} is not in 0..=9")))?;
+            let level = u8::try_from(level)
+                .map_err(|_| PyValueError::new_err(format!("blosc level {level} is not in 0..=9")))?;
             dspk_io::ZarrCompression::BloscLz4 { level }
         }
         ("none", None) => dspk_io::ZarrCompression::None,
         ("none", Some(_)) => return Err(PyValueError::new_err("compression \"none\" takes no level")),
-        (other, _) => return Err(PyValueError::new_err(format!("unknown compression {other:?} (zstd, blosc_lz4, none)"))),
+        (other, _) => {
+            return Err(PyValueError::new_err(format!("unknown compression {other:?} (zstd, blosc_lz4, none)")));
+        }
     };
     if chunk_samples == 0 {
         return Err(PyValueError::new_err("chunk_samples must be at least 1"));
@@ -543,10 +576,13 @@ impl ZarrWriter {
         channel_names: Option<Vec<String>>,
     ) -> PyResult<Self> {
         if channels == 0 || samples == 0 || !(sample_rate.is_finite() && sample_rate > 0.0) {
-            return Err(PyValueError::new_err(format!("channels and samples at least 1, sample_rate positive; got {channels}, {samples}, {sample_rate}")));
+            return Err(PyValueError::new_err(format!(
+                "channels and samples at least 1, sample_rate positive; got {channels}, {samples}, {sample_rate}"
+            )));
         }
         let options = zarr_options(chunk_samples, compression, level, parallel)?;
-        let mut w = dspk_io::ZarrWriter::create(&path, channels, samples, sample_rate, &parse_unit(unit), &options).map_err(to_py)?;
+        let mut w = dspk_io::ZarrWriter::create(&path, channels, samples, sample_rate, &parse_unit(unit), &options)
+            .map_err(to_py)?;
         if let Some(names) = channel_names {
             w.set_channel_names(&names).map_err(to_py)?;
         }

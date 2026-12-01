@@ -14,7 +14,7 @@
 
 use cubecl::prelude::*;
 use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, MatrixView};
+use dspk_ops::linalg::{MatrixView, matmul};
 
 use super::snippets::MaskedSnippets;
 
@@ -158,7 +158,8 @@ pub fn offsets_to_peak(templates: &[f32], k: usize, t: usize, m: usize, sign: i8
     (0..k)
         .map(|c| {
             let tp = &templates[c * t * m..(c + 1) * t * m];
-            let channel = argmax((0..m).map(|ch| (0..t).map(|s| signed(tp[s * m + ch], sign)).fold(f32::NEG_INFINITY, f32::max)));
+            let channel =
+                argmax((0..m).map(|ch| (0..t).map(|s| signed(tp[s * m + ch], sign)).fold(f32::NEG_INFINITY, f32::max)));
             argmax((0..t).map(|s| signed(tp[s * m + channel], sign))) as i32 - n_before as i32
         })
         .collect()

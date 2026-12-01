@@ -2,8 +2,8 @@
 //! GitHub release (verified against the release manifest's SHA-256 and size) or show which one is
 //! used.
 
-use clap::{Args, Subcommand};
 use crate::sorters_program as sorters;
+use clap::{Args, Subcommand};
 
 use crate::style::{self, paint};
 
@@ -38,7 +38,10 @@ pub fn run(args: &SortersArgs) -> anyhow::Result<()> {
             println!("{} installed {}", paint(style::OK, "ok"), path.display());
             println!(
                 "{}",
-                paint(style::DIM, "dspk-cli-sorter is GPL-3.0 (it contains Kilosort4 and EMUsort); `dspk-cli-sorter licenses` lists every sorter's licence")
+                paint(
+                    style::DIM,
+                    "dspk-cli-sorter is GPL-3.0 (it contains Kilosort4 and EMUsort); `dspk-cli-sorter licenses` lists every sorter's licence"
+                )
             );
         }
         SortersCommand::Status => {

@@ -28,7 +28,8 @@ pub trait RecordingSource: Send + Sync {
     /// [`DspError::UnsupportedFormat`].
     fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> DspResult<()> {
         let info = self.info();
-        let identity = channels.iter().all(|&c| info.channels.get(c).is_some_and(|ch| ch.gain == 1.0 && ch.offset == 0.0));
+        let identity =
+            channels.iter().all(|&c| info.channels.get(c).is_some_and(|ch| ch.gain == 1.0 && ch.offset == 0.0));
         if info.format != SampleFormat::F32 || !identity {
             return Err(DspError::UnsupportedFormat(format!("{}: stored {} reads", info.name, info.format.name())));
         }
@@ -77,7 +78,12 @@ pub trait RecordingSource: Send + Sync {
 
 /// Validates a [`RecordingSource::read_stored`] request (`out_len` in bytes) and returns the
 /// samples per channel.
-pub fn check_read_stored(info: &RecordingInfo, channels: &[usize], samples: &Range<u64>, out_len: usize) -> DspResult<usize> {
+pub fn check_read_stored(
+    info: &RecordingInfo,
+    channels: &[usize],
+    samples: &Range<u64>,
+    out_len: usize,
+) -> DspResult<usize> {
     let bytes = info.format.bytes();
     if out_len % bytes != 0 {
         return Err(DspError::ShapeMismatch { expected: vec![channels.len(), bytes], actual: vec![out_len] });

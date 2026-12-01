@@ -23,7 +23,11 @@ mod tests {
         for m in catalog.models() {
             assert!(m.provenance.paper.as_ref().is_some_and(|p| !p.doi.is_empty()), "{}: paper DOI required", m.id);
             #[cfg(feature = "hub")]
-            assert!(dspk_hub::Catalog::load_default().unwrap().get(&m.id).is_some(), "{}: no dspk-hub catalog entry", m.id);
+            assert!(
+                dspk_hub::Catalog::load_default().unwrap().get(&m.id).is_some(),
+                "{}: no dspk-hub catalog entry",
+                m.id
+            );
         }
     }
 }

@@ -75,12 +75,8 @@ fn design_sos((z, p, k): Zpk, band: FilterBand, sample_rate: f64) -> Result<Sos,
     let (z, p, k) = match band {
         FilterBand::Lowpass(_) => lp2lp(&z, &p, k, warped[0]),
         FilterBand::Highpass(_) => lp2hp(&z, &p, k, warped[0]),
-        FilterBand::Bandpass(..) => {
-            lp2bp(&z, &p, k, (warped[0] * warped[1]).sqrt(), warped[1] - warped[0])
-        }
-        FilterBand::Bandstop(..) => {
-            lp2bs(&z, &p, k, (warped[0] * warped[1]).sqrt(), warped[1] - warped[0])
-        }
+        FilterBand::Bandpass(..) => lp2bp(&z, &p, k, (warped[0] * warped[1]).sqrt(), warped[1] - warped[0]),
+        FilterBand::Bandstop(..) => lp2bs(&z, &p, k, (warped[0] * warped[1]).sqrt(), warped[1] - warped[0]),
     };
     let (z, p, k) = bilinear(&z, &p, k, fs2);
     Ok(zpk2sos(z, p, k))
@@ -195,7 +191,9 @@ fn polynomial_roots(a: &[f64]) -> Vec<C> {
             out.push(C::new(z[i].re, 0.0));
             continue;
         }
-        let j = (0..n).filter(|&j| !used[j]).min_by(|&p, &q| (z[p] - z[i].conj()).norm().total_cmp(&(z[q] - z[i].conj()).norm()));
+        let j = (0..n)
+            .filter(|&j| !used[j])
+            .min_by(|&p, &q| (z[p] - z[i].conj()).norm().total_cmp(&(z[q] - z[i].conj()).norm()));
         let mate = j.map_or(z[i].conj(), |j| {
             used[j] = true;
             z[j]
@@ -270,8 +268,7 @@ fn is_real(x: C) -> bool {
 /// `_cplxreal`: keep one member (positive imaginary part) of each conjugate pair, then reals.
 fn cplxreal(v: Vec<C>) -> Vec<C> {
     let mut complex: Vec<C> = v.iter().copied().filter(|x| !is_real(*x) && x.im > 0.0).collect();
-    let mut real: Vec<C> =
-        v.iter().copied().filter(|x| is_real(*x)).map(|x| C::new(x.re, 0.0)).collect();
+    let mut real: Vec<C> = v.iter().copied().filter(|x| is_real(*x)).map(|x| C::new(x.re, 0.0)).collect();
     complex.sort_by(|a, b| a.re.total_cmp(&b.re).then(a.im.abs().total_cmp(&b.im.abs())));
     real.sort_by(|a, b| a.re.total_cmp(&b.re));
     complex.extend(real);
@@ -415,7 +412,12 @@ mod tests {
         assert_eq!(k, 1.0);
         let mut got: Vec<(f64, f64)> = p.iter().map(|c| (c.re, c.im)).collect();
         got.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let want = [(-0.6572111716718827, -0.830161435004873), (-0.9047587967882447, -0.27091873300387465), (-0.9047587967882447, 0.27091873300387465), (-0.6572111716718827, 0.830161435004873)];
+        let want = [
+            (-0.6572111716718827, -0.830161435004873),
+            (-0.9047587967882447, -0.27091873300387465),
+            (-0.9047587967882447, 0.27091873300387465),
+            (-0.6572111716718827, 0.830161435004873),
+        ];
         for (g, w) in got.iter().zip(&want) {
             assert!((g.0 - w.0).abs() < 1e-12 && (g.1 - w.1).abs() < 1e-12, "{got:?}");
         }
@@ -431,14 +433,28 @@ mod tests {
         check(
             bessel_sos(2, FilterBand::Bandpass(150.0, 7000.0), 30_000.0).unwrap(),
             &[
-                [0.2325830124045049, 0.4651660248090098, 0.2325830124045049, 1.0, -0.14107737906492532, 0.08076761375697504],
+                [
+                    0.2325830124045049,
+                    0.4651660248090098,
+                    0.2325830124045049,
+                    1.0,
+                    -0.14107737906492532,
+                    0.08076761375697504,
+                ],
                 [1.0, -2.0, 1.0, 1.0, -1.9451447780657138, 0.9461570854214661],
             ],
         );
         check(
             bessel_sos(4, FilterBand::Highpass(300.0), 30_000.0).unwrap(),
             &[
-                [0.9049501460290307, -1.8099002920580614, 0.9049501460290307, 1.0, -1.8761020026477615, 0.8802610643350448],
+                [
+                    0.9049501460290307,
+                    -1.8099002920580614,
+                    0.9049501460290307,
+                    1.0,
+                    -1.8761020026477615,
+                    0.8802610643350448,
+                ],
                 [1.0, -2.0, 1.0, 1.0, -1.9255922361704076, 0.9289878665177176],
             ],
         );

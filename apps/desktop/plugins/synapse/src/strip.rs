@@ -10,20 +10,20 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dspk_app_core::data::recording::Dataset;
-use dspk_app_core::data::store::{duration, AppEvent, Store};
+use dspk_app_core::data::store::{AppEvent, Store, duration};
 use dspk_app_core::navigation::route::Workspace;
-use dspk_app_core::screens::explore::trace::renderer::{ColorBy, TimeViewKind};
-use dspk_app_core::screens::explore::trace::trace_panel::{color, TracePanel};
 use dspk_app_core::screens::explore::TraceVm;
-use dspk_app_core::ui::panel_edge::{panel_edge, Side};
+use dspk_app_core::screens::explore::trace::renderer::{ColorBy, TimeViewKind};
+use dspk_app_core::screens::explore::trace::trace_panel::{TracePanel, color};
+use dspk_app_core::ui::panel_edge::{Side, panel_edge};
 use dspk_app_core::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_core::ui::widgets::icon_button;
 use dspk_view::SignalBackend;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Selectable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, IconName, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    canvas, div, fill, point, px, size, AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Render,
-    Styled as _, Subscription, WeakEntity, Window,
+    AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    Pixels, Render, Styled as _, Subscription, WeakEntity, Window, canvas, div, fill, point, px, size,
 };
 
 use crate::state;
@@ -180,7 +180,11 @@ impl BottomStrip {
         let times = sorting.unit_times(lead);
         let t_of = |t: u64| start + t as f64 / sorting.sample_rate;
         let eps = 1.0 / sorting.sample_rate;
-        let hit = if forward { times.iter().map(|&t| t_of(t)).find(|&t| t > centre + eps) } else { times.iter().rev().map(|&t| t_of(t)).find(|&t| t < centre - eps) };
+        let hit = if forward {
+            times.iter().map(|&t| t_of(t)).find(|&t| t > centre + eps)
+        } else {
+            times.iter().rev().map(|&t| t_of(t)).find(|&t| t < centre - eps)
+        };
         if let Some(t) = hit {
             let win = win.min(SPIKE_WINDOW_SEC);
             self.store.update(cx, |s, cx| s.set_window(t - win / 2.0, t + win / 2.0, cx));
@@ -243,7 +247,13 @@ impl BottomStrip {
                         let (x0, y0, w, h) = (b.origin.x, b.origin.y, b.size.width.as_f32(), b.size.height.as_f32());
                         window.paint_quad(fill(b, bar.opacity(0.5)));
                         for (f, c) in &ticks {
-                            window.paint_quad(fill(Bounds { origin: point(x0 + px(f * w), y0 + px(3.0)), size: size(px(1.0), px(h - 6.0)) }, c.opacity(0.8)));
+                            window.paint_quad(fill(
+                                Bounds {
+                                    origin: point(x0 + px(f * w), y0 + px(3.0)),
+                                    size: size(px(1.0), px(h - 6.0)),
+                                },
+                                c.opacity(0.8),
+                            ));
                         }
                         let (a, z) = (span.0.clamp(0.0, 1.0) * w, span.1.clamp(0.0, 1.0) * w);
                         let r = Bounds { origin: point(x0 + px(a), y0), size: size(px((z - a).max(3.0)), px(h)) };
@@ -288,7 +298,10 @@ impl Render for BottomStrip {
                     let _ = me.update(cx, |s, cx| s.toggle_raster(cx));
                 })
         };
-        let act = |id: &'static str, icon: IconName, tip: &'static str, f: fn(&mut BottomStrip, &mut Context<BottomStrip>)| {
+        let act = |id: &'static str,
+                   icon: IconName,
+                   tip: &'static str,
+                   f: fn(&mut BottomStrip, &mut Context<BottomStrip>)| {
             let me = me.clone();
             icon_button(id, icon, tip).small().on_click(move |_, _, cx| {
                 let _ = me.update(cx, |s, cx| f(s, cx));
@@ -300,7 +313,11 @@ impl Render for BottomStrip {
         let focus = match self.units.len() {
             _ if absent.is_some() => {
                 let list: Vec<String> = self.channels.iter().take(4).map(|c| c.to_string()).collect();
-                format!("Channels {} are not in this recording ({} channels)", list.join(", "), absent.unwrap_or_default())
+                format!(
+                    "Channels {} are not in this recording ({} channels)",
+                    list.join(", "),
+                    absent.unwrap_or_default()
+                )
             }
             0 => "Shown channels · every unit".to_string(),
             1 => format!("{} channels of the unit · its spikes coloured", self.channels.len().min(MAX_CHANNELS)),
@@ -317,23 +334,44 @@ impl Render for BottomStrip {
             .child(traces_btn)
             .child(raster_btn)
             .child(div().w(px(1.)).h(px(16.)).bg(border).mx_1())
-            .child(act("strip-prev", IconName::ChevronLeft, "The lead unit's previous spike", |s, cx| s.step_spike(false, cx)))
-            .child(act("strip-next", IconName::ChevronRight, "The lead unit's next spike", |s, cx| s.step_spike(true, cx)))
+            .child(act("strip-prev", IconName::ChevronLeft, "The lead unit's previous spike", |s, cx| {
+                s.step_spike(false, cx)
+            }))
+            .child(act("strip-next", IconName::ChevronRight, "The lead unit's next spike", |s, cx| {
+                s.step_spike(true, cx)
+            }))
             .child(div().flex_none().text_xs().text_color(muted).child(format!("{w0:.3} s · {}", duration(win))));
         if self.show_raster {
             let (tw, th) = {
                 let v = &self.raster_vm.read(cx).view;
                 (v.raster_tick_w, v.raster_tick_h)
             };
-            let (vw1, vw2, vh1, vh2) = (self.raster_vm.clone(), self.raster_vm.clone(), self.raster_vm.clone(), self.raster_vm.clone());
+            let (vw1, vw2, vh1, vh2) =
+                (self.raster_vm.clone(), self.raster_vm.clone(), self.raster_vm.clone(), self.raster_vm.clone());
             header = header
                 .child(div().w(px(1.)).h(px(16.)).bg(border).mx_1())
                 .child(div().text_xs().text_color(muted).child(format!("W {tw:.1}")))
-                .child(icon_button("strip-tw-down", IconName::Minus, "Narrower raster ticks").xsmall().on_click(move |_, _, cx| vw1.update(cx, |vm, cx| vm.set_raster_tick_w(tw - 0.5, cx))))
-                .child(icon_button("strip-tw-up", IconName::Plus, "Wider raster ticks").xsmall().on_click(move |_, _, cx| vw2.update(cx, |vm, cx| vm.set_raster_tick_w(tw + 0.5, cx))))
+                .child(
+                    icon_button("strip-tw-down", IconName::Minus, "Narrower raster ticks")
+                        .xsmall()
+                        .on_click(move |_, _, cx| vw1.update(cx, |vm, cx| vm.set_raster_tick_w(tw - 0.5, cx))),
+                )
+                .child(
+                    icon_button("strip-tw-up", IconName::Plus, "Wider raster ticks")
+                        .xsmall()
+                        .on_click(move |_, _, cx| vw2.update(cx, |vm, cx| vm.set_raster_tick_w(tw + 0.5, cx))),
+                )
                 .child(div().text_xs().text_color(muted).ml_1().child(format!("H {:.0}%", th * 100.0)))
-                .child(icon_button("strip-th-down", IconName::Minus, "Shorter raster ticks").xsmall().on_click(move |_, _, cx| vh1.update(cx, |vm, cx| vm.set_raster_tick_h(th - 0.1, cx))))
-                .child(icon_button("strip-th-up", IconName::Plus, "Taller raster ticks").xsmall().on_click(move |_, _, cx| vh2.update(cx, |vm, cx| vm.set_raster_tick_h(th + 0.1, cx))));
+                .child(
+                    icon_button("strip-th-down", IconName::Minus, "Shorter raster ticks")
+                        .xsmall()
+                        .on_click(move |_, _, cx| vh1.update(cx, |vm, cx| vm.set_raster_tick_h(th - 0.1, cx))),
+                )
+                .child(
+                    icon_button("strip-th-up", IconName::Plus, "Taller raster ticks")
+                        .xsmall()
+                        .on_click(move |_, _, cx| vh2.update(cx, |vm, cx| vm.set_raster_tick_h(th + 0.1, cx))),
+                );
         }
         let header = header
             .child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).text_right().child(focus))
@@ -345,7 +383,15 @@ impl Render for BottomStrip {
             ));
         if !self.open {
             // A card on the workspace's chrome (kitchen-ui panes)
-            return v_flex().id("bottom-strip").w_full().h(px(HEADER_H)).flex_none().rounded(px(RADIUS_LG)).overflow_hidden().bg(bg).child(header);
+            return v_flex()
+                .id("bottom-strip")
+                .w_full()
+                .h(px(HEADER_H))
+                .flex_none()
+                .rounded(px(RADIUS_LG))
+                .overflow_hidden()
+                .bg(bg)
+                .child(header);
         }
         let height = self.store.read(cx).panel_width("strip.height", STRIP_H);
         // When both Traces and Raster are toggled on, stack Raster compactly on top (~30%) above Traces (~70%)

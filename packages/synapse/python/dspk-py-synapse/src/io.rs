@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 use dspk_core::{ChannelMap, ChannelMapFile};
 use dspk_py_core::error::to_py;
-use dspk_synapse::io::probe::{self, Position3D, SensorLayout, SensorSite};
+use dspk_synapse::SortingOutput;
 use dspk_synapse::io::SortingFormat;
-use dspk_synapse::{SortingOutput};
+use dspk_synapse::io::probe::{self, Position3D, SensorLayout, SensorSite};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
@@ -25,7 +25,10 @@ fn map_json(map: &ChannelMap) -> String {
 
 fn parse_map(text: &str) -> PyResult<ChannelMap> {
     // A bare map or a map file's {"remap": …}
-    serde_json::from_str::<ChannelMapFile>(text).map(|f| f.remap).or_else(|_| serde_json::from_str::<ChannelMap>(text)).map_err(invalid)
+    serde_json::from_str::<ChannelMapFile>(text)
+        .map(|f| f.remap)
+        .or_else(|_| serde_json::from_str::<ChannelMap>(text))
+        .map_err(invalid)
 }
 
 /// A probe's geometry: one site per recording channel (positions in µm, shank per site).
@@ -51,7 +54,11 @@ impl Probe {
             "utah" => probe::utah_array(),
             "hdemg4x8" => probe::hdemg_4x8(pitch_um),
             "hdemg8x8" => probe::hdemg_8x8(pitch_um),
-            other => return Err(invalid(format!("unknown preset {other:?} (neuropixels1, neuropixels2, tetrode, utah, hdemg4x8, hdemg8x8)"))),
+            other => {
+                return Err(invalid(format!(
+                    "unknown preset {other:?} (neuropixels1, neuropixels2, tetrode, utah, hdemg4x8, hdemg8x8)"
+                )));
+            }
         };
         Ok(Self { inner })
     }
@@ -140,7 +147,9 @@ impl Probe {
     fn neighbours<'py>(&self, py: Python<'py>, k: usize) -> Bound<'py, PyArray2<u32>> {
         let n = self.inner.total_channels();
         let k = k.max(1);
-        Array2::from_shape_vec((n, k), probe::precompute_knn_table(&self.inner, n, k)).expect("k per channel").into_pyarray(py)
+        Array2::from_shape_vec((n, k), probe::precompute_knn_table(&self.inner, n, k))
+            .expect("k per channel")
+            .into_pyarray(py)
     }
 
     /// The probe as JSON (round-trips through [`Probe::from_json`]).
@@ -182,7 +191,10 @@ pub fn probe_of(path: PathBuf, source: Option<String>) -> PyResult<Option<Probe>
         Some(s) => s,
         None => {
             let list = dspk_synapse::io::sources(&path).map_err(to_py)?;
-            dspk_io::default_source(&list).ok_or_else(|| invalid(format!("{} has no sources", path.display())))?.id.clone()
+            dspk_io::default_source(&list)
+                .ok_or_else(|| invalid(format!("{} has no sources", path.display())))?
+                .id
+                .clone()
         }
     };
     Ok(probe::probe_of(&path, &id).map_err(to_py)?.map(|inner| Probe { inner }))
@@ -220,7 +232,14 @@ impl Sorting {
     /// (its unit); metrics are computed from the trains.
     #[staticmethod]
     #[pyo3(signature = (spike_samples, spike_units, sample_rate, total_samples, *, sorter_name, probe=None))]
-    fn from_spikes(spike_samples: Vec<u64>, spike_units: Vec<usize>, sample_rate: f64, total_samples: u64, sorter_name: &str, probe: Option<&Probe>) -> PyResult<Self> {
+    fn from_spikes(
+        spike_samples: Vec<u64>,
+        spike_units: Vec<usize>,
+        sample_rate: f64,
+        total_samples: u64,
+        sorter_name: &str,
+        probe: Option<&Probe>,
+    ) -> PyResult<Self> {
         if spike_samples.len() != spike_units.len() {
             return Err(invalid(format!("{} spike samples but {} units", spike_samples.len(), spike_units.len())));
         }
@@ -232,10 +251,30 @@ impl Sorting {
             .into_iter()
             .map(|(u, mut samples)| {
                 samples.sort_unstable();
-                dspk_synapse::SortedUnit::from_spikes_with(u, None, samples, Vec::new(), Vec::new(), None, sample_rate, total_samples, None, Default::default())
+                dspk_synapse::SortedUnit::from_spikes_with(
+                    u,
+                    None,
+                    samples,
+                    Vec::new(),
+                    Vec::new(),
+                    None,
+                    sample_rate,
+                    total_samples,
+                    None,
+                    Default::default(),
+                )
             })
             .collect();
-        Ok(Self { inner: SortingOutput::new(sorter_name, sample_rate, total_samples, probe.map(|p| p.inner.clone()), units, None) })
+        Ok(Self {
+            inner: SortingOutput::new(
+                sorter_name,
+                sample_rate,
+                total_samples,
+                probe.map(|p| p.inner.clone()),
+                units,
+                None,
+            ),
+        })
     }
 
     /// Saves as `format` (`phy`, `sorting_zarr`, `nwb_units`; default: from the path's name).
@@ -301,7 +340,10 @@ impl Sorting {
         let shape = (t.num_channels, t.num_samples);
         for (key, values) in [("mean", &t.mean), ("std", &t.std), ("se", &t.se)] {
             if values.len() == shape.0 * shape.1 {
-                out.set_item(key, Array2::from_shape_vec(shape, values.clone()).expect("shape checked").into_pyarray(py))?;
+                out.set_item(
+                    key,
+                    Array2::from_shape_vec(shape, values.clone()).expect("shape checked").into_pyarray(py),
+                )?;
             }
         }
         out.set_item("channels", t.channel_ids.clone())?;
@@ -317,11 +359,17 @@ impl Sorting {
         let u = &self.inner.units;
         let out = PyDict::new(py);
         out.set_item("unit_id", u.iter().map(|x| x.unit_id as u64).collect::<Vec<_>>().into_pyarray(py))?;
-        out.set_item("primary_channel", u.iter().map(|x| x.primary_channel as u64).collect::<Vec<_>>().into_pyarray(py))?;
+        out.set_item(
+            "primary_channel",
+            u.iter().map(|x| x.primary_channel as u64).collect::<Vec<_>>().into_pyarray(py),
+        )?;
         out.set_item("spikes", u.iter().map(|x| x.spike_samples.len() as u64).collect::<Vec<_>>().into_pyarray(py))?;
         out.set_item("firing_rate_hz", u.iter().map(|x| x.firing_rate_hz).collect::<Vec<_>>().into_pyarray(py))?;
         out.set_item("snr", u.iter().map(|x| x.snr).collect::<Vec<_>>().into_pyarray(py))?;
-        out.set_item("isi_violation_ratio", u.iter().map(|x| x.isi_violation_ratio).collect::<Vec<_>>().into_pyarray(py))?;
+        out.set_item(
+            "isi_violation_ratio",
+            u.iter().map(|x| x.isi_violation_ratio).collect::<Vec<_>>().into_pyarray(py),
+        )?;
         out.set_item("presence_ratio", u.iter().map(|x| x.presence_ratio).collect::<Vec<_>>().into_pyarray(py))?;
         out.set_item("amplitude_cutoff", u.iter().map(|x| x.amplitude_cutoff).collect::<Vec<_>>().into_pyarray(py))?;
         out.set_item("composite_score", u.iter().map(|x| x.composite_score).collect::<Vec<_>>().into_pyarray(py))?;

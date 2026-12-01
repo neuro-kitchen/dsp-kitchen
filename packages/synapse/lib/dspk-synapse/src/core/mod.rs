@@ -14,7 +14,4 @@ pub use template::{
     TEMPLATE_STD_DDOF, UnitQualityLabel, UnitTemplateAccumulator, WaveformTemplate, compute_mean_template,
     dense_waveform, pack_templates, unpack_template,
 };
-pub use traits::{
-    FeatureEmbedder, PeakLocalizer, SpikeDetector, SpikeMatcher, WaveformDenoiser,
-};
-
+pub use traits::{FeatureEmbedder, PeakLocalizer, SpikeDetector, SpikeMatcher, WaveformDenoiser};

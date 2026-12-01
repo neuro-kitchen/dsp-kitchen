@@ -4,12 +4,12 @@
 
 use std::time::Duration;
 
-use dspk_device::{serve, DeviceConfig, LiveDevice};
+use dspk_device::{DeviceConfig, LiveDevice, serve};
 use dspk_io::live::{Generator, GeneratorParams};
 use dspk_stream::live::quic::DeviceClient;
 use dspk_stream::live::wire;
 use dspk_stream::protocol::wire as session;
-use dspk_stream::transport::{live_client_config, Authority, ClientIdentity, Permission, ServerTrust};
+use dspk_stream::transport::{Authority, ClientIdentity, Permission, ServerTrust, live_client_config};
 
 const NAME: &str = "localhost";
 
@@ -34,7 +34,8 @@ async fn a_client_that_reconnects_sees_no_hole() {
     }));
     let addr = rx.await.unwrap();
     let authority = Authority::open_or_create(&data.join("authority")).unwrap();
-    let id = ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
+    let id =
+        ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
 
     let first = client(addr, &id).await;
     first.request_control().await.unwrap();
@@ -60,7 +61,8 @@ async fn a_client_that_reconnects_sees_no_hole() {
     assert_eq!(back.data, expected.data, "no hole where the client was away");
 
     // Zoomed out over the run: columns from the overview, whatever the run's length
-    let view = session::ViewRequest { start: 0, end: head / 4096 * 4096, width: 1, channels: vec![0], ..Default::default() };
+    let view =
+        session::ViewRequest { start: 0, end: head / 4096 * 4096, width: 1, channels: vec![0], ..Default::default() };
     let frame = again.view("gen", 1, view).await.unwrap();
     assert!(matches!(frame.content, Some(session::envelope_frame::Content::Columns(_))));
     again.request_control().await.unwrap();

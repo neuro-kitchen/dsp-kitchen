@@ -17,10 +17,12 @@ use std::ops::Range;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::{buffer, reduce, Scratch};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::{Scratch, buffer, reduce};
 
-use self::kernels::{apply_channel_delays_kernel, delay_cc_accumulate_kernel, delay_cc_tile_kernel, delay_envelope_kernel};
+use self::kernels::{
+    apply_channel_delays_kernel, delay_cc_accumulate_kernel, delay_cc_tile_kernel, delay_envelope_kernel,
+};
 
 /// Samples of one tile of [`fn@delay_cc_tile_kernel`]: each lag's partial sum adds this many products
 /// (shorter sums than one over the whole batch), and the tile with its lag margin fits shared
@@ -219,7 +221,8 @@ impl ChannelAligner {
         let shifts = match &self.shifts {
             Some((n, handle)) if *n == samples => handle.clone(),
             _ => {
-                let host: Vec<u32> = self.delays.iter().map(|&d| d.rem_euclid(samples.max(1) as isize) as u32).collect();
+                let host: Vec<u32> =
+                    self.delays.iter().map(|&d| d.rem_euclid(samples.max(1) as isize) as u32).collect();
                 let handle = buffer::upload(&self.client, &host);
                 self.shifts = Some((samples, handle.clone()));
                 handle
@@ -249,7 +252,13 @@ mod tests {
     use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     /// The reference semantics, on the host, as an oracle for the device path.
-    fn host_cross_correlation(x: &[f32], channels: usize, row_len: usize, cols: Range<usize>, max_lag: usize) -> Vec<f64> {
+    fn host_cross_correlation(
+        x: &[f32],
+        channels: usize,
+        row_len: usize,
+        cols: Range<usize>,
+        max_lag: usize,
+    ) -> Vec<f64> {
         let env: Vec<f64> = x
             .chunks_exact(row_len)
             .flat_map(|row| {
@@ -266,7 +275,8 @@ mod tests {
                     let s: f64 = cols
                         .clone()
                         .map(|t| {
-                            let ta = (t as isize - (li as isize - max_lag as isize)).clamp(0, row_len as isize - 1) as usize;
+                            let ta =
+                                (t as isize - (li as isize - max_lag as isize)).clamp(0, row_len as isize - 1) as usize;
                             env[a * row_len + ta] * env[b * row_len + t]
                         })
                         .sum();
@@ -287,8 +297,11 @@ mod tests {
 
     /// A spike train on channel 0, copied to channel `c` `true_delays[c]` samples later.
     fn delayed_batch(channels: usize, samples: usize, true_delays: &[usize]) -> Vec<f32> {
-        let base: Vec<f32> = (0..samples).map(|t| if t % 37 == 5 { 10.0 } else { ((t * 13) % 7) as f32 * 0.1 }).collect();
-        (0..channels).flat_map(|c| (0..samples).map(|t| base[(t + samples - true_delays[c]) % samples]).collect::<Vec<_>>()).collect()
+        let base: Vec<f32> =
+            (0..samples).map(|t| if t % 37 == 5 { 10.0 } else { ((t * 13) % 7) as f32 * 0.1 }).collect();
+        (0..channels)
+            .flat_map(|c| (0..samples).map(|t| base[(t + samples - true_delays[c]) % samples]).collect::<Vec<_>>())
+            .collect()
     }
 
     struct Estimate(Vec<f32>, usize, usize, Range<usize>, usize);
@@ -320,7 +333,11 @@ mod tests {
         assert_eq!(delays[reference], 0);
         let aligned = host_align(&x, row_len, &delays);
         for c in 1..channels {
-            assert_eq!(&aligned[c * row_len + 20..c * row_len + 380], &aligned[20..380], "channel {c} not aligned (delays {delays:?})");
+            assert_eq!(
+                &aligned[c * row_len + 20..c * row_len + 380],
+                &aligned[20..380],
+                "channel {c} not aligned (delays {delays:?})"
+            );
         }
     }
 

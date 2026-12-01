@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use dspk_core::{DspError, DspResult, RationalTime, RecordingSource, SampleFormat, SampleRate, SignalUnit};
 
-use super::{probe_layout, SpikeGlxMeta};
-use dspk_io::core::sources::{SourceEntry, SourceKind};
-use dspk_io::core::Format;
+use super::{SpikeGlxMeta, probe_layout};
 use crate::io::probe::{ProbeSource, SensorLayout};
+use dspk_io::core::Format;
+use dspk_io::core::sources::{SourceEntry, SourceKind};
 
 pub struct SpikeGlx;
 
@@ -79,7 +79,11 @@ fn entry(path: &Path) -> Option<SourceEntry> {
     let rate: f64 = meta.get("imSampRate").or_else(|| meta.get("niSampRate"))?.parse().ok()?;
     let file = path.file_name()?.to_string_lossy().into_owned();
     // Payload size: the file itself for .bin (may still be growing), the meta for .cbin
-    let bytes = if file.ends_with(".cbin") { meta.get("fileSizeBytes")?.parse().ok()? } else { std::fs::metadata(path).ok()?.len() };
+    let bytes = if file.ends_with(".cbin") {
+        meta.get("fileSizeBytes")?.parse().ok()?
+    } else {
+        std::fs::metadata(path).ok()?.len()
+    };
     let nidq = meta.get("typeThis") == Some("nidq");
     Some(SourceEntry {
         name: stream_name(&file),
@@ -112,7 +116,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let meta = |ch: usize, rate: &str, ty: &str| {
-            format!("nSavedChans={ch}\n{rate}\ntypeThis={ty}\nimAiRangeMax=0.6\nniAiRangeMax=5\nsnsApLfSy={},0,1\n", ch - 1)
+            format!(
+                "nSavedChans={ch}\n{rate}\ntypeThis={ty}\nimAiRangeMax=0.6\nniAiRangeMax=5\nsnsApLfSy={},0,1\n",
+                ch - 1
+            )
         };
         for (file, ch, rate, ty) in [
             ("run_g0_t0.imec0.ap.bin", 3, "imSampRate=30000", "imec"),
@@ -123,10 +130,15 @@ mod tests {
             std::fs::write(SpikeGlxMeta::path_for(&dir.join(file)), meta(ch, rate, ty)).unwrap();
         }
         let list = crate::io::sources(&dir.join("run_g0_t0.imec0.ap.bin")).unwrap();
-        let names: Vec<(&str, SourceKind, f64)> = list.iter().map(|s| (s.name.as_str(), s.kind, s.sample_rate.rate_hz())).collect();
+        let names: Vec<(&str, SourceKind, f64)> =
+            list.iter().map(|s| (s.name.as_str(), s.kind, s.sample_rate.rate_hz())).collect();
         assert_eq!(
             names,
-            vec![("imec0.ap", SourceKind::Electrical, 30000.0), ("imec0.lf", SourceKind::Electrical, 2500.0), ("nidq", SourceKind::Other, 25000.0)]
+            vec![
+                ("imec0.ap", SourceKind::Electrical, 30000.0),
+                ("imec0.lf", SourceKind::Electrical, 2500.0),
+                ("nidq", SourceKind::Other, 25000.0)
+            ]
         );
         assert_eq!(list[0].samples, 10);
         assert_eq!(default_source(&list).unwrap().name, "imec0.ap");

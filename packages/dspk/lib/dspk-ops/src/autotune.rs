@@ -13,10 +13,10 @@ use cubecl::prelude::*;
 use crate::core::buffer;
 use crate::core::edge::EdgeMode;
 use crate::error::OpsResult;
-use crate::peaks::{find_peak_candidates, Polarity};
+use crate::peaks::{Polarity, find_peak_candidates};
 use crate::pipeline::{Pipeline, PipelineStage};
-use crate::resampler::poly::{execute_resample_poly, resample_poly_len};
 use crate::resampler::ResampleFilter;
+use crate::resampler::poly::{execute_resample_poly, resample_poly_len};
 use crate::spatial::SpatialWhitening;
 
 /// Channel counts tuned by default.
@@ -39,7 +39,12 @@ pub struct AutotuneOptions {
 
 impl Default for AutotuneOptions {
     fn default() -> Self {
-        Self { channels: DEFAULT_CHANNELS.to_vec(), samples: DEFAULT_SAMPLES.to_vec(), sample_rate: DEFAULT_SAMPLE_RATE, max_values: DEFAULT_MAX_VALUES }
+        Self {
+            channels: DEFAULT_CHANNELS.to_vec(),
+            samples: DEFAULT_SAMPLES.to_vec(),
+            sample_rate: DEFAULT_SAMPLE_RATE,
+            max_values: DEFAULT_MAX_VALUES,
+        }
     }
 }
 
@@ -86,7 +91,11 @@ fn recording_like(channels: usize, samples: usize) -> Vec<f32> {
 
 /// Runs every tuned operation over the grid on `client`'s device. `progress(done, total)` is called
 /// after each operation.
-pub fn autotune(client: &Client, options: &AutotuneOptions, mut progress: impl FnMut(usize, usize)) -> OpsResult<AutotuneSummary> {
+pub fn autotune(
+    client: &Client,
+    options: &AutotuneOptions,
+    mut progress: impl FnMut(usize, usize),
+) -> OpsResult<AutotuneSummary> {
     let start = Instant::now();
     let sizes: Vec<(usize, usize)> = options
         .channels
@@ -113,12 +122,23 @@ pub fn autotune(client: &Client, options: &AutotuneOptions, mut progress: impl F
             let len = resample_poly_len(samples, up, down);
             let output = buffer::empty::<f32>(client, channels * len);
             let filter = ResampleFilter::default();
-            execute_resample_poly::<f32>(client, &input, &output, channels, samples, up, down, &filter, EdgeMode::Zeros);
+            execute_resample_poly::<f32>(
+                client,
+                &input,
+                &output,
+                channels,
+                samples,
+                up,
+                down,
+                &filter,
+                EdgeMode::Zeros,
+            );
             let _ = buffer::download_prefix::<f32>(client, output, 1);
             advance(&mut progress);
         }
         let heights = buffer::upload(client, &vec![4.0_f32; channels]);
-        let _ = find_peak_candidates::<f32>(client, &input, &heights, channels, samples, 0..samples, Polarity::Negative);
+        let _ =
+            find_peak_candidates::<f32>(client, &input, &heights, channels, samples, 0..samples, Polarity::Negative);
         advance(&mut progress);
         // Fitted on a short stretch: only applying it is tuned
         let fit = samples.min(4 * channels.max(256));
@@ -129,7 +149,14 @@ pub fn autotune(client: &Client, options: &AutotuneOptions, mut progress: impl F
     Ok(AutotuneSummary { sizes: sizes.len(), seconds: start.elapsed().as_secs_f64() })
 }
 
-fn run(client: &Client, input: &cubecl::server::Handle, stage: PipelineStage, channels: usize, samples: usize, sample_rate: f64) -> OpsResult<()> {
+fn run(
+    client: &Client,
+    input: &cubecl::server::Handle,
+    stage: PipelineStage,
+    channels: usize,
+    samples: usize,
+    sample_rate: f64,
+) -> OpsResult<()> {
     let mut pipeline = Pipeline::new();
     pipeline.add(stage);
     pipeline.validate(sample_rate)?;
@@ -152,7 +179,8 @@ mod tests {
     runtime_test!(test_autotune_covers_the_grid, covers_the_grid);
 
     fn leaves_out_sizes_over_the_limit(client: &Client) {
-        let options = AutotuneOptions { channels: vec![4], samples: vec![256, 1024], max_values: 4 * 256, ..Default::default() };
+        let options =
+            AutotuneOptions { channels: vec![4], samples: vec![256, 1024], max_values: 4 * 256, ..Default::default() };
         assert_eq!(autotune(client, &options, |_, _| {}).unwrap().sizes, 1, "{}", client.name());
     }
     runtime_test!(test_autotune_leaves_out_sizes_over_the_limit, leaves_out_sizes_over_the_limit);

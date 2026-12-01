@@ -9,18 +9,12 @@ pub struct ChannelMask {
 
 impl ChannelMask {
     pub fn all_enabled(total_channels: usize) -> Self {
-        Self {
-            total_channels,
-            mask: vec![true; total_channels],
-        }
+        Self { total_channels, mask: vec![true; total_channels] }
     }
 
     pub fn from_bools(mask: Vec<bool>) -> Self {
         let total = mask.len();
-        Self {
-            total_channels: total,
-            mask,
-        }
+        Self { total_channels: total, mask }
     }
 
     pub fn from_disabled_indices(total_channels: usize, disabled: &[usize]) -> Self {
@@ -30,10 +24,7 @@ impl ChannelMask {
                 mask[ch] = false;
             }
         }
-        Self {
-            total_channels,
-            mask,
-        }
+        Self { total_channels, mask }
     }
 
     pub fn is_enabled(&self, channel: usize) -> bool {
@@ -55,11 +46,7 @@ impl ChannelMask {
     }
 
     pub fn active_indices(&self) -> Vec<usize> {
-        self.mask
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &enabled)| if enabled { Some(i) } else { None })
-            .collect()
+        self.mask.iter().enumerate().filter_map(|(i, &enabled)| if enabled { Some(i) } else { None }).collect()
     }
 
     pub fn as_slice(&self) -> &[bool] {

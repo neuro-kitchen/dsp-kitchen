@@ -53,7 +53,8 @@ pub fn waveforms(snippets: &Snippets, palette: &Palette, width: u32, height: u32
         return frame;
     }
     // Amplitude range: 1st–99th percentile of every value, with a margin
-    let mut all: Vec<f32> = snippets.rows.iter().flat_map(|(_, _, r)| r.iter().copied()).filter(|v| v.is_finite()).collect();
+    let mut all: Vec<f32> =
+        snippets.rows.iter().flat_map(|(_, _, r)| r.iter().copied()).filter(|v| v.is_finite()).collect();
     all.sort_by(f32::total_cmp);
     let q = |p: f32| all[((all.len() - 1) as f32 * p) as usize];
     let (lo, hi) = (q(0.005), q(0.995));
@@ -66,7 +67,9 @@ pub fn waveforms(snippets: &Snippets, palette: &Palette, width: u32, height: u32
     canvas.vline(x0 as usize, 0, height as usize, palette.grid);
     let row_points = |r: &[f32]| r.iter().enumerate().map(|(i, &v)| to_px(i, v)).collect::<Vec<_>>();
     // Unsorted first (under), then units
-    for (u, _, r) in snippets.rows.iter().filter(|(u, _, _)| u.is_none()).chain(snippets.rows.iter().filter(|(u, _, _)| u.is_some())) {
+    for (u, _, r) in
+        snippets.rows.iter().filter(|(u, _, _)| u.is_none()).chain(snippets.rows.iter().filter(|(u, _, _)| u.is_some()))
+    {
         polyline(&mut canvas, &row_points(r), colour(*u, palette), WAVE_ALPHA, scale);
     }
     let mut units: Vec<u32> = snippets.rows.iter().filter_map(|(u, _, _)| *u).collect();
@@ -82,7 +85,14 @@ pub fn waveforms(snippets: &Snippets, palette: &Palette, width: u32, height: u32
 }
 
 /// `points[k]` (PC1, PC2) of spike `units[k]`, coloured by unit, unsorted grey underneath.
-pub fn scatter(points: &[[f32; 2]], units: &[Option<u32>], palette: &Palette, width: u32, height: u32, scale: f32) -> Frame {
+pub fn scatter(
+    points: &[[f32; 2]],
+    units: &[Option<u32>],
+    palette: &Palette,
+    width: u32,
+    height: u32,
+    scale: f32,
+) -> Frame {
     let mut frame = Frame::new(width, height);
     let mut canvas = frame.canvas();
     canvas.pixels.fill(palette.background);
@@ -104,7 +114,8 @@ pub fn scatter(points: &[[f32; 2]], units: &[Option<u32>], palette: &Palette, wi
     canvas.vline(zx as usize, 0, height as usize, palette.grid);
     canvas.rect(0.0, zy, w, zy + 1.0, palette.grid, 1.0);
     let r = 1.6 * scale;
-    let order = (0..points.len()).filter(|&k| units[k].is_none()).chain((0..points.len()).filter(|&k| units[k].is_some()));
+    let order =
+        (0..points.len()).filter(|&k| units[k].is_none()).chain((0..points.len()).filter(|&k| units[k].is_some()));
     for k in order {
         let [a, b] = points[k];
         let (x, y) = ((a - x0) / (x1 - x0) * w, h - (b - y0) / (y1 - y0) * h);
@@ -134,7 +145,14 @@ pub fn bars(counts: &[u32], c: Pixel, marker: Option<f32>, palette: &Palette, wi
 
 /// Amplitude over time: `points[u]` = (time s, amplitude) of selected unit `units[u]`, over
 /// `duration_sec`; with the amplitude axis drawn (`lo`, `span`: y = 1 − (a − lo) / span).
-pub fn amplitude_time(points: &[(u32, Vec<(f32, f32)>)], duration_sec: f32, palette: &Palette, width: u32, height: u32, scale: f32) -> (Frame, (f32, f32)) {
+pub fn amplitude_time(
+    points: &[(u32, Vec<(f32, f32)>)],
+    duration_sec: f32,
+    palette: &Palette,
+    width: u32,
+    height: u32,
+    scale: f32,
+) -> (Frame, (f32, f32)) {
     let mut frame = Frame::new(width, height);
     let mut canvas = frame.canvas();
     canvas.pixels.fill(palette.background);
@@ -159,7 +177,14 @@ pub fn amplitude_time(points: &[(u32, Vec<(f32, f32)>)], duration_sec: f32, pale
 
 /// The probe: every channel as a grey dot, units as discs at their positions (the selected
 /// ones larger, outlined).
-pub fn probe_view(channels: &[(f32, f32)], units: &[((f32, f32), Pixel, bool)], palette: &Palette, width: u32, height: u32, scale: f32) -> Frame {
+pub fn probe_view(
+    channels: &[(f32, f32)],
+    units: &[((f32, f32), Pixel, bool)],
+    palette: &Palette,
+    width: u32,
+    height: u32,
+    scale: f32,
+) -> Frame {
     let mut frame = Frame::new(width, height);
     let mut canvas = frame.canvas();
     canvas.pixels.fill(palette.background);
@@ -210,7 +235,11 @@ pub fn template_grid(rows: &[Vec<f32>], c: Pixel, palette: &Palette, width: u32,
         let mid = y0 + ch * 0.5;
         canvas.rect(x0 + 4.0, mid, x0 + cw - 4.0, mid + 1.0, palette.grid, 1.0);
         let len = row.len().max(2);
-        let pts: Vec<(f32, f32)> = row.iter().enumerate().map(|(i, &v)| (x0 + 4.0 + i as f32 / (len - 1) as f32 * (cw - 8.0), mid - v / amp * ch * 0.45)).collect();
+        let pts: Vec<(f32, f32)> = row
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| (x0 + 4.0 + i as f32 / (len - 1) as f32 * (cw - 8.0), mid - v / amp * ch * 0.45))
+            .collect();
         polyline(&mut canvas, &pts, c, 1.0, 1.4 * scale);
     }
     frame
@@ -218,7 +247,16 @@ pub fn template_grid(rows: &[Vec<f32>], c: Pixel, palette: &Palette, width: u32,
 
 /// A unit card (Plexon style): its waveform's mean ± one standard deviation over `rows` (top),
 /// and its ISI histogram (bottom, the refractory bin marked).
-pub fn unit_card(rows: &[&Vec<f32>], isi: &[u32], refractory_bin: f32, c: Pixel, palette: &Palette, width: u32, height: u32, scale: f32) -> Frame {
+pub fn unit_card(
+    rows: &[&Vec<f32>],
+    isi: &[u32],
+    refractory_bin: f32,
+    c: Pixel,
+    palette: &Palette,
+    width: u32,
+    height: u32,
+    scale: f32,
+) -> Frame {
     let mut frame = Frame::new(width, height);
     let mut canvas = frame.canvas();
     canvas.pixels.fill(palette.background);
@@ -229,14 +267,18 @@ pub fn unit_card(rows: &[&Vec<f32>], isi: &[u32], refractory_bin: f32, c: Pixel,
         if n >= 2 {
             let k = rows.len() as f32;
             let mean: Vec<f32> = (0..n).map(|i| rows.iter().map(|r| r[i]).sum::<f32>() / k).collect();
-            let sd: Vec<f32> = (0..n).map(|i| (rows.iter().map(|r| (r[i] - mean[i]).powi(2)).sum::<f32>() / k).sqrt()).collect();
+            let sd: Vec<f32> =
+                (0..n).map(|i| (rows.iter().map(|r| (r[i] - mean[i]).powi(2)).sum::<f32>() / k).sqrt()).collect();
             let lo = mean.iter().zip(&sd).map(|(m, s)| m - s).fold(f32::INFINITY, f32::min);
             let hi = mean.iter().zip(&sd).map(|(m, s)| m + s).fold(f32::NEG_INFINITY, f32::max);
             let span = (hi - lo).max(1e-6) * 1.15;
             let mid = 0.5 * (hi + lo);
-            let px_of = |i: usize, v: f32| (i as f32 / (n - 1) as f32 * (w - 1.0), wave_h * 0.5 - (v - mid) / span * wave_h);
+            let px_of =
+                |i: usize, v: f32| (i as f32 / (n - 1) as f32 * (w - 1.0), wave_h * 0.5 - (v - mid) / span * wave_h);
             canvas.rect(0.0, wave_h * 0.5, w, wave_h * 0.5 + 1.0, palette.grid, 1.0);
-            let band = |sign: f32| mean.iter().zip(&sd).enumerate().map(|(i, (m, s))| px_of(i, m + sign * s)).collect::<Vec<_>>();
+            let band = |sign: f32| {
+                mean.iter().zip(&sd).enumerate().map(|(i, (m, s))| px_of(i, m + sign * s)).collect::<Vec<_>>()
+            };
             polyline(&mut canvas, &band(1.0), c, 0.6, 1.0 * scale);
             polyline(&mut canvas, &band(-1.0), c, 0.6, 1.0 * scale);
             let m: Vec<(f32, f32)> = mean.iter().enumerate().map(|(i, &v)| px_of(i, v)).collect();
@@ -258,7 +300,13 @@ pub fn unit_card(rows: &[&Vec<f32>], isi: &[u32], refractory_bin: f32, c: Pixel,
 
 /// Correlograms of a few units: `grid[i][j]` is the cross-correlogram of unit i to unit j (the
 /// diagonal: autocorrelograms, in the unit's colour; elsewhere in grey); zero lag marked.
-pub fn correlogram_grid(grid: &[Vec<Vec<u32>>], colours: &[Pixel], palette: &Palette, width: u32, height: u32) -> Frame {
+pub fn correlogram_grid(
+    grid: &[Vec<Vec<u32>>],
+    colours: &[Pixel],
+    palette: &Palette,
+    width: u32,
+    height: u32,
+) -> Frame {
     let mut frame = Frame::new(width, height);
     let mut canvas = frame.canvas();
     canvas.pixels.fill(palette.background);
@@ -287,7 +335,17 @@ pub fn correlogram_grid(grid: &[Vec<Vec<u32>>], colours: &[Pixel], palette: &Pal
 /// One unit's template rows (largest channels first) in the cell at (`x0`, `y0`) of `frame`, on
 /// one amplitude scale: the first row solid, the others fainter.
 #[allow(clippy::too_many_arguments)]
-pub fn template_cell(frame: &mut Frame, x0: u32, y0: u32, w: u32, h: u32, rows: &[Vec<f32>], c: Pixel, palette: &Palette, scale: f32) {
+pub fn template_cell(
+    frame: &mut Frame,
+    x0: u32,
+    y0: u32,
+    w: u32,
+    h: u32,
+    rows: &[Vec<f32>],
+    c: Pixel,
+    palette: &Palette,
+    scale: f32,
+) {
     let mut canvas = frame.canvas();
     let (x0, y0, w, h) = (x0 as f32, y0 as f32, w as f32, h as f32);
     let pad = 6.0 * scale;
@@ -296,7 +354,11 @@ pub fn template_cell(frame: &mut Frame, x0: u32, y0: u32, w: u32, h: u32, rows: 
     let amp = rows.iter().flatten().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-6);
     for (k, row) in rows.iter().enumerate().rev() {
         let n = row.len().max(2);
-        let pts: Vec<(f32, f32)> = row.iter().enumerate().map(|(i, &v)| (x0 + pad + i as f32 / (n - 1) as f32 * (w - 2.0 * pad), mid - v / amp * (h * 0.5 - pad))).collect();
+        let pts: Vec<(f32, f32)> = row
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| (x0 + pad + i as f32 / (n - 1) as f32 * (w - 2.0 * pad), mid - v / amp * (h * 0.5 - pad)))
+            .collect();
         let alpha = if k == 0 { 1.0 } else { 0.45 };
         polyline(&mut canvas, &pts, c, alpha, (if k == 0 { 1.6 } else { 1.0 }) * scale);
     }

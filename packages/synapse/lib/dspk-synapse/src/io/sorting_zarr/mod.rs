@@ -16,12 +16,12 @@ use dspk_core::{DspError, DspResult};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::io::probe::SensorLayout;
 use dspk_io::container::npy::NpyArray;
 use dspk_io::container::zarr::{
-    has_array, open_rw_store, read_array, read_array_in, read_node_json, read_node_json_in, read_optional_array, read_optional_array_in,
-    write_array_f32, write_array_i32, write_array_u64, write_group,
+    has_array, open_rw_store, read_array, read_array_in, read_node_json, read_node_json_in, read_optional_array,
+    read_optional_array_in, write_array_f32, write_array_i32, write_array_u64, write_group,
 };
-use crate::io::probe::SensorLayout;
 
 /// `dsp_format` written to the manifest.
 pub const SORTING_ZARR_FORMAT: &str = "sorting_analyzer_v1";
@@ -101,14 +101,17 @@ impl SortingZarr {
 
     /// Reads the store at `dir`.
     pub fn read(dir: &Path) -> DspResult<Self> {
-        let root = read_node_json(dir, "/").ok_or_else(|| DspError::UnsupportedFormat(format!("Missing zarr.json in {}", dir.display())))?;
+        let root = read_node_json(dir, "/")
+            .ok_or_else(|| DspError::UnsupportedFormat(format!("Missing zarr.json in {}", dir.display())))?;
         let manifest = root.get("attributes").filter(|v| v.get("dsp_format").is_some()).unwrap_or(&root);
-        let manifest: SortingZarrManifest =
-            serde_json::from_value(manifest.clone()).map_err(|e| DspError::UnsupportedFormat(format!("{}: {e}", dir.display())))?;
+        let manifest: SortingZarrManifest = serde_json::from_value(manifest.clone())
+            .map_err(|e| DspError::UnsupportedFormat(format!("{}: {e}", dir.display())))?;
 
         let templates_mean = read_optional_array::<f32>(dir, "/templates/mean").filter(|a| a.shape.len() == 3);
         let same_shape = |name: &str| {
-            read_optional_array::<f32>(dir, name).map(|a| a.data).filter(|v| templates_mean.as_ref().is_some_and(|m| m.data.len() == v.len()))
+            read_optional_array::<f32>(dir, name)
+                .map(|a| a.data)
+                .filter(|v| templates_mean.as_ref().is_some_and(|m| m.data.len() == v.len()))
         };
         Ok(Self {
             manifest,
@@ -127,20 +130,30 @@ impl SortingZarr {
 
     /// Reads the store `name` from `store` (the files of a `.sorting.zarr` a browser page picked,
     /// held in memory): as [`Self::read`], without a file system (and without legacy `.npy`).
-    pub fn read_store(store: &std::sync::Arc<dyn zarrs::storage::ReadableStorageTraits>, name: &str) -> DspResult<Self> {
+    pub fn read_store(
+        store: &std::sync::Arc<dyn zarrs::storage::ReadableStorageTraits>,
+        name: &str,
+    ) -> DspResult<Self> {
         let label = Path::new(name);
-        let root = read_node_json_in(store, "/").ok_or_else(|| DspError::UnsupportedFormat(format!("Missing zarr.json in {name}")))?;
+        let root = read_node_json_in(store, "/")
+            .ok_or_else(|| DspError::UnsupportedFormat(format!("Missing zarr.json in {name}")))?;
         let manifest = root.get("attributes").filter(|v| v.get("dsp_format").is_some()).unwrap_or(&root);
-        let manifest: SortingZarrManifest = serde_json::from_value(manifest.clone()).map_err(|e| DspError::UnsupportedFormat(format!("{name}: {e}")))?;
+        let manifest: SortingZarrManifest = serde_json::from_value(manifest.clone())
+            .map_err(|e| DspError::UnsupportedFormat(format!("{name}: {e}")))?;
         let optional = |p: &str| read_optional_array_in::<f32>(store, label, p);
         let templates_mean = optional("/templates/mean").filter(|a| a.shape.len() == 3);
-        let same_shape = |p: &str| optional(p).map(|a| a.data).filter(|v| templates_mean.as_ref().is_some_and(|m| m.data.len() == v.len()));
+        let same_shape = |p: &str| {
+            optional(p).map(|a| a.data).filter(|v| templates_mean.as_ref().is_some_and(|m| m.data.len() == v.len()))
+        };
         Ok(Self {
             manifest,
             spike_times: read_array_in::<u64>(store, label, "/spikes/times")?.data,
             spike_clusters: read_array_in::<i32>(store, label, "/spikes/clusters")?.data,
             amplitudes: optional("/spikes/amplitudes").map(|a| a.data).unwrap_or_default(),
-            locations: optional("/spikes/locations").filter(|a| a.shape.get(1) == Some(&3)).map(|a| a.data.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()).unwrap_or_default(),
+            locations: optional("/spikes/locations")
+                .filter(|a| a.shape.get(1) == Some(&3))
+                .map(|a| a.data.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect())
+                .unwrap_or_default(),
             templates_std: same_shape("/templates/std"),
             templates_se: same_shape("/templates/se"),
             templates_mean,
@@ -161,11 +174,35 @@ impl SortingZarr {
 
         let n = self.spike_times.len();
         write_array_u64(&store, dir, "/spikes/times", &self.spike_times, &[n], &["spikes"], Map::new())?;
-        write_array_i32(&store, dir, "/spikes/clusters", &self.spike_clusters, &[self.spike_clusters.len()], &["spikes"], Map::new())?;
-        write_array_f32(&store, dir, "/spikes/amplitudes", &self.amplitudes, &[self.amplitudes.len()], &["spikes"], Map::new())?;
+        write_array_i32(
+            &store,
+            dir,
+            "/spikes/clusters",
+            &self.spike_clusters,
+            &[self.spike_clusters.len()],
+            &["spikes"],
+            Map::new(),
+        )?;
+        write_array_f32(
+            &store,
+            dir,
+            "/spikes/amplitudes",
+            &self.amplitudes,
+            &[self.amplitudes.len()],
+            &["spikes"],
+            Map::new(),
+        )?;
         if !self.locations.is_empty() {
             let flat: Vec<f32> = self.locations.iter().flatten().copied().collect();
-            write_array_f32(&store, dir, "/spikes/locations", &flat, &[self.locations.len(), 3], &["spikes", "xyz"], Map::new())?;
+            write_array_f32(
+                &store,
+                dir,
+                "/spikes/locations",
+                &flat,
+                &[self.locations.len(), 3],
+                &["spikes", "xyz"],
+                Map::new(),
+            )?;
         }
 
         if let Some(mean) = &self.templates_mean {
@@ -223,7 +260,8 @@ mod tests {
         assert!(SortingZarr::is_sorting_zarr(&dir));
         assert_eq!(SortingZarr::read(&dir).unwrap(), store);
         // Through a store (as a browser page reads the files it picked): the same
-        let through: std::sync::Arc<dyn zarrs::storage::ReadableStorageTraits> = dspk_io::container::zarr::open_store(&dir).unwrap();
+        let through: std::sync::Arc<dyn zarrs::storage::ReadableStorageTraits> =
+            dspk_io::container::zarr::open_store(&dir).unwrap();
         assert_eq!(SortingZarr::read_store(&through, "x.sorting.zarr").unwrap(), store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

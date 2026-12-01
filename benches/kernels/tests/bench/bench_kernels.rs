@@ -15,14 +15,17 @@
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
 use dspk_benchmarks::Report;
-use dspk_core::compute::bench::time_device;
 use dspk_core::ComputeTarget;
-use dspk_ops::core::{buffer, EdgeMode};
-use dspk_ops::filter::{execute_fir, execute_fir_centered, execute_filter, execute_median, execute_teager_kaiser, FilterBand, FilterMode, FilterSpec};
+use dspk_core::compute::bench::time_device;
+use dspk_ops::core::{EdgeMode, buffer};
+use dspk_ops::filter::{
+    FilterBand, FilterMode, FilterSpec, execute_filter, execute_fir, execute_fir_centered, execute_median,
+    execute_teager_kaiser,
+};
 use dspk_ops::math::{execute_channel_mean_std, execute_channel_noise_std, execute_clamp, execute_scaling};
-use dspk_ops::peaks::{find_peak_candidates_on_device, Polarity};
-use dspk_ops::resampler::{execute_resample_poly, firwin, resample_poly_len, FirWindow, ResampleFilter};
-use dspk_ops::spatial::{execute_common_median, execute_common_median_with, execute_direct_car, CmrKernel};
+use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
+use dspk_ops::resampler::{FirWindow, ResampleFilter, execute_resample_poly, firwin, resample_poly_len};
+use dspk_ops::spatial::{CmrKernel, execute_common_median, execute_common_median_with, execute_direct_car};
 
 /// Timed runs per kernel (after one warm-up).
 const ITERATIONS: usize = 7;
@@ -101,27 +104,59 @@ fn bench(target: ComputeTarget, client: &Client) -> Vec<Row> {
         execute_common_median_with::<f32>(client, &x, &out, CHANNELS, SAMPLES, Some(CmrKernel::Bitonic))
     });
     for (name, passes, spec) in [
-        ("iir bandpass 5, forward", 1.0, FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)).with_mode(FilterMode::Forward)),
-        ("iir bandpass 5, zero-phase", 2.0, FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)).with_mode(FilterMode::ForwardBackward)),
+        (
+            "iir bandpass 5, forward",
+            1.0,
+            FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)).with_mode(FilterMode::Forward),
+        ),
+        (
+            "iir bandpass 5, zero-phase",
+            2.0,
+            FilterSpec::butterworth(5, FilterBand::Bandpass(300.0, 6000.0)).with_mode(FilterMode::ForwardBackward),
+        ),
     ] {
-        time(name, rw, passes * iir_ops, &mut || execute_filter::<f32>(client, &x, &out, CHANNELS, SAMPLES, SAMPLE_RATE, &spec).unwrap());
+        time(name, rw, passes * iir_ops, &mut || {
+            execute_filter::<f32>(client, &x, &out, CHANNELS, SAMPLES, SAMPLE_RATE, &spec).unwrap()
+        });
     }
     let taps_host: Vec<f32> = firwin(63, 0.2, FirWindow::Hamming).into_iter().map(|v| v as f32).collect();
     let taps = buffer::upload(client, &taps_host);
-    time("fir 63 taps, causal", rw, fir_ops, &mut || execute_fir::<f32>(client, &x, &out, &taps, CHANNELS, SAMPLES, 63, EdgeMode::Reflect));
-    time("fir 63 taps, centred", rw, fir_ops, &mut || execute_fir_centered::<f32>(client, &x, &out, &taps, CHANNELS, SAMPLES, 31, EdgeMode::Reflect));
-    time("median width 5", rw, rank_ops(5.0), &mut || execute_median::<f32>(client, &x, &out, CHANNELS, SAMPLES, 5, EdgeMode::Reflect));
-    time("median width 31", rw, rank_ops(31.0), &mut || execute_median::<f32>(client, &x, &out, CHANNELS, SAMPLES, 31, EdgeMode::Reflect));
-    time("teager-kaiser", rw, 0.0, &mut || execute_teager_kaiser::<f32>(client, &x, &out, CHANNELS, SAMPLES, EdgeMode::Reflect));
+    time("fir 63 taps, causal", rw, fir_ops, &mut || {
+        execute_fir::<f32>(client, &x, &out, &taps, CHANNELS, SAMPLES, 63, EdgeMode::Reflect)
+    });
+    time("fir 63 taps, centred", rw, fir_ops, &mut || {
+        execute_fir_centered::<f32>(client, &x, &out, &taps, CHANNELS, SAMPLES, 31, EdgeMode::Reflect)
+    });
+    time("median width 5", rw, rank_ops(5.0), &mut || {
+        execute_median::<f32>(client, &x, &out, CHANNELS, SAMPLES, 5, EdgeMode::Reflect)
+    });
+    time("median width 31", rw, rank_ops(31.0), &mut || {
+        execute_median::<f32>(client, &x, &out, CHANNELS, SAMPLES, 31, EdgeMode::Reflect)
+    });
+    time("teager-kaiser", rw, 0.0, &mut || {
+        execute_teager_kaiser::<f32>(client, &x, &out, CHANNELS, SAMPLES, EdgeMode::Reflect)
+    });
     let resampled = buffer::empty::<f32>(client, CHANNELS * resample_poly_len(SAMPLES, 1, 3));
     let window = ResampleFilter::Window(FirWindow::Kaiser { beta: 5.0 });
     // Kaiser window of 2 · 10 · max(up, down) + 1 taps; each output (a third of the inputs) sums them
     let resample_ops = 2.0 * (2.0 * 10.0 * 3.0 + 1.0) / 3.0;
     time("resample_poly 1/3", block * (1.0 + 1.0 / 3.0), resample_ops, &mut || {
-        execute_resample_poly::<f32>(client, &x, &resampled, CHANNELS, SAMPLES, 1, 3, &window, dspk_ops::resampler::RESAMPLE_POLY_DEFAULT_EDGE);
+        execute_resample_poly::<f32>(
+            client,
+            &x,
+            &resampled,
+            CHANNELS,
+            SAMPLES,
+            1,
+            3,
+            &window,
+            dspk_ops::resampler::RESAMPLE_POLY_DEFAULT_EDGE,
+        );
     });
     let (mean, std) = (buffer::empty::<f32>(client, CHANNELS), buffer::empty::<f32>(client, CHANNELS));
-    time("channel mean/std", block, 0.0, &mut || execute_channel_mean_std::<f32>(client, &x, &mean, &std, CHANNELS, SAMPLES));
+    time("channel mean/std", block, 0.0, &mut || {
+        execute_channel_mean_std::<f32>(client, &x, &mean, &std, CHANNELS, SAMPLES)
+    });
     time("channel noise (median |x|)", block, 0.0, &mut || {
         execute_channel_noise_std::<f32>(client, &x, CHANNELS, SAMPLES, 0..SAMPLES);
     });
@@ -129,7 +164,15 @@ fn bench(target: ComputeTarget, client: &Client) -> Vec<Row> {
     let spikes = buffer::upload(client, &spiky(CHANNELS, SAMPLES));
     let heights: Handle = buffer::upload(client, &vec![SPIKE_HEIGHT; CHANNELS]);
     time("peak candidates (spikes)", block, 0.0, &mut || {
-        let _ = find_peak_candidates_on_device::<f32>(client, &spikes, &heights, CHANNELS, SAMPLES, 0..SAMPLES, Polarity::Negative);
+        let _ = find_peak_candidates_on_device::<f32>(
+            client,
+            &spikes,
+            &heights,
+            CHANNELS,
+            SAMPLES,
+            0..SAMPLES,
+            Polarity::Negative,
+        );
     });
     let _ = target;
     rows
@@ -148,9 +191,19 @@ fn kernel_bandwidth() {
         };
         let rows = bench(target, &client);
         let ceiling = rows[0].bytes / rows[0].ms / 1e6;
-        println!("\n{} — {CHANNELS} × {SAMPLES} float32 ({:.1} MB), ceiling {ceiling:.0} GB/s", target.name(), (CHANNELS * SAMPLES * 4) as f64 / 1e6);
+        println!(
+            "\n{} — {CHANNELS} × {SAMPLES} float32 ({:.1} MB), ceiling {ceiling:.0} GB/s",
+            target.name(),
+            (CHANNELS * SAMPLES * 4) as f64 / 1e6
+        );
         println!("{:<30} {:>10} {:>10} {:>9} {:>10}", "kernel", "ms", "GB/s", "of ceil.", "Gop/s");
-        let mut report = Report::new("kernels/bandwidth", target.name(), &format!("{CHANNELS} × {SAMPLES} float32 block; median of {ITERATIONS} launches after a warm-up; bandwidth = least bytes moved / time; share of the scale kernel's (the ceiling)"));
+        let mut report = Report::new(
+            "kernels/bandwidth",
+            target.name(),
+            &format!(
+                "{CHANNELS} × {SAMPLES} float32 block; median of {ITERATIONS} launches after a warm-up; bandwidth = least bytes moved / time; share of the scale kernel's (the ceiling)"
+            ),
+        );
         for r in &rows {
             let gbs = r.bytes / r.ms / 1e6;
             let gops = if r.ops > 0.0 { format!("{:.0}", r.ops / r.ms / 1e6) } else { String::new() };

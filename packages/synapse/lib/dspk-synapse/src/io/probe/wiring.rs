@@ -37,7 +37,10 @@ fn bad(path: &str, m: impl std::fmt::Display) -> DspError {
 /// extension (e.g. a MATLAB `.mat`) is refused.
 pub fn read_probe_wiring(path: &Path) -> DspResult<ProbeWiring> {
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
-        return Err(bad(&path.display().to_string(), "a probe file is a .json file (probeinterface or Kilosort 4); .mat files are not read (neuro-converter converts them)"));
+        return Err(bad(
+            &path.display().to_string(),
+            "a probe file is a .json file (probeinterface or Kilosort 4); .mat files are not read (neuro-converter converts them)",
+        ));
     }
     let text = std::fs::read_to_string(path).map_err(|e| bad(&path.display().to_string(), e))?;
     let name = path.file_stem().map_or_else(|| "probe".into(), |s| s.to_string_lossy().into_owned());
@@ -55,7 +58,10 @@ pub fn parse_probe_wiring(text: &str, name: &str) -> DspResult<ProbeWiring> {
     } else if v.get("chanMap").is_some() {
         kilosort(v, name)
     } else {
-        Err(bad(name, "neither a probeinterface file (\"specification\": \"probeinterface\") nor a Kilosort probe (\"chanMap\")"))
+        Err(bad(
+            name,
+            "neither a probeinterface file (\"specification\": \"probeinterface\") nor a Kilosort probe (\"chanMap\")",
+        ))
     }
 }
 
@@ -71,7 +77,8 @@ fn wiring(contacts: Vec<Contact>, name: &str) -> DspResult<ProbeWiring> {
     if contacts.is_empty() {
         return Err(bad(name, "no connected contacts"));
     }
-    let pairs = contacts.iter().enumerate().map(|(to, c)| ChannelPair { from: c.channel, to, name: c.name.clone() }).collect();
+    let pairs =
+        contacts.iter().enumerate().map(|(to, c)| ChannelPair { from: c.channel, to, name: c.name.clone() }).collect();
     let map = ChannelMap { base: 0, pairs };
     map.order().map_err(|e| bad(name, e))?;
     let sites = contacts.into_iter().enumerate().map(|(i, c)| SensorSite::new(i, c.position, c.shank)).collect();
@@ -100,7 +107,10 @@ fn probeinterface(v: Value, name: &str) -> DspResult<ProbeWiring> {
     for (p, probe) in file.probes.iter().enumerate() {
         let n = probe.contact_positions.len();
         let Some(dci) = &probe.device_channel_indices else {
-            return Err(bad(name, format!("probe {p} has no device_channel_indices (which channel each contact is wired to)")));
+            return Err(bad(
+                name,
+                format!("probe {p} has no device_channel_indices (which channel each contact is wired to)"),
+            ));
         };
         if dci.len() != n {
             return Err(bad(name, format!("probe {p}: {} device_channel_indices for {n} contacts", dci.len())));
@@ -135,7 +145,10 @@ fn kilosort(v: Value, name: &str) -> DspResult<ProbeWiring> {
     let probe: Probe = serde_json::from_value(v).map_err(|e| bad(name, e))?;
     let n = probe.chan_map.len();
     if probe.xc.len() != n || probe.yc.len() != n {
-        return Err(bad(name, format!("chanMap has {n} sites but xc / yc have {} / {}", probe.xc.len(), probe.yc.len())));
+        return Err(bad(
+            name,
+            format!("chanMap has {n} sites but xc / yc have {} / {}", probe.xc.len(), probe.yc.len()),
+        ));
     }
     let connected = |i: usize| match probe.connected.as_ref().and_then(|c| c.get(i)) {
         Some(Value::Bool(b)) => *b,
@@ -149,7 +162,12 @@ fn kilosort(v: Value, name: &str) -> DspResult<ProbeWiring> {
             return Err(bad(name, format!("chanMap[{i}] = {c} is not a channel index (0-based)")));
         }
         let shank = probe.kcoords.as_ref().and_then(|k| k.get(i)).map_or(0, |&k| k.max(0.0) as usize);
-        contacts.push(Contact { channel: c as usize, position: Position3D::new(probe.xc[i], probe.yc[i], 0.0), shank, name: None });
+        contacts.push(Contact {
+            channel: c as usize,
+            position: Position3D::new(probe.xc[i], probe.yc[i], 0.0),
+            shank,
+            name: None,
+        });
     }
     wiring(contacts, name)
 }
@@ -207,7 +225,10 @@ mod tests {
         assert_eq!(w.layout.get_site(2).unwrap().shank_id, 1);
         let unwired = r#"{"chanMap": [0, 1], "xc": [0, 0], "yc": [0, 20], "connected": [true, false]}"#;
         assert_eq!(parse_probe_wiring(unwired, "ks").unwrap().map.order().unwrap(), vec![0]);
-        assert!(parse_probe_wiring(r#"{"chanMap": [0, 0], "xc": [0, 0], "yc": [0, 1]}"#, "ks").is_err(), "a channel twice");
+        assert!(
+            parse_probe_wiring(r#"{"chanMap": [0, 0], "xc": [0, 0], "yc": [0, 1]}"#, "ks").is_err(),
+            "a channel twice"
+        );
         assert!(parse_probe_wiring(r#"{"x": 1}"#, "?").is_err());
     }
 

@@ -62,8 +62,10 @@ impl MtscompRecording {
 
     pub fn open(cbin: &Path) -> DspResult<Self> {
         let ch_path = Self::ch_path(cbin);
-        let text = std::fs::read_to_string(&ch_path).map_err(|e| DspError::Io(format!("{}: {e}", ch_path.display())))?;
-        let ch: ChFile = serde_json::from_str(&text).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", ch_path.display())))?;
+        let text =
+            std::fs::read_to_string(&ch_path).map_err(|e| DspError::Io(format!("{}: {e}", ch_path.display())))?;
+        let ch: ChFile =
+            serde_json::from_str(&text).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", ch_path.display())))?;
         if SampleFormat::parse(&ch.dtype) != Some(SampleFormat::I16) {
             return Err(DspError::UnsupportedFormat(format!("mtscomp dtype {} (only int16)", ch.dtype)));
         }
@@ -74,12 +76,22 @@ impl MtscompRecording {
         // SAFETY: read-only map of a file we assume is not truncated while open
         let map = unsafe { Mmap::map(&file)? };
         if *ch.chunk_offsets.last().unwrap() > map.len() as u64 {
-            return Err(DspError::InvalidConfig(format!("{} is shorter than its chunk table (incomplete download?)", cbin.display())));
+            return Err(DspError::InvalidConfig(format!(
+                "{} is shorter than its chunk table (incomplete download?)",
+                cbin.display()
+            )));
         }
 
         let name = cbin.file_name().map_or_else(|| "recording.cbin".into(), |n| n.to_string_lossy().into_owned());
         let samples = *ch.chunk_bounds.last().unwrap();
-        let mut info = RecordingInfo::new(name, ch.n_channels, samples, SampleRate::new(ch.sample_rate)?, SampleFormat::I16, MemoryOrder::TimeMajor);
+        let mut info = RecordingInfo::new(
+            name,
+            ch.n_channels,
+            samples,
+            SampleRate::new(ch.sample_rate)?,
+            SampleFormat::I16,
+            MemoryOrder::TimeMajor,
+        );
         info.metadata.insert("compression".into(), "mtscomp".into());
         Ok(Self { info, map, ch, cache: Mutex::new(Vec::new()) })
     }
@@ -109,10 +121,12 @@ impl MtscompRecording {
             let decoded: Vec<Mutex<Option<DspResult<Chunk>>>> = missing.iter().map(|_| Mutex::new(None)).collect();
             std::thread::scope(|scope| {
                 for _ in 0..workers {
-                    scope.spawn(|| loop {
-                        let j = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(&k) = missing.get(j) else { break };
-                        *decoded[j].lock().unwrap() = Some(self.decode(range.start + k).map(Arc::new));
+                    scope.spawn(|| {
+                        loop {
+                            let j = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(&k) = missing.get(j) else { break };
+                            *decoded[j].lock().unwrap() = Some(self.decode(range.start + k).map(Arc::new));
+                        }
                     });
                 }
             });
@@ -235,8 +249,8 @@ impl RecordingSource for MtscompRecording {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flate2::write::ZlibEncoder;
     use flate2::Compression;
+    use flate2::write::ZlibEncoder;
     use std::io::Write;
 
     /// Writes a `.cbin`/`.ch` pair the way mtscomp does (time diff, `F` order, zlib).
@@ -295,21 +309,30 @@ mod tests {
             assert_eq!(rec.info().samples, 1000);
             let mut out = vec![0.0; 2 * 400];
             rec.read(&[2, 0], 250..650, &mut out).unwrap();
-            let expect: Vec<f32> = [2usize, 0].iter().flat_map(|&c| data[c][250..650].iter().map(|&v| v as f32)).collect();
+            let expect: Vec<f32> =
+                [2usize, 0].iter().flat_map(|&c| data[c][250..650].iter().map(|&v| v as f32)).collect();
             assert_eq!(out, expect, "spatial diff {spatial}");
 
             // Every chunk at once (parallel decode), then windows that reuse the previous read's
             // chunks, and a read ending exactly on a chunk boundary
-            for (range, chans) in [(0u64..1000u64, vec![0usize, 1, 2]), (590..910, vec![1]), (600..900, vec![2, 1]), (0..300, vec![0])] {
+            for (range, chans) in
+                [(0u64..1000u64, vec![0usize, 1, 2]), (590..910, vec![1]), (600..900, vec![2, 1]), (0..300, vec![0])]
+            {
                 let n = (range.end - range.start) as usize;
                 let mut out = vec![0.0; chans.len() * n];
                 rec.read(&chans, range.clone(), &mut out).unwrap();
-                let expect: Vec<f32> =
-                    chans.iter().flat_map(|&c| data[c][range.start as usize..range.end as usize].iter().map(|&v| v as f32)).collect();
+                let expect: Vec<f32> = chans
+                    .iter()
+                    .flat_map(|&c| data[c][range.start as usize..range.end as usize].iter().map(|&v| v as f32))
+                    .collect();
                 assert_eq!(out, expect, "{range:?} spatial diff {spatial}");
                 dspk_io::test_support::assert_stored_matches(&rec, &chans, range.clone());
             }
-            assert_eq!(rec.cache.lock().unwrap().iter().map(|(i, _)| *i).collect::<Vec<_>>(), vec![0], "cache holds the last window");
+            assert_eq!(
+                rec.cache.lock().unwrap().iter().map(|(i, _)| *i).collect::<Vec<_>>(),
+                vec![0],
+                "cache holds the last window"
+            );
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

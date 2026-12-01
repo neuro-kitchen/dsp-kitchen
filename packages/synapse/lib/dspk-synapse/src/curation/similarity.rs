@@ -11,16 +11,23 @@ fn waveform_template(sorting: &SortingData, u: usize) -> Option<crate::WaveformT
     let unit = &sorting.units[u];
     if let (Some(t), Some(row)) = (&sorting.templates, unit.template_row) {
         let r = t.row(row);
-        let channels: Vec<usize> = (0..t.channels).filter(|&c| r[c * t.samples..(c + 1) * t.samples].iter().any(|v| *v != 0.0)).collect();
+        let channels: Vec<usize> =
+            (0..t.channels).filter(|&c| r[c * t.samples..(c + 1) * t.samples].iter().any(|v| *v != 0.0)).collect();
         if !channels.is_empty() {
-            let mean: Vec<f32> = channels.iter().flat_map(|&c| r[c * t.samples..(c + 1) * t.samples].iter().copied()).collect();
+            let mean: Vec<f32> =
+                channels.iter().flat_map(|&c| r[c * t.samples..(c + 1) * t.samples].iter().copied()).collect();
             let n = mean.len();
             return Some(crate::WaveformTemplate::new(channels, t.samples, mean, vec![0.0; n]));
         }
     }
     let samples = unit.template.first()?.len();
     let mean: Vec<f32> = unit.template.iter().flatten().copied().collect();
-    Some(crate::WaveformTemplate::new(unit.extent.channels.clone(), samples, mean, vec![0.0; unit.template.len() * samples]))
+    Some(crate::WaveformTemplate::new(
+        unit.extent.channels.clone(),
+        samples,
+        mean,
+        vec![0.0; unit.template.len() * samples],
+    ))
 }
 
 /// Units most like `lead` by template: dspk-synapse's lag-maximised cosine similarity (rows

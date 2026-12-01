@@ -15,14 +15,14 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use dspk_core::{DspError, DspResult};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
+use crate::io::probe::SensorLayout;
 use dspk_io::container::npy::NpyArray;
 use dspk_io::container::zarr::{
-    has_array, open_rw_store, read_array, read_node_attributes, read_optional_array, write_array_f32,
-    write_array_f64, write_array_i64, write_array_u64, write_group,
+    has_array, open_rw_store, read_array, read_node_attributes, read_optional_array, write_array_f32, write_array_f64,
+    write_array_i64, write_array_u64, write_group,
 };
-use crate::io::probe::SensorLayout;
 
 /// The `/units` table of an NWB store, column by column. See the module docs.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -79,7 +79,8 @@ impl NwbUnitsTable {
 
     /// Whether `dir` holds a units table (an NWB root with `/units`, or the `units` group itself).
     pub fn is_units_table(dir: &Path) -> bool {
-        has_array(dir, "/units/spike_times_index") || (has_array(dir, "/spike_times") && has_array(dir, "/spike_times_index"))
+        has_array(dir, "/units/spike_times_index")
+            || (has_array(dir, "/spike_times") && has_array(dir, "/spike_times_index"))
     }
 
     /// Spikes of row `u` (indices into the per-spike columns).
@@ -95,7 +96,10 @@ impl NwbUnitsTable {
     pub fn read(dir: &Path, sample_rate_hz: Option<f64>) -> DspResult<Self> {
         let prefix = if dir.join("units").exists() { "/units" } else { "" };
         let node = |name: &str| format!("{prefix}/{name}");
-        if !has_array(dir, &node("id")) || !has_array(dir, &node("spike_times")) || !has_array(dir, &node("spike_times_index")) {
+        if !has_array(dir, &node("id"))
+            || !has_array(dir, &node("spike_times"))
+            || !has_array(dir, &node("spike_times_index"))
+        {
             return Err(DspError::UnsupportedFormat(format!(
                 "NWB units group in {} missing id, spike_times, or spike_times_index",
                 dir.display()
@@ -110,13 +114,17 @@ impl NwbUnitsTable {
             .filter(|&r| r > 0.0)
             .or_else(|| infer_nwb_sample_rate(nwb_root.as_deref().unwrap_or(dir)))
             .ok_or_else(|| {
-                DspError::InvalidConfig(format!("{}: sample rate not found in NWB metadata and none was provided", dir.display()))
+                DspError::InvalidConfig(format!(
+                    "{}: sample rate not found in NWB metadata and none was provided",
+                    dir.display()
+                ))
             })?;
 
         let attrs = read_node_attributes(dir, prefix).unwrap_or_default();
         let per_unit = |name: &str| read_optional_array::<f32>(dir, &node(name)).map(|a| a.data);
         let waveform_mean = read_optional_array::<f32>(dir, &node("waveform_mean"));
-        let same_shape = |name: &str| per_unit(name).filter(|v| waveform_mean.as_ref().is_some_and(|m| m.data.len() == v.len()));
+        let same_shape =
+            |name: &str| per_unit(name).filter(|v| waveform_mean.as_ref().is_some_and(|m| m.data.len() == v.len()));
 
         Ok(Self {
             sample_rate_hz,
@@ -202,34 +210,94 @@ impl NwbUnitsTable {
         let mut st_attrs = column_attrs("the spike times for each unit in seconds");
         st_attrs.insert("resolution".into(), json!(1.0 / fs));
         st_attrs.insert("unit".into(), json!("seconds"));
-        write_array_f64(&store, dir, "/units/spike_times", &self.spike_times_sec, &[spikes], &["num_spikes"], st_attrs)?;
+        write_array_f64(
+            &store,
+            dir,
+            "/units/spike_times",
+            &self.spike_times_sec,
+            &[spikes],
+            &["num_spikes"],
+            st_attrs,
+        )?;
 
         let mut idx_attrs = Map::new();
         idx_attrs.insert("neurodata_type".into(), json!("VectorIndex"));
         idx_attrs.insert("namespace".into(), json!("hdmf-common"));
         idx_attrs.insert("description".into(), json!("Index for VectorData 'spike_times'"));
         idx_attrs.insert("target".into(), json!({ "_REFERENCE": { "source": ".", "path": "/units/spike_times" } }));
-        write_array_u64(&store, dir, "/units/spike_times_index", &self.spike_times_index, &[rows], &["num_rows"], idx_attrs)?;
+        write_array_u64(
+            &store,
+            dir,
+            "/units/spike_times_index",
+            &self.spike_times_index,
+            &[rows],
+            &["num_rows"],
+            idx_attrs,
+        )?;
 
         if let Some(a) = amps {
-            write_array_f32(&store, dir, "/units/spike_amplitudes", a, &[spikes], &["num_spikes"], column_attrs("per-spike peak amplitudes in microvolts"))?;
+            write_array_f32(
+                &store,
+                dir,
+                "/units/spike_amplitudes",
+                a,
+                &[spikes],
+                &["num_spikes"],
+                column_attrs("per-spike peak amplitudes in microvolts"),
+            )?;
         }
         if let Some(l) = locs {
             let flat: Vec<f32> = l.iter().flatten().copied().collect();
-            write_array_f32(&store, dir, "/units/spike_locations", &flat, &[spikes, 3], &["num_spikes", "xyz"], column_attrs("per-spike 3D coordinates in micrometers"))?;
+            write_array_f32(
+                &store,
+                dir,
+                "/units/spike_locations",
+                &flat,
+                &[spikes, 3],
+                &["num_spikes", "xyz"],
+                column_attrs("per-spike 3D coordinates in micrometers"),
+            )?;
         }
         if let Some(v) = &snr {
-            write_array_f32(&store, dir, "/units/snr", v, &[rows], &["num_rows"], column_attrs("unit peak-to-noise ratio"))?;
+            write_array_f32(
+                &store,
+                dir,
+                "/units/snr",
+                v,
+                &[rows],
+                &["num_rows"],
+                column_attrs("unit peak-to-noise ratio"),
+            )?;
         }
         if let Some(v) = &firing_rate {
-            write_array_f32(&store, dir, "/units/firing_rate", v, &[rows], &["num_rows"], column_attrs("mean firing rate in Hz"))?;
+            write_array_f32(
+                &store,
+                dir,
+                "/units/firing_rate",
+                v,
+                &[rows],
+                &["num_rows"],
+                column_attrs("mean firing rate in Hz"),
+            )?;
         }
         if let Some(v) = primary {
             let v: Vec<i64> = v.iter().map(|&c| c as i64).collect();
-            write_array_i64(&store, dir, "/units/primary_channel", &v, &[rows], &["num_rows"], column_attrs("primary recording channel"))?;
+            write_array_i64(
+                &store,
+                dir,
+                "/units/primary_channel",
+                &v,
+                &[rows],
+                &["num_rows"],
+                column_attrs("primary recording channel"),
+            )?;
         }
         if let Some(mean) = &self.waveform_mean {
-            let dims: &[&str] = if mean.shape.len() == 3 { &["num_units", "num_channels", "num_samples"] } else { &["num_units", "num_samples"] };
+            let dims: &[&str] = if mean.shape.len() == 3 {
+                &["num_units", "num_channels", "num_samples"]
+            } else {
+                &["num_units", "num_samples"]
+            };
             let mut wm_attrs = column_attrs("the spike waveform mean for each spike unit");
             wm_attrs.insert("sampling_rate".into(), json!(fs));
             wm_attrs.insert("unit".into(), json!("microvolts"));
@@ -261,7 +329,12 @@ pub fn infer_nwb_sample_rate(nwb_or_units_dir: &Path) -> Option<f64> {
     let base = if units_prefix.is_empty() { nwb_or_units_dir } else { root_dir };
 
     if let Some(attrs) = read_node_attributes(base, units_prefix) {
-        if let Some(sr) = attrs.get("sample_rate_hz").or_else(|| attrs.get("sampling_rate")).and_then(Value::as_f64).filter(|&r| r > 0.0) {
+        if let Some(sr) = attrs
+            .get("sample_rate_hz")
+            .or_else(|| attrs.get("sampling_rate"))
+            .and_then(Value::as_f64)
+            .filter(|&r| r > 0.0)
+        {
             return Some(sr);
         }
     }

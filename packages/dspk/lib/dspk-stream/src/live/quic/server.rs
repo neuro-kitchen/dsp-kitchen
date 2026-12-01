@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use tokio::task::AbortHandle;
 
-use super::super::{dispatch, wire, Caller, Device, Followup, Pushed, PROTOCOL_VERSION};
+use super::super::{Caller, Device, Followup, PROTOCOL_VERSION, Pushed, dispatch, wire};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{read_message, write_message};
-use crate::transport::{Peer, Permission, DEFAULT_MAX_REQUEST_BYTES};
+use crate::transport::{DEFAULT_MAX_REQUEST_BYTES, Peer, Permission};
 
 /// Subscriptions of one connection, to stop on `Unsubscribe`: by tap (`tap:<name>`) and by plot
 /// (`plot:<key>`).
@@ -20,14 +20,28 @@ type Pumps = Arc<Mutex<HashMap<String, AbortHandle>>>;
 pub async fn serve_device(connection: quinn::Connection, peer: Peer, device: Arc<dyn Device>) -> StreamResult<()> {
     let caller = Caller { name: peer.name.clone(), may_control: peer.permission == Permission::Control };
     let (mut control, mut control_recv) = connection.accept_bi().await?;
-    let hello: wire::DeviceHello = read_message(&mut control_recv, DEFAULT_MAX_REQUEST_BYTES).await?.ok_or_else(|| StreamError::protocol("no hello"))?;
+    let hello: wire::DeviceHello = read_message(&mut control_recv, DEFAULT_MAX_REQUEST_BYTES)
+        .await?
+        .ok_or_else(|| StreamError::protocol("no hello"))?;
     if hello.protocol_version != PROTOCOL_VERSION {
-        let why = format!("this device speaks live protocol {PROTOCOL_VERSION}; the client ({}) speaks {}", hello.client_version, hello.protocol_version);
+        let why = format!(
+            "this device speaks live protocol {PROTOCOL_VERSION}; the client ({}) speaks {}",
+            hello.client_version, hello.protocol_version
+        );
         connection.close(quinn::VarInt::from_u32(1), why.as_bytes());
         return Err(StreamError::protocol(why));
     }
-    let permission = if caller.may_control { crate::protocol::wire::Permission::Control } else { crate::protocol::wire::Permission::Read };
-    let welcome = wire::DeviceWelcome { protocol_version: PROTOCOL_VERSION, device: Some(device.info()), client_name: caller.name.clone(), permission: permission as i32 };
+    let permission = if caller.may_control {
+        crate::protocol::wire::Permission::Control
+    } else {
+        crate::protocol::wire::Permission::Read
+    };
+    let welcome = wire::DeviceWelcome {
+        protocol_version: PROTOCOL_VERSION,
+        device: Some(device.info()),
+        client_name: caller.name.clone(),
+        permission: permission as i32,
+    };
     write_message(&mut control, &welcome).await?;
     {
         let (device, caller) = (device.clone(), caller.clone());
@@ -45,7 +59,9 @@ pub async fn serve_device(connection: quinn::Connection, peer: Peer, device: Arc
                         break;
                     }
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => tracing::debug!("a slow client missed {n} device events"),
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::debug!("a slow client missed {n} device events")
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             }
         }
@@ -75,11 +91,22 @@ pub async fn serve_device(connection: quinn::Connection, peer: Peer, device: Arc
     result
 }
 
-async fn answer(mut send: quinn::SendStream, mut recv: quinn::RecvStream, device: Arc<dyn Device>, caller: Caller, connection: quinn::Connection, pumps: Pumps) -> StreamResult<()> {
-    let Some(request): Option<wire::LiveRequest> = read_message(&mut recv, DEFAULT_MAX_REQUEST_BYTES).await? else { return Ok(()) };
+async fn answer(
+    mut send: quinn::SendStream,
+    mut recv: quinn::RecvStream,
+    device: Arc<dyn Device>,
+    caller: Caller,
+    connection: quinn::Connection,
+    pumps: Pumps,
+) -> StreamResult<()> {
+    let Some(request): Option<wire::LiveRequest> = read_message(&mut recv, DEFAULT_MAX_REQUEST_BYTES).await? else {
+        return Ok(());
+    };
     let (response, followup) = {
         let (device, caller) = (device.clone(), caller.clone());
-        tokio::task::spawn_blocking(move || dispatch(device.as_ref(), &caller, request)).await.map_err(|e| StreamError::protocol(e.to_string()))?
+        tokio::task::spawn_blocking(move || dispatch(device.as_ref(), &caller, request))
+            .await
+            .map_err(|e| StreamError::protocol(e.to_string()))?
     };
     match followup {
         Followup::None => {}
@@ -95,8 +122,10 @@ async fn answer(mut send: quinn::SendStream, mut recv: quinn::RecvStream, device
         // that waits for the answer then accepts the stream gets this one
         Followup::Subscribe(sub) => {
             let mut uni = connection.open_uni().await?;
-            let key = if sub.plot_key != 0 { format!("plot:{}", sub.plot_key) } else { format!("tap:{}", sub.info.name) };
-            write_message(&mut uni, &wire::TapOpened { tap: 0, info: Some(sub.info.clone()), plot_key: sub.plot_key }).await?;
+            let key =
+                if sub.plot_key != 0 { format!("plot:{}", sub.plot_key) } else { format!("tap:{}", sub.info.name) };
+            write_message(&mut uni, &wire::TapOpened { tap: 0, info: Some(sub.info.clone()), plot_key: sub.plot_key })
+                .await?;
             let mut frames = sub.frames;
             let pump = tokio::spawn(async move {
                 while let Some(pushed) = frames.recv().await {

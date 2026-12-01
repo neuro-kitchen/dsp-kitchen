@@ -24,7 +24,6 @@
 //! - [`remove_small_clusters`]: units with fewer than `int(duration · min_firing_rate /
 //!   subsampling_factor)` peaks dropped.
 
-
 pub mod prototype;
 
 pub use prototype::prototype;
@@ -134,7 +133,14 @@ pub fn templates_from_svd(
                 for t in 0..width {
                     let vals: Vec<f64> = sub
                         .iter()
-                        .map(|&i| (0..n_components).map(|c| features[(i * n_components + c) * nb + slot] as f64 * components[c * width + t] as f64).sum())
+                        .map(|&i| {
+                            (0..n_components)
+                                .map(|c| {
+                                    features[(i * n_components + c) * nb + slot] as f64
+                                        * components[c * width + t] as f64
+                                })
+                                .sum()
+                        })
                         .collect();
                     let mean = vals.iter().sum::<f64>() / n;
                     let var = vals.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
@@ -160,7 +166,13 @@ pub struct CleanOptions {
 
 impl Default for CleanOptions {
     fn default() -> Self {
-        Self { sparsify_threshold: Some(1.0), min_snr: Some(5.0), max_jitter: Some(6), remove_empty: true, mean_sd_ratio_threshold: 3.0 }
+        Self {
+            sparsify_threshold: Some(1.0),
+            min_snr: Some(5.0),
+            max_jitter: Some(6),
+            remove_empty: true,
+            mean_sd_ratio_threshold: 3.0,
+        }
     }
 }
 
@@ -176,7 +188,13 @@ fn peak_to_peak(t: &[f32], width: usize, channels: usize, ch: usize) -> f64 {
 
 /// The cleaned templates (module docs) and the index (in the input) of each kept unit.
 /// `max_std`: `[units, channels]` of [`templates_from_svd`] (`None` skips that test).
-pub fn clean_templates(templates: &Templates, noise: &[f64], nbefore: usize, max_std: Option<&[f32]>, opts: &CleanOptions) -> (Templates, Vec<usize>) {
+pub fn clean_templates(
+    templates: &Templates,
+    noise: &[f64],
+    nbefore: usize,
+    max_std: Option<&[f32]>,
+    opts: &CleanOptions,
+) -> (Templates, Vec<usize>) {
     let (w, m) = (templates.width, templates.channels);
     let mut t = templates.clone();
     if let Some(thr) = opts.sparsify_threshold {
@@ -297,7 +315,13 @@ pub struct Merged {
 }
 
 /// Merges units whose templates are alike (module docs).
-pub fn merge_by_similarity(labels: &[i64], t: &Templates, similarity_thresh: f64, num_shifts: usize, use_lags: bool) -> Merged {
+pub fn merge_by_similarity(
+    labels: &[i64],
+    t: &Templates,
+    similarity_thresh: f64,
+    num_shifts: usize,
+    use_lags: bool,
+) -> Merged {
     let (k, w, m) = (t.len(), t.width, t.channels);
     let (sim, lags) = template_similarity(t, num_shifts);
     // Connected components, numbered in order of their lowest unit (scipy's labelling)
@@ -373,7 +397,12 @@ pub fn merge_by_similarity(labels: &[i64], t: &Templates, similarity_thresh: f64
 
 /// Labels with the units of fewer than `int(duration_sec · min_firing_rate / subsampling_factor)`
 /// peaks set to −1, and the unit ids kept (sorted).
-pub fn remove_small_clusters(labels: &[i64], duration_sec: f64, min_firing_rate: f64, subsampling_factor: f64) -> (Vec<i64>, Vec<i64>) {
+pub fn remove_small_clusters(
+    labels: &[i64],
+    duration_sec: f64,
+    min_firing_rate: f64,
+    subsampling_factor: f64,
+) -> (Vec<i64>, Vec<i64>) {
     let min_count = (duration_sec * min_firing_rate / subsampling_factor) as usize;
     let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
     for &l in labels {
@@ -429,7 +458,8 @@ mod tests {
     fn cleaning_and_small_clusters() {
         let (w, m) = (30, 2);
         let t = templates(&[(wave(0.0, 10.0, w), 0), (wave(5.0, 10.0, w), 0), (wave(0.0, 2.0, w), 1)], w, m);
-        let (clean, kept) = clean_templates(&t, &[1.0, 1.0], 10, None, &CleanOptions { max_jitter: Some(2), ..Default::default() });
+        let (clean, kept) =
+            clean_templates(&t, &[1.0, 1.0], 10, None, &CleanOptions { max_jitter: Some(2), ..Default::default() });
         assert_eq!(kept, vec![0], "unit 1 is off-centre, unit 2 below SNR 5");
         assert_eq!(clean.unit_ids, vec![0]);
         let (labels, kept) = remove_small_clusters(&[0, 0, 0, 1, -1], 100.0, 0.02, 1.0);

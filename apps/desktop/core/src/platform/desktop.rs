@@ -20,14 +20,16 @@ pub fn host_label() -> String {
 /// Whether recordings are opened from files on this computer (a file dialog, recent files).
 pub const LOCAL_FILES: bool = true;
 
-
 /// Every adapter wgpu finds, the best first.
 #[cfg(feature = "wgpu")]
 pub fn wgpu_device() -> crate::data::device::DeviceInfo {
     use crate::data::device::DeviceInfo;
     use wgpu::DeviceType as T;
-    let found = tokio::runtime::Builder::new_current_thread().build().map(|rt| rt.block_on(wgpu::Instance::default().enumerate_adapters(wgpu::Backends::all())));
-    let infos: Vec<wgpu::AdapterInfo> = found.map(|list| list.iter().map(|a| a.get_info()).collect()).unwrap_or_default();
+    let found = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .map(|rt| rt.block_on(wgpu::Instance::default().enumerate_adapters(wgpu::Backends::all())));
+    let infos: Vec<wgpu::AdapterInfo> =
+        found.map(|list| list.iter().map(|a| a.get_info()).collect()).unwrap_or_default();
     let rank = |t: T| match t {
         T::DiscreteGpu => 0,
         T::IntegratedGpu => 1,
@@ -50,4 +52,3 @@ pub fn wgpu_device() -> crate::data::device::DeviceInfo {
     };
     DeviceInfo { label, adapters }
 }
-

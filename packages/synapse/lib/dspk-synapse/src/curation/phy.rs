@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use dspk_core::error::{DspError, DspResult};
 
-use super::sorting::{start_sec, SortingData};
+use super::sorting::{SortingData, start_sec};
 use crate::io::phy::{ClusterId, PhyFolder};
 
 /// In a store imported from a Phy folder: where it came from (`{"phy_folder": "<path>"}`).
@@ -44,7 +44,8 @@ pub fn import_phy(folder: &Path) -> DspResult<PathBuf> {
         crate::storage::save_sorting_zarr(&sorting, &store)?;
     }
     let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-    std::fs::write(store.join(PHY_ORIGIN_FILE), serde_json::json!({ "phy_folder": folder }).to_string()).map_err(|e| DspError::Io(format!("{}: {e}", store.display())))?;
+    std::fs::write(store.join(PHY_ORIGIN_FILE), serde_json::json!({ "phy_folder": folder }).to_string())
+        .map_err(|e| DspError::Io(format!("{}: {e}", store.display())))?;
     Ok(store)
 }
 
@@ -59,7 +60,11 @@ pub fn export_target(store: &Path, picked: Option<&Path>) -> Option<PathBuf> {
     if PhyFolder::is_phy_folder(picked) {
         return Some(picked.to_path_buf());
     }
-    let name = store.file_name().map(|n| n.to_string_lossy().trim_end_matches(".sorting.zarr").to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "sorting".into());
+    let name = store
+        .file_name()
+        .map(|n| n.to_string_lossy().trim_end_matches(".sorting.zarr").to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "sorting".into());
     Some(picked.join(format!("{name}.phy")))
 }
 
@@ -78,7 +83,12 @@ pub fn export_phy(store: &Path, curated: &SortingData, dir: &Path) -> DspResult<
     }
     let folder = PhyFolder::read(dir)?;
     if folder.spike_times.len() != curated.times.len() {
-        return Err(DspError::Io(format!("{} holds {} spikes, the sorting {}: not the same sorting", dir.display(), folder.spike_times.len(), curated.times.len())));
+        return Err(DspError::Io(format!(
+            "{} holds {} spikes, the sorting {}: not the same sorting",
+            dir.display(),
+            folder.spike_times.len(),
+            curated.times.len()
+        )));
     }
     // The sorting's spikes are in time order (ties in the folder's order); the folder's own
     // order is kept in the file
@@ -89,7 +99,12 @@ pub fn export_phy(store: &Path, curated: &SortingData, dir: &Path) -> DspResult<
     clusters.resize(folder.spike_times.len(), 0);
     for (k, &i) in order.iter().enumerate() {
         if folder.spike_times[i] + offset != curated.times[k] {
-            return Err(DspError::Io(format!("{}: spike {i} is at sample {}, the sorting has {}: not the same sorting", dir.display(), folder.spike_times[i], curated.times[k].saturating_sub(offset))));
+            return Err(DspError::Io(format!(
+                "{}: spike {i} is at sample {}, the sorting has {}: not the same sorting",
+                dir.display(),
+                folder.spike_times[i],
+                curated.times[k].saturating_sub(offset)
+            )));
         }
         // A spike of a cluster the store does not list keeps the folder's cluster
         if let Some(u) = curated.unit_of[k] {
@@ -123,7 +138,7 @@ pub fn export_phy(store: &Path, curated: &SortingData, dir: &Path) -> DspResult<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::curation::{apply, CurationOp};
+    use crate::curation::{CurationOp, apply};
 
     fn scratch(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!("dspk-curation-phy-{name}-{}", std::process::id()));
@@ -163,7 +178,10 @@ mod tests {
 
         let base = SortingData::load(&store).unwrap();
         assert_eq!((base.times.len(), base.units.len()), (9, 3));
-        let ops = vec![CurationOp::Label { units: vec![2], label: "noise".into() }, CurationOp::Merge { units: vec![0, 1], into: 3 }];
+        let ops = vec![
+            CurationOp::Label { units: vec![2], label: "noise".into() },
+            CurationOp::Merge { units: vec![0, 1], into: 3 },
+        ];
         let curated = apply(&base, &ops);
         assert_eq!(export_phy(&store, &curated, &dir).unwrap(), 2, "clusters 2 and the merged 3");
 

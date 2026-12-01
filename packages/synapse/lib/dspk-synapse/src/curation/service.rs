@@ -24,9 +24,9 @@ use dspk_core::{DspError, DspResult, RecordingSource};
 use serde::{Deserialize, Serialize};
 
 use super::sorting::SortingData;
-use super::views::{from_signal, ViewsRequest};
+use super::views::{ViewsRequest, from_signal};
 use super::waveforms::Windows;
-use super::{apply, Curation, CurationOp};
+use super::{Curation, CurationOp, apply};
 
 /// The plugin's id, as clients name it.
 pub const PLUGIN: &str = "synapse";
@@ -120,7 +120,14 @@ fn bad(e: impl std::fmt::Display) -> DspError {
 impl Service {
     /// Answers `method` with `body`; `resolve` checks a path under the data root, `recording` is
     /// the one the client has open (as stored).
-    pub fn call(&self, method: &str, body: &[u8], resolve: &dyn Fn(&str) -> DspResult<PathBuf>, recording: Option<&Arc<dyn RecordingSource>>, caller: Caller) -> DspResult<Vec<u8>> {
+    pub fn call(
+        &self,
+        method: &str,
+        body: &[u8],
+        resolve: &dyn Fn(&str) -> DspResult<PathBuf>,
+        recording: Option<&Arc<dyn RecordingSource>>,
+        caller: Caller,
+    ) -> DspResult<Vec<u8>> {
         let json = |v: &dyn erased::Json| v.to_json();
         match method {
             "files" => {
@@ -156,14 +163,26 @@ impl Service {
                     Some(f) => {
                         let recording = recording.ok_or_else(|| bad("no recording is open on the server"))?;
                         let total = recording.info().samples;
-                        super::split::spikes_in_feature_polygon(&sorting, call.unit, f.before, f.after, &f.basis, &call.polygon, total, |range, out| recording.read(&[f.channel], range, out))?
+                        super::split::spikes_in_feature_polygon(
+                            &sorting,
+                            call.unit,
+                            f.before,
+                            f.after,
+                            &f.basis,
+                            &call.polygon,
+                            total,
+                            |range, out| recording.read(&[f.channel], range, out),
+                        )?
                     }
                 };
                 json(&spikes)
             }
             "save" => {
                 if !caller.may_write {
-                    return Err(bad(format!("{} may only read (paired without --control): the curation is not saved on the server", caller.name)));
+                    return Err(bad(format!(
+                        "{} may only read (paired without --control): the curation is not saved on the server",
+                        caller.name
+                    )));
                 }
                 let call: SaveCall = serde_json::from_slice(body).map_err(bad)?;
                 let path = resolve(&call.path)?;
@@ -203,7 +222,9 @@ impl Service {
                 return w.clone();
             }
         }
-        let w = Arc::new(Windows::read_with(recording.info(), span, |channels, samples, out| recording.read(channels, samples, out)));
+        let w = Arc::new(Windows::read_with(recording.info(), span, |channels, samples, out| {
+            recording.read(channels, samples, out)
+        }));
         *cache = Some((key, w.clone()));
         w
     }
@@ -280,13 +301,30 @@ mod tests {
         assert!(read_piece(&dir, "../outside", 0, 10).is_err());
         let service = Service::default();
         let resolve = |p: &str| -> DspResult<PathBuf> { Ok(dir.join(p)) };
-        let listed: SortingFiles = serde_json::from_slice(&service.call("files", br#"{"path": ""}"#, &resolve, None, Caller { name: "test", may_write: true }).unwrap()).unwrap();
+        let listed: SortingFiles = serde_json::from_slice(
+            &service
+                .call("files", br#"{"path": ""}"#, &resolve, None, Caller { name: "test", may_write: true })
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(listed.files.len(), 2);
-        assert!(service.call("views", br#"{"path": "", "ops": [], "request": {}}"#, &resolve, None, Caller { name: "test", may_write: true }).is_err(), "a malformed call is refused");
+        assert!(
+            service
+                .call(
+                    "views",
+                    br#"{"path": "", "ops": [], "request": {}}"#,
+                    &resolve,
+                    None,
+                    Caller { name: "test", may_write: true }
+                )
+                .is_err(),
+            "a malformed call is refused"
+        );
         assert!(service.call("nothing", b"{}", &resolve, None, Caller { name: "test", may_write: true }).is_err());
         // Saving: refused to a client that may only read; else each edit says who sent it
         let save = br#"{"path": "", "ops": [{"op": "label", "units": [1], "label": "good"}], "meta": [{"at": "2026-11-17T10:00:00Z", "via": "page"}]}"#;
-        let refused = service.call("save", save, &resolve, None, Caller { name: "alice", may_write: false }).unwrap_err();
+        let refused =
+            service.call("save", save, &resolve, None, Caller { name: "alice", may_write: false }).unwrap_err();
         assert!(refused.to_string().contains("alice may only read"), "{refused}");
         service.call("save", save, &resolve, None, Caller { name: "lab", may_write: true }).unwrap();
         let saved = super::super::Curation::load(&dir).unwrap();

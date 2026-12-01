@@ -4,22 +4,23 @@
 
 use std::path::PathBuf;
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::Panel;
-use gpui_kit::component::{v_flex, ActiveTheme as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
-    div, AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div,
 };
 
-use crate::data::store::{file_label, AppEvent, Floating, Store};
+use crate::data::store::{AppEvent, Floating, Store, file_label};
 use crate::screens::explore::ExploreVm;
 use crate::ui::widgets::{PanelHeader, Section};
 
-use super::panels::{side_panel, source_facts, DockToggle, SettingsPanel};
+use super::panels::{DockToggle, SettingsPanel, side_panel, source_facts};
 
 pub struct InspectorPanel {
     store: Entity<Store>,
@@ -38,7 +39,8 @@ impl InspectorPanel {
         let subs = vec![
             cx.observe(&settings, |_, _, cx| cx.notify()),
             cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
-                if matches!(e, AppEvent::Picked | AppEvent::Status | AppEvent::RecordingChanged | AppEvent::Document(_)) {
+                if matches!(e, AppEvent::Picked | AppEvent::Status | AppEvent::RecordingChanged | AppEvent::Document(_))
+                {
                     cx.notify();
                 }
             }),
@@ -67,14 +69,26 @@ impl InspectorPanel {
                 .child(div().text_xs().text_color(muted).truncate().child(dspk_session::paths::short_path(&path)))
                 .children(entry.as_ref().map(|e| div().text_sm().child(e.name.clone())))
                 .children(entry.as_ref().map(|e| source_facts(e, muted)))
-                .when_none(&entry, |d| d.child(div().text_xs().text_color(muted).child("Not loaded: open it to see its sources.")))
+                .when_none(&entry, |d| {
+                    d.child(div().text_xs().text_color(muted).child("Not loaded: open it to see its sources."))
+                })
                 .into_any_element(),
             v_flex()
                 .gap_1()
-                .child(Button::new("inspector-metadata").outline().small().label("Metadata and placement…").on_click(move |_, _, cx| {
-                    store.update(cx, |s, cx| s.open_floating(Floating::Metadata { path: p.clone(), source: src.clone() }, cx))
-                }))
-                .child(Button::new("inspector-back").ghost().small().label("Back to the focused view").on_click(move |_, _, cx| store2.update(cx, |s, cx| s.inspect(None, cx))))
+                .child(Button::new("inspector-metadata").outline().small().label("Metadata and placement…").on_click(
+                    move |_, _, cx| {
+                        store.update(cx, |s, cx| {
+                            s.open_floating(Floating::Metadata { path: p.clone(), source: src.clone() }, cx)
+                        })
+                    },
+                ))
+                .child(
+                    Button::new("inspector-back")
+                        .ghost()
+                        .small()
+                        .label("Back to the focused view")
+                        .on_click(move |_, _, cx| store2.update(cx, |s, cx| s.inspect(None, cx))),
+                )
                 .into_any_element(),
         ]
     }
@@ -84,6 +98,14 @@ impl InspectorPanel {
             Some((path, source)) => self.source_sections(&path, &source, cx),
             None => self.settings.update(cx, |p, cx| p.sections(window, cx)),
         };
-        v_flex().id("inspector-panel").test_support().size_full().gap_4().p_3().overflow_y_scroll().children(sections).into_any_element()
+        v_flex()
+            .id("inspector-panel")
+            .test_support()
+            .size_full()
+            .gap_4()
+            .p_3()
+            .overflow_y_scroll()
+            .children(sections)
+            .into_any_element()
     }
 }

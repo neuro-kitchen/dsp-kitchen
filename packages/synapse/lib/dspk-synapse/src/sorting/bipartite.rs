@@ -26,14 +26,14 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, MatrixView};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::linalg::{MatrixView, matmul};
 
 use super::kernels::bipartite::{
-    closest_update_chosen_kernel, count_values_kernel, cluster_edges_kernel, degree_sums_kernel, draw_candidates_kernel, left_assign_kernel,
-    pick_and_update_closest_kernel, relabel_kernel, right_assign_kernel, right_counts_kernel, select_neighbours_kernel, sq_norms_kernel,
-    trial_potentials_kernel, zero_u32_kernel, NO_LABEL,
+    NO_LABEL, closest_update_chosen_kernel, cluster_edges_kernel, count_values_kernel, degree_sums_kernel,
+    draw_candidates_kernel, left_assign_kernel, pick_and_update_closest_kernel, relabel_kernel, right_assign_kernel,
+    right_counts_kernel, select_neighbours_kernel, sq_norms_kernel, trial_potentials_kernel, zero_u32_kernel,
 };
 use super::kernels::points::block_sums_kernel;
 use super::kmeans::Rng;
@@ -72,7 +72,15 @@ pub struct BipartiteOptions {
 
 impl Default for BipartiteOptions {
     fn default() -> Self {
-        Self { neighbours: 10, subset_stride: 20, max_subset: 25_000, init_clusters: 200, max_iterations: 200, resolution: 1.0, seed: 0 }
+        Self {
+            neighbours: 10,
+            subset_stride: 20,
+            max_subset: 25_000,
+            init_clusters: 200,
+            max_iterations: 200,
+            resolution: 1.0,
+            seed: 0,
+        }
     }
 }
 
@@ -122,7 +130,13 @@ fn launch_norms(client: &Client, points: &DevicePoints) -> Handle {
 /// nearest first). `right_ids[j]` is right point `j`'s index among the left points, so a point is
 /// not its own neighbour ([`NO_LABEL`] for right points that are none of them). Needs
 /// `k ≤ right.n` (`k < right.n` when the right points are a subset of the left ones).
-pub fn execute_nearest_neighbours(client: &Client, left: &DevicePoints, right: &DevicePoints, right_ids: &[u32], k: usize) -> Handle {
+pub fn execute_nearest_neighbours(
+    client: &Client,
+    left: &DevicePoints,
+    right: &DevicePoints,
+    right_ids: &[u32],
+    k: usize,
+) -> Handle {
     let (n, m, d) = (left.n, right.n, left.d);
     assert_eq!(right.d, d, "nearest_neighbours: feature counts differ");
     assert_eq!(right_ids.len(), m, "nearest_neighbours: one id per right point");
@@ -130,7 +144,9 @@ pub fn execute_nearest_neighbours(client: &Client, left: &DevicePoints, right: &
     let nb = buffer::empty::<u32>(client, n * k);
     let (left_norms, right_norms) = (launch_norms(client, left), launch_norms(client, right));
     let ids = buffer::upload(client, right_ids);
-    let chunk = ((MAX_CHUNK_DOTS / m.max(1)) / CHUNK_ROWS_ALIGN * CHUNK_ROWS_ALIGN).max(CHUNK_ROWS_ALIGN).min(n.next_multiple_of(CHUNK_ROWS_ALIGN));
+    let chunk = ((MAX_CHUNK_DOTS / m.max(1)) / CHUNK_ROWS_ALIGN * CHUNK_ROWS_ALIGN)
+        .max(CHUNK_ROWS_ALIGN)
+        .min(n.next_multiple_of(CHUNK_ROWS_ALIGN));
     let dots = buffer::empty::<f32>(client, chunk * m);
     // X is the transpose of the feature-major `[d, n]` buffer; Yᵀ is the right points as stored
     let lhs_all = MatrixView::row_major(&left.handle, d * n, d, n);
@@ -173,7 +189,13 @@ fn kmeans_plus_plus_seeds(client: &Client, points: &DevicePoints, k: usize, rng:
     kmeans_plus_plus_seeds_blocked(client, points, k, rng, TRIAL_BLOCK)
 }
 
-fn kmeans_plus_plus_seeds_blocked(client: &Client, points: &DevicePoints, k: usize, rng: &mut Rng, block: usize) -> Vec<u32> {
+fn kmeans_plus_plus_seeds_blocked(
+    client: &Client,
+    points: &DevicePoints,
+    k: usize,
+    rng: &mut Rng,
+    block: usize,
+) -> Vec<u32> {
     let (n, d) = (points.n, points.d);
     let trials = 2 + (k as f64).ln() as usize;
     let blocks = n.div_ceil(block);
@@ -189,7 +211,11 @@ fn kmeans_plus_plus_seeds_blocked(client: &Client, points: &DevicePoints, k: usi
     let units = LaunchGeometry::per_row(client, 1, POTENTIAL_UNITS).cube_dim.x as usize;
     let cubes = n.div_ceil(units);
     let per_cube = LaunchGeometry::per_row(client, cubes, POTENTIAL_UNITS);
-    let (sums, cand, partial) = (buffer::empty::<f32>(client, blocks), buffer::empty::<u32>(client, trials), buffer::empty::<f32>(client, trials * cubes));
+    let (sums, cand, partial) = (
+        buffer::empty::<f32>(client, blocks),
+        buffer::empty::<u32>(client, trials),
+        buffer::empty::<f32>(client, trials * cubes),
+    );
     let per_point = LaunchGeometry::elementwise(client, n);
     let per_block = LaunchGeometry::elementwise(client, blocks);
     let per_trial = LaunchGeometry::elementwise(client, trials);
@@ -289,14 +315,24 @@ fn count_values(client: &Client, values: &Handle, n: usize, bins: usize) -> Hand
 }
 
 /// Clusters `points` (see the module docs).
-pub fn execute_bipartite_clustering(client: &Client, points: &DevicePoints, opts: &BipartiteOptions) -> BipartiteClustering {
+pub fn execute_bipartite_clustering(
+    client: &Client,
+    points: &DevicePoints,
+    opts: &BipartiteOptions,
+) -> BipartiteClustering {
     let n = points.n;
     let subset = subset_indices(n, opts.subset_stride, opts.max_subset);
     let m = subset.len();
     let k = opts.neighbours.min(m.saturating_sub(1));
     if n < 2 || k == 0 {
         let nc = 1.min(n);
-        return BipartiteClustering { n_clusters: nc, labels: buffer::zeros::<u32>(client, n.max(1)), sizes: vec![n; nc], edges: vec![0; nc], iterations: 0 };
+        return BipartiteClustering {
+            n_clusters: nc,
+            labels: buffer::zeros::<u32>(client, n.max(1)),
+            sizes: vec![n; nc],
+            edges: vec![0; nc],
+            iterations: 0,
+        };
     }
     let mut rng = Rng(opts.seed);
 
@@ -438,8 +474,24 @@ pub fn execute_bipartite_clustering(client: &Client, points: &DevicePoints, opts
     let edges = buffer::zeros::<u32>(client, nc * nc);
     // SAFETY: `left` holds `n`, `right` `m`, `map` `c`, `nb` `n · k`, `edges` `nc · nc` values
     unsafe {
-        relabel_kernel::launch(client, per_left.cube_count, per_left.cube_dim, BufferArg::from_raw_parts(left.clone(), n), BufferArg::from_raw_parts(map.clone(), c), n as u32, c as u32);
-        relabel_kernel::launch(client, per_right.cube_count, per_right.cube_dim, BufferArg::from_raw_parts(right.clone(), m), BufferArg::from_raw_parts(map, c), m as u32, c as u32);
+        relabel_kernel::launch(
+            client,
+            per_left.cube_count,
+            per_left.cube_dim,
+            BufferArg::from_raw_parts(left.clone(), n),
+            BufferArg::from_raw_parts(map.clone(), c),
+            n as u32,
+            c as u32,
+        );
+        relabel_kernel::launch(
+            client,
+            per_right.cube_count,
+            per_right.cube_dim,
+            BufferArg::from_raw_parts(right.clone(), m),
+            BufferArg::from_raw_parts(map, c),
+            m as u32,
+            c as u32,
+        );
         cluster_edges_kernel::launch(
             client,
             per_edge.cube_count,
@@ -488,7 +540,9 @@ mod tests {
                     .iter()
                     .enumerate()
                     .filter(|&(_, &s)| s as usize != i)
-                    .map(|(j, &s)| ((0..d).map(|f| ((x[i * d + f] - x[s as usize * d + f]) as f64).powi(2)).sum(), j as u32))
+                    .map(|(j, &s)| {
+                        ((0..d).map(|f| ((x[i * d + f] - x[s as usize * d + f]) as f64).powi(2)).sum(), j as u32)
+                    })
                     .collect();
                 cand.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
                 cand.into_iter().take(k).map(|(_, j)| j).collect()
@@ -574,12 +628,16 @@ mod tests {
         assert!(res.n_clusters >= b, "{} clusters for {b} blobs", res.n_clusters);
         assert!(labels.iter().all(|&l| (l as usize) < res.n_clusters));
         for c in 0..res.n_clusters as u32 {
-            let blobs_in: std::collections::BTreeSet<usize> = (0..n).filter(|&i| labels[i] == c).map(|i| i / per).collect();
+            let blobs_in: std::collections::BTreeSet<usize> =
+                (0..n).filter(|&i| labels[i] == c).map(|i| i / per).collect();
             assert!(blobs_in.len() <= 1, "cluster {c} mixes blobs {blobs_in:?}");
         }
         // Every edge is counted at most once (edges into a right node whose cluster lost all its
         // left nodes in the last round are dropped)
         let total: u64 = res.edges.iter().map(|&e| e as u64).sum();
-        assert!(total <= (n * opts.neighbours) as u64 && total * 10 >= (n * opts.neighbours * 9) as u64, "{total} edges");
+        assert!(
+            total <= (n * opts.neighbours) as u64 && total * 10 >= (n * opts.neighbours * 9) as u64,
+            "{total} edges"
+        );
     }
 }

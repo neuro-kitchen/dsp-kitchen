@@ -20,9 +20,7 @@ pub struct RemoteLinkCheck {
 pub fn check_remote_link(weights_url: &str) -> Result<RemoteLinkCheck> {
     let (provider, resolved_url) = resolve_weights_uri(weights_url)?;
     if provider == ProviderKind::LocalFile {
-        let local_src = resolved_url
-            .strip_prefix("file://")
-            .unwrap_or(&resolved_url);
+        let local_src = resolved_url.strip_prefix("file://").unwrap_or(&resolved_url);
         let p = Path::new(local_src);
         return if let Ok(meta) = p.metadata() {
             Ok(RemoteLinkCheck {

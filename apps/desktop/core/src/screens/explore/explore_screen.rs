@@ -7,25 +7,26 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui_kit::base::dock::{DockArea, DockLayout, DockPlacement, InsertTarget};
-use gpui_kit::base::Placement;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::dock::{panel_handle, DockSkin};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _};
+use gpui_kit::base::Placement;
+use gpui_kit::base::dock::{DockArea, DockLayout, DockPlacement, InsertTarget};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dock::{DockSkin, panel_handle};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AnyView, App, AppContext as _, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
+    AnyView, App, AppContext as _, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity,
+    Window, div, px,
 };
 
 use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::explore::trace::view::ViewId;
 use crate::screens::explore::{ExploreEvent, ExploreVm, TraceVm};
-use crate::ui::panel_edge::{follow_panel_drag, panel_edge, PanelResize, Side};
+use crate::ui::panel_edge::{PanelResize, Side, follow_panel_drag, panel_edge};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{pane, HEADER_HEIGHT};
+use crate::ui::widgets::{HEADER_HEIGHT, pane};
 
 use super::components::inspector::InspectorPanel;
 use super::components::panels::{ChannelsPanel, DockToggle, TimelinePanel};
@@ -137,7 +138,8 @@ impl ExploreView {
             skin.set_toggle_button_visible(false, cx);
         }
         let me = cx.weak_entity();
-        let channels = cx.new(|cx| ChannelsPanel::new(vm.clone(), toggle_of(me.clone(), DockPlacement::Left), window, cx));
+        let channels =
+            cx.new(|cx| ChannelsPanel::new(vm.clone(), toggle_of(me.clone(), DockPlacement::Left), window, cx));
         let timeline_tab = cx.new(|cx| TimelineTab::new(vm.clone(), toggle_of(me.clone(), DockPlacement::Left), cx));
         let inspector = cx.new(|cx| InspectorPanel::new(vm.clone(), toggle_of(me.clone(), DockPlacement::Right), cx));
         let processing = cx.new(|cx| ProcessingPanel::new(vm.clone(), toggle_of(me.clone(), DockPlacement::Right), cx));
@@ -261,12 +263,16 @@ impl ExploreView {
         }
         let group = |p: &Entity<TracePanel>, cx: &App| DockLayout::tabs().panel_view(panel_handle(p.clone()), cx);
         let layout = match how {
-            Arrangement::Tabs => panels.iter().fold(DockLayout::tabs(), |l, p| l.panel_view(panel_handle(p.clone()), cx)),
+            Arrangement::Tabs => {
+                panels.iter().fold(DockLayout::tabs(), |l, p| l.panel_view(panel_handle(p.clone()), cx))
+            }
             Arrangement::Horizontal => panels.iter().fold(DockLayout::h_split(), |l, p| l.child(group(p, cx), None)),
             Arrangement::Vertical => panels.iter().fold(DockLayout::v_split(), |l, p| l.child(group(p, cx), None)),
             Arrangement::Grid => {
                 let cols = (panels.len() as f64).sqrt().ceil().max(1.0) as usize;
-                panels.chunks(cols).fold(DockLayout::v_split(), |l, row| l.child(row.iter().fold(DockLayout::h_split(), |r, p| r.child(group(p, cx), None)), None))
+                panels.chunks(cols).fold(DockLayout::v_split(), |l, row| {
+                    l.child(row.iter().fold(DockLayout::h_split(), |r, p| r.child(group(p, cx), None)), None)
+                })
             }
         };
         self.dock.update(cx, |d, cx| d.set_center(layout, window, cx));
@@ -294,8 +300,16 @@ impl ExploreView {
         let s = self.store.read(cx);
         let units = s.active_view().is_some_and(|v| crate::plugin::layers(s, v, cx).units);
         let has_views = !self.vm.read(cx).views.is_empty();
-        let mut rows: Vec<(DialogRow, bool)> = [Arrangement::Tabs, Arrangement::Horizontal, Arrangement::Vertical, Arrangement::Grid].into_iter().map(|a| (DialogRow::Arrange(a), has_views)).collect();
-        rows.extend([(DialogRow::Add(TimeViewKind::Traces), true), (DialogRow::Add(TimeViewKind::Heatmap), true), (DialogRow::Add(TimeViewKind::Raster), units)]);
+        let mut rows: Vec<(DialogRow, bool)> =
+            [Arrangement::Tabs, Arrangement::Horizontal, Arrangement::Vertical, Arrangement::Grid]
+                .into_iter()
+                .map(|a| (DialogRow::Arrange(a), has_views))
+                .collect();
+        rows.extend([
+            (DialogRow::Add(TimeViewKind::Traces), true),
+            (DialogRow::Add(TimeViewKind::Heatmap), true),
+            (DialogRow::Add(TimeViewKind::Raster), units),
+        ]);
         rows
     }
 
@@ -323,12 +337,15 @@ impl ExploreView {
                 return;
             }
         }
-        let panel = cx.new(|cx| super::components::epochs_panel::EpochsPanel::new(self.store.clone(), view.clone(), cx));
+        let panel =
+            cx.new(|cx| super::components::epochs_panel::EpochsPanel::new(self.store.clone(), view.clone(), cx));
         self.epochs.insert(view, panel.clone());
-        let focused = self.vm.read(cx).focused.as_ref().and_then(|f| self.panels.get(&f.read(cx).id())).map(|p| p.entity_id());
+        let focused =
+            self.vm.read(cx).focused.as_ref().and_then(|f| self.panels.get(&f.read(cx).id())).map(|p| p.entity_id());
         let id = gpui_kit::base::dock::PanelId::from(panel.entity_id());
         self.dock.update(cx, |d, cx| {
-            let target = focused.and_then(|f| d.layout(DockPlacement::Center)?.find_panel_node(gpui_kit::base::dock::PanelId::from(f)));
+            let target = focused
+                .and_then(|f| d.layout(DockPlacement::Center)?.find_panel_node(gpui_kit::base::dock::PanelId::from(f)));
             d.add_panel_view(panel_handle(panel), DockPlacement::Center, None, window, cx);
             if let Some(node) = target {
                 d.move_panel(id, InsertTarget::Split { node, placement: Placement::Right, size: None }, window, cx);
@@ -372,11 +389,13 @@ impl ExploreView {
             cx.notify();
             return;
         }
-        let focused = self.vm.read(cx).focused.as_ref().and_then(|f| self.panels.get(&f.read(cx).id())).map(|p| p.entity_id());
+        let focused =
+            self.vm.read(cx).focused.as_ref().and_then(|f| self.panels.get(&f.read(cx).id())).map(|p| p.entity_id());
         let panel = self.panel(vm, cx);
         let id = gpui_kit::base::dock::PanelId::from(panel.entity_id());
         self.dock.update(cx, |d, cx| {
-            let target = focused.and_then(|f| d.layout(DockPlacement::Center)?.find_panel_node(gpui_kit::base::dock::PanelId::from(f)));
+            let target = focused
+                .and_then(|f| d.layout(DockPlacement::Center)?.find_panel_node(gpui_kit::base::dock::PanelId::from(f)));
             d.add_panel_view(panel_handle(panel), DockPlacement::Center, None, window, cx);
             if let Some(node) = target {
                 let placement = if below { Placement::Bottom } else { Placement::Right };
@@ -427,9 +446,15 @@ impl ExploreView {
     /// "Add view…": opens "Add view or container".
     fn add_view_button(&self, id: &'static str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let me = cx.entity().downgrade();
-        Button::new(id).ghost().small().icon(IconName::Plus).label("Add view…").tooltip("Add a view, or arrange the views").on_click(move |_, window, cx| {
-            let _ = me.update(cx, |e, cx| e.open_add_dialog(window, cx));
-        })
+        Button::new(id)
+            .ghost()
+            .small()
+            .icon(IconName::Plus)
+            .label("Add view…")
+            .tooltip("Add a view, or arrange the views")
+            .on_click(move |_, window, cx| {
+                let _ = me.update(cx, |e, cx| e.open_add_dialog(window, cx));
+            })
     }
 
     /// "Add view or container" (as Rerun's): containers arrange the views; a view kind adds a
@@ -442,25 +467,42 @@ impl ExploreView {
         // A row: icon, title, one line of description (the highlighted one: the keyboard's);
         // disabled rows say why
         let cursor = self.dialog_cursor;
-        let row = |ix: usize, id: String, icon: Assets, title: &'static str, text: String, enabled: bool, what: DialogRow| {
-            let me = me.clone();
-            h_flex()
-                .id(SharedString::from(id))
-                .test_support()
-                .min_h(px(48.))
-                .px_2()
-                .gap_3()
-                .rounded_md()
-                .when(enabled && ix == cursor, |d| d.bg(hover))
-                .when(enabled, |d| {
-                    d.cursor_pointer().hover(move |d| d.bg(hover)).on_click(move |_, window, cx| {
-                        let _ = me.update(cx, |e, cx| e.activate(what, window, cx));
+        let row =
+            |ix: usize, id: String, icon: Assets, title: &'static str, text: String, enabled: bool, what: DialogRow| {
+                let me = me.clone();
+                h_flex()
+                    .id(SharedString::from(id))
+                    .test_support()
+                    .min_h(px(48.))
+                    .px_2()
+                    .gap_3()
+                    .rounded_md()
+                    .when(enabled && ix == cursor, |d| d.bg(hover))
+                    .when(enabled, |d| {
+                        d.cursor_pointer().hover(move |d| d.bg(hover)).on_click(move |_, window, cx| {
+                            let _ = me.update(cx, |e, cx| e.activate(what, window, cx));
+                        })
                     })
-                })
-                .when(!enabled, |d| d.opacity(0.5))
-                .child(div().flex_none().size(px(32.)).rounded_md().border_1().border_color(border).flex().items_center().justify_center().child(Icon::new(icon).text_color(fg)))
-                .child(v_flex().min_w_0().child(div().text_sm().font_weight(gpui_kit::FontWeight::MEDIUM).child(title)).child(div().text_xs().text_color(muted).truncate().child(text)))
-        };
+                    .when(!enabled, |d| d.opacity(0.5))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(32.))
+                            .rounded_md()
+                            .border_1()
+                            .border_color(border)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(Icon::new(icon).text_color(fg)),
+                    )
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .child(div().text_sm().font_weight(gpui_kit::FontWeight::MEDIUM).child(title))
+                            .child(div().text_xs().text_color(muted).truncate().child(text)),
+                    )
+            };
         let close = {
             let me = me.clone();
             move |_: &mut Window, cx: &mut App| {
@@ -469,8 +511,15 @@ impl ExploreView {
         };
         // The focused view's source, and whether it has units (a raster needs them)
         let s = self.store.read(cx);
-        let source = self.vm.read(cx).focused.as_ref().map(|f| f.read(cx).view.source.clone()).or_else(|| s.sources().map(|ss| ss.default_entry().id.clone()));
-        let source_name = source.as_ref().and_then(|id| s.sources().map(|ss| ss.entry(id).name.clone())).unwrap_or_default();
+        let source = self
+            .vm
+            .read(cx)
+            .focused
+            .as_ref()
+            .map(|f| f.read(cx).view.source.clone())
+            .or_else(|| s.sources().map(|ss| ss.default_entry().id.clone()));
+        let source_name =
+            source.as_ref().and_then(|id| s.sources().map(|ss| ss.entry(id).name.clone())).unwrap_or_default();
         let enabled: Vec<bool> = self.dialog_rows(cx).into_iter().map(|(_, on)| on).collect();
         let units = enabled[6];
         let containers = [
@@ -479,13 +528,26 @@ impl ExploreView {
             (Arrangement::Vertical, Assets::Rows2, "Vertical", "Every view stacked"),
             (Arrangement::Grid, Assets::LayoutGrid, "Grid", "Every view in a grid"),
         ];
-        let on = |what: &str| if source_name.is_empty() { what.to_string() } else { format!("{what} of {source_name}") };
+        let on =
+            |what: &str| if source_name.is_empty() { what.to_string() } else { format!("{what} of {source_name}") };
         let views = [
             (TimeViewKind::Traces, Assets::AudioWaveform, "Traces", on("The signals")),
             (TimeViewKind::Heatmap, Assets::Flame, "Heatmap", on("Amplitude by channel and time")),
-            (TimeViewKind::Raster, Assets::ChartGantt, "Raster", if units { on("Spike times by unit") } else { "Needs a linked sorting (Sorting panel)".to_string() }),
+            (
+                TimeViewKind::Raster,
+                Assets::ChartGantt,
+                "Raster",
+                if units { on("Spike times by unit") } else { "Needs a linked sorting (Sorting panel)".to_string() },
+            ),
         ];
-        let heading = |text: &'static str, hint: &'static str| v_flex().px_2().pt_3().pb_1().child(div().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(text)).child(div().text_xs().text_color(muted).child(hint));
+        let heading = |text: &'static str, hint: &'static str| {
+            v_flex()
+                .px_2()
+                .pt_3()
+                .pb_1()
+                .child(div().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(text))
+                .child(div().text_xs().text_color(muted).child(hint))
+        };
         let card = v_flex()
             .id("add-view-dialog")
             .test_support()
@@ -507,11 +569,26 @@ impl ExploreView {
                     .px_2()
                     .py_1()
                     .justify_between()
-                    .child(h_flex().gap_2().items_baseline().child(div().text_sm().font_weight(gpui_kit::FontWeight::SEMIBOLD).child("Add view or container")).child(div().text_xs().text_color(muted).child("↑ ↓ Enter · Esc")))
-                    .child(Button::new("add-view-close").ghost().small().icon(IconName::Close).tooltip("Close").on_click({
-                        let close = close.clone();
-                        move |_, w, cx| close(w, cx)
-                    })),
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_baseline()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child("Add view or container"),
+                            )
+                            .child(div().text_xs().text_color(muted).child("↑ ↓ Enter · Esc")),
+                    )
+                    .child(
+                        Button::new("add-view-close").ghost().small().icon(IconName::Close).tooltip("Close").on_click(
+                            {
+                                let close = close.clone();
+                                move |_, w, cx| close(w, cx)
+                            },
+                        ),
+                    ),
             )
             .child(heading("Containers", "Arrange the views"))
             .children(containers.into_iter().enumerate().map(|(ix, (how, icon, title, text))| {
@@ -524,7 +601,6 @@ impl ExploreView {
                 let id = format!("add-view-kind-{}", title.to_lowercase());
                 row(4 + i, id, icon, title, text, enabled[4 + i], DialogRow::Add(kind))
             }))
-
             .child(div().mx_2().my_2().h(px(1.)).bg(border))
             .child({
                 let (vm, store) = (self.vm.clone(), self.store.clone());
@@ -532,14 +608,24 @@ impl ExploreView {
                 h_flex()
                     .px_1()
                     .gap_1()
-                    .child(Button::new("add-view-reset").ghost().small().label("Reset to suggested layout").on_click(move |_, _, cx| {
-                        vm.update(cx, |vm, cx| vm.reset_layout(cx));
-                        let _ = me2.update(cx, |e, cx| e.set_add_dialog(false, cx));
-                    }))
-                    .child(Button::new("add-view-pipeline").ghost().small().label("New stream: branch in Pipeline…").on_click(move |_, _, cx| {
-                        store.update(cx, |s, cx| s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx));
-                        let _ = me3.update(cx, |e, cx| e.set_add_dialog(false, cx));
-                    }))
+                    .child(Button::new("add-view-reset").ghost().small().label("Reset to suggested layout").on_click(
+                        move |_, _, cx| {
+                            vm.update(cx, |vm, cx| vm.reset_layout(cx));
+                            let _ = me2.update(cx, |e, cx| e.set_add_dialog(false, cx));
+                        },
+                    ))
+                    .child(
+                        Button::new("add-view-pipeline")
+                            .ghost()
+                            .small()
+                            .label("New stream: branch in Pipeline…")
+                            .on_click(move |_, _, cx| {
+                                store.update(cx, |s, cx| {
+                                    s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx)
+                                });
+                                let _ = me3.update(cx, |e, cx| e.set_add_dialog(false, cx));
+                            }),
+                    )
             });
         // The backdrop over the views closes it
         div()
@@ -563,7 +649,11 @@ impl ExploreView {
         let s = self.store.read(cx);
         let shown = s.active_view().map(|v| {
             let ops = v.ops.iter().filter(|o| o.enabled).count();
-            format!("{} · {}", v.name, if ops == 0 { "raw".to_string() } else { format!("{ops} op{}", if ops == 1 { "" } else { "s" }) })
+            format!(
+                "{} · {}",
+                v.name,
+                if ops == 0 { "raw".to_string() } else { format!("{ops} op{}", if ops == 1 { "" } else { "s" }) }
+            )
         });
         h_flex()
             .h(px(30.))
@@ -594,38 +684,89 @@ impl ExploreView {
             .items_center()
             .justify_center()
             .gap_2()
-            .child(div().text_sm().text_color(muted).child(if has_recording { "No views" } else { "No recording open" }))
-            .child(div().text_xs().text_color(muted).child(if has_recording { "Add a view of a source: traces, a heatmap, or a raster when units are linked." } else { "Open a recording (File → Open, or drop it here); it is listed under Timeline → Recordings." }))
+            .child(div().text_sm().text_color(muted).child(if has_recording {
+                "No views"
+            } else {
+                "No recording open"
+            }))
+            .child(div().text_xs().text_color(muted).child(if has_recording {
+                "Add a view of a source: traces, a heatmap, or a raster when units are linked."
+            } else {
+                "Open a recording (File → Open, or drop it here); it is listed under Timeline → Recordings."
+            }))
             .when(has_recording, |d| d.child(self.add_view_button("explore-empty-add-view", cx)))
     }
 }
 
 /// An icon of a side bar: selected while its panel shows.
-fn rail_button(id: impl Into<SharedString>, icon: Icon, tip: SharedString, selected: bool, on: impl Fn(&mut Window, &mut App) + 'static) -> Button {
-    Button::new(gpui_kit::ElementId::Name(id.into())).ghost().icon(icon).tooltip(tip).selected(selected).on_click(move |_, window, cx| on(window, cx))
+fn rail_button(
+    id: impl Into<SharedString>,
+    icon: Icon,
+    tip: SharedString,
+    selected: bool,
+    on: impl Fn(&mut Window, &mut App) + 'static,
+) -> Button {
+    Button::new(gpui_kit::ElementId::Name(id.into()))
+        .ghost()
+        .icon(icon)
+        .tooltip(tip)
+        .selected(selected)
+        .on_click(move |_, window, cx| on(window, cx))
 }
 
 impl Render for ExploreView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.weak_entity();
         // The rails and panels are cards on the chrome, PANE_GAP apart (kitchen-ui)
-        let rail_card = || v_flex().w(px(RAIL_W)).flex_none().h_full().py_2().gap_1().items_center().rounded(px(theme::RADIUS_LG)).bg(color::panel());
+        let rail_card = || {
+            v_flex()
+                .w(px(RAIL_W))
+                .flex_none()
+                .h_full()
+                .py_2()
+                .gap_1()
+                .items_center()
+                .rounded(px(theme::RADIUS_LG))
+                .bg(color::panel())
+        };
         let left_rail = {
             let me = me.clone();
             rail_card()
-                .child(rail_button("rail-channels", Icon::new(gpui_kit::assets::IconName::Rows3), "Channels".into(), self.left_open && !self.left_timeline, {
-                    let me = me.clone();
+                .child(rail_button(
+                    "rail-channels",
+                    Icon::new(gpui_kit::assets::IconName::Rows3),
+                    "Channels".into(),
+                    self.left_open && !self.left_timeline,
+                    {
+                        let me = me.clone();
+                        move |w, cx| {
+                            let _ = me.update(cx, |e, cx| e.show_left(false, w, cx));
+                        }
+                    },
+                ))
+                .child(rail_button(
+                    "rail-timeline",
+                    Icon::new(gpui_kit::assets::IconName::ChartGantt),
+                    "Timeline: recordings and epochs".into(),
+                    self.left_open && self.left_timeline,
                     move |w, cx| {
-                        let _ = me.update(cx, |e, cx| e.show_left(false, w, cx));
-                    }
-                }))
-                .child(rail_button("rail-timeline", Icon::new(gpui_kit::assets::IconName::ChartGantt), "Timeline: recordings and epochs".into(), self.left_open && self.left_timeline, move |w, cx| {
-                    let _ = me.update(cx, |e, cx| e.show_left(true, w, cx));
-                }))
+                        let _ = me.update(cx, |e, cx| e.show_left(true, w, cx));
+                    },
+                ))
         };
         let items: Vec<(String, Icon, SharedString, RightPanel)> = vec![
-            ("rail-inspector".into(), Icon::new(gpui_kit::assets::IconName::SlidersHorizontal), "Inspector: source, view, channels & display".into(), RightPanel::Inspector),
-            ("rail-processing".into(), Icon::new(gpui_kit::assets::IconName::Workflow), "Processing: op chain & parameters".into(), RightPanel::Processing),
+            (
+                "rail-inspector".into(),
+                Icon::new(gpui_kit::assets::IconName::SlidersHorizontal),
+                "Inspector: source, view, channels & display".into(),
+                RightPanel::Inspector,
+            ),
+            (
+                "rail-processing".into(),
+                Icon::new(gpui_kit::assets::IconName::Workflow),
+                "Processing: op chain & parameters".into(),
+                RightPanel::Processing,
+            ),
         ];
         let right_rail = rail_card().children(items.into_iter().map(|(id, icon, tip, which)| {
             let me = me.clone();
@@ -662,7 +803,13 @@ impl Render for ExploreView {
                                 .w(px(left_w))
                                 .flex_none()
                                 .h_full()
-                                .map(|d| if self.left_timeline { d.child(self.timeline_tab.clone()) } else { d.child(self.channels.clone()) })
+                                .map(|d| {
+                                    if self.left_timeline {
+                                        d.child(self.timeline_tab.clone())
+                                    } else {
+                                        d.child(self.channels.clone())
+                                    }
+                                })
                                 .child(panel_edge("explore.left", Side::Left, side_offset)),
                         )
                     })
@@ -677,23 +824,26 @@ impl Render for ExploreView {
                             .min_w_0()
                             .h_full()
                             .child(self.toolbar(cx))
-                            .child(div().flex_1().min_h_0().map(|d| if empty { d.child(self.empty_state(cx)) } else { d.child(self.dock.clone()) }))
+                            .child(div().flex_1().min_h_0().map(|d| {
+                                if empty { d.child(self.empty_state(cx)) } else { d.child(self.dock.clone()) }
+                            }))
                             .children(dialog)
                     })
                     .when_some(right_panel, |d, p| {
-                        d.child(
-                            pane()
-                                .relative()
-                                .w(px(right_w))
-                                .flex_none()
-                                .h_full()
-                                .child(p)
-                                .child(panel_edge("explore.right", Side::Right, side_offset)),
-                        )
+                        d.child(pane().relative().w(px(right_w)).flex_none().h_full().child(p).child(panel_edge(
+                            "explore.right",
+                            Side::Right,
+                            side_offset,
+                        )))
                     })
                     .child(right_rail),
             )
             // Fixed at the bottom: open, or minimised to its header; nothing else goes here
-            .child(pane().flex_none().h(px(if self.timeline_open { TIMELINE_H } else { HEADER_HEIGHT })).child(self.timeline.clone()))
+            .child(
+                pane()
+                    .flex_none()
+                    .h(px(if self.timeline_open { TIMELINE_H } else { HEADER_HEIGHT }))
+                    .child(self.timeline.clone()),
+            )
     }
 }

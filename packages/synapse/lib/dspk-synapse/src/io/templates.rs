@@ -76,7 +76,8 @@ impl DenseTemplates {
         (0..self.channels)
             .map(|c| {
                 let trace = self.trace(t, c);
-                let (lo, hi) = trace.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+                let (lo, hi) =
+                    trace.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
                 if trace.is_empty() { 0.0 } else { hi - lo }
             })
             .collect()

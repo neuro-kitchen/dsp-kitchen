@@ -1,6 +1,6 @@
+use crate::core::{DspFloat, reduce};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use crate::core::{reduce, DspFloat};
 
 /// `Φ⁻¹(0.75)`: the median absolute value of a zero-mean Gaussian in units of its σ.
 pub const MAD_TO_SIGMA: f32 = 0.674_489_75;
@@ -176,11 +176,7 @@ pub fn interquartile_range(signal: &[f32]) -> f32 {
 /// deviation and sample count.
 #[inline]
 pub fn standard_error(sample_std: f32, count: usize) -> f32 {
-    if count == 0 {
-        0.0
-    } else {
-        sample_std / (count as f32).sqrt()
-    }
+    if count == 0 { 0.0 } else { sample_std / (count as f32).sqrt() }
 }
 
 /// Per-channel mean and population standard deviation of a `[channels, samples]` buffer into
@@ -245,7 +241,9 @@ mod tests {
             if n % 2 == 1 { v[n / 2] as f64 } else { 0.5 * (v[n / 2 - 1] as f64 + v[n / 2] as f64) }
         }
         let (channels, samples) = (4usize, 3_001usize);
-        let data: Vec<f32> = (0..channels * samples).map(|i| ((i * 7919) % 1013) as f32 * 0.37 - 150.0 + (i / samples) as f32 * 11.0).collect();
+        let data: Vec<f32> = (0..channels * samples)
+            .map(|i| ((i * 7919) % 1013) as f32 * 0.37 - 150.0 + (i / samples) as f32 * 11.0)
+            .collect();
         let input = crate::core::buffer::upload(client, &data);
         for cols in [0..samples, 0..samples - 1, 100..2_500, 7..8] {
             let got = execute_channel_mad::<f32>(client, &input, channels, samples, cols.clone());
@@ -275,14 +273,7 @@ mod tests {
         let mean_handle = buffer::empty::<f32>(client, channels);
         let std_handle = buffer::empty::<f32>(client, channels);
 
-        execute_channel_mean_std::<f32>(
-            client,
-            &in_handle,
-            &mean_handle,
-            &std_handle,
-            channels,
-            samples,
-        );
+        execute_channel_mean_std::<f32>(client, &in_handle, &mean_handle, &std_handle, channels, samples);
 
         let means = buffer::download::<f32>(client, mean_handle);
         let stds = buffer::download::<f32>(client, std_handle);

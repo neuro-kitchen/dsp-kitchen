@@ -31,7 +31,8 @@ struct Writer {
 fn writer() -> &'static Arc<Writer> {
     static WRITER: OnceLock<Arc<Writer>> = OnceLock::new();
     WRITER.get_or_init(|| {
-        let w = Arc::new(Writer { pending: Mutex::new(Pending::default()), wake: Condvar::new(), done: Condvar::new() });
+        let w =
+            Arc::new(Writer { pending: Mutex::new(Pending::default()), wake: Condvar::new(), done: Condvar::new() });
         let me = w.clone();
         let spawned = std::thread::Builder::new().name("dspk-file-writer".into()).spawn(move || me.run());
         if let Err(e) = spawned {
@@ -50,8 +51,12 @@ impl Writer {
         let mut p = self.lock();
         loop {
             let now = Instant::now();
-            let due: Vec<PathBuf> =
-                p.files.iter().filter(|(_, (_, at))| now.duration_since(*at) >= QUIET).map(|(k, _)| k.clone()).collect();
+            let due: Vec<PathBuf> = p
+                .files
+                .iter()
+                .filter(|(_, (_, at))| now.duration_since(*at) >= QUIET)
+                .map(|(k, _)| k.clone())
+                .collect();
             if due.is_empty() {
                 let wait = p.files.values().map(|(_, at)| QUIET.saturating_sub(now.duration_since(*at))).min();
                 p = match wait {

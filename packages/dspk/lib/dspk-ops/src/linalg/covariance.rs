@@ -20,8 +20,8 @@ use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::{split_rows_kernel, sum_slices_kernel};
-use super::matmul::{matmul, MatrixView};
-use crate::core::{buffer, cast, reduce, DspFloat, Scratch};
+use super::matmul::{MatrixView, matmul};
+use crate::core::{DspFloat, Scratch, buffer, cast, reduce};
 
 /// Samples each partial product adds before the partial products are summed.
 pub const COVARIANCE_SPLIT_SAMPLES: usize = 4096;
@@ -170,13 +170,21 @@ impl<F: DspFloat> SecondMomentAccumulator<F> {
     pub fn finish(self) -> Vec<f64> {
         let k = self.batches.max(1) as f64;
         // Only the matrix: `buffer::zeros` can be longer than asked (CUDA pads to 512 bytes)
-        buffer::download_prefix::<F>(&self.client, self.sum, self.channels * self.channels).into_iter().map(|v| crate::core::to_f64(v) / k).collect()
+        buffer::download_prefix::<F>(&self.client, self.sum, self.channels * self.channels)
+            .into_iter()
+            .map(|v| crate::core::to_f64(v) / k)
+            .collect()
     }
 }
 
 /// Covariance and means of host data (`[channels, samples]`, uploaded as `F`): the covariance stays
 /// on the device (ready for [`crate::linalg::symmetric_eigen`]), the means come back to the host.
-pub fn covariance_of_host<F: DspFloat>(client: &Client, data: &[f32], channels: usize, samples: usize) -> (Handle, Vec<f64>) {
+pub fn covariance_of_host<F: DspFloat>(
+    client: &Client,
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+) -> (Handle, Vec<f64>) {
     assert_eq!(data.len(), channels * samples, "data size mismatch");
     let input = buffer::upload(client, &crate::core::cast_f32::<F>(data));
     let cov = buffer::empty::<F>(client, channels * channels);
@@ -199,11 +207,14 @@ mod tests {
                 })
                 .collect();
             let input = buffer::upload(client, &data);
-            let (cov, mean) = (buffer::empty::<f32>(client, channels * channels), buffer::empty::<f32>(client, channels));
+            let (cov, mean) =
+                (buffer::empty::<f32>(client, channels * channels), buffer::empty::<f32>(client, channels));
             covariance::<f32>(client, &input, &cov, &mean, channels, samples);
             let cov = buffer::download::<f32>(client, cov);
 
-            let m: Vec<f64> = (0..channels).map(|c| data[c * samples..(c + 1) * samples].iter().map(|v| *v as f64).sum::<f64>() / samples as f64).collect();
+            let m: Vec<f64> = (0..channels)
+                .map(|c| data[c * samples..(c + 1) * samples].iter().map(|v| *v as f64).sum::<f64>() / samples as f64)
+                .collect();
             for i in 0..channels {
                 for j in 0..channels {
                     let want: f64 = (0..samples)
@@ -211,7 +222,11 @@ mod tests {
                         .sum::<f64>()
                         / samples as f64;
                     let got = cov[i * channels + j] as f64;
-                    assert!((got - want).abs() < 1e-3 * want.abs().max(1.0), "{} {channels}x{samples} [{i},{j}]: {got} vs {want}", client.name());
+                    assert!(
+                        (got - want).abs() < 1e-3 * want.abs().max(1.0),
+                        "{} {channels}x{samples} [{i},{j}]: {got} vs {want}",
+                        client.name()
+                    );
                 }
             }
         }
@@ -229,7 +244,8 @@ mod tests {
             acc.add(&buffer::upload(client, &data), *row_len, cols.clone());
             for i in 0..channels {
                 for j in 0..channels {
-                    let s: f64 = cols.clone().map(|t| data[i * row_len + t] as f64 * data[j * row_len + t] as f64).sum();
+                    let s: f64 =
+                        cols.clone().map(|t| data[i * row_len + t] as f64 * data[j * row_len + t] as f64).sum();
                     want[i * channels + j] += s / cols.len() as f64 / batches.len() as f64;
                 }
             }
@@ -247,7 +263,12 @@ mod tests {
     /// bytes CUDA pads to (384² is, which hid this), and 0 batches read the same buffer.
     fn second_moment_has_exact_length(client: &Client) {
         let channels = 383;
-        assert_eq!(SecondMomentAccumulator::<f32>::new(client, channels).finish().len(), channels * channels, "{}", client.name());
+        assert_eq!(
+            SecondMomentAccumulator::<f32>::new(client, channels).finish().len(),
+            channels * channels,
+            "{}",
+            client.name()
+        );
     }
     runtime_test!(test_second_moment_has_exact_length, second_moment_has_exact_length);
 
@@ -258,8 +279,10 @@ mod tests {
             return;
         }
         let (channels, samples) = (5usize, 9_001usize);
-        let data: Vec<f64> = (0..channels * samples).map(|i| ((i * 7919) % 1013) as f64 / 7.0 + (i / samples) as f64 * 1e3).collect();
-        let m: Vec<f64> = (0..channels).map(|c| data[c * samples..(c + 1) * samples].iter().sum::<f64>() / samples as f64).collect();
+        let data: Vec<f64> =
+            (0..channels * samples).map(|i| ((i * 7919) % 1013) as f64 / 7.0 + (i / samples) as f64 * 1e3).collect();
+        let m: Vec<f64> =
+            (0..channels).map(|c| data[c * samples..(c + 1) * samples].iter().sum::<f64>() / samples as f64).collect();
         let input = buffer::upload(client, &data);
         let (cov, mean) = (buffer::empty::<f64>(client, channels * channels), buffer::empty::<f64>(client, channels));
         covariance::<f64>(client, &input, &cov, &mean, channels, samples);
@@ -271,12 +294,22 @@ mod tests {
         for i in 0..channels {
             for j in 0..channels {
                 let row = |c: usize| &data[c * samples..(c + 1) * samples];
-                let want: f64 = row(i).iter().zip(row(j)).map(|(a, b)| (a - m[i]) * (b - m[j])).sum::<f64>() / samples as f64;
+                let want: f64 =
+                    row(i).iter().zip(row(j)).map(|(a, b)| (a - m[i]) * (b - m[j])).sum::<f64>() / samples as f64;
                 let got = cov[i * channels + j];
-                assert!((got - want).abs() < 1e-12 * want.abs().max(1.0), "{} f64 cov [{i},{j}]: {got} vs {want}", client.name());
-                let want: f64 = row(i)[3..].iter().zip(&row(j)[3..]).map(|(a, b)| a * b).sum::<f64>() / (samples - 3) as f64;
+                assert!(
+                    (got - want).abs() < 1e-12 * want.abs().max(1.0),
+                    "{} f64 cov [{i},{j}]: {got} vs {want}",
+                    client.name()
+                );
+                let want: f64 =
+                    row(i)[3..].iter().zip(&row(j)[3..]).map(|(a, b)| a * b).sum::<f64>() / (samples - 3) as f64;
                 let got = moment[i * channels + j];
-                assert!((got - want).abs() < 1e-12 * want.abs().max(1.0), "{} f64 moment [{i},{j}]: {got} vs {want}", client.name());
+                assert!(
+                    (got - want).abs() < 1e-12 * want.abs().max(1.0),
+                    "{} f64 moment [{i},{j}]: {got} vs {want}",
+                    client.name()
+                );
             }
         }
     }

@@ -4,8 +4,8 @@
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use clap::{Args, ValueEnum};
@@ -13,7 +13,7 @@ use dspk_core::{ComputeTarget, DspResult, ProgressEvent, ProgressSink, Recording
 use dspk_pipeline::{ExecMode, ExecutedMode, Input, MergePart, PipelineError, PipelineSpec, Plan, RunReport};
 
 use crate::progress::TerminalProgress;
-use crate::style::{bytes, count, hz, paint, DIM, HEADING, OK, VALUE, WARN};
+use crate::style::{DIM, HEADING, OK, VALUE, WARN, bytes, count, hz, paint};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Mode {
@@ -75,7 +75,11 @@ impl RunArgs {
             spec.set_inputs(self.inputs.iter().map(|p| from_here(p).map(Input::Path)).collect::<anyhow::Result<_>>()?)?;
         }
         if !self.merge.is_empty() {
-            let merge = self.merge.iter().map(|p| Ok(MergePart { path: from_here(p)?, source: None, channels: None })).collect::<anyhow::Result<_>>()?;
+            let merge = self
+                .merge
+                .iter()
+                .map(|p| Ok(MergePart { path: from_here(p)?, source: None, channels: None }))
+                .collect::<anyhow::Result<_>>()?;
             spec.set_inputs(vec![Input::Merge { merge }])?;
         }
         if let Some(out) = &self.output {
@@ -170,7 +174,8 @@ pub async fn run(runtime: Option<&str>, args: &RunArgs) -> anyhow::Result<()> {
 /// `path` relative to the working directory when it is inside it, as given otherwise.
 fn shown(path: &Path) -> String {
     let here = std::env::current_dir().ok();
-    here.and_then(|d| path.strip_prefix(d).ok().map(|p| p.display().to_string())).unwrap_or_else(|| path.display().to_string())
+    here.and_then(|d| path.strip_prefix(d).ok().map(|p| p.display().to_string()))
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 /// A path's last two components, enough to tell inputs apart on one line.
@@ -200,7 +205,13 @@ fn print_plan(spec: &Path, runtime: &str, plans: &[Plan], dry_run: bool) {
     for (i, p) in plans.iter().enumerate() {
         let index = if wide { format!("{:>3} ", i + 1) } else { "  ".into() };
         let input = p.input.split(" + ").map(|part| shown(Path::new(part))).collect::<Vec<_>>().join(" + ");
-        anstream::println!("{}{} {} {}", paint(DIM, &index), paint(VALUE, input), paint(DIM, "→"), paint(VALUE, shown(&p.output)));
+        anstream::println!(
+            "{}{} {} {}",
+            paint(DIM, &index),
+            paint(VALUE, input),
+            paint(DIM, "→"),
+            paint(VALUE, shown(&p.output))
+        );
         let rate = if p.output_rate_hz != p.input_rate_hz {
             format!("{} → {} samples at {}", hz(p.input_rate_hz), count(p.output_samples), hz(p.output_rate_hz))
         } else {
@@ -229,7 +240,10 @@ fn print_reports(reports: &[RunReport]) {
             "{} {}  {}",
             paint(OK, "✓"),
             paint(VALUE, shown(&r.output)),
-            paint(DIM, format!("{:.2} s · {}/s read · {} written", r.seconds, bytes(rate as u64), bytes(r.bytes.written)))
+            paint(
+                DIM,
+                format!("{:.2} s · {}/s read · {} written", r.seconds, bytes(rate as u64), bytes(r.bytes.written))
+            )
         );
         let t = &r.timings;
         anstream::println!(

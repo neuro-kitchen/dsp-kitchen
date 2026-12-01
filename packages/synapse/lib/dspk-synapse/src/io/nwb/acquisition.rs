@@ -11,7 +11,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{DspError, DspResult, MemoryOrder, RationalTime, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit, MICROVOLTS_PER_VOLT};
+use dspk_core::{
+    DspError, DspResult, MICROVOLTS_PER_VOLT, MemoryOrder, RationalTime, RecordingInfo, RecordingSource, SampleFormat,
+    SampleRate, SignalUnit,
+};
 use serde_json::Value;
 use zarrs::array::chunk_cache::{ChunkCache as _, ChunkCacheDecodedLruSizeLimit};
 use zarrs::array::{Array, ArrayBytes, CodecOptions};
@@ -83,7 +86,9 @@ pub fn list_series_in(store: &Arc<Storage>, names: &[String]) -> Vec<SeriesEntry
                 [t, c] => (t, c as usize),
                 _ => return None,
             };
-            let start_time = read_all::<f64>(store, &format!("{path}/starting_time")).and_then(|v| v.first().copied()).unwrap_or(0.0);
+            let start_time = read_all::<f64>(store, &format!("{path}/starting_time"))
+                .and_then(|v| v.first().copied())
+                .unwrap_or(0.0);
             Some(SeriesEntry { path, neurodata_type: kind, channels, samples, rate, start_time, format, unit })
         })
         .collect();
@@ -115,7 +120,9 @@ impl NwbZarrRecording {
     /// Opens the largest `ElectricalSeries`, or the largest continuous series if there is none.
     pub fn open(path: &Path) -> DspResult<Self> {
         let store: Arc<Storage> = dspk_io::container::zarr::open_store(path)?;
-        let names: Vec<String> = std::fs::read_dir(path.join("acquisition")).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        let names: Vec<String> = std::fs::read_dir(path.join("acquisition"))
+            .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
         Self::open_in(store, &path.to_string_lossy(), &names)
     }
 
@@ -163,8 +170,11 @@ impl NwbZarrRecording {
 
         let start_meta = read_node_json_in(&store, &format!("{series}/starting_time"))
             .ok_or_else(|| DspError::UnsupportedFormat(format!("{series} has timestamps, not a regular rate")))?;
-        let rate = start_meta["attributes"]["rate"].as_f64().ok_or_else(|| err(format!("{series}/starting_time has no rate")))?;
-        let start = read_all::<f64>(&store, &format!("{series}/starting_time")).and_then(|v| v.first().copied()).unwrap_or(0.0);
+        let rate = start_meta["attributes"]["rate"]
+            .as_f64()
+            .ok_or_else(|| err(format!("{series}/starting_time has no rate")))?;
+        let start =
+            read_all::<f64>(&store, &format!("{series}/starting_time")).and_then(|v| v.first().copied()).unwrap_or(0.0);
 
         // value = stored * conversion + offset, in `unit`; electrical series → µV
         let attrs = &meta["attributes"];
@@ -184,7 +194,8 @@ impl NwbZarrRecording {
             label.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or("nwb"),
             series.rsplit('/').next().unwrap_or(series)
         );
-        let mut info = RecordingInfo::new(name, channels, samples, SampleRate::new(rate)?, format, MemoryOrder::TimeMajor);
+        let mut info =
+            RecordingInfo::new(name, channels, samples, SampleRate::new(rate)?, format, MemoryOrder::TimeMajor);
         info.start_time = RationalTime::from_seconds_f64(start)?;
         for c in &mut info.channels {
             c.gain = gain as f32;
@@ -221,9 +232,13 @@ impl NwbZarrRecording {
         macro_rules! get {
             ($t:ty) => {
                 if self.two_d {
-                    self.cache.retrieve_array_subset::<Vec<$t>>(&[samples.clone(), ch.clone()], &CodecOptions::default()).map_err(read)?
+                    self.cache
+                        .retrieve_array_subset::<Vec<$t>>(&[samples.clone(), ch.clone()], &CodecOptions::default())
+                        .map_err(read)?
                 } else {
-                    self.cache.retrieve_array_subset::<Vec<$t>>(&[samples.clone()], &CodecOptions::default()).map_err(read)?
+                    self.cache
+                        .retrieve_array_subset::<Vec<$t>>(&[samples.clone()], &CodecOptions::default())
+                        .map_err(read)?
                 }
             };
         }
@@ -236,12 +251,13 @@ impl NwbZarrRecording {
             // NWB (HDF5 / Zarr) has no 24-bit type
             SampleFormat::I24 => return Err(err("24-bit samples")),
             SampleFormat::I32 => get!(i32).into_iter().map(|v| v as f32).collect(),
-            SampleFormat::F16 => return Err(err("float16 samples (convert the recording to float32 or an integer type)")),
+            SampleFormat::F16 => {
+                return Err(err("float16 samples (convert the recording to float32 or an integer type)"));
+            }
             SampleFormat::F64 => get!(f64).into_iter().map(|v| v as f32).collect(),
         })
     }
 }
-
 
 impl RecordingSource for NwbZarrRecording {
     fn info(&self) -> &RecordingInfo {
@@ -275,7 +291,10 @@ impl RecordingSource for NwbZarrRecording {
         let hi = *channels.iter().max().unwrap() + 1;
         let bytes = self.info.format.bytes();
         let fetched = if self.two_d {
-            self.cache.retrieve_array_subset::<ArrayBytes<'static>>(&[samples.clone(), lo as u64..hi as u64], &CodecOptions::default())
+            self.cache.retrieve_array_subset::<ArrayBytes<'static>>(
+                &[samples.clone(), lo as u64..hi as u64],
+                &CodecOptions::default(),
+            )
         } else {
             self.cache.retrieve_array_subset::<ArrayBytes<'static>>(&[samples.clone()], &CodecOptions::default())
         };
@@ -312,9 +331,9 @@ impl RecordingSource for NwbZarrRecording {
 mod tests {
     use super::*;
     use serde_json::json;
-    use zarrs::array::{data_type, ArrayBuilder};
-    use zarrs::group::GroupBuilder;
+    use zarrs::array::{ArrayBuilder, data_type};
     use zarrs::filesystem::FilesystemStore;
+    use zarrs::group::GroupBuilder;
     use zarrs::storage::ReadableWritableListableStorage;
 
     /// A minimal NWB-Zarr store: one int16 ElectricalSeries [time, channel] with conversion,
@@ -342,8 +361,13 @@ mod tests {
             a
         };
         // 4 samples x 3 channels, value = t * 10 + c, conversion 1e-6 V per unit → 1 µV per unit
-        let es = arr("/acquisition/ES/data", vec![4, 3], data_type::int16(), json!({ "unit": "volts", "conversion": 1e-6 }));
-        es.store_array_subset(&es.subset_all(), (0..4).flat_map(|t| (0..3).map(move |c| (t * 10 + c) as i16)).collect::<Vec<_>>()).unwrap();
+        let es =
+            arr("/acquisition/ES/data", vec![4, 3], data_type::int16(), json!({ "unit": "volts", "conversion": 1e-6 }));
+        es.store_array_subset(
+            &es.subset_all(),
+            (0..4).flat_map(|t| (0..3).map(move |c| (t * 10 + c) as i16)).collect::<Vec<_>>(),
+        )
+        .unwrap();
         let mut b = ArrayBuilder::new(Vec::<u64>::new(), Vec::<u64>::new(), data_type::float64(), 0.0f64);
         b.attributes(json!({ "rate": 1000.0, "unit": "seconds" }).as_object().unwrap().clone());
         let st = b.build(s.clone(), "/acquisition/ES/starting_time").unwrap();
@@ -377,7 +401,10 @@ mod tests {
         // Default: the ElectricalSeries
         let rec = crate::io::open(&path).unwrap();
         let i = rec.info();
-        assert_eq!((i.channel_count(), i.samples, i.sample_rate_hz(), i.start_time.as_seconds_f64()), (3, 4, 1000.0, 0.5));
+        assert_eq!(
+            (i.channel_count(), i.samples, i.sample_rate_hz(), i.start_time.as_seconds_f64()),
+            (3, 4, 1000.0, 0.5)
+        );
         let mut out = vec![0.0; 2 * 3];
         rec.read(&[2, 0], 1..4, &mut out).unwrap();
         assert_eq!(out, vec![12.0, 22.0, 32.0, 10.0, 20.0, 30.0]);
@@ -391,7 +418,10 @@ mod tests {
             .collect();
         assert_eq!(
             listed,
-            vec![("ES".into(), dspk_core::SignalUnit::Microvolt, 1000.0, 0.5), ("Temp".into(), dspk_core::SignalUnit::Dimensionless, 10.0, 0.0)]
+            vec![
+                ("ES".into(), dspk_core::SignalUnit::Microvolt, 1000.0, 0.5),
+                ("Temp".into(), dspk_core::SignalUnit::Dimensionless, 10.0, 0.0)
+            ]
         );
         assert_eq!(crate::io::open_source(&path, "/acquisition/Temp").unwrap().info().channel_count(), 1);
 

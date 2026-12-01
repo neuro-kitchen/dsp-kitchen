@@ -18,18 +18,18 @@ pub mod pair;
 pub mod plugin;
 pub mod protocol;
 pub mod remote;
+#[cfg(not(target_family = "wasm"))]
+pub mod transport;
 /// A browser page's connection to its server (a WebSocket), as a [`Link`].
 #[cfg(target_family = "wasm")]
 pub mod web_client;
 /// A page's connection to its engine worker (`dspk-engine-web`), as a [`Link`].
 #[cfg(target_family = "wasm")]
 pub mod worker_client;
-#[cfg(not(target_family = "wasm"))]
-pub mod transport;
 
 pub use error::{StreamError, StreamResult};
 pub use plugin::{PluginContext, ServerPlugin};
-pub use remote::{plugin_call, sources_over, Link, RemoteSignal, RemoteSource, Target};
+pub use remote::{Link, RemoteSignal, RemoteSource, Target, plugin_call, sources_over};
 /// Files under a server's data root (safe paths, listings).
 #[cfg(not(target_family = "wasm"))]
 pub use transport::files;
@@ -38,7 +38,8 @@ pub use transport::files;
 pub use transport::jobs;
 #[cfg(not(target_family = "wasm"))]
 pub use transport::{
-    checked_view, client_config, client_config_with, serve_recording, serve_session, server_config, Device, OpenRecording, RecordingOpener, ViewProcessor, server_config_with_clients, Authority, ClientIdentity, ClientRecord,
-    Enrollment, Pacing, Peer, Permission, ServeOptions, Server, ServerIdentity, ServerTls, ServerTrust, Session, SignalReceiver, DEFAULT_MAX_CONNECTIONS,
-    DEFAULT_MAX_REQUEST_BYTES, MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, REFUSED_CLIENT,
+    Authority, ClientIdentity, ClientRecord, DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_REQUEST_BYTES, Device, Enrollment,
+    MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, OpenRecording, Pacing, Peer, Permission, REFUSED_CLIENT, RecordingOpener,
+    ServeOptions, Server, ServerIdentity, ServerTls, ServerTrust, Session, SignalReceiver, ViewProcessor, checked_view,
+    client_config, client_config_with, serve_recording, serve_session, server_config, server_config_with_clients,
 };

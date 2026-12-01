@@ -47,7 +47,6 @@ pub fn open_source(path: &Path, id: &str) -> DspResult<Box<dyn RecordingSource>>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::{MemoryOrder, SampleFormat};
     #[cfg(feature = "zarr")]
     use crate::core::CachedRecording;
     use crate::generic::raw::write_raw;
@@ -55,6 +54,7 @@ mod tests {
     use crate::generic::zarr_traces::write_zarr;
     use crate::test_support::{assert_native_matches, assert_stored_matches};
     use dspk_core::MemoryRecording;
+    use dspk_core::{MemoryOrder, SampleFormat};
 
     /// `channels` × 3 000 samples at 30 kHz: a different sine per channel, in µV.
     fn source(channels: usize) -> MemoryRecording {

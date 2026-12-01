@@ -15,11 +15,7 @@ pub const MIN_NOISE_STD_UV: f32 = 1e-6;
 /// Computes the signal-to-noise ratio (SNR) of an action potential against background noise:
 /// `SNR = |peak_amplitude| / noise_std`; NaN when the noise is below [`MIN_NOISE_STD_UV`].
 pub fn compute_snr(peak_amplitude_uv: f32, noise_std_uv: f32) -> f32 {
-    if !(noise_std_uv > MIN_NOISE_STD_UV) {
-        f32::NAN
-    } else {
-        peak_amplitude_uv.abs() / noise_std_uv
-    }
+    if !(noise_std_uv > MIN_NOISE_STD_UV) { f32::NAN } else { peak_amplitude_uv.abs() / noise_std_uv }
 }
 
 /// Linear-discriminant sensitivity $d'$ between `cluster_a` (`[N_a, D]`) and `cluster_b`
@@ -82,38 +78,21 @@ pub fn compute_d_prime(cluster_a: &[f32], n_a: usize, cluster_b: &[f32], n_b: us
         s
     };
 
-    let proj_a: Vec<f64> = (0..n_a)
-        .map(|i| proj_point(&cluster_a[i * dim..(i + 1) * dim]))
-        .collect();
-    let proj_b: Vec<f64> = (0..n_b)
-        .map(|i| proj_point(&cluster_b[i * dim..(i + 1) * dim]))
-        .collect();
+    let proj_a: Vec<f64> = (0..n_a).map(|i| proj_point(&cluster_a[i * dim..(i + 1) * dim])).collect();
+    let proj_b: Vec<f64> = (0..n_b).map(|i| proj_point(&cluster_b[i * dim..(i + 1) * dim])).collect();
 
     let mu_pa = proj_a.iter().sum::<f64>() / (n_a as f64);
     let mu_pb = proj_b.iter().sum::<f64>() / (n_b as f64);
 
-    let v_pa = proj_a
-        .iter()
-        .map(|&v| (v - mu_pa) * (v - mu_pa))
-        .sum::<f64>()
-        / (n_a as f64);
-    let v_pb = proj_b
-        .iter()
-        .map(|&v| (v - mu_pb) * (v - mu_pb))
-        .sum::<f64>()
-        / (n_b as f64);
+    let v_pa = proj_a.iter().map(|&v| (v - mu_pa) * (v - mu_pa)).sum::<f64>() / (n_a as f64);
+    let v_pb = proj_b.iter().map(|&v| (v - mu_pb) * (v - mu_pb)).sum::<f64>() / (n_b as f64);
 
     let denom = (0.5 * (v_pa + v_pb)).sqrt().max(1e-9);
     ((mu_pa - mu_pb).abs() / denom) as f32
 }
 
 /// Computes the Silhouette Score in `[-1.0, 1.0]` for `target_unit` against all other labeled spikes.
-pub fn compute_silhouette_score(
-    features: &[f32],
-    labels: &[usize],
-    dim: usize,
-    target_unit: usize,
-) -> f32 {
+pub fn compute_silhouette_score(features: &[f32], labels: &[usize], dim: usize, target_unit: usize) -> f32 {
     let n = labels.len();
     if n < 2 || dim == 0 {
         return 0.0;
@@ -125,11 +104,7 @@ pub fn compute_silhouette_score(
         return 0.0;
     }
 
-    let mut other_units: Vec<usize> = labels
-        .iter()
-        .copied()
-        .filter(|&u| u != target_unit)
-        .collect();
+    let mut other_units: Vec<usize> = labels.iter().copied().filter(|&u| u != target_unit).collect();
     other_units.sort_unstable();
     other_units.dedup();
     if other_units.is_empty() {
@@ -184,12 +159,7 @@ pub fn compute_silhouette_score(
 
 /// Schmitzer-Torbert et al. (2005) Isolation Distance with a diagonal-covariance Mahalanobis metric
 /// for `target_unit` in `[N, D]` feature space.
-pub fn compute_isolation_distance(
-    features: &[f32],
-    labels: &[usize],
-    dim: usize,
-    target_unit: usize,
-) -> f32 {
+pub fn compute_isolation_distance(features: &[f32], labels: &[usize], dim: usize, target_unit: usize) -> f32 {
     let n = labels.len();
     if n < 4 || dim == 0 {
         return 0.0;

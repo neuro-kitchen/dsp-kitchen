@@ -4,15 +4,14 @@
 //! [`PREVIEW_MAX_VALUES`](super::PREVIEW_MAX_VALUES) ([`ProcessedSignal::covers`] tells the UI to say so).
 
 use std::ops::Range;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use dspk_core::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
-use dspk_ops::PipelineStage;
 use super::budget::DeviceBudget;
 use super::preview::{InputCache, Preview, PreviewTimings};
+use dspk_core::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
+use dspk_ops::PipelineStage;
 use dspk_view::{Envelope, OnProgress, Progress, Pyramid, SignalBackend, View};
-
 
 /// A view's signal with its op chain applied: [`Preview`] (dspk-pipeline) for the channels the
 /// chain processes, the raw signal for the others and for windows too large to preview.
@@ -31,13 +30,28 @@ fn shared(preview: Preview) -> Arc<Preview> {
 impl ProcessedSignal {
     /// The preview of `stages` over `group` (the view's channels) of `source`; `raw` answers what
     /// is not processed (outside the group, or zoomed out past [`PREVIEW_MAX_VALUES`](super::PREVIEW_MAX_VALUES)).
-    pub fn new(raw: Arc<dyn SignalBackend>, source: Arc<dyn RecordingSource>, group: Vec<usize>, stages: Vec<PipelineStage>) -> DspResult<Self> {
+    pub fn new(
+        raw: Arc<dyn SignalBackend>,
+        source: Arc<dyn RecordingSource>,
+        group: Vec<usize>,
+        stages: Vec<PipelineStage>,
+    ) -> DspResult<Self> {
         Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?) })
     }
 
     /// [`Self::new`] charged to `budget` instead of the process's device budget.
-    pub fn with_budget(raw: Arc<dyn SignalBackend>, source: Arc<dyn RecordingSource>, group: Vec<usize>, stages: Vec<PipelineStage>, cache: Arc<InputCache>, budget: Arc<DeviceBudget>) -> DspResult<Self> {
-        Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?.with_input_cache(cache).with_budget(budget)) })
+    pub fn with_budget(
+        raw: Arc<dyn SignalBackend>,
+        source: Arc<dyn RecordingSource>,
+        group: Vec<usize>,
+        stages: Vec<PipelineStage>,
+        cache: Arc<InputCache>,
+        budget: Arc<DeviceBudget>,
+    ) -> DspResult<Self> {
+        Ok(Self {
+            raw,
+            preview: shared(Preview::new(source, group, stages)?.with_input_cache(cache).with_budget(budget)),
+        })
     }
 
     /// Attaches a resumable min/max [`Pyramid`] (mmapped `drv/<drv_uuid>_drv_<source>.minmax` or
@@ -58,7 +72,13 @@ impl ProcessedSignal {
 
     /// [`Self::new`] reading the recording through `cache` (shared by a recording's chains): an
     /// edited chain over a window already uploaded does not read and upload it again.
-    pub fn with_input_cache(raw: Arc<dyn SignalBackend>, source: Arc<dyn RecordingSource>, group: Vec<usize>, stages: Vec<PipelineStage>, cache: Arc<InputCache>) -> DspResult<Self> {
+    pub fn with_input_cache(
+        raw: Arc<dyn SignalBackend>,
+        source: Arc<dyn RecordingSource>,
+        group: Vec<usize>,
+        stages: Vec<PipelineStage>,
+        cache: Arc<InputCache>,
+    ) -> DspResult<Self> {
         Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?.with_input_cache(cache)) })
     }
 
@@ -76,7 +96,8 @@ impl ProcessedSignal {
 
     /// The same with blocks and tiles of at most `max_values` values ([`Preview::with_max_values`]).
     pub fn with_max_values(self, max_values: usize) -> Self {
-        let preview = Arc::try_unwrap(self.preview).unwrap_or_else(|_| panic!("with_max_values before the signal is shared"));
+        let preview =
+            Arc::try_unwrap(self.preview).unwrap_or_else(|_| panic!("with_max_values before the signal is shared"));
         Self { raw: self.raw, preview: shared(preview.with_max_values(max_values)) }
     }
 
@@ -132,7 +153,9 @@ impl ProcessedSignal {
                         values[k * width..(k + 1) * width].copy_from_slice(&rows[i * width..(i + 1) * width]);
                     }
                 }
-                Envelope::Samples(_) => return Err(dspk_core::DspError::ComputeError("a zoomed-out raw view answered samples".into())),
+                Envelope::Samples(_) => {
+                    return Err(dspk_core::DspError::ComputeError("a zoomed-out raw view answered samples".into()));
+                }
             }
         }
         *out = Envelope::Columns { values, complete };
@@ -263,7 +286,8 @@ mod tests {
     use dspk_view::LocalSignal;
 
     fn recording(channels: usize, samples: usize) -> Arc<dyn RecordingSource> {
-        let data: Vec<f32> = (0..channels * samples).map(|i| ((i % samples) as f32 * 0.37).sin() + (i / samples) as f32).collect();
+        let data: Vec<f32> =
+            (0..channels * samples).map(|i| ((i % samples) as f32 * 0.37).sin() + (i / samples) as f32).collect();
         Arc::new(MemoryRecording::new("test", data, channels, 1000.0).unwrap())
     }
 
@@ -287,8 +311,20 @@ mod tests {
         let source = recording(2, 6000);
         let scaled: Arc<dyn RecordingSource> = Arc::new(ScaledOnly(source.clone()));
         let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 2.0, beta: 0.5 }];
-        let stored = ProcessedSignal::new(Arc::new(LocalSignal::open(source.clone(), None).unwrap()), source, vec![0, 1], stages.clone()).unwrap();
-        let host = ProcessedSignal::new(Arc::new(LocalSignal::open(scaled.clone(), None).unwrap()), scaled, vec![0, 1], stages).unwrap();
+        let stored = ProcessedSignal::new(
+            Arc::new(LocalSignal::open(source.clone(), None).unwrap()),
+            source,
+            vec![0, 1],
+            stages.clone(),
+        )
+        .unwrap();
+        let host = ProcessedSignal::new(
+            Arc::new(LocalSignal::open(scaled.clone(), None).unwrap()),
+            scaled,
+            vec![0, 1],
+            stages,
+        )
+        .unwrap();
         let (mut a, mut b) = (vec![0.0f32; 2 * 400], vec![0.0f32; 2 * 400]);
         stored.read(&[0, 1], 2000..2400, &mut a).unwrap();
         host.read(&[0, 1], 2000..2400, &mut b).unwrap();
@@ -301,7 +337,9 @@ mod tests {
     fn test_scale_preview_matches_the_arithmetic() {
         let source = recording(3, 4000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let p = ProcessedSignal::new(raw.clone(), source, vec![0, 2], vec![PipelineStage::Scale { alpha: 2.0, beta: 1.0 }]).unwrap();
+        let p =
+            ProcessedSignal::new(raw.clone(), source, vec![0, 2], vec![PipelineStage::Scale { alpha: 2.0, beta: 1.0 }])
+                .unwrap();
         let (mut a, mut b) = (vec![0.0f32; 3 * 100], vec![0.0f32; 3 * 100]);
         p.read(&[0, 1, 2], 1000..1100, &mut a).unwrap();
         raw.read(&[0, 1, 2], 1000..1100, &mut b).unwrap();
@@ -316,9 +354,24 @@ mod tests {
     fn test_a_branch_on_a_shared_prefix_equals_its_whole_chain() {
         let source = recording(2, 6000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let prefix = Arc::new(ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], vec![PipelineStage::bandpass(20.0, 200.0)]).unwrap());
-        let branch = ProcessedSignal::new(raw.clone(), Arc::new(PreviewSource::new(prefix)), vec![0, 1], vec![PipelineStage::Scale { alpha: 3.0, beta: 0.0 }]).unwrap();
-        let whole = ProcessedSignal::new(raw, source, vec![0, 1], vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 3.0, beta: 0.0 }]).unwrap();
+        let prefix = Arc::new(
+            ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], vec![PipelineStage::bandpass(20.0, 200.0)])
+                .unwrap(),
+        );
+        let branch = ProcessedSignal::new(
+            raw.clone(),
+            Arc::new(PreviewSource::new(prefix)),
+            vec![0, 1],
+            vec![PipelineStage::Scale { alpha: 3.0, beta: 0.0 }],
+        )
+        .unwrap();
+        let whole = ProcessedSignal::new(
+            raw,
+            source,
+            vec![0, 1],
+            vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 3.0, beta: 0.0 }],
+        )
+        .unwrap();
         let (mut a, mut b) = (vec![0.0f32; 2 * 400], vec![0.0f32; 2 * 400]);
         branch.read(&[0, 1], 2000..2400, &mut a).unwrap();
         whole.read(&[0, 1], 2000..2400, &mut b).unwrap();
@@ -333,7 +386,13 @@ mod tests {
     fn zoomed_out_columns_are_the_extremes_of_the_processed_samples() {
         let source = recording(3, 6000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let p = ProcessedSignal::new(raw, source, vec![0, 2], vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 2.0, beta: 0.5 }]).unwrap();
+        let p = ProcessedSignal::new(
+            raw,
+            source,
+            vec![0, 2],
+            vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Scale { alpha: 2.0, beta: 0.5 }],
+        )
+        .unwrap();
         let view = View { channels: vec![0, 1, 2], start: 1000, end: 5000, width: 97 };
         let mut env = Envelope::Samples(Vec::new());
         p.view(&view, &mut env).unwrap();
@@ -359,11 +418,18 @@ mod tests {
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let plan = |alpha: f32| ViewPlan {
             group: vec![0, 1],
-            steps: vec![("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)), (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }), ("tk".into(), PipelineStage::teager_kaiser())],
+            steps: vec![
+                ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
+                (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }),
+                ("tk".into(), PipelineStage::teager_kaiser()),
+            ],
             shown: vec![0, 1],
             fits: Vec::new(),
         };
-        let signal = |chains: &ProcessedChains, alpha: f32, editing: Option<usize>| match chains.signal_editing(raw.clone(), source.clone(), "main", &plan(alpha), editing).unwrap() {
+        let signal = |chains: &ProcessedChains, alpha: f32, editing: Option<usize>| match chains
+            .signal_editing(raw.clone(), source.clone(), "main", &plan(alpha), editing)
+            .unwrap()
+        {
             Made::Ready(s) => s,
             Made::NeedsFit(_) => panic!("no whitening"),
         };
@@ -388,7 +454,10 @@ mod tests {
         let whole = columns(&signal(&ProcessedChains::new(""), 3.0, None));
         let scale = whole.iter().flat_map(|v| [v[0].abs(), v[1].abs()]).fold(0.0f32, f32::max).max(1.0);
         for (x, (p, q)) in got.iter().zip(&whole).enumerate() {
-            assert!((p[0] - q[0]).abs() <= 1e-3 * scale && (p[1] - q[1]).abs() <= 1e-3 * scale, "column {x}: {p:?} vs {q:?}");
+            assert!(
+                (p[0] - q[0]).abs() <= 1e-3 * scale && (p[1] - q[1]).abs() <= 1e-3 * scale,
+                "column {x}: {p:?} vs {q:?}"
+            );
         }
     }
 
@@ -403,12 +472,18 @@ mod tests {
         let chains = ProcessedChains::with_budget("", DeviceBudget::with_limit(limit));
         let plan = |alpha: f32| ViewPlan {
             group: vec![0, 1, 2, 3],
-            steps: vec![("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)), (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }), ("tk".into(), PipelineStage::teager_kaiser())],
+            steps: vec![
+                ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
+                (format!("scale {alpha}"), PipelineStage::Scale { alpha, beta: 0.0 }),
+                ("tk".into(), PipelineStage::teager_kaiser()),
+            ],
             shown: vec![0, 1, 2, 3],
             fits: Vec::new(),
         };
         let columns = |alpha: f32, start: u64, end: u64| {
-            let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &plan(alpha)).unwrap() else { panic!("no whitening") };
+            let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &plan(alpha)).unwrap() else {
+                panic!("no whitening")
+            };
             let mut env = Envelope::Samples(Vec::new());
             s.view(&View { channels: vec![0, 1, 2, 3], start, end, width: 128 }, &mut env).unwrap();
             let Envelope::Columns { values, .. } = env else { panic!("columns") };
@@ -431,17 +506,22 @@ mod tests {
     /// column reaches at most one bucket past its edges), with the same extremes overall.
     #[test]
     fn a_chain_left_unchanged_is_frozen_and_its_summary_holds_the_processed_view() {
-        use crate::view::{Made, ProcessedChains, ViewPlan, SUMMARY_BUCKET};
+        use crate::view::{Made, ProcessedChains, SUMMARY_BUCKET, ViewPlan};
         let source = recording(3, 400_000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let chains = ProcessedChains::new("");
         let plan = ViewPlan {
             group: vec![0, 1, 2],
-            steps: vec![("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)), ("abs".into(), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs))],
+            steps: vec![
+                ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
+                ("abs".into(), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)),
+            ],
             shown: vec![0, 1, 2],
             fits: Vec::new(),
         };
-        let Made::Ready(signal) = chains.signal(raw.clone(), source.clone(), "main", &plan).unwrap() else { panic!("no whitening") };
+        let Made::Ready(signal) = chains.signal(raw.clone(), source.clone(), "main", &plan).unwrap() else {
+            panic!("no whitening")
+        };
         let view = View { channels: vec![0, 1, 2], start: 10_000, end: 300_000, width: 200 };
         let columns = |s: &ProcessedSignal| {
             let mut env = Envelope::Samples(Vec::new());
@@ -473,12 +553,21 @@ mod tests {
             let d_row = &direct[ch * w..(ch + 1) * w];
             let f_row = &frozen[ch * w..(ch + 1) * w];
             for x in 0..w {
-                let lo = f_row[x.saturating_sub(1)..=(x + 1).min(w - 1)].iter().map(|v| v[0]).fold(f32::INFINITY, f32::min);
-                let hi = f_row[x.saturating_sub(1)..=(x + 1).min(w - 1)].iter().map(|v| v[1]).fold(f32::NEG_INFINITY, f32::max);
-                assert!(lo <= d_row[x][0] + tol && hi >= d_row[x][1] - tol, "ch {ch} col {x}: pyramid [{lo}, {hi}] does not hold {:?}", d_row[x]);
+                let lo =
+                    f_row[x.saturating_sub(1)..=(x + 1).min(w - 1)].iter().map(|v| v[0]).fold(f32::INFINITY, f32::min);
+                let hi = f_row[x.saturating_sub(1)..=(x + 1).min(w - 1)]
+                    .iter()
+                    .map(|v| v[1])
+                    .fold(f32::NEG_INFINITY, f32::max);
+                assert!(
+                    lo <= d_row[x][0] + tol && hi >= d_row[x][1] - tol,
+                    "ch {ch} col {x}: pyramid [{lo}, {hi}] does not hold {:?}",
+                    d_row[x]
+                );
             }
         }
-        let extremes = |v: &[[f32; 2]]| v.iter().fold([f32::INFINITY, f32::NEG_INFINITY], |a, b| [a[0].min(b[0]), a[1].max(b[1])]);
+        let extremes =
+            |v: &[[f32; 2]]| v.iter().fold([f32::INFINITY, f32::NEG_INFINITY], |a, b| [a[0].min(b[0]), a[1].max(b[1])]);
         let (a, b) = (extremes(&direct), extremes(&frozen));
         assert!((a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() <= tol, "{a:?} vs {b:?}");
     }
@@ -491,17 +580,27 @@ mod tests {
         let source = recording(2, 20_000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let chains = ProcessedChains::new("");
-        let plan = |steps: Vec<(String, PipelineStage)>| ViewPlan { group: vec![0, 1], steps, shown: vec![0, 1], fits: Vec::new() };
+        let plan = |steps: Vec<(String, PipelineStage)>| ViewPlan {
+            group: vec![0, 1],
+            steps,
+            shown: vec![0, 1],
+            fits: Vec::new(),
+        };
         let view = View { channels: vec![0, 1], start: 4000, end: 12_000, width: 64 };
         let timings = |p: ViewPlan| {
-            let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &p).unwrap() else { panic!("no whitening") };
+            let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &p).unwrap() else {
+                panic!("no whitening")
+            };
             let mut env = Envelope::Samples(Vec::new());
             s.view(&view, &mut env).unwrap();
             s.last_timings()
         };
         let first = timings(plan(vec![("bandpass".into(), PipelineStage::bandpass(20.0, 200.0))]));
         assert!(!first.input_reused);
-        let added = timings(plan(vec![("scale".into(), PipelineStage::Scale { alpha: 2.0, beta: 0.0 }), ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0))]));
+        let added = timings(plan(vec![
+            ("scale".into(), PipelineStage::Scale { alpha: 2.0, beta: 0.0 }),
+            ("bandpass".into(), PipelineStage::bandpass(20.0, 200.0)),
+        ]));
         assert!(added.input_reused, "a chain with another first op over the same window reuses its upload: {added:?}");
         assert_eq!(added.read, 0.0, "nothing read again");
     }
@@ -513,18 +612,27 @@ mod tests {
         use crate::view::{Made, ProcessedChains, ViewPlan};
         let (channels, rate) = (32usize, 24_414.0625f64);
         let samples = (rate * 60.0) as usize;
-        let data: Vec<f32> = (0..channels * samples).map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.1).collect();
+        let data: Vec<f32> = (0..channels * samples)
+            .map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.1)
+            .collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("bench", data, channels, rate).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let chains = ProcessedChains::new("");
         let all: Vec<usize> = (0..channels).collect();
         let view = View { channels: all.clone(), start: 0, end: (rate * 10.0) as u64, width: 1200 };
         let mut steps: Vec<(String, PipelineStage)> = Vec::new();
-        for (name, stage) in [("bandpass", PipelineStage::bandpass(300.0, 6000.0)), ("scale", PipelineStage::Scale { alpha: 2.0, beta: 0.0 }), ("tk", PipelineStage::teager_kaiser()), ("abs", PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs))] {
+        for (name, stage) in [
+            ("bandpass", PipelineStage::bandpass(300.0, 6000.0)),
+            ("scale", PipelineStage::Scale { alpha: 2.0, beta: 0.0 }),
+            ("tk", PipelineStage::teager_kaiser()),
+            ("abs", PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)),
+        ] {
             steps.push((name.into(), stage));
             let plan = ViewPlan { group: all.clone(), steps: steps.clone(), shown: all.clone(), fits: Vec::new() };
             let t = std::time::Instant::now();
-            let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &plan).unwrap() else { panic!("no whitening") };
+            let Made::Ready(s) = chains.signal(raw.clone(), source.clone(), "main", &plan).unwrap() else {
+                panic!("no whitening")
+            };
             let mut env = Envelope::Samples(Vec::new());
             s.view(&view, &mut env).unwrap();
             println!("{:<44} {:>8.1} ms", format!("+ {name} ({} ops)", steps.len()), t.elapsed().as_secs_f64() * 1e3);
@@ -543,12 +651,18 @@ mod tests {
         use crate::view::{Made, ProcessedChains, ViewPlan};
         let (channels, rate) = (32usize, 24_414.0625f64);
         let samples = (rate * 120.0) as usize;
-        let data: Vec<f32> = (0..channels * samples).map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.1).collect();
+        let data: Vec<f32> = (0..channels * samples)
+            .map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.1)
+            .collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("minute", data, channels, rate).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let chains = ProcessedChains::new("");
         let all: Vec<usize> = (0..channels).collect();
-        let steps = vec![("bp".into(), PipelineStage::bandpass(300.0, 6000.0)), ("tk".into(), PipelineStage::teager_kaiser()), ("lp".into(), PipelineStage::lowpass(20.0))];
+        let steps = vec![
+            ("bp".into(), PipelineStage::bandpass(300.0, 6000.0)),
+            ("tk".into(), PipelineStage::teager_kaiser()),
+            ("lp".into(), PipelineStage::lowpass(20.0)),
+        ];
         let plan = ViewPlan { group: all.clone(), steps, shown: all.clone(), fits: Vec::new() };
         let Made::Ready(s) = chains.signal(raw, source, "main", &plan).unwrap() else { panic!("no whitening") };
         let start = (rate * 30.0) as u64;
@@ -569,14 +683,16 @@ mod tests {
     #[test]
     fn two_views_of_one_chain_asking_at_once_both_get_their_columns() {
         let samples = 60_000;
-        let data: Vec<f32> = (0..3 * samples).map(|i| ((i % samples) as f32 * 0.21).sin() * 30.0 + (i / samples) as f32 * 5.0).collect();
+        let data: Vec<f32> =
+            (0..3 * samples).map(|i| ((i % samples) as f32 * 0.21).sin() * 30.0 + (i / samples) as f32 * 5.0).collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("two views", data, 3, 1000.0).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::teager_kaiser()];
         let whole = ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1, 2], stages.clone()).unwrap();
         // Blocks of 3 × 20,000 values: the 50,000-sample window takes 3 tiles (within the tiles
         // processed exactly), where a stale request stops
-        let tiled = Arc::new(ProcessedSignal::new(raw, source, vec![0, 1, 2], stages).unwrap().with_max_values(3 * 20_000));
+        let tiled =
+            Arc::new(ProcessedSignal::new(raw, source, vec![0, 1, 2], stages).unwrap().with_max_values(3 * 20_000));
         let range = (5_000u64, 55_000u64);
         assert!(!tiled.preview.fits_one_block(range.1 - range.0) && tiled.covers(range.1 - range.0));
         let views = [vec![0usize, 1], vec![0, 1, 2]];
@@ -587,7 +703,9 @@ mod tests {
                     let (tiled, channels) = (tiled.clone(), channels.clone());
                     scope.spawn(move || {
                         let mut env = Envelope::Samples(Vec::new());
-                        tiled.view(&View { channels, start: range.0, end: range.1, width: 160 }, &mut env).expect("neither view stops the other");
+                        tiled
+                            .view(&View { channels, start: range.0, end: range.1, width: 160 }, &mut env)
+                            .expect("neither view stops the other");
                         let Envelope::Columns { values, .. } = env else { panic!("columns") };
                         values
                     })
@@ -602,7 +720,10 @@ mod tests {
         for (k, got) in answers.iter().enumerate() {
             let rows = views[k].len();
             for (x, (p, q)) in got.iter().zip(&expected[..rows * 160]).enumerate() {
-                assert!((p[0] - q[0]).abs() <= 1e-3 * scale && (p[1] - q[1]).abs() <= 1e-3 * scale, "view {k} column {x}: {p:?} vs {q:?}");
+                assert!(
+                    (p[0] - q[0]).abs() <= 1e-3 * scale && (p[1] - q[1]).abs() <= 1e-3 * scale,
+                    "view {k} column {x}: {p:?} vs {q:?}"
+                );
             }
         }
     }
@@ -612,9 +733,25 @@ mod tests {
     fn a_branch_on_the_device_equals_its_whole_chain() {
         let source = recording(2, 6000);
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let prefix = ProcessedSignal::new(raw.clone(), source.clone(), vec![0, 1], vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)]).unwrap();
+        let prefix = ProcessedSignal::new(
+            raw.clone(),
+            source.clone(),
+            vec![0, 1],
+            vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs)],
+        )
+        .unwrap();
         let branch = ProcessedSignal::after(&prefix, vec![PipelineStage::Scale { alpha: 3.0, beta: 0.0 }]).unwrap();
-        let whole = ProcessedSignal::new(raw, source, vec![0, 1], vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs), PipelineStage::Scale { alpha: 3.0, beta: 0.0 }]).unwrap();
+        let whole = ProcessedSignal::new(
+            raw,
+            source,
+            vec![0, 1],
+            vec![
+                PipelineStage::bandpass(20.0, 200.0),
+                PipelineStage::Elementwise(dspk_ops::math::Elementwise::Abs),
+                PipelineStage::Scale { alpha: 3.0, beta: 0.0 },
+            ],
+        )
+        .unwrap();
         let (mut a, mut b) = (vec![0.0f32; 2 * 400], vec![0.0f32; 2 * 400]);
         branch.read(&[0, 1], 2000..2400, &mut a).unwrap();
         whole.read(&[0, 1], 2000..2400, &mut b).unwrap();
@@ -629,10 +766,12 @@ mod tests {
     fn tiled_columns_equal_the_window_processed_whole() {
         // Channels unlike each other (the median reference leaves their differences)
         let samples = 40_000;
-        let data: Vec<f32> = (0..2 * samples).map(|i| {
-            let (c, t) = ((i / samples) as f32, (i % samples) as f32);
-            (t * 0.31 * (c + 1.0)).sin() * (c + 1.0) * 40.0 + (t * 0.07).sin() * 10.0 + c * 3.0
-        }).collect();
+        let data: Vec<f32> = (0..2 * samples)
+            .map(|i| {
+                let (c, t) = ((i / samples) as f32, (i % samples) as f32);
+                (t * 0.31 * (c + 1.0)).sin() * (c + 1.0) * 40.0 + (t * 0.07).sin() * 10.0 + c * 3.0
+            })
+            .collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("test", data, 2, 1000.0).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
         let stages = vec![PipelineStage::bandpass(20.0, 200.0), PipelineStage::CommonMedianReference];
@@ -645,11 +784,16 @@ mod tests {
         let (mut a, mut b) = (Envelope::Samples(Vec::new()), Envelope::Samples(Vec::new()));
         whole.view(&view, &mut a).unwrap();
         tiled.view(&view, &mut b).unwrap();
-        let (Envelope::Columns { values: a, .. }, Envelope::Columns { values: b, .. }) = (a, b) else { panic!("columns") };
+        let (Envelope::Columns { values: a, .. }, Envelope::Columns { values: b, .. }) = (a, b) else {
+            panic!("columns")
+        };
         let scale = a.iter().flat_map(|v| [v[0].abs(), v[1].abs()]).fold(0.0f32, f32::max);
         assert!(scale > 1.0, "a signal to compare, not rounding noise ({scale})");
         for (x, (p, q)) in a.iter().zip(&b).enumerate() {
-            assert!((p[0] - q[0]).abs() <= 1e-3 * scale && (p[1] - q[1]).abs() <= 1e-3 * scale, "column {x}: {p:?} vs {q:?}");
+            assert!(
+                (p[0] - q[0]).abs() <= 1e-3 * scale && (p[1] - q[1]).abs() <= 1e-3 * scale,
+                "column {x}: {p:?} vs {q:?}"
+            );
         }
     }
 
@@ -661,10 +805,17 @@ mod tests {
     fn where_a_processed_view_spends_its_time() {
         let (channels, rate, seconds) = (32usize, 24_414.0625f64, 20.0f64);
         let samples = (rate * seconds) as usize;
-        let data: Vec<f32> = (0..channels * samples).map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.1).collect();
+        let data: Vec<f32> = (0..channels * samples)
+            .map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.1)
+            .collect();
         let source: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("bench", data, channels, rate).unwrap());
         let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
-        let stages = vec![PipelineStage::bandpass(300.0, 6000.0), PipelineStage::lowpass(300.0), PipelineStage::teager_kaiser(), PipelineStage::fir(vec![0.2; 5])];
+        let stages = vec![
+            PipelineStage::bandpass(300.0, 6000.0),
+            PipelineStage::lowpass(300.0),
+            PipelineStage::teager_kaiser(),
+            PipelineStage::fir(vec![0.2; 5]),
+        ];
         let all: Vec<usize> = (0..channels).collect();
         let p = ProcessedSignal::new(raw, source, all.clone(), stages).unwrap();
         let window = (rate * 10.0) as u64;
@@ -681,7 +832,9 @@ mod tests {
         time("a pan inside the kept block (reduce only)", &mut || p.view(&view(window / 8), &mut env).unwrap());
         println!("    {:?}", p.last_timings());
         let mut out = vec![0.0f32; channels * 2000];
-        time("a zoomed-in read of 2000 samples (download)", &mut || p.read(&all, window / 2..window / 2 + 2000, &mut out).unwrap());
+        time("a zoomed-in read of 2000 samples (download)", &mut || {
+            p.read(&all, window / 2..window / 2 + 2000, &mut out).unwrap()
+        });
         // The browser's block size: the 20 s window in tiles of 16 Mi values
         let tiled = p.with_max_values(crate::view::PREVIEW_MAX_VALUES_BROWSER);
         let wide = View { channels: all.clone(), start: 0, end: 2 * window, width: 1200 };
@@ -690,7 +843,14 @@ mod tests {
         // The same with a one-step chain (a scale: almost no kernel time): the rest is reading
         // and uploading
         let source2 = tiled.preview.source();
-        let one = ProcessedSignal::new(Arc::new(LocalSignal::open(source2.clone(), None).unwrap()), source2, all.clone(), vec![PipelineStage::Scale { alpha: 1.0, beta: 0.0 }]).unwrap().with_max_values(crate::view::PREVIEW_MAX_VALUES_BROWSER);
+        let one = ProcessedSignal::new(
+            Arc::new(LocalSignal::open(source2.clone(), None).unwrap()),
+            source2,
+            all.clone(),
+            vec![PipelineStage::Scale { alpha: 1.0, beta: 0.0 }],
+        )
+        .unwrap()
+        .with_max_values(crate::view::PREVIEW_MAX_VALUES_BROWSER);
         time("the same 20 s with a one-step chain (a scale; first)", &mut || one.view(&wide, &mut env).unwrap());
     }
 
@@ -745,7 +905,10 @@ mod tests {
 
         // Session 1: build the 4-op derived chain and wait for its background pyramid to finish
         let chains1 = ProcessedChains::new(&dir);
-        let Made::Ready(sig1) = chains1.signal_for_drv(&drv_id, Some(&rec_path), raw.clone(), source.clone(), "main", &make_plan(2.0)).unwrap() else {
+        let Made::Ready(sig1) = chains1
+            .signal_for_drv(&drv_id, Some(&rec_path), raw.clone(), source.clone(), "main", &make_plan(2.0))
+            .unwrap()
+        else {
             panic!("no whitening");
         };
         assert!(drv_file.exists(), "drv minmax file created at {}", drv_file.display());
@@ -763,7 +926,10 @@ mod tests {
 
         // Session 2: reopen the same drv_id + same ops -> already complete immediately!
         let chains2 = ProcessedChains::new(&dir);
-        let Made::Ready(sig2) = chains2.signal_for_drv(&drv_id, Some(&rec_path), raw.clone(), source.clone(), "main", &make_plan(2.0)).unwrap() else {
+        let Made::Ready(sig2) = chains2
+            .signal_for_drv(&drv_id, Some(&rec_path), raw.clone(), source.clone(), "main", &make_plan(2.0))
+            .unwrap()
+        else {
             panic!("no whitening");
         };
         assert!(sig2.frozen(), "reopened drv pyramid is immediately complete without recomputing");
@@ -772,7 +938,10 @@ mod tests {
         assert_eq!(env1, env2);
 
         // Edit ops on the same drv_id -> resets the SAME file in place (no second file created)
-        let Made::Ready(sig3) = chains2.signal_for_drv(&drv_id, Some(&rec_path), raw.clone(), source.clone(), "main", &make_plan(5.0)).unwrap() else {
+        let Made::Ready(sig3) = chains2
+            .signal_for_drv(&drv_id, Some(&rec_path), raw.clone(), source.clone(), "main", &make_plan(5.0))
+            .unwrap()
+        else {
             panic!("no whitening");
         };
         assert!(!sig3.frozen(), "edited chain invalidated and reset the drv pyramid in place");

@@ -8,13 +8,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use dspk_stream::pair::{WebWelcome, WS_PATH};
+use dspk_stream::pair::{WS_PATH, WebWelcome};
 use dspk_stream::web_client::{self, Hello, WebLink};
 use dspk_stream::worker_client::{self, WorkerLink};
 use dspk_stream::{Link, RemoteSignal};
 
 use crate::data::jobs::{Cancel, JobMessage};
-use crate::data::remote::{parse_uri, remember, wire, ServerProfile, DEFAULT_SERVER_NAME};
+use crate::data::remote::{DEFAULT_SERVER_NAME, ServerProfile, parse_uri, remember, wire};
 
 /// The name of the page's server among the app's servers (`dspk://server/<path>`).
 pub const PAGE_SERVER: &str = "server";
@@ -58,7 +58,8 @@ pub fn download(name: &str, bytes: &[u8], mime: &str) -> anyhow::Result<()> {
     options.set_type(mime);
     let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).map_err(js)?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(js)?;
-    let a: web_sys::HtmlAnchorElement = wasm_bindgen::JsCast::dyn_into(document.create_element("a").map_err(js)?).map_err(|_| anyhow::anyhow!("not an anchor"))?;
+    let a: web_sys::HtmlAnchorElement = wasm_bindgen::JsCast::dyn_into(document.create_element("a").map_err(js)?)
+        .map_err(|_| anyhow::anyhow!("not an anchor"))?;
     a.set_href(&url);
     a.set_download(name);
     a.click();
@@ -89,7 +90,9 @@ pub fn processing_label() -> Option<String> {
             let runtime = if w.runtime.is_empty() { String::new() } else { format!(" ({})", w.runtime) };
             format!("Processing on the server {}{runtime}", w.server_name)
         }
-        Some(PageLink::Engine(l)) if l.compute_unavailable().is_empty() => "Processing on this browser's GPU (WebGPU)".into(),
+        Some(PageLink::Engine(l)) if l.compute_unavailable().is_empty() => {
+            "Processing on this browser's GPU (WebGPU)".into()
+        }
         Some(PageLink::Engine(l)) => format!("Views only: {}", l.compute_unavailable()),
         None => "Not connected: no processing yet".into(),
     })
@@ -131,7 +134,9 @@ pub async fn pick_files(project: bool) -> anyhow::Result<(Vec<String>, Option<St
     let picked: Vec<(String, web_sys::File)> = match folder.then(folder_picker).flatten() {
         // The loader's folder picker (File System Access API: "Let site view files?")
         Some(pick) => {
-            let promise: js_sys::Promise = wasm_bindgen::JsCast::dyn_into(pick.call0(&wasm_bindgen::JsValue::NULL).map_err(js)?).map_err(|_| anyhow::anyhow!("the folder picker gave no promise"))?;
+            let promise: js_sys::Promise =
+                wasm_bindgen::JsCast::dyn_into(pick.call0(&wasm_bindgen::JsValue::NULL).map_err(js)?)
+                    .map_err(|_| anyhow::anyhow!("the folder picker gave no promise"))?;
             let entries = wasm_bindgen_futures::JsFuture::from(promise).await.map_err(js)?;
             if entries.is_null() {
                 return Ok((Vec::new(), None));
@@ -140,7 +145,9 @@ pub async fn pick_files(project: bool) -> anyhow::Result<(Vec<String>, Option<St
                 .iter()
                 .filter_map(|e| {
                     let path = js_sys::Reflect::get(&e, &"path".into()).ok()?.as_string()?;
-                    let file = wasm_bindgen::JsCast::dyn_into::<web_sys::File>(js_sys::Reflect::get(&e, &"file".into()).ok()?).ok()?;
+                    let file =
+                        wasm_bindgen::JsCast::dyn_into::<web_sys::File>(js_sys::Reflect::get(&e, &"file".into()).ok()?)
+                            .ok()?;
                     Some((path, file))
                 })
                 .collect()
@@ -160,9 +167,11 @@ pub fn take_dropped(dropped: Vec<(String, web_sys::File)>) -> anyhow::Result<(Ve
 /// their paths. The loader's drop handler is installed by the first call.
 pub fn drops() -> futures_channel::mpsc::UnboundedReceiver<Vec<(String, web_sys::File)>> {
     let (tx, rx) = futures_channel::mpsc::unbounded();
-    let handler = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(move |entries: wasm_bindgen::JsValue| {
-        let _ = tx.unbounded_send(entries_of(&entries));
-    });
+    let handler = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(
+        move |entries: wasm_bindgen::JsValue| {
+            let _ = tx.unbounded_send(entries_of(&entries));
+        },
+    );
     if let Some(window) = web_sys::window() {
         let _ = js_sys::Reflect::set(&window, &"dspkDrop".into(), handler.as_ref());
     }
@@ -177,7 +186,8 @@ fn entries_of(entries: &wasm_bindgen::JsValue) -> Vec<(String, web_sys::File)> {
         .iter()
         .filter_map(|e| {
             let path = js_sys::Reflect::get(&e, &"path".into()).ok()?.as_string()?;
-            let file = wasm_bindgen::JsCast::dyn_into::<web_sys::File>(js_sys::Reflect::get(&e, &"file".into()).ok()?).ok()?;
+            let file =
+                wasm_bindgen::JsCast::dyn_into::<web_sys::File>(js_sys::Reflect::get(&e, &"file".into()).ok()?).ok()?;
             Some((path, file))
         })
         .collect()
@@ -203,13 +213,20 @@ fn take_files(picked: Vec<(String, web_sys::File)>) -> anyhow::Result<(Vec<Strin
         paths.push(path);
     }
     engine.set_files(files)?;
-    let mut recordings: Vec<String> = paths.iter().filter(|p| p.to_ascii_lowercase().ends_with(".bin") && paths.contains(&p[..p.len() - 4].to_string().add_meta())).cloned().collect();
+    let mut recordings: Vec<String> = paths
+        .iter()
+        .filter(|p| {
+            p.to_ascii_lowercase().ends_with(".bin") && paths.contains(&p[..p.len() - 4].to_string().add_meta())
+        })
+        .cloned()
+        .collect();
     // WAV files: their header says the layout
     recordings.extend(paths.iter().filter(|p| p.to_ascii_lowercase().ends_with(".wav")).cloned());
     // Zarr recordings: dspk's (a `.zarr` folder with a `/traces` array) and NWB's (an
     // `/acquisition` group: the engine opens its largest continuous series)
     for p in &paths {
-        if let Some(folder) = p.strip_suffix("/traces/zarr.json").filter(|f| f.to_ascii_lowercase().ends_with(".zarr")) {
+        if let Some(folder) = p.strip_suffix("/traces/zarr.json").filter(|f| f.to_ascii_lowercase().ends_with(".zarr"))
+        {
             recordings.push(folder.to_string());
         }
         if let Some(folder) = p.strip_suffix("/zarr.json").filter(|f| f.to_ascii_lowercase().ends_with(".zarr")) {
@@ -232,7 +249,9 @@ pub async fn pick_folder_bytes() -> anyhow::Result<Option<(String, Vec<(String, 
     let js = |e: wasm_bindgen::JsValue| anyhow::anyhow!("{e:?}");
     let picked: Vec<(String, web_sys::File)> = match folder_picker() {
         Some(pick) => {
-            let promise: js_sys::Promise = wasm_bindgen::JsCast::dyn_into(pick.call0(&wasm_bindgen::JsValue::NULL).map_err(js)?).map_err(|_| anyhow::anyhow!("the folder picker gave no promise"))?;
+            let promise: js_sys::Promise =
+                wasm_bindgen::JsCast::dyn_into(pick.call0(&wasm_bindgen::JsValue::NULL).map_err(js)?)
+                    .map_err(|_| anyhow::anyhow!("the folder picker gave no promise"))?;
             let entries = wasm_bindgen_futures::JsFuture::from(promise).await.map_err(js)?;
             if entries.is_null() {
                 return Ok(None);
@@ -241,7 +260,9 @@ pub async fn pick_folder_bytes() -> anyhow::Result<Option<(String, Vec<(String, 
                 .iter()
                 .filter_map(|e| {
                     let path = js_sys::Reflect::get(&e, &"path".into()).ok()?.as_string()?;
-                    let file = wasm_bindgen::JsCast::dyn_into::<web_sys::File>(js_sys::Reflect::get(&e, &"file".into()).ok()?).ok()?;
+                    let file =
+                        wasm_bindgen::JsCast::dyn_into::<web_sys::File>(js_sys::Reflect::get(&e, &"file".into()).ok()?)
+                            .ok()?;
                     Some((path, file))
                 })
                 .collect()
@@ -268,7 +289,9 @@ fn not_a_recording(paths: &[String]) -> String {
         })
     };
     if let Some(f) = folder(".dspk.zarr").or_else(|| folder(".epochs.zarr")) {
-        return format!("{f} holds a recording's epochs and events, not the recording: open the folder that holds the recording");
+        return format!(
+            "{f} holds a recording's epochs and events, not the recording: open the folder that holds the recording"
+        );
     }
     if let Some(f) = folder(".sorting.zarr") {
         return format!("{f} is a sorting: sortings open in the desktop app or the container for now");
@@ -277,7 +300,9 @@ fn not_a_recording(paths: &[String]) -> String {
         return format!("{f} has no continuous recording in /acquisition");
     }
     if let Some(f) = paths.iter().find(|p| p.to_ascii_lowercase().ends_with(".nwb")) {
-        return format!("{f} is NWB in HDF5: in a browser, NWB opens as Zarr (.nwb.zarr); the desktop app and the container open both");
+        return format!(
+            "{f} is NWB in HDF5: in a browser, NWB opens as Zarr (.nwb.zarr); the desktop app and the container open both"
+        );
     }
     if paths.iter().any(|p| p.to_ascii_lowercase().ends_with(".bin")) {
         return "A .bin needs its .meta (dspk's JSON layout) beside it".to_string();
@@ -300,7 +325,9 @@ fn folder_picker() -> Option<js_sys::Function> {
 async fn input_files(folder: bool) -> anyhow::Result<Vec<(String, web_sys::File)>> {
     let document = web_sys::window().and_then(|w| w.document()).ok_or_else(|| anyhow::anyhow!("no document"))?;
     let js = |e: wasm_bindgen::JsValue| anyhow::anyhow!("{e:?}");
-    let input: web_sys::HtmlInputElement = wasm_bindgen::JsCast::dyn_into(document.create_element("input").map_err(js)?).map_err(|_| anyhow::anyhow!("not an input"))?;
+    let input: web_sys::HtmlInputElement =
+        wasm_bindgen::JsCast::dyn_into(document.create_element("input").map_err(js)?)
+            .map_err(|_| anyhow::anyhow!("not an input"))?;
     input.set_type("file");
     input.set_multiple(true);
     if folder {
@@ -323,7 +350,11 @@ async fn input_files(folder: bool) -> anyhow::Result<Vec<(String, web_sys::File)
     Ok((0..list.length())
         .filter_map(|i| list.get(i))
         .map(|file| {
-            let relative = js_sys::Reflect::get(&file, &"webkitRelativePath".into()).ok().and_then(|v| v.as_string()).filter(|r| !r.is_empty()).unwrap_or_else(|| file.name());
+            let relative = js_sys::Reflect::get(&file, &"webkitRelativePath".into())
+                .ok()
+                .and_then(|v| v.as_string())
+                .filter(|r| !r.is_empty())
+                .unwrap_or_else(|| file.name());
             (relative, file)
         })
         .collect())
@@ -420,7 +451,12 @@ fn keep(link: Arc<WebLink>) -> WebWelcome {
 /// The page's server (or its engine) as a profile, so the screens that list servers show it.
 pub fn page_profile() -> ServerProfile {
     let address = if runs_alone() { "this browser" } else { "this page's server" };
-    ServerProfile { name: PAGE_SERVER.into(), address: address.into(), server_name: DEFAULT_SERVER_NAME.into(), identity: PathBuf::new() }
+    ServerProfile {
+        name: PAGE_SERVER.into(),
+        address: address.into(),
+        server_name: DEFAULT_SERVER_NAME.into(),
+        identity: PathBuf::new(),
+    }
 }
 
 /// Where the functions below run in a browser: on the page's own executor, when awaited.
@@ -457,7 +493,9 @@ pub fn open_uri(path: &Path) -> anyhow::Result<Arc<RemoteSignal>> {
 pub fn open_uri_source(path: &Path, source: Option<&str>) -> anyhow::Result<Arc<RemoteSignal>> {
     let (_, remote) = parse_uri(path).ok_or_else(|| anyhow::anyhow!("{} is not a dspk:// path", path.display()))?;
     // The engine's own words for a page on its own (it is not a server)
-    let signal = Arc::new(RemoteSignal::open_source(link()?, &remote, source).map_err(|e| if runs_alone() { anyhow::anyhow!("this browser's engine: {}", e.reason()) } else { anyhow::Error::from(e) })?);
+    let signal = Arc::new(RemoteSignal::open_source(link()?, &remote, source).map_err(|e| {
+        if runs_alone() { anyhow::anyhow!("this browser's engine: {}", e.reason()) } else { anyhow::Error::from(e) }
+    })?);
     remember(&signal);
     Ok(signal)
 }
@@ -466,9 +504,17 @@ pub async fn test(_profile: ServerProfile) -> anyhow::Result<wire::ServerInfo> {
     match LINK.get() {
         Some(PageLink::Server(l)) => {
             let w = l.welcome().clone();
-            Ok(wire::ServerInfo { server_name: w.server_name, server_version: w.server_version, peer_name: w.peer_name, has_files: w.has_files, ..Default::default() })
+            Ok(wire::ServerInfo {
+                server_name: w.server_name,
+                server_version: w.server_version,
+                peer_name: w.peer_name,
+                has_files: w.has_files,
+                ..Default::default()
+            })
         }
-        Some(PageLink::Engine(_)) => Ok(wire::ServerInfo { server_name: "this browser".into(), has_files: true, ..Default::default() }),
+        Some(PageLink::Engine(_)) => {
+            Ok(wire::ServerInfo { server_name: "this browser".into(), has_files: true, ..Default::default() })
+        }
         None => anyhow::bail!("the page is not connected to a server or its engine"),
     }
 }
@@ -487,7 +533,12 @@ pub async fn fetch(_profile: ServerProfile, _path: String, _results: PathBuf) ->
 /// A sort on the page's server: configured, started and followed (its status every second) as
 /// the desktop does; the result stays on the server (`Done` with its path under the data root,
 /// which the page reads from there: it has no disk to fetch it to).
-pub fn remote_sort(profile: ServerProfile, job: wire::Configure, _results: PathBuf, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
+pub fn remote_sort(
+    profile: ServerProfile,
+    job: wire::Configure,
+    _results: PathBuf,
+    send: impl Fn(JobMessage) + Send + Sync + 'static,
+) -> Cancel {
     let cancel = Cancel::default();
     let c = cancel.clone();
     wasm_bindgen_futures::spawn_local(async move {
@@ -514,7 +565,13 @@ pub fn remote_sort(profile: ServerProfile, job: wire::Configure, _results: PathB
                 }
                 let fraction = (s.total > 0).then(|| s.done as f32 / s.total as f32);
                 let step = if s.steps > 0 { format!("[{}/{}] ", s.step, s.steps) } else { String::new() };
-                send(JobMessage::Progress(format!("{} on {}: {step}{} {}/{} {}", configured.job, profile.name, s.stage, s.done, s.total, s.unit), fraction));
+                send(JobMessage::Progress(
+                    format!(
+                        "{} on {}: {step}{} {}/{} {}",
+                        configured.job, profile.name, s.stage, s.done, s.total, s.unit
+                    ),
+                    fraction,
+                ));
             };
             if status.state == wire::DeviceState::Error as i32 {
                 anyhow::bail!("the sort failed on {}: {}", profile.name, status.message);

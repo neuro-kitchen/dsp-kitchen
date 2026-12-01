@@ -13,7 +13,7 @@ use clap::Args;
 use dspk_core::{MemoryOrder, RecordingInfo, SampleFormat};
 use dspk_io::RawParams;
 use dspk_stream::protocol::wire::SignalFrame;
-use dspk_stream::{client_config_with, ClientIdentity, ServerTrust, Session};
+use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
 
 const DEFAULT_ADDR: &str = "127.0.0.1:50051";
 const DEFAULT_SERVER_NAME: &str = "localhost";
@@ -95,7 +95,8 @@ struct Saver {
 impl Saver {
     fn new(path: &Path, info: &RecordingInfo) -> anyhow::Result<Self> {
         let first = &info.channels[0];
-        let uniform = info.channels.iter().all(|c| c.gain == first.gain && c.offset == first.offset && c.unit == first.unit);
+        let uniform =
+            info.channels.iter().all(|c| c.gain == first.gain && c.offset == first.offset && c.unit == first.unit);
         let stored = uniform;
         let format = if stored { info.format } else { SampleFormat::F32 };
         let mut params = RawParams::new(info.channel_count(), info.sample_rate_hz(), format, MemoryOrder::TimeMajor);
@@ -103,9 +104,18 @@ impl Saver {
         if stored {
             (params.gain, params.offset) = (first.gain, first.offset);
         } else if info.channels.iter().any(|c| c.unit != first.unit) {
-            println!("Note: the raw sidecar records one unit; this stream's channels differ, saved as {}", first.unit.symbol());
+            println!(
+                "Note: the raw sidecar records one unit; this stream's channels differ, saved as {}",
+                first.unit.symbol()
+            );
         }
-        Ok(Self { out: BufWriter::new(File::create(path).with_context(|| format!("creating {}", path.display()))?), path: path.to_path_buf(), params, stored, samples: 0 })
+        Ok(Self {
+            out: BufWriter::new(File::create(path).with_context(|| format!("creating {}", path.display()))?),
+            path: path.to_path_buf(),
+            params,
+            stored,
+            samples: 0,
+        })
     }
 
     fn write(&mut self, frame: &SignalFrame, info: &RecordingInfo) -> anyhow::Result<()> {
@@ -134,7 +144,12 @@ impl Saver {
         self.out.flush()?;
         self.params.samples = Some(self.samples);
         self.params.write_sidecar(&self.path)?;
-        println!("Saved {} samples per channel to {} (+ {})", self.samples, self.path.display(), RawParams::sidecar_path(&self.path).display());
+        println!(
+            "Saved {} samples per channel to {} (+ {})",
+            self.samples,
+            self.path.display(),
+            RawParams::sidecar_path(&self.path).display()
+        );
         Ok(())
     }
 }
@@ -150,7 +165,8 @@ pub async fn run(args: &ReceiveArgs) -> anyhow::Result<()> {
         }
     };
     let connect_start = Instant::now();
-    let mut session = Session::connect(args.addr, &args.server_name, client_config_with(&trust, identity.as_ref())?).await?;
+    let mut session =
+        Session::connect(args.addr, &args.server_name, client_config_with(&trust, identity.as_ref())?).await?;
     let server = session.server().clone();
     println!(
         "Connected to {} ({} {}) in {:.1} ms as {}",
@@ -164,7 +180,14 @@ pub async fn run(args: &ReceiveArgs) -> anyhow::Result<()> {
         session.open(path, args.source.as_deref()).await?;
     }
     let info = session.recording().cloned().ok_or_else(|| anyhow::anyhow!("the server has no recording open for this client: choose one with --open <path> (`dspk remote files` lists them)"))?;
-    println!("{}: {} channels at {} Hz, {} samples, stored {:?}", info.name, info.channel_count(), info.sample_rate_hz(), info.samples, info.format);
+    println!(
+        "{}: {} channels at {} Hz, {} samples, stored {:?}",
+        info.name,
+        info.channel_count(),
+        info.sample_rate_hz(),
+        info.samples,
+        info.format
+    );
 
     let mut saver = args.save.as_deref().map(|p| Saver::new(p, &info)).transpose()?;
     let mut signal = session.subscribe(args.from_sample).await?;
@@ -191,7 +214,11 @@ pub async fn run(args: &ReceiveArgs) -> anyhow::Result<()> {
             }
             if last_report.elapsed() >= REPORT_EVERY {
                 let secs = started.elapsed().as_secs_f64();
-                println!("  {secs:6.1} s  {frames} frames, {:.1} MB/s, {:.2}× real time", bytes as f64 / BYTES_PER_MB / secs, samples as f64 / info.sample_rate_hz() / secs);
+                println!(
+                    "  {secs:6.1} s  {frames} frames, {:.1} MB/s, {:.2}× real time",
+                    bytes as f64 / BYTES_PER_MB / secs,
+                    samples as f64 / info.sample_rate_hz() / secs
+                );
                 last_report = Instant::now();
             }
             if deadline.is_some_and(|d| started.elapsed() >= d) || args.max_frames.is_some_and(|m| frames >= m) {
@@ -209,7 +236,12 @@ pub async fn run(args: &ReceiveArgs) -> anyhow::Result<()> {
     let secs = started.elapsed().as_secs_f64();
     println!("Received {frames} frames, {samples} samples per channel in {secs:.2} s");
     if frames > 0 {
-        println!("  payload                {:.2} MB, {:.1} MB/s, {:.1} Msamples/s", bytes as f64 / BYTES_PER_MB, bytes as f64 / BYTES_PER_MB / secs, (samples * info.channel_count() as u64) as f64 / PER_MEGA / secs);
+        println!(
+            "  payload                {:.2} MB, {:.1} MB/s, {:.1} Msamples/s",
+            bytes as f64 / BYTES_PER_MB,
+            bytes as f64 / BYTES_PER_MB / secs,
+            (samples * info.channel_count() as u64) as f64 / PER_MEGA / secs
+        );
         println!("  real-time factor       {:.2}×", samples as f64 / info.sample_rate_hz() / secs);
         describe("inter-arrival", gaps_ms);
         describe("latency (sent→read)", latency_ms);

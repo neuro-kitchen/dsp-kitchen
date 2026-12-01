@@ -7,7 +7,7 @@ use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::elementwise_kernel;
-use crate::core::{cast, DspFloat};
+use crate::core::{DspFloat, cast};
 
 /// Smallest magnitude [`Elementwise::Log10`] takes the logarithm of (`log₁₀` of it: −12): zeros
 /// and silence give a finite floor instead of −∞.
@@ -48,7 +48,13 @@ impl Elementwise {
 }
 
 /// `output = f(input)` over `len` values (any shape: element-wise).
-pub fn execute_elementwise<F: DspFloat>(client: &Client, input: &Handle, output: &Handle, len: usize, function: Elementwise) {
+pub fn execute_elementwise<F: DspFloat>(
+    client: &Client,
+    input: &Handle,
+    output: &Handle,
+    len: usize,
+    function: Elementwise,
+) {
     let geom = LaunchGeometry::elementwise(client, len);
     unsafe {
         elementwise_kernel::launch::<F>(

@@ -5,14 +5,20 @@
 //! peak-to-peak amplitudes. Inspired by SpikeInterface's `GridConvolution`, which convolves
 //! prototype waveforms instead; results differ.
 
-use crate::io::probe::SensorLayout;
-use crate::extraction::SnippetBatch;
 use crate::core::PeakLocalizer;
+use crate::extraction::SnippetBatch;
+use crate::io::probe::SensorLayout;
 use dspk_ops::math::peak_to_peak;
 
 /// Localizes a single spike via Grid Convolution soft-argmax over a local 3D grid.
-pub fn localize_spike_grid_convolution(channel_ids: &[usize], ptp_amplitudes: &[f32], layout: &SensorLayout, settings: &GridConvolutionLocalizer) -> [f32; 3] {
-    let (xy_radius_um, xy_step_um, z_values_um, softmax_temperature) = (settings.xy_radius_um, settings.xy_step_um, settings.z_values_um.as_slice(), settings.softmax_temperature);
+pub fn localize_spike_grid_convolution(
+    channel_ids: &[usize],
+    ptp_amplitudes: &[f32],
+    layout: &SensorLayout,
+    settings: &GridConvolutionLocalizer,
+) -> [f32; 3] {
+    let (xy_radius_um, xy_step_um, z_values_um, softmax_temperature) =
+        (settings.xy_radius_um, settings.xy_step_um, settings.z_values_um.as_slice(), settings.softmax_temperature);
     if channel_ids.is_empty() || ptp_amplitudes.is_empty() {
         return [0.0, 0.0, 15.0];
     }
@@ -78,11 +84,7 @@ pub fn localize_spike_grid_convolution(channel_ids: &[usize], ptp_amplitudes: &[
         est[2] += w * pt[2];
     }
 
-    if sum_w > 1e-12 {
-        [est[0] / sum_w, est[1] / sum_w, est[2] / sum_w]
-    } else {
-        [anchor_x, anchor_y, 15.0]
-    }
+    if sum_w > 1e-12 { [est[0] / sum_w, est[1] / sum_w, est[2] / sum_w] } else { [anchor_x, anchor_y, 15.0] }
 }
 
 /// Grid Convolution localizer implementing [`PeakLocalizer`].

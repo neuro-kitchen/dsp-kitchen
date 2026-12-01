@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::charts::{Chart, ChartGrid, Ink, Layer};
-use super::sorting::{autocorrelogram, compute_isi_histogram, crosscorrelogram, SortingData};
+use super::sorting::{SortingData, autocorrelogram, compute_isi_histogram, crosscorrelogram};
 use super::waveforms::{Snippets, Windows};
 
 /// A view of Curation (how the app shows it, title and icon, is the app's).
@@ -59,7 +59,8 @@ impl ViewKind {
 }
 
 /// The views [`from_signal`] makes (they read the recording).
-pub const SIGNAL_VIEWS: [ViewKind; 4] = [ViewKind::Waveforms, ViewKind::Features, ViewKind::FeatureGrid, ViewKind::TemplateFeatures];
+pub const SIGNAL_VIEWS: [ViewKind; 4] =
+    [ViewKind::Waveforms, ViewKind::Features, ViewKind::FeatureGrid, ViewKind::TemplateFeatures];
 
 /// Waveforms and features: spikes per unit.
 pub const SPIKES_PER_UNIT: usize = 300;
@@ -97,7 +98,13 @@ pub struct PlotSettings {
 
 impl Default for PlotSettings {
     fn default() -> Self {
-        Self { ccg_half_ms: ACG_HALF_MS, ccg_bin_ms: ACG_BIN_MS, isi_max_ms: ISI_MAX_MS, isi_bin_ms: ISI_BIN_MS, spikes: SPIKES_PER_UNIT }
+        Self {
+            ccg_half_ms: ACG_HALF_MS,
+            ccg_bin_ms: ACG_BIN_MS,
+            isi_max_ms: ISI_MAX_MS,
+            isi_bin_ms: ISI_BIN_MS,
+            spikes: SPIKES_PER_UNIT,
+        }
     }
 }
 
@@ -157,7 +164,12 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
     let acg = autocorrelogram(&times, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms);
     let isi = compute_isi_histogram(&times, sorting.sample_rate, set.isi_max_ms, set.isi_bin_ms);
     let (half, bin) = (set.ccg_half_ms as f32, set.ccg_bin_ms as f32);
-    let bars = |counts: &[u32], ink, start: f32, width: f32| Layer::Bars { ink, start, width, counts: counts.iter().map(|&c| c as f32).collect() };
+    let bars = |counts: &[u32], ink, start: f32, width: f32| Layer::Bars {
+        ink,
+        start,
+        width,
+        counts: counts.iter().map(|&c| c as f32).collect(),
+    };
     let mut put = |kind, grid| out.charts.push((kind, grid));
     put(
         ViewKind::Acg,
@@ -191,7 +203,12 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
         .iter()
         .zip(&sorting.units[lead].extent.channels)
         .map(|(row, ch)| Chart {
-            layers: vec![Layer::Lines { ink: lead_ink, alpha: 1.0, width: 1.6, lines: vec![row.iter().enumerate().map(|(i, &v)| ((i as f32 - before) / rate * 1e3, v)).collect()] }],
+            layers: vec![Layer::Lines {
+                ink: lead_ink,
+                alpha: 1.0,
+                width: 1.6,
+                lines: vec![row.iter().enumerate().map(|(i, &v)| ((i as f32 - before) / rate * 1e3, v)).collect()],
+            }],
             x_label: "time (ms)".into(),
             y_label: "template".into(),
             x: (-before / rate * 1e3, (row.len() as f32 - before) / rate * 1e3),
@@ -212,7 +229,11 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
             for (j, b) in trains.iter().enumerate() {
                 // A unit with itself is its autocorrelogram: a cross-correlogram of a train with
                 // itself counts every spike against itself at zero lag (a bar the size of the unit)
-                let counts = if i == j { autocorrelogram(a, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms) } else { crosscorrelogram(a, b, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms) };
+                let counts = if i == j {
+                    autocorrelogram(a, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms)
+                } else {
+                    crosscorrelogram(a, b, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms)
+                };
                 let ink = if i == j { Ink::Unit(shown[i]) } else { Ink::Unsorted };
                 cells.push(Chart {
                     layers: vec![bars(&counts, ink, -half - bin / 2.0, bin), Layer::Marker { x: 0.0 }],
@@ -242,22 +263,51 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
     }
     if lo.is_finite() {
         let pad = (hi - lo).max(1e-6) * 0.05;
-        put(ViewKind::Amplitude, ChartGrid::one(Chart { layers, x_label: "time (s)".into(), y_label: "amplitude".into(), x: (0.0, duration), y: (lo.min(0.0) - pad, hi + pad), y_fit: false, title: String::new() }));
+        put(
+            ViewKind::Amplitude,
+            ChartGrid::one(Chart {
+                layers,
+                x_label: "time (s)".into(),
+                y_label: "amplitude".into(),
+                x: (0.0, duration),
+                y: (lo.min(0.0) - pad, hi + pad),
+                y_fit: false,
+                title: String::new(),
+            }),
+        );
     }
     if wanted.contains(&ViewKind::Probe) {
         let channels: Vec<(f32, f32)> = sorting.positions.iter().flatten().copied().collect();
         if !channels.is_empty() {
-            let (x0, x1) = channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
-            let (y0, y1) = channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+            let (x0, x1) =
+                channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
+            let (y0, y1) =
+                channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
             let mut layers = vec![Layer::Points { ink: Ink::Grid, alpha: 1.0, radius: 1.5, points: channels }];
             for u in sorting.alive() {
                 if let Some(p) = sorting.unit_position(u) {
                     let on = units.contains(&u);
-                    layers.push(Layer::Points { ink: Ink::Unit(u), alpha: if on { 1.0 } else { 0.55 }, radius: if on { 6.0 } else { 3.0 }, points: vec![p] });
+                    layers.push(Layer::Points {
+                        ink: Ink::Unit(u),
+                        alpha: if on { 1.0 } else { 0.55 },
+                        radius: if on { 6.0 } else { 3.0 },
+                        points: vec![p],
+                    });
                 }
             }
             let pad = ((x1 - x0).max(y1 - y0) * 0.04).max(10.0);
-            put(ViewKind::Probe, ChartGrid::one(Chart { layers, x_label: "x (µm)".into(), y_label: "depth (µm)".into(), x: (x0 - pad, x1 + pad), y: (y0 - pad, y1 + pad), y_fit: false, title: String::new() }));
+            put(
+                ViewKind::Probe,
+                ChartGrid::one(Chart {
+                    layers,
+                    x_label: "x (µm)".into(),
+                    y_label: "depth (µm)".into(),
+                    x: (x0 - pad, x1 + pad),
+                    y: (y0 - pad, y1 + pad),
+                    y_fit: false,
+                    title: String::new(),
+                }),
+            );
         }
     }
     // Each selected unit's rate over the recording
@@ -272,13 +322,35 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 Layer::Lines { ink: Ink::Unit(u), alpha: 1.0, width: 1.6, lines: vec![line] }
             })
             .collect();
-        put(ViewKind::FiringRate, ChartGrid::one(Chart { layers, x_label: "time (s)".into(), y_label: "spikes / s".into(), x: (0.0, duration), y: (0.0, hi.max(1.0) * 1.1), y_fit: false, title: String::new() }));
+        put(
+            ViewKind::FiringRate,
+            ChartGrid::one(Chart {
+                layers,
+                x_label: "time (s)".into(),
+                y_label: "spikes / s".into(),
+                x: (0.0, duration),
+                y: (0.0, hi.max(1.0) * 1.1),
+                y_fit: false,
+                title: String::new(),
+            }),
+        );
     }
     // The lead unit's amplitudes: a cut-off left edge means spikes lost under the threshold
     if wanted.contains(&ViewKind::AmplitudeHist) {
         if let Some((lo, width, counts)) = sorting.amplitude_histogram(lead, AMPLITUDE_BINS) {
             let hi = lo + width * counts.len() as f32;
-            put(ViewKind::AmplitudeHist, ChartGrid::one(Chart { layers: vec![bars(&counts, lead_ink, lo, width)], x_label: "amplitude".into(), y_label: "spikes".into(), x: (lo, hi), y: (0.0, 1.0), y_fit: true, title: String::new() }));
+            put(
+                ViewKind::AmplitudeHist,
+                ChartGrid::one(Chart {
+                    layers: vec![bars(&counts, lead_ink, lo, width)],
+                    x_label: "amplitude".into(),
+                    y_label: "spikes".into(),
+                    x: (lo, hi),
+                    y: (0.0, 1.0),
+                    y_fit: true,
+                    title: String::new(),
+                }),
+            );
         }
     }
     // Every unit by amplitude and depth, sized by its spikes; the selected ones larger
@@ -290,13 +362,31 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 .map(|p| {
                     let on = units.contains(&p.unit);
                     let radius = (1.5 + (p.spikes as f32).sqrt() / 12.0).min(7.0) + if on { 2.0 } else { 0.0 };
-                    Layer::Points { ink: Ink::Unit(p.unit), alpha: if on { 1.0 } else { 0.6 }, radius, points: vec![(p.amplitude, p.depth)] }
+                    Layer::Points {
+                        ink: Ink::Unit(p.unit),
+                        alpha: if on { 1.0 } else { 0.6 },
+                        radius,
+                        points: vec![(p.amplitude, p.depth)],
+                    }
                 })
                 .collect();
-            let fold = |f: fn(&super::UnitPoint) -> f32| points.iter().map(f).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
+            let fold = |f: fn(&super::UnitPoint) -> f32| {
+                points.iter().map(f).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)))
+            };
             let ((a0, a1), (d0, d1)) = (fold(|p| p.amplitude), fold(|p| p.depth));
             let (pa, pd) = (((a1 - a0) * 0.06).max(1e-3), ((d1 - d0) * 0.06).max(10.0));
-            put(ViewKind::UnitScatter, ChartGrid::one(Chart { layers, x_label: "amplitude".into(), y_label: "depth (µm)".into(), x: (a0 - pa, a1 + pa), y: (d0 - pd, d1 + pd), y_fit: false, title: String::new() }));
+            put(
+                ViewKind::UnitScatter,
+                ChartGrid::one(Chart {
+                    layers,
+                    x_label: "amplitude".into(),
+                    y_label: "depth (µm)".into(),
+                    x: (a0 - pa, a1 + pa),
+                    y: (d0 - pd, d1 + pd),
+                    y_fit: false,
+                    title: String::new(),
+                }),
+            );
             out.scatter = points.iter().map(|p| (p.amplitude, p.depth, p.unit)).collect();
         }
     }
@@ -305,7 +395,12 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
 
 /// The views of `request` read from the recording ([`SIGNAL_VIEWS`]): waveforms, features (PC1 ·
 /// PC2), the feature grid and the template features, from snippets cut out of `windows`.
-pub fn from_signal(sorting: &SortingData, windows: &Windows, request: &ViewsRequest, stale: impl Fn() -> bool) -> Views {
+pub fn from_signal(
+    sorting: &SortingData,
+    windows: &Windows,
+    request: &ViewsRequest,
+    stale: impl Fn() -> bool,
+) -> Views {
     let mut out = Views::default();
     let (units, wanted, set) = (&request.units, &request.wanted, request.settings);
     if stale() || units.is_empty() || !SIGNAL_VIEWS.iter().any(|k| wanted.contains(k)) {
@@ -317,7 +412,9 @@ pub fn from_signal(sorting: &SortingData, windows: &Windows, request: &ViewsRequ
     let mut groups: Vec<Option<u32>> = snippets.rows.iter().map(|(u, _, _)| *u).collect();
     groups.sort();
     groups.dedup();
-    let rows_of = |g: &Option<u32>| snippets.rows.iter().filter(|(u, _, _)| u == g).map(|(_, _, r)| r).collect::<Vec<&Vec<f32>>>();
+    let rows_of = |g: &Option<u32>| {
+        snippets.rows.iter().filter(|(u, _, _)| u == g).map(|(_, _, r)| r).collect::<Vec<&Vec<f32>>>()
+    };
     let mut layers = Vec::new();
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
     for g in &groups {
@@ -328,12 +425,18 @@ pub fn from_signal(sorting: &SortingData, windows: &Windows, request: &ViewsRequ
                 hi = hi.max(v);
             }
         }
-        layers.push(Layer::Lines { ink: ink_of(*g), alpha: 0.12, width: 1.0, lines: rows.iter().map(|r| r.iter().enumerate().map(|(i, &v)| (ms(i), v)).collect()).collect() });
+        layers.push(Layer::Lines {
+            ink: ink_of(*g),
+            alpha: 0.12,
+            width: 1.0,
+            lines: rows.iter().map(|r| r.iter().enumerate().map(|(i, &v)| (ms(i), v)).collect()).collect(),
+        });
     }
     for g in groups.iter().filter(|g| g.is_some()) {
         let rows = rows_of(g);
         if let Some(n) = rows.first().map(|r| r.len()) {
-            let mean: Vec<(f32, f32)> = (0..n).map(|i| (ms(i), rows.iter().map(|r| r[i]).sum::<f32>() / rows.len() as f32)).collect();
+            let mean: Vec<(f32, f32)> =
+                (0..n).map(|i| (ms(i), rows.iter().map(|r| r[i]).sum::<f32>() / rows.len() as f32)).collect();
             layers.push(Layer::Lines { ink: ink_of(*g), alpha: 1.0, width: 2.2, lines: vec![mean] });
         }
     }
@@ -342,26 +445,45 @@ pub fn from_signal(sorting: &SortingData, windows: &Windows, request: &ViewsRequ
         let pad = (hi - lo).max(1e-6) * 0.05;
         out.charts.push((
             ViewKind::Waveforms,
-            ChartGrid::one(Chart { layers, x_label: "time (ms)".into(), y_label: "µV".into(), x: (ms(0), ms(n.saturating_sub(1))), y: (lo - pad, hi + pad), y_fit: false, title: String::new() }),
+            ChartGrid::one(Chart {
+                layers,
+                x_label: "time (ms)".into(),
+                y_label: "µV".into(),
+                x: (ms(0), ms(n.saturating_sub(1))),
+                y: (lo - pad, hi + pad),
+                y_fit: false,
+                title: String::new(),
+            }),
         ));
     }
     // Points (one per snippet row) grouped by unit, as a scatter chart
     let by_group = |points: &[(f32, f32)]| -> Vec<(Ink, Vec<(f32, f32)>)> {
-        groups.iter().map(|g| (ink_of(*g), snippets.rows.iter().zip(points).filter(|((u, _, _), _)| u == g).map(|(_, p)| *p).collect())).collect()
+        groups
+            .iter()
+            .map(|g| {
+                (
+                    ink_of(*g),
+                    snippets.rows.iter().zip(points).filter(|((u, _, _), _)| u == g).map(|(_, p)| *p).collect(),
+                )
+            })
+            .collect()
     };
     // The host basis, kept: what is drawn is what a lasso on it selects
     if let Some(basis) = snippets.pca_basis() {
-        let pcs: Vec<(f32, f32)> = snippets.rows.iter().map(|(_, _, r)| basis.project(r)).map(|p| (p[0], p[1])).collect();
+        let pcs: Vec<(f32, f32)> =
+            snippets.rows.iter().map(|(_, _, r)| basis.project(r)).map(|p| (p[0], p[1])).collect();
         if let Some(c) = Chart::scatter(by_group(&pcs), 1.6, "PC1".into(), "PC2".into(), String::new()) {
             out.charts.push((ViewKind::Features, ChartGrid::one(c)));
         }
-        out.features = Some(FeatureBasis { channel: request.channel, before: snippets.before, after: snippets.after, basis });
+        out.features =
+            Some(FeatureBasis { channel: request.channel, before: snippets.before, after: snippets.after, basis });
     }
     // Phy's feature view: on each best channel PC1 × PC2, between two channels their PC1s (the
     // same spikes are cut on every channel, in the same order)
     if wanted.contains(&ViewKind::FeatureGrid) && !stale() {
         let channels = &request.grid_channels;
-        let reads: Vec<Snippets> = channels.iter().map(|&c| Snippets::read(sorting, windows, units, c, set.spikes)).collect();
+        let reads: Vec<Snippets> =
+            channels.iter().map(|&c| Snippets::read(sorting, windows, units, c, set.spikes)).collect();
         let n = snippets.rows.len();
         if n >= 3 && reads.iter().all(|r| r.rows.len() == n) {
             let pcs: Vec<Vec<[f32; 2]>> = reads.iter().map(Snippets::pca2).collect();
@@ -369,9 +491,15 @@ pub fn from_signal(sorting: &SortingData, windows: &Windows, request: &ViewsRequ
             let mut cells = Vec::new();
             for i in 0..k {
                 for j in 0..k {
-                    let points: Vec<(f32, f32)> = (0..n).map(|r| if i == j { (pcs[i][r][0], pcs[i][r][1]) } else { (pcs[j][r][0], pcs[i][r][0]) }).collect();
+                    let points: Vec<(f32, f32)> = (0..n)
+                        .map(|r| if i == j { (pcs[i][r][0], pcs[i][r][1]) } else { (pcs[j][r][0], pcs[i][r][0]) })
+                        .collect();
                     let (ci, cj) = (channels[i], channels[j]);
-                    let (xl, yl, title) = if i == j { ("PC1".to_string(), "PC2".to_string(), format!("ch {ci}")) } else { (format!("PC1 ch {cj}"), format!("PC1 ch {ci}"), format!("ch {cj} × ch {ci}")) };
+                    let (xl, yl, title) = if i == j {
+                        ("PC1".to_string(), "PC2".to_string(), format!("ch {ci}"))
+                    } else {
+                        (format!("PC1 ch {cj}"), format!("PC1 ch {ci}"), format!("ch {cj} × ch {ci}"))
+                    };
                     cells.extend(Chart::scatter(by_group(&points), 1.4, xl, yl, title));
                 }
             }
@@ -386,7 +514,13 @@ pub fn from_signal(sorting: &SortingData, windows: &Windows, request: &ViewsRequ
         if let (Some(a), Some(b)) = (sorting.template_on(units[0], channel), sorting.template_on(units[1], channel)) {
             let points: Vec<(f32, f32)> = snippets.template_features(a, b).into_iter().map(|p| (p[0], p[1])).collect();
             let (ia, ib) = (sorting.units[units[0]].info.unit_id, sorting.units[units[1]].info.unit_id);
-            if let Some(c) = Chart::scatter(by_group(&points), 1.4, format!("on unit {ia}'s template"), format!("on unit {ib}'s template"), String::new()) {
+            if let Some(c) = Chart::scatter(
+                by_group(&points),
+                1.4,
+                format!("on unit {ia}'s template"),
+                format!("on unit {ib}'s template"),
+                String::new(),
+            ) {
                 out.charts.push((ViewKind::TemplateFeatures, ChartGrid::one(c)));
             }
         }
@@ -415,7 +549,16 @@ mod tests {
         };
         let views = from_spikes(&s, &request, || false);
         let kinds: Vec<ViewKind> = views.charts.iter().map(|(k, _)| *k).collect();
-        for k in [ViewKind::Acg, ViewKind::Isi, ViewKind::Template, ViewKind::Correlograms, ViewKind::Amplitude, ViewKind::FiringRate, ViewKind::UnitScatter, ViewKind::Probe] {
+        for k in [
+            ViewKind::Acg,
+            ViewKind::Isi,
+            ViewKind::Template,
+            ViewKind::Correlograms,
+            ViewKind::Amplitude,
+            ViewKind::FiringRate,
+            ViewKind::UnitScatter,
+            ViewKind::Probe,
+        ] {
             assert!(kinds.contains(&k), "{k:?} in {kinds:?}");
         }
         let ccg = &views.charts.iter().find(|(k, _)| *k == ViewKind::Correlograms).unwrap().1;

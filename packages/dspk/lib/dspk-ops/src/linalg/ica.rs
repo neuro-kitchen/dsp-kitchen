@@ -1,7 +1,7 @@
 use cubecl::prelude::*;
 
 use super::covariance::covariance_of_host;
-use super::eigen::{symmetric_eigen, EigenOptions};
+use super::eigen::{EigenOptions, symmetric_eigen};
 use crate::core::DspFloat;
 
 /// Floor of the eigenvalues the whitening divides by (flat or rank-deficient directions).
@@ -157,12 +157,7 @@ impl FastIcaModel {
             }
         }
 
-        Self {
-            num_channels: channels,
-            num_components,
-            mean,
-            unmixing,
-        }
+        Self { num_channels: channels, num_components, mean, unmixing }
     }
 
     /// Applies the learned unmixing matrix to `data` (`[channels, samples]`) -> `[num_components, samples]`.

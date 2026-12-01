@@ -33,4 +33,3 @@ pub const EDGE_ZEROS: u32 = 0;
 pub const EDGE_ODD: u32 = 1;
 pub const EDGE_REFLECT: u32 = 2;
 pub const EDGE_NEAREST: u32 = 3;
-

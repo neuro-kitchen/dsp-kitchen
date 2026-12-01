@@ -11,10 +11,10 @@ use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::host::Polarity;
 use super::kernels::{
-    count_peak_candidates_kernel, scan_candidate_counts_kernel, write_peak_candidates_kernel, POLARITY_BOTH,
-    POLARITY_NEGATIVE, POLARITY_POSITIVE,
+    POLARITY_BOTH, POLARITY_NEGATIVE, POLARITY_POSITIVE, count_peak_candidates_kernel, scan_candidate_counts_kernel,
+    write_peak_candidates_kernel,
 };
-use crate::core::{buffer, DspFloat};
+use crate::core::{DspFloat, buffer};
 
 /// Samples scanned per unit tried by the autotuner (work per unit against number of units; the
 /// fastest depends on the device and is measured, see [`dspk_core::compute::tune`]).
@@ -127,10 +127,14 @@ fn tuned_count<F: DspFloat>(inputs: CountInputs) -> CountPass {
     let client = inputs.client.clone();
     let id = tune_id(&client);
     let set = TUNER.init(&id, || {
-        let key = |i: &CountInputs| format!("{}-c{}-s{}", F::type_name(), size_class(i.channels), size_class(i.scan.1 - i.scan.0));
+        let key = |i: &CountInputs| {
+            format!("{}-c{}-s{}", F::type_name(), size_class(i.channels), size_class(i.scan.1 - i.scan.0))
+        };
         let set: TunableSet<String, CountInputs, CountPass> = TunableSet::new_cloning_inputs(key);
         BLOCK_CANDIDATES.iter().fold(set, |set, &block| {
-            set.with(Tunable::new(&format!("block{block}"), move |i: CountInputs| Ok::<_, String>(count_candidates::<F>(&i, block))))
+            set.with(Tunable::new(&format!("block{block}"), move |i: CountInputs| {
+                Ok::<_, String>(count_candidates::<F>(&i, block))
+            }))
         })
     });
     TUNER.execute(&id, &client, set, inputs)
@@ -277,7 +281,7 @@ pub fn find_peak_candidates<F: DspFloat>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::peaks::{find_peaks, PeakOptions, Interval};
+    use crate::peaks::{Interval, PeakOptions, find_peaks};
 
     fn matches_host(client: &Client) {
         let (channels, samples) = (3usize, 4000usize);
@@ -294,7 +298,11 @@ mod tests {
             let c = find_peak_candidates::<f32>(client, &trace, &h, channels, samples, 0..samples, polarity);
             for ch in 0..channels {
                 let row = &x[ch * samples..(ch + 1) * samples];
-                let host = find_peaks(row, polarity, &PeakOptions { height: Interval::at_least(heights[ch]), ..Default::default() });
+                let host = find_peaks(
+                    row,
+                    polarity,
+                    &PeakOptions { height: Interval::at_least(heights[ch]), ..Default::default() },
+                );
                 let (idx, vals) = c.channel(ch);
                 let idx: Vec<usize> = idx.iter().map(|&t| t as usize).collect();
                 assert_eq!(idx, host.indices, "channel {ch}, {polarity:?}");

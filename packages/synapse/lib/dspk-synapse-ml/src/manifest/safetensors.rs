@@ -5,11 +5,11 @@
 //! - Bytes `8..8+N`: UTF-8 JSON header mapping tensor keys to `{ "dtype": "F32", "shape": [...], "data_offsets": [start, end] }`.
 //! - Bytes `8+N..`: Contiguous little-endian raw tensor buffers.
 
-use std::collections::BTreeMap;
-use std::path::Path;
 use dspk_core::{DspError, DspResult as Result};
 use safetensors::tensor::{Dtype, SafeTensors, TensorView};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SafetensorEntryHeader {
@@ -26,9 +26,7 @@ pub struct SafetensorsMap {
 
 impl SafetensorsMap {
     pub fn new() -> Self {
-        Self {
-            tensors: BTreeMap::new(),
-        }
+        Self { tensors: BTreeMap::new() }
     }
 
     pub fn len(&self) -> usize {
@@ -116,7 +114,8 @@ impl SafetensorsMap {
     }
 
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self> {
-        let bytes = std::fs::read(path.as_ref()).map_err(|e| DspError::Io(format!("{}: {e}", path.as_ref().display())))?;
+        let bytes =
+            std::fs::read(path.as_ref()).map_err(|e| DspError::Io(format!("{}: {e}", path.as_ref().display())))?;
         Self::from_bytes(&bytes)
     }
 }

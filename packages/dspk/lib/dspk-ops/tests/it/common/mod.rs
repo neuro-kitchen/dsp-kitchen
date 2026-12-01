@@ -98,7 +98,14 @@ pub fn test_clients() -> Vec<cubecl::prelude::Client> {
 
 /// `x` filtered by `sos` on `client` in float32, on `channels` copies of it (channel `c` scaled by
 /// `1 + c` going in and unscaled coming out), as f64.
-pub fn run_device(client: &Client, sos: &Sos, mode: FilterMode, start: FilterStart, x: &[f64], channels: usize) -> Vec<Vec<f64>> {
+pub fn run_device(
+    client: &Client,
+    sos: &Sos,
+    mode: FilterMode,
+    start: FilterStart,
+    x: &[f64],
+    channels: usize,
+) -> Vec<Vec<f64>> {
     let n = x.len();
     let data: Vec<f32> = (0..channels).flat_map(|c| x.iter().map(move |v| (*v as f32) * (1.0 + c as f32))).collect();
     let input = client.create_from_slice(f32::as_bytes(&data));
@@ -108,9 +115,5 @@ pub fn run_device(client: &Client, sos: &Sos, mode: FilterMode, start: FilterSta
     let state = client.empty(channels * filter.state_len() * 4);
     filter.apply(client, &input, &output, &scratch, &state, channels, n);
     let out = f32::from_bytes(&client.read_one_unchecked(output)).to_vec();
-    out.chunks(n)
-        .enumerate()
-        .map(|(c, row)| row.iter().map(|v| *v as f64 / (1.0 + c as f64)).collect())
-        .collect()
+    out.chunks(n).enumerate().map(|(c, row)| row.iter().map(|v| *v as f64 / (1.0 + c as f64)).collect()).collect()
 }
-

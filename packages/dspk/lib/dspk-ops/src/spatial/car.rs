@@ -1,14 +1,15 @@
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
-use dspk_core::compute::tune::{size_class, tune_id};
 use dspk_core::compute::LaunchGeometry;
+use dspk_core::compute::tune::{size_class, tune_id};
 
-use crate::core::{buffer, DspFloat};
 pub use super::kernels::{
-    common_median_bitonic_kernel, common_median_kernel, common_median_vector_kernel, common_median_vector_unaligned_kernel, direct_car_kernel,
-    direct_car_vector_kernel, direct_car_vector_unaligned_kernel,
+    common_median_bitonic_kernel, common_median_kernel, common_median_vector_kernel,
+    common_median_vector_unaligned_kernel, direct_car_kernel, direct_car_vector_kernel,
+    direct_car_vector_unaligned_kernel,
 };
+use crate::core::{DspFloat, buffer};
 
 /// High-level host dispatcher for direct, single-pass Common Average Referencing (CAR).
 /// Computes and subtracts the common average directly in VRAM without auxiliary buffers, with the
@@ -59,26 +60,58 @@ impl CmrInputs {
         let client = &self.client;
         let total = self.channels * self.samples;
         let width = match kernel {
-            CarKernel::Vectorized { width } => client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= width).max(),
+            CarKernel::Vectorized { width } => {
+                client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= width).max()
+            }
             CarKernel::Direct => None,
         };
         // SAFETY: both buffers hold `channels · samples` values of `F`
-        let (input, output) = unsafe { (BufferArg::from_raw_parts(self.input.clone(), total), BufferArg::from_raw_parts(self.output.clone(), total)) };
+        let (input, output) = unsafe {
+            (
+                BufferArg::from_raw_parts(self.input.clone(), total),
+                BufferArg::from_raw_parts(self.output.clone(), total),
+            )
+        };
         match width {
             None => {
                 let geom = LaunchGeometry::per_sample(client, self.samples);
-                direct_car_kernel::launch::<F>(client, geom.cube_count, geom.cube_dim, input, output, self.channels as u32, self.samples as u32)
+                direct_car_kernel::launch::<F>(
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    input,
+                    output,
+                    self.channels as u32,
+                    self.samples as u32,
+                )
             }
             Some(width) if self.samples % width == 0 => {
                 let vectors = self.samples / width;
                 let geom = LaunchGeometry::elementwise(client, vectors);
-                direct_car_vector_kernel::launch::<F>(client, geom.cube_count, geom.cube_dim, width, input, output, self.channels as u32, vectors as u32)
+                direct_car_vector_kernel::launch::<F>(
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    width,
+                    input,
+                    output,
+                    self.channels as u32,
+                    vectors as u32,
+                )
             }
             Some(width) => {
                 let units = self.samples.div_ceil(width);
                 let geom = LaunchGeometry::elementwise(client, units);
                 direct_car_vector_unaligned_kernel::launch::<F>(
-                    client, geom.cube_count, geom.cube_dim, width, input, output, self.channels as u32, self.samples as u32, units as u32,
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    width,
+                    input,
+                    output,
+                    self.channels as u32,
+                    self.samples as u32,
+                    units as u32,
                 )
             }
         }
@@ -93,10 +126,22 @@ fn tuned_car<F: DspFloat>(inputs: CmrInputs) {
     let id = tune_id(&client);
     let widths: Vec<usize> = client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1).collect();
     let set = TUNER.init(&id, move || {
-        let key = |p: &CmrInputs| format!("{}-c{}-t{}-a{}", F::type_name(), size_class(p.channels), size_class(p.samples), p.samples.trailing_zeros().min(4));
-        let scratch = |_: &String, p: &CmrInputs| CmrInputs { output: buffer::empty::<F>(&p.client, p.channels * p.samples), ..p.clone() };
+        let key = |p: &CmrInputs| {
+            format!(
+                "{}-c{}-t{}-a{}",
+                F::type_name(),
+                size_class(p.channels),
+                size_class(p.samples),
+                p.samples.trailing_zeros().min(4)
+            )
+        };
+        let scratch = |_: &String, p: &CmrInputs| CmrInputs {
+            output: buffer::empty::<F>(&p.client, p.channels * p.samples),
+            ..p.clone()
+        };
         let set: TunableSet<String, CmrInputs, ()> = TunableSet::new(key, scratch);
-        let kernels = std::iter::once(CarKernel::Direct).chain(widths.iter().map(|&width| CarKernel::Vectorized { width }));
+        let kernels =
+            std::iter::once(CarKernel::Direct).chain(widths.iter().map(|&width| CarKernel::Vectorized { width }));
         kernels.fold(set, |set, kernel| {
             set.with(Tunable::new(&format!("{kernel:?}"), move |p: CmrInputs| {
                 p.run_car::<F>(kernel);
@@ -184,13 +229,28 @@ impl CmrInputs {
         let (c, s, units) = (self.channels as u32, self.samples as u32, geom.cube_dim.x);
         // SAFETY: both buffers hold `channels · samples` values
         let (input, output) = unsafe {
-            (BufferArg::from_raw_parts(self.input.clone(), total), BufferArg::from_raw_parts(self.output.clone(), total))
+            (
+                BufferArg::from_raw_parts(self.input.clone(), total),
+                BufferArg::from_raw_parts(self.output.clone(), total),
+            )
         };
         match kernel {
-            CmrKernel::Rank | CmrKernel::Vectorized { .. } => common_median_kernel::launch::<F>(client, geom.cube_count, geom.cube_dim, input, output, c, s, c, units),
+            CmrKernel::Rank | CmrKernel::Vectorized { .. } => {
+                common_median_kernel::launch::<F>(client, geom.cube_count, geom.cube_dim, input, output, c, s, c, units)
+            }
             CmrKernel::Bitonic => {
                 let padded = self.channels.next_power_of_two() as u32;
-                common_median_bitonic_kernel::launch::<F>(client, geom.cube_count, geom.cube_dim, input, output, c, s, padded, units)
+                common_median_bitonic_kernel::launch::<F>(
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    input,
+                    output,
+                    c,
+                    s,
+                    padded,
+                    units,
+                )
             }
         }
     }
@@ -207,10 +267,24 @@ fn tuned<F: DspFloat>(inputs: CmrInputs) {
     let cpu = client.name() == "cpu";
     let set = TUNER.init(&id, move || {
         // `a`: the power of two dividing the sample count (up to 16): which widths run aligned
-        let key = |p: &CmrInputs| format!("{}-c{}-t{}-a{}", F::type_name(), size_class(p.channels), size_class(p.samples), p.samples.trailing_zeros().min(4));
-        let scratch = |_: &String, p: &CmrInputs| CmrInputs { output: buffer::empty::<F>(&p.client, p.channels * p.samples), ..p.clone() };
+        let key = |p: &CmrInputs| {
+            format!(
+                "{}-c{}-t{}-a{}",
+                F::type_name(),
+                size_class(p.channels),
+                size_class(p.samples),
+                p.samples.trailing_zeros().min(4)
+            )
+        };
+        let scratch = |_: &String, p: &CmrInputs| CmrInputs {
+            output: buffer::empty::<F>(&p.client, p.channels * p.samples),
+            ..p.clone()
+        };
         let set: TunableSet<String, CmrInputs, ()> = TunableSet::new(key, scratch);
-        let kernels = [CmrKernel::Rank, CmrKernel::Bitonic].into_iter().filter(|&k| !(k == CmrKernel::Bitonic && cpu)).chain(widths.iter().map(|&width| CmrKernel::Vectorized { width }));
+        let kernels = [CmrKernel::Rank, CmrKernel::Bitonic]
+            .into_iter()
+            .filter(|&k| !(k == CmrKernel::Bitonic && cpu))
+            .chain(widths.iter().map(|&width| CmrKernel::Vectorized { width }));
         kernels.fold(set, |set, kernel| {
             set.with(Tunable::new(&format!("{kernel:?}"), move |p: CmrInputs| {
                 p.run::<F>(kernel);
@@ -263,14 +337,20 @@ mod tests {
     fn medians_of<F: DspFloat + std::fmt::Debug>(client: &Client) {
         // 304 samples: every vector width divides; 300: widths above 4 run unaligned; 301: all do
         for (channels, samples) in [(1usize, 300usize), (4, 304), (5, 301), (37, 300), (384, 304)] {
-            let x: Vec<F> = (0..channels * samples).map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0)).collect();
+            let x: Vec<F> = (0..channels * samples)
+                .map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0))
+                .collect();
             let half = crate::core::cast::<F>(0.5);
             let expected: Vec<F> = (0..channels * samples)
                 .map(|i| {
                     let (c, s) = (i / samples, i % samples);
                     let mut col: Vec<F> = (0..channels).map(|c| x[c * samples + s]).collect();
                     col.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
-                    let m = if channels % 2 == 1 { col[channels / 2] } else { (col[channels / 2 - 1] + col[channels / 2]) * half };
+                    let m = if channels % 2 == 1 {
+                        col[channels / 2]
+                    } else {
+                        (col[channels / 2 - 1] + col[channels / 2]) * half
+                    };
                     x[c * samples + s] - m
                 })
                 .collect();
@@ -306,7 +386,12 @@ mod tests {
             };
             let direct = run(CarKernel::Direct);
             for width in [2usize, 4, 16] {
-                assert_eq!(run(CarKernel::Vectorized { width }), direct, "{} {channels} ch {samples} samples width {width}", client.name());
+                assert_eq!(
+                    run(CarKernel::Vectorized { width }),
+                    direct,
+                    "{} {channels} ch {samples} samples width {width}",
+                    client.name()
+                );
             }
         }
     }

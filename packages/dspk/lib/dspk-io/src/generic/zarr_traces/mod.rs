@@ -13,7 +13,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit};
+use dspk_core::{
+    DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit,
+};
 use serde_json::Value;
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 use serde_json::json;
@@ -25,13 +27,15 @@ use zarrs::storage::ReadableStorageTraits;
 use crate::container::binary::codec::{native_to_le, scale_frames, select_stored};
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 use crate::container::zarr::open_store;
-#[cfg(all(feature = "zarr", not(target_family = "wasm")))]
-use zarrs::storage::ReadableWritableListableStorage;
 use zarrs::group::Group;
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 use zarrs::group::GroupBuilder;
+#[cfg(all(feature = "zarr", not(target_family = "wasm")))]
+use zarrs::storage::ReadableWritableListableStorage;
 
-pub use super::zarr_options::{ZarrCompression, ZarrOptions, DEFAULT_CHUNK_SAMPLES, DEFAULT_PARALLEL_WRITES, DEFAULT_ZARR_COMPRESSION};
+pub use super::zarr_options::{
+    DEFAULT_CHUNK_SAMPLES, DEFAULT_PARALLEL_WRITES, DEFAULT_ZARR_COMPRESSION, ZarrCompression, ZarrOptions,
+};
 
 mod byte_store;
 pub use byte_store::ByteSourceStore;
@@ -92,10 +96,15 @@ impl ZarrRecording {
             .unwrap_or(Value::Null);
         let format = match meta["data_type"].as_str() {
             None => SampleFormat::F32,
-            Some(name) => SampleFormat::parse(name).ok_or_else(|| DspError::UnsupportedFormat(format!("zarr data type {name}")))?,
+            Some(name) => SampleFormat::parse(name)
+                .ok_or_else(|| DspError::UnsupportedFormat(format!("zarr data type {name}")))?,
         };
         let first_dim = meta["dimension_names"][0].as_str().unwrap_or("channels");
-        let order = if matches!(first_dim, "samples" | "time" | "frames") { MemoryOrder::TimeMajor } else { MemoryOrder::ChannelMajor };
+        let order = if matches!(first_dim, "samples" | "time" | "frames") {
+            MemoryOrder::TimeMajor
+        } else {
+            MemoryOrder::ChannelMajor
+        };
 
         let shape = array.shape();
         if shape.len() != 2 {
@@ -115,13 +124,16 @@ impl ZarrRecording {
         // `gain` + `unit` attributes; a legacy `gain_uv` declares µV; neither: values as stored
         let array_attrs = array.attributes();
         let unit_attr = array_attrs.get("unit").and_then(|u| serde_json::from_value::<SignalUnit>(u.clone()).ok());
-        let (gain, unit) = match (array_attrs.get("gain").and_then(Value::as_f64), array_attrs.get("gain_uv").and_then(Value::as_f64)) {
-            (Some(g), _) => (g as f32, unit_attr.unwrap_or_default()),
-            (None, Some(g)) => (g as f32, SignalUnit::Microvolt),
-            (None, None) => (1.0, unit_attr.unwrap_or_default()),
-        };
+        let (gain, unit) =
+            match (array_attrs.get("gain").and_then(Value::as_f64), array_attrs.get("gain_uv").and_then(Value::as_f64))
+            {
+                (Some(g), _) => (g as f32, unit_attr.unwrap_or_default()),
+                (None, Some(g)) => (g as f32, SignalUnit::Microvolt),
+                (None, None) => (1.0, unit_attr.unwrap_or_default()),
+            };
 
-        let mut info = RecordingInfo::new(name, channels, samples, SampleRate::new(rate)?, format, order).with_gain(gain, unit);
+        let mut info =
+            RecordingInfo::new(name, channels, samples, SampleRate::new(rate)?, format, order).with_gain(gain, unit);
         if let Some(names) = attrs.get(CHANNEL_NAMES_ATTR).and_then(Value::as_array).filter(|n| n.len() == channels) {
             for (ch, n) in info.channels.iter_mut().zip(names) {
                 if let Some(n) = n.as_str() {
@@ -161,7 +173,12 @@ impl ZarrRecording {
         let read = |e: zarrs::array::ArrayError| err("read")(e.to_string());
         macro_rules! get {
             ($t:ty) => {
-                self.array.retrieve_array_subset::<Vec<$t>>(&subset).map_err(read)?.into_iter().map(|v| v as f32).collect()
+                self.array
+                    .retrieve_array_subset::<Vec<$t>>(&subset)
+                    .map_err(read)?
+                    .into_iter()
+                    .map(|v| v as f32)
+                    .collect()
             };
         }
         let values: Vec<f32> = match self.info.format {
@@ -173,7 +190,13 @@ impl ZarrRecording {
             // Zarr has no 24-bit type: an array never says so
             SampleFormat::I24 => return Err(DspError::UnsupportedFormat("24-bit samples in a Zarr array".into())),
             SampleFormat::I32 => get!(i32),
-            SampleFormat::F16 => self.array.retrieve_array_subset::<Vec<half::f16>>(&subset).map_err(read)?.into_iter().map(f32::from).collect(),
+            SampleFormat::F16 => self
+                .array
+                .retrieve_array_subset::<Vec<half::f16>>(&subset)
+                .map_err(read)?
+                .into_iter()
+                .map(f32::from)
+                .collect(),
             SampleFormat::F64 => get!(f64),
         };
         Ok(values)
@@ -217,7 +240,8 @@ impl RecordingSource for ZarrRecording {
         let lo = *channels.iter().min().unwrap();
         let hi = *channels.iter().max().unwrap() + 1;
         let time_major = self.info.order == MemoryOrder::TimeMajor;
-        let subset = if time_major { [samples.clone(), lo as u64..hi as u64] } else { [lo as u64..hi as u64, samples.clone()] };
+        let subset =
+            if time_major { [samples.clone(), lo as u64..hi as u64] } else { [lo as u64..hi as u64, samples.clone()] };
         let bytes = self.info.format.bytes();
         let mut block = self
             .array
@@ -255,11 +279,15 @@ impl RecordingSource for ZarrRecording {
 /// Root attribute holding the channels' names (a list, one per channel).
 pub const CHANNEL_NAMES_ATTR: &str = "channel_names";
 
-
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 /// Streams `source` into a new Zarr v3 store (`float32`, in the source's unit: the first
 /// channel's), laid out as `options` says.
-pub fn write_zarr(source: &dyn RecordingSource, path: &Path, options: &ZarrOptions, mut progress: impl FnMut(u64, u64)) -> DspResult<()> {
+pub fn write_zarr(
+    source: &dyn RecordingSource,
+    path: &Path,
+    options: &ZarrOptions,
+    mut progress: impl FnMut(u64, u64),
+) -> DspResult<()> {
     let info = source.info();
     let (nch, total) = (info.channels.len(), info.samples);
     let unit = info.channels.first().map(|c| c.unit.clone()).unwrap_or_default();
@@ -309,7 +337,14 @@ pub struct ZarrWriter {
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 impl ZarrWriter {
     /// Creates the store at `path` for `channels × samples` values at `sample_rate_hz` in `unit`.
-    pub fn create(path: &Path, channels: usize, samples: u64, sample_rate_hz: f64, unit: &SignalUnit, options: &ZarrOptions) -> DspResult<Self> {
+    pub fn create(
+        path: &Path,
+        channels: usize,
+        samples: u64,
+        sample_rate_hz: f64,
+        unit: &SignalUnit,
+        options: &ZarrOptions,
+    ) -> DspResult<Self> {
         std::fs::create_dir_all(path)?;
         let store = open_store(path)?;
 
@@ -322,14 +357,32 @@ impl ZarrWriter {
         root.store_metadata().map_err(|e| err("root metadata")(e.to_string()))?;
 
         let chunk = (options.chunk_samples.max(1) as u64).min(samples.max(1));
-        let mut builder = ArrayBuilder::new(vec![channels as u64, samples], vec![channels as u64, chunk], data_type::float32(), 0.0f32);
+        let mut builder = ArrayBuilder::new(
+            vec![channels as u64, samples],
+            vec![channels as u64, chunk],
+            data_type::float32(),
+            0.0f32,
+        );
         builder.dimension_names(["channels", "samples"].into());
         builder.bytes_to_bytes_codecs(compression_codecs(options.compression)?);
         let mut array = builder.build(store.clone(), ARRAY_PATH).map_err(|e| err("array")(e.to_string()))?;
-        array.attributes_mut().insert("unit".into(), serde_json::to_value(unit).map_err(|e| err("unit")(e.to_string()))?);
+        array
+            .attributes_mut()
+            .insert("unit".into(), serde_json::to_value(unit).map_err(|e| err("unit")(e.to_string()))?);
         array.store_metadata().map_err(|e| err("array metadata")(e.to_string()))?;
 
-        Ok(Self { store, array, channels, total: samples, chunk, stored: 0, parallel: options.parallel, pending: Vec::new(), filled: 0, ready: Vec::new() })
+        Ok(Self {
+            store,
+            array,
+            channels,
+            total: samples,
+            chunk,
+            stored: 0,
+            parallel: options.parallel,
+            pending: Vec::new(),
+            filled: 0,
+            ready: Vec::new(),
+        })
     }
 
     /// Records the channels' names (the `channel_names` attribute of the root group; read back
@@ -366,7 +419,10 @@ impl ZarrWriter {
     /// [`DspError::Io`] when a chunk cannot be stored.
     pub fn push(&mut self, rows: &[f32], row_len: usize, cols: Range<usize>) -> DspResult<()> {
         if rows.len() != self.channels * row_len || cols.end > row_len {
-            return Err(DspError::ShapeMismatch { expected: vec![self.channels, row_len], actual: vec![rows.len(), cols.end] });
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.channels, row_len],
+                actual: vec![rows.len(), cols.end],
+            });
         }
         let mut col = cols.start;
         while col < cols.end {
@@ -403,7 +459,9 @@ impl ZarrWriter {
         let (array, channels, total) = (&self.array, self.channels as u64, self.total);
         let store = |(start, values): &(u64, Vec<f32>)| {
             let end = (start + values.len() as u64 / channels).min(total);
-            array.store_array_subset(&[0..channels, *start..end], values.as_slice()).map_err(|e| err("write")(e.to_string()))
+            array
+                .store_array_subset(&[0..channels, *start..end], values.as_slice())
+                .map_err(|e| err("write")(e.to_string()))
         };
         if self.parallel {
             self.ready.par_iter().try_for_each(store)?;
@@ -432,15 +490,19 @@ impl ZarrWriter {
 
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 /// The bytes-to-bytes codecs of `compression`.
-pub(crate) fn compression_codecs(compression: ZarrCompression) -> DspResult<Vec<std::sync::Arc<dyn zarrs::array::BytesToBytesCodecTraits>>> {
+pub(crate) fn compression_codecs(
+    compression: ZarrCompression,
+) -> DspResult<Vec<std::sync::Arc<dyn zarrs::array::BytesToBytesCodecTraits>>> {
     use zarrs::array::codec::{BloscCodec, BloscCompressionLevel, BloscCompressor, BloscShuffleMode, ZstdCodec};
     Ok(match compression {
         ZarrCompression::None => Vec::new(),
         ZarrCompression::Zstd { level } => vec![std::sync::Arc::new(ZstdCodec::new(level, false))],
         ZarrCompression::BloscLz4 { level } => {
-            let level = BloscCompressionLevel::try_from(level).map_err(|_| DspError::InvalidConfig(format!("blosc level {level} is not in 0..=9")))?;
-            let codec = BloscCodec::new(BloscCompressor::LZ4, level, None, BloscShuffleMode::Shuffle, Some(size_of::<f32>()))
-                .map_err(|e| err("blosc codec")(e.to_string()))?;
+            let level = BloscCompressionLevel::try_from(level)
+                .map_err(|_| DspError::InvalidConfig(format!("blosc level {level} is not in 0..=9")))?;
+            let codec =
+                BloscCodec::new(BloscCompressor::LZ4, level, None, BloscShuffleMode::Shuffle, Some(size_of::<f32>()))
+                    .map_err(|e| err("blosc codec")(e.to_string()))?;
             vec![std::sync::Arc::new(codec)]
         }
     })
@@ -486,7 +548,8 @@ mod tests {
         for len in [7u64, 493, 1, 499, 234] {
             // Block of `len + 4` columns with 2 halo columns each side; only the middle is pushed
             let row_len = len as usize + 4;
-            let rows: Vec<f32> = (0..nch).flat_map(|c| (0..row_len).map(move |t| value(c, (s0 + t as u64).wrapping_sub(2)))).collect();
+            let rows: Vec<f32> =
+                (0..nch).flat_map(|c| (0..row_len).map(move |t| value(c, (s0 + t as u64).wrapping_sub(2)))).collect();
             writer.push(&rows, row_len, 2..2 + len as usize).unwrap();
             s0 += len;
         }
@@ -500,7 +563,15 @@ mod tests {
         let expected: Vec<f32> = (0..nch).flat_map(|c| (0..total).map(move |s| value(c, s))).collect();
         assert_eq!(out, expected);
 
-        let short = ZarrWriter::create(&path.with_extension("short.zarr"), nch, total, 30_000.0, &SignalUnit::Microvolt, &options).unwrap();
+        let short = ZarrWriter::create(
+            &path.with_extension("short.zarr"),
+            nch,
+            total,
+            30_000.0,
+            &SignalUnit::Microvolt,
+            &options,
+        )
+        .unwrap();
         assert!(short.finish().is_err(), "nothing written");
         let _ = std::fs::remove_dir_all(&path);
         let _ = std::fs::remove_dir_all(path.with_extension("short.zarr"));

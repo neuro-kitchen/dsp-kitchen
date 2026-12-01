@@ -115,10 +115,16 @@ pub fn run(args: &HubArgs) -> anyhow::Result<()> {
         Action::Verify { id, check_links } => {
             let reports = match id {
                 Some(id) => vec![hub.verify(&entry(&catalog, id)?.artifact(), *check_links)?],
-                None => catalog.entries().iter().map(|e| hub.verify(&e.artifact(), *check_links)).collect::<anyhow::Result<Vec<_>>>()?,
+                None => catalog
+                    .entries()
+                    .iter()
+                    .map(|e| hub.verify(&e.artifact(), *check_links))
+                    .collect::<anyhow::Result<Vec<_>>>()?,
             };
             for r in &reports {
-                let link = r.remote_check.as_ref().map_or(String::new(), |c| format!(", link {}", if c.reachable { "reachable" } else { c.detail.as_str() }));
+                let link = r.remote_check.as_ref().map_or(String::new(), |c| {
+                    format!(", link {}", if c.reachable { "reachable" } else { c.detail.as_str() })
+                });
                 println!("{:<28} {}{link}", r.id, r.status);
             }
         }

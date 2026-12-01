@@ -6,8 +6,8 @@
 //! overview_fold_fixture`, then run the JS test.
 
 use dspk_view::envelope::fold::finish;
-use dspk_view::envelope::{fold_row, Columns, EMPTY};
-use serde_json::{json, Value};
+use dspk_view::envelope::{Columns, EMPTY, fold_row};
+use serde_json::{Value, json};
 
 const CHANNELS: usize = 3;
 const SAMPLES: u64 = 1000;
@@ -34,7 +34,11 @@ fn fixture() -> Value {
         for j in 0..CHANNELS.div_ceil(CHUNK_CHANNELS) {
             let (t0, c0) = (i * CHUNK_SAMPLES, j * CHUNK_CHANNELS);
             let values: Option<Vec<i16>> = ((i, j) != MISSING).then(|| {
-                (0..CHUNK_SAMPLES).flat_map(|dt| (0..CHUNK_CHANNELS).map(move |dc| if c0 + dc < CHANNELS { stored(t0 + dt, c0 + dc) } else { 0 })).collect()
+                (0..CHUNK_SAMPLES)
+                    .flat_map(|dt| {
+                        (0..CHUNK_CHANNELS).map(move |dc| if c0 + dc < CHANNELS { stored(t0 + dt, c0 + dc) } else { 0 })
+                    })
+                    .collect()
             });
             chunks.push(json!({"t0": t0, "c0": c0, "values": values}));
         }
@@ -73,7 +77,12 @@ fn the_page_fold_fixture_is_this_crates_fold() {
     if std::env::var_os("DSPK_UPDATE_FIXTURES").is_some() {
         std::fs::write(&path, serde_json::to_string(&made).unwrap() + "\n").unwrap();
     }
-    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("the fixture (DSPK_UPDATE_FIXTURES=1 writes it)")).unwrap();
+    let kept: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("the fixture (DSPK_UPDATE_FIXTURES=1 writes it)"))
+            .unwrap();
     assert_eq!(kept, made, "the fold changed: write the fixture again and run the JS test");
-    assert!(made["expected"].as_array().unwrap().iter().all(|v| v.as_f64().is_some_and(f64::is_finite)), "every bucket holds samples");
+    assert!(
+        made["expected"].as_array().unwrap().iter().all(|v| v.as_f64().is_some_and(f64::is_finite)),
+        "every bucket holds samples"
+    );
 }

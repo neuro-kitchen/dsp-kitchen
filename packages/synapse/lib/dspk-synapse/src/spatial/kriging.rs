@@ -5,11 +5,11 @@
 
 use std::collections::HashMap;
 
-use dspk_ops::linalg::cholesky_solve;
-use dspk_core::{DspError, DspResult};
-use crate::io::probe::SensorLayout;
-use crate::extraction::SnippetBatch;
 use super::drift::DriftEstimate;
+use crate::extraction::SnippetBatch;
+use crate::io::probe::SensorLayout;
+use dspk_core::{DspError, DspResult};
+use dspk_ops::linalg::cholesky_solve;
 
 /// Computes the $[M \times K]$ spatial Kriging weight matrix mapping observed channels
 /// at `source_xy` to drift-shifted target positions `target_xy`. Fails when the regularized kernel
@@ -58,7 +58,9 @@ pub fn compute_kriging_weight_matrix(
 
     // Solve K_ss * W^T = K_st -> W^T is [k, m], transpose to W of shape [m, k]
     let wt = cholesky_solve(&k_ss, &k_st, k, m).ok_or_else(|| {
-        DspError::InvalidConfig(format!("kriging kernel of {k} sites is not positive definite (non-finite site positions?)"))
+        DspError::InvalidConfig(format!(
+            "kriging kernel of {k} sites is not positive definite (non-finite site positions?)"
+        ))
     })?;
     let mut w = vec![0.0f32; m * k];
     for r in 0..m {
@@ -164,7 +166,12 @@ pub fn correct_snippet_batch_drift_kriging(
 }
 
 /// Quantized drift runs of a chunk: maximal sample ranges with one drift step.
-fn drift_runs(samples: usize, start_sample: u64, drift: &DriftEstimate, sample_rate_hz: f64) -> Vec<(std::ops::Range<usize>, i64)> {
+fn drift_runs(
+    samples: usize,
+    start_sample: u64,
+    drift: &DriftEstimate,
+    sample_rate_hz: f64,
+) -> Vec<(std::ops::Range<usize>, i64)> {
     let key_at = |s: usize| quantize(drift.interpolate_drift_at((start_sample + s as u64) as f64 / sample_rate_hz));
     let mut runs = Vec::new();
     let mut s0 = 0usize;
@@ -209,7 +216,9 @@ impl TraceKriging {
 
     fn check_channels(&self, channels: usize) -> DspResult<()> {
         match self.sites.iter().find(|(c, _)| *c >= channels) {
-            Some((c, _)) => Err(DspError::InvalidConfig(format!("site channel {c} is outside the {channels}-channel chunk"))),
+            Some((c, _)) => {
+                Err(DspError::InvalidConfig(format!("site channel {c} is outside the {channels}-channel chunk")))
+            }
             None => Ok(()),
         }
     }
@@ -225,7 +234,9 @@ impl TraceKriging {
                     let near: Vec<&(usize, [f32; 2])> = self
                         .sites
                         .iter()
-                        .filter(|(_, p)| ((p[0] - target[0]).powi(2) + (p[1] - target[1]).powi(2)).sqrt() <= self.radius_um)
+                        .filter(|(_, p)| {
+                            ((p[0] - target[0]).powi(2) + (p[1] - target[1]).powi(2)).sqrt() <= self.radius_um
+                        })
                         .collect();
                     let src: Vec<[f32; 2]> = near.iter().map(|(_, p)| *p).collect();
                     let w = compute_kriging_weight_matrix(&src, &[target], self.sigma_um, KRIGING_REGULARIZATION)?;
@@ -291,10 +302,10 @@ impl TraceKriging {
         drift: &DriftEstimate,
         sample_rate_hz: f64,
     ) -> DspResult<()> {
-        use cubecl::prelude::*;
-        use dspk_ops::core::{buffer, cast_f32};
-        use dspk_core::compute::LaunchGeometry;
         use super::kernels::kriging_runs_kernel;
+        use cubecl::prelude::*;
+        use dspk_core::compute::LaunchGeometry;
+        use dspk_ops::core::{buffer, cast_f32};
 
         self.check_channels(channels)?;
         if channels == 0 || samples == 0 {
@@ -394,7 +405,10 @@ mod tests {
 
     fn linear_probe(n: usize, pitch: f32) -> SensorLayout {
         use crate::io::probe::{Position3D, SensorSite};
-        SensorLayout::new("line", (0..n).map(|c| SensorSite::new(c, Position3D::new(0.0, c as f32 * pitch, 0.0), 0)).collect())
+        SensorLayout::new(
+            "line",
+            (0..n).map(|c| SensorSite::new(c, Position3D::new(0.0, c as f32 * pitch, 0.0), 0)).collect(),
+        )
     }
 
     fn constant_drift(d: f32) -> DriftEstimate {
@@ -419,15 +433,20 @@ mod tests {
         let (n, pitch, samples) = (32usize, 20.0f32, 4usize);
         let layout = linear_probe(n, pitch);
         let shift = 15.0;
-        let data: Vec<f32> = (0..n).flat_map(|c| std::iter::repeat_n(field(c as f32 * pitch, shift), samples)).collect();
+        let data: Vec<f32> =
+            (0..n).flat_map(|c| std::iter::repeat_n(field(c as f32 * pitch, shift), samples)).collect();
 
         // Zero drift is (nearly) the identity.
-        let same = correct_traces_drift_kriging(&data, n, samples, 0, &layout, &constant_drift(0.0), 30_000.0, 20.0, 60.0).unwrap();
+        let same =
+            correct_traces_drift_kriging(&data, n, samples, 0, &layout, &constant_drift(0.0), 30_000.0, 20.0, 60.0)
+                .unwrap();
         let err = same.iter().zip(&data).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
         assert!(err < 2.0, "identity error {err} µV");
 
         // Sampling the moved field at site + drift undoes the shift away from the probe ends.
-        let fixed = correct_traces_drift_kriging(&data, n, samples, 0, &layout, &constant_drift(shift), 30_000.0, 20.0, 60.0).unwrap();
+        let fixed =
+            correct_traces_drift_kriging(&data, n, samples, 0, &layout, &constant_drift(shift), 30_000.0, 20.0, 60.0)
+                .unwrap();
         for c in 4..n - 4 {
             let want = field(c as f32 * pitch, 0.0);
             let got = fixed[c * samples];
@@ -445,15 +464,17 @@ mod tests {
     #[test]
     fn device_trace_correction_matches_host() {
         use cubecl::prelude::*;
-        use dspk_ops::core::buffer;
         use dspk_core::compute::{ComputeTarget, ComputeTask};
+        use dspk_ops::core::buffer;
 
         let (n, pitch, samples, fs) = (16usize, 20.0f32, 300usize, 1_000.0f64);
         let mut layout = linear_probe(n, pitch);
         layout.contacts[3].enabled = false; // a channel without a site keeps its samples
         // Drift ramps 0 → 0.5 µm across the chunk: several 0.1 µm runs
-        let drift = DriftEstimate { time_bin_centers_sec: vec![0.0, 0.3], drift_um: vec![0.0, 0.5], ..constant_drift(0.0) };
-        let data: Vec<f32> = (0..n * samples).map(|i| field((i / samples) as f32 * pitch, (i % samples) as f32 * 0.05)).collect();
+        let drift =
+            DriftEstimate { time_bin_centers_sec: vec![0.0, 0.3], drift_um: vec![0.0, 0.5], ..constant_drift(0.0) };
+        let data: Vec<f32> =
+            (0..n * samples).map(|i| field((i / samples) as f32 * pitch, (i % samples) as f32 * 0.05)).collect();
         let host = TraceKriging::new(&layout, 20.0, 60.0).correct(&data, n, samples, 0, &drift, fs).unwrap();
 
         struct Task<'a>(&'a [f32], &'a SensorLayout, &'a DriftEstimate, usize, usize, f64);

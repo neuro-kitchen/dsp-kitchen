@@ -4,13 +4,13 @@
 
 use std::path::Path;
 
+use crate::io::sorting_zarr::{SORTING_ZARR_FORMAT, SortingZarr, SortingZarrManifest, SortingZarrUnit};
+use crate::io::templates::TemplateAxisOrder;
 use dspk_core::DspResult;
 use dspk_io::container::npy::NpyArray;
-use crate::io::sorting_zarr::{SortingZarr, SortingZarrManifest, SortingZarrUnit, SORTING_ZARR_FORMAT};
-use crate::io::templates::TemplateAxisOrder;
 use serde_json::Value;
 
-use crate::core::{pack_templates, unpack_template, SortedUnit, SortingOutput, UnitQualityLabel};
+use crate::core::{SortedUnit, SortingOutput, UnitQualityLabel, pack_templates, unpack_template};
 
 /// A label as the store writes it (its serde name, e.g. `SingleUnit`).
 fn label_text(label: UnitQualityLabel) -> String {
@@ -66,14 +66,27 @@ pub fn from_sorting_output(so: &SortingOutput) -> SortingZarr {
         Some((shape, mean, sd, se)) => (Some(NpyArray { data: mean, shape: shape.to_vec() }), Some(sd), Some(se)),
         None => (None, None, None),
     };
-    SortingZarr { manifest, spike_times, spike_clusters, amplitudes, locations, templates_mean, templates_std, templates_se }
+    SortingZarr {
+        manifest,
+        spike_times,
+        spike_clusters,
+        amplitudes,
+        locations,
+        templates_mean,
+        templates_std,
+        templates_se,
+    }
 }
 
 /// A store as a [`SortingOutput`] (stored metrics and labels kept as written).
 pub fn to_sorting_output(store: &SortingZarr) -> SortingOutput {
     let m = &store.manifest;
-    let mut groups =
-        SortingOutput::group_spikes_by_cluster(&store.spike_times, &store.spike_clusters, &store.amplitudes, &store.locations);
+    let mut groups = SortingOutput::group_spikes_by_cluster(
+        &store.spike_times,
+        &store.spike_clusters,
+        &store.amplitudes,
+        &store.locations,
+    );
     let units = m
         .units
         .iter()

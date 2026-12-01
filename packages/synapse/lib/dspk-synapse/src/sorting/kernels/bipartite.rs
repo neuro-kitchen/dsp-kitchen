@@ -244,7 +244,15 @@ pub fn relabel_kernel(labels: &mut [u32], map: &[u32], n: u32, c: u32) {
 /// Edge counts between clusters: every edge `(t, r)` adds 1 to `edges[left[t] · c + right[r]]`
 /// (`[c, c]`, zeroed). One unit per edge.
 #[cube(launch)]
-pub fn cluster_edges_kernel(nb: &[u32], left: &[u32], right: &[u32], edges: &mut [Atomic<u32>], n_edges: u32, k: u32, c: u32) {
+pub fn cluster_edges_kernel(
+    nb: &[u32],
+    left: &[u32],
+    right: &[u32],
+    edges: &mut [Atomic<u32>],
+    n_edges: u32,
+    k: u32,
+    c: u32,
+) {
     let e = element_position() as u32;
     if e < n_edges {
         let a = left[(e / k) as usize];
@@ -387,7 +395,15 @@ pub fn draw_candidates_kernel<F: Float>(
 /// The trial with the lowest potential (the first on ties) becomes seed `s`: `seeds[s]` and
 /// `chosen[0]` receive its point. One unit.
 #[cube(launch)]
-pub fn pick_seed_kernel<F: Float>(partial: &[F], cand: &[u32], seeds: &mut [u32], chosen: &mut [u32], trials: u32, blocks: u32, s: u32) {
+pub fn pick_seed_kernel<F: Float>(
+    partial: &[F],
+    cand: &[u32],
+    seeds: &mut [u32],
+    chosen: &mut [u32],
+    trials: u32,
+    blocks: u32,
+    s: u32,
+) {
     if element_position() == 0 {
         let mut best = F::max_value();
         let mut best_t = 0u32;

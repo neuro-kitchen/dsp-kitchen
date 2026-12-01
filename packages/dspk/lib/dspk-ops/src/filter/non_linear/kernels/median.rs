@@ -103,7 +103,11 @@ fn med3_vector<F: Float, N: Size>(a: Vector<F, N>, b: Vector<F, N>, c: Vector<F,
 fn med9_vector<F: Float, N: Size>(w: &Array<Vector<F, N>>) -> Vector<F, N> {
     let max_min = w[0].min(w[1].min(w[2])).max(w[3].min(w[4].min(w[5])).max(w[6].min(w[7].min(w[8]))));
     let min_max = w[0].max(w[1].max(w[2])).min(w[3].max(w[4].max(w[5])).min(w[6].max(w[7].max(w[8]))));
-    let mid_mid = med3_vector::<F, N>(med3_vector::<F, N>(w[0], w[1], w[2]), med3_vector::<F, N>(w[3], w[4], w[5]), med3_vector::<F, N>(w[6], w[7], w[8]));
+    let mid_mid = med3_vector::<F, N>(
+        med3_vector::<F, N>(w[0], w[1], w[2]),
+        med3_vector::<F, N>(w[3], w[4], w[5]),
+        med3_vector::<F, N>(w[6], w[7], w[8]),
+    );
     med3_vector::<F, N>(max_min, mid_mid, min_max)
 }
 
@@ -138,7 +142,14 @@ fn median_by_rank_vector<F: Float, N: Size>(window: &Array<Vector<F, N>>, #[comp
 /// the same comparisons as the scalar kernel, so each lane is bit-identical to it. Lanes past the
 /// row's end read its edge extension.
 #[cube]
-fn median_vector_at<F: Float, N: Size>(input: &[F], base: usize, i: u32, num_samples: u32, #[comptime] width: u32, #[comptime] edge: u32) -> Vector<F, N> {
+fn median_vector_at<F: Float, N: Size>(
+    input: &[F],
+    base: usize,
+    i: u32,
+    num_samples: u32,
+    #[comptime] width: u32,
+    #[comptime] edge: u32,
+) -> Vector<F, N> {
     let mut window = Array::<Vector<F, N>>::new(comptime!(width as usize));
     let n = window[0usize].vector_size();
     let span = comptime!(width as usize + n - 1);
@@ -166,7 +177,11 @@ fn median_vector_at<F: Float, N: Size>(input: &[F], base: usize, i: u32, num_sam
         }
         window[k as usize] = w;
     }
-    let median = if comptime!(width == 9) { med9_vector::<F, N>(&window) } else { median_by_rank_vector::<F, N>(&window, width) };
+    let median = if comptime!(width == 9) {
+        med9_vector::<F, N>(&window)
+    } else {
+        median_by_rank_vector::<F, N>(&window, width)
+    };
     median
 }
 

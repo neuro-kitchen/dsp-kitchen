@@ -1,7 +1,7 @@
 use cubecl::prelude::*;
 
-use crate::core::{buffer, cast, to_f64, DspFloat};
-use crate::linalg::{covariance_of_host, symmetric_eigen, symmetric_eigen_batched, EigenOptions, SymmetricEigen};
+use crate::core::{DspFloat, buffer, cast, to_f64};
+use crate::linalg::{EigenOptions, SymmetricEigen, covariance_of_host, symmetric_eigen, symmetric_eigen_batched};
 
 /// Floor of the whitening regularization `ε` added to every eigenvalue.
 pub const MIN_WHITENING_EPSILON: f32 = 1e-12;
@@ -127,7 +127,13 @@ impl SpatialWhitening {
     /// the local ZCA matrix of that neighbourhood's covariance (`cov`, `[channels, channels]`
     /// row-major). The neighbourhoods differ in size, so each is decomposed on the host
     /// ([`crate::linalg::symmetric_eigen_cpu`], `f64`).
-    pub fn local_radius_from_covariance(cov: &[f64], channels: usize, positions: &[[f32; 2]], radius_um: f32, epsilon: f32) -> Self {
+    pub fn local_radius_from_covariance(
+        cov: &[f64],
+        channels: usize,
+        positions: &[[f32; 2]],
+        radius_um: f32,
+        epsilon: f32,
+    ) -> Self {
         assert_eq!(positions.len(), channels, "Positions length must equal channels");
         assert_eq!(cov.len(), channels * channels, "covariance must be [channels, channels]");
         let eps = epsilon.max(MIN_WHITENING_EPSILON) as f64;
@@ -215,7 +221,9 @@ mod tests {
     fn local_radius_whitening() {
         let (n, s) = (5usize, 4000usize);
         let pos: Vec<[f32; 2]> = (0..n).map(|c| [0.0, 20.0 * c as f32]).collect();
-        let data: Vec<f32> = (0..n * s).map(|i| (((i * 7919) % 1013) as f32 / 101.3 - 5.0) + ((i % s) as f32 * 0.37).sin() * 3.0).collect();
+        let data: Vec<f32> = (0..n * s)
+            .map(|i| (((i * 7919) % 1013) as f32 / 101.3 - 5.0) + ((i % s) as f32 * 0.37).sin() * 3.0)
+            .collect();
         let cov = host_covariance(&data, n, s);
         let all = SpatialWhitening::local_radius_from_covariance(&cov, n, &pos, 1000.0, 1e-9);
         let eig = crate::linalg::symmetric_eigen_cpu(&cov, n);
@@ -235,11 +243,16 @@ mod tests {
 
     /// Host covariance (`/ samples`), the reference for the whitened output.
     fn host_covariance(data: &[f32], channels: usize, samples: usize) -> Vec<f64> {
-        let means: Vec<f64> = (0..channels).map(|c| data[c * samples..(c + 1) * samples].iter().map(|v| *v as f64).sum::<f64>() / samples as f64).collect();
+        let means: Vec<f64> = (0..channels)
+            .map(|c| data[c * samples..(c + 1) * samples].iter().map(|v| *v as f64).sum::<f64>() / samples as f64)
+            .collect();
         (0..channels * channels)
             .map(|e| {
                 let (i, j) = (e / channels, e % channels);
-                (0..samples).map(|t| (data[i * samples + t] as f64 - means[i]) * (data[j * samples + t] as f64 - means[j])).sum::<f64>() / samples as f64
+                (0..samples)
+                    .map(|t| (data[i * samples + t] as f64 - means[i]) * (data[j * samples + t] as f64 - means[j]))
+                    .sum::<f64>()
+                    / samples as f64
             })
             .collect()
     }
@@ -262,12 +275,7 @@ mod tests {
         }
 
         // Mix independent normal channels with a strongly correlated mixing matrix A
-        let a: [f32; 16] = [
-            2.5, 1.2, 0.4, 0.1,
-            1.2, 3.0, 0.8, 0.2,
-            0.4, 0.8, 1.8, 0.6,
-            0.1, 0.2, 0.6, 2.2,
-        ];
+        let a: [f32; 16] = [2.5, 1.2, 0.4, 0.1, 1.2, 3.0, 0.8, 0.2, 0.4, 0.8, 1.8, 0.6, 0.1, 0.2, 0.6, 2.2];
         let mut x = vec![0.0f32; channels * samples];
         for i in 0..channels {
             for k in 0..channels {

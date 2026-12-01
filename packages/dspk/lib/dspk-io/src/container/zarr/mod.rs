@@ -53,33 +53,22 @@ pub fn write_group(
     node_path: &str,
     attributes: Map<String, Value>,
 ) -> DspResult<()> {
-    let mut group = GroupBuilder::new()
-        .build(store.clone(), node_path)
-        .map_err(|e| zarr_err(dir, node_path, e))?;
+    let mut group = GroupBuilder::new().build(store.clone(), node_path).map_err(|e| zarr_err(dir, node_path, e))?;
     *group.attributes_mut() = attributes;
-    group
-        .store_metadata()
-        .map_err(|e| zarr_err(dir, node_path, e))
+    group.store_metadata().map_err(|e| zarr_err(dir, node_path, e))
 }
 
 /// Reads the `zarr.json` document of `node_path` (e.g. `""` or `"/units/spike_times"`).
 pub fn read_node_json(dir: &Path, node_path: &str) -> Option<Value> {
     let rel = node_path.trim_start_matches('/');
-    let json_path = if rel.is_empty() {
-        dir.join("zarr.json")
-    } else {
-        dir.join(rel).join("zarr.json")
-    };
+    let json_path = if rel.is_empty() { dir.join("zarr.json") } else { dir.join(rel).join("zarr.json") };
     let text = std::fs::read_to_string(json_path).ok()?;
     serde_json::from_str(&text).ok()
 }
 
 /// Reads the `attributes` object from `<node_path>/zarr.json`.
 pub fn read_node_attributes(dir: &Path, node_path: &str) -> Option<Map<String, Value>> {
-    read_node_json(dir, node_path)?
-        .get("attributes")?
-        .as_object()
-        .cloned()
+    read_node_json(dir, node_path)?.get("attributes")?.as_object().cloned()
 }
 
 /// Returns `true` if `node_path` exists in `dir` as either a Zarr v3 array (`<node>/zarr.json`)
@@ -121,16 +110,10 @@ fn build_and_store<T: zarrs::array::Element + Copy>(
     if !dims.is_empty() {
         builder.dimension_names(dims.iter().copied().map(Some).collect::<Vec<_>>().into());
     }
-    let array = builder
-        .build(store.clone(), node_path)
-        .map_err(|e| zarr_err(dir, node_path, e))?;
-    array
-        .store_metadata()
-        .map_err(|e| zarr_err(dir, node_path, e))?;
+    let array = builder.build(store.clone(), node_path).map_err(|e| zarr_err(dir, node_path, e))?;
+    array.store_metadata().map_err(|e| zarr_err(dir, node_path, e))?;
     if !data.is_empty() {
-        array
-            .store_array_subset(&array.subset_all(), data)
-            .map_err(|e| zarr_err(dir, node_path, e))?;
+        array.store_array_subset(&array.subset_all(), data).map_err(|e| zarr_err(dir, node_path, e))?;
     }
     Ok(())
 }
@@ -144,7 +127,18 @@ pub fn write_array_u64(
     dims: &[&str],
     attrs: Map<String, Value>,
 ) -> DspResult<()> {
-    build_and_store(store, dir, node_path, shape, data_type::uint64(), zarrs::array::FillValue::from(0u64), "uint64", dims, attrs, data)
+    build_and_store(
+        store,
+        dir,
+        node_path,
+        shape,
+        data_type::uint64(),
+        zarrs::array::FillValue::from(0u64),
+        "uint64",
+        dims,
+        attrs,
+        data,
+    )
 }
 
 pub fn write_array_i64(
@@ -156,7 +150,18 @@ pub fn write_array_i64(
     dims: &[&str],
     attrs: Map<String, Value>,
 ) -> DspResult<()> {
-    build_and_store(store, dir, node_path, shape, data_type::int64(), zarrs::array::FillValue::from(0i64), "int64", dims, attrs, data)
+    build_and_store(
+        store,
+        dir,
+        node_path,
+        shape,
+        data_type::int64(),
+        zarrs::array::FillValue::from(0i64),
+        "int64",
+        dims,
+        attrs,
+        data,
+    )
 }
 
 pub fn write_array_i32(
@@ -168,7 +173,18 @@ pub fn write_array_i32(
     dims: &[&str],
     attrs: Map<String, Value>,
 ) -> DspResult<()> {
-    build_and_store(store, dir, node_path, shape, data_type::int32(), zarrs::array::FillValue::from(0i32), "int32", dims, attrs, data)
+    build_and_store(
+        store,
+        dir,
+        node_path,
+        shape,
+        data_type::int32(),
+        zarrs::array::FillValue::from(0i32),
+        "int32",
+        dims,
+        attrs,
+        data,
+    )
 }
 
 pub fn write_array_f32(
@@ -180,13 +196,42 @@ pub fn write_array_f32(
     dims: &[&str],
     attrs: Map<String, Value>,
 ) -> DspResult<()> {
-    build_and_store(store, dir, node_path, shape, data_type::float32(), zarrs::array::FillValue::from(0.0f32), "float32", dims, attrs, data)
+    build_and_store(
+        store,
+        dir,
+        node_path,
+        shape,
+        data_type::float32(),
+        zarrs::array::FillValue::from(0.0f32),
+        "float32",
+        dims,
+        attrs,
+        data,
+    )
 }
 
 /// Writes strings (`data_type` `string`, variable-length UTF-8): NWB's text fields. `shape` `[]`
 /// is a scalar (one value).
-pub fn write_array_str(store: &ReadableWritableListableStorage, dir: &Path, node_path: &str, data: &[&str], shape: &[usize], attrs: Map<String, Value>) -> DspResult<()> {
-    build_and_store(store, dir, node_path, shape, data_type::string(), zarrs::array::FillValue::from(""), "str", &[], attrs, data)
+pub fn write_array_str(
+    store: &ReadableWritableListableStorage,
+    dir: &Path,
+    node_path: &str,
+    data: &[&str],
+    shape: &[usize],
+    attrs: Map<String, Value>,
+) -> DspResult<()> {
+    build_and_store(
+        store,
+        dir,
+        node_path,
+        shape,
+        data_type::string(),
+        zarrs::array::FillValue::from(""),
+        "str",
+        &[],
+        attrs,
+        data,
+    )
 }
 
 pub fn write_array_f64(
@@ -198,7 +243,18 @@ pub fn write_array_f64(
     dims: &[&str],
     attrs: Map<String, Value>,
 ) -> DspResult<()> {
-    build_and_store(store, dir, node_path, shape, data_type::float64(), zarrs::array::FillValue::from(0.0f64), "float64", dims, attrs, data)
+    build_and_store(
+        store,
+        dir,
+        node_path,
+        shape,
+        data_type::float64(),
+        zarrs::array::FillValue::from(0.0f64),
+        "float64",
+        dims,
+        attrs,
+        data,
+    )
 }
 
 /// Reads a Zarr v3 array at `node_path` (or legacy `<node_path>.npy`), converting elements to `T`.
@@ -215,10 +271,7 @@ pub fn read_array<T: NpyElement>(dir: &Path, node_path: &str) -> DspResult<NpyAr
         return read_npy::<T>(&npy_path);
     }
 
-    Err(DspError::UnsupportedFormat(format!(
-        "{}: missing Zarr array or .npy file for '{node_path}'",
-        dir.display()
-    )))
+    Err(DspError::UnsupportedFormat(format!("{}: missing Zarr array or .npy file for '{node_path}'", dir.display())))
 }
 
 /// The `zarr.json` document of `node_path` in `store`.
@@ -235,22 +288,18 @@ pub fn has_array_in(store: &Arc<dyn ReadableStorageTraits>, node_path: &str) -> 
 }
 
 /// The array at `node_path` of `store` (named `label` in errors), converted to `T`.
-pub fn read_array_in<T: NpyElement>(store: &Arc<dyn ReadableStorageTraits>, label: &Path, node_path: &str) -> DspResult<NpyArray<T>> {
+pub fn read_array_in<T: NpyElement>(
+    store: &Arc<dyn ReadableStorageTraits>,
+    label: &Path,
+    node_path: &str,
+) -> DspResult<NpyArray<T>> {
     let dir = label;
     {
-        let meta = read_node_json_in(store, node_path).ok_or_else(|| {
-            DspError::UnsupportedFormat(format!("{}:{node_path}: invalid zarr.json", dir.display()))
-        })?;
-        let dtype_str = meta
-            .get("data_type")
-            .and_then(Value::as_str)
-            .unwrap_or("float32");
+        let meta = read_node_json_in(store, node_path)
+            .ok_or_else(|| DspError::UnsupportedFormat(format!("{}:{node_path}: invalid zarr.json", dir.display())))?;
+        let dtype_str = meta.get("data_type").and_then(Value::as_str).unwrap_or("float32");
         let store = store.clone();
-        let z_path = if node_path.starts_with('/') {
-            node_path.to_string()
-        } else {
-            format!("/{node_path}")
-        };
+        let z_path = if node_path.starts_with('/') { node_path.to_string() } else { format!("/{node_path}") };
         let array = Array::open(store, &z_path).map_err(|e| zarr_err(dir, &z_path, e))?;
         let shape: Vec<usize> = array.shape().iter().map(|&d| d as usize).collect();
         let total: usize = shape.iter().product();
@@ -260,16 +309,57 @@ pub fn read_array_in<T: NpyElement>(store: &Arc<dyn ReadableStorageTraits>, labe
         let sub = array.subset_all();
         let rd = |e: zarrs::array::ArrayError| zarr_err(dir, &z_path, e);
         let data: Vec<T> = match dtype_str {
-            "uint8" | "bool" => array.retrieve_array_subset::<Vec<u8>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_u64(v as u64)).collect(),
-            "uint16" => array.retrieve_array_subset::<Vec<u16>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_u64(v as u64)).collect(),
-            "uint32" => array.retrieve_array_subset::<Vec<u32>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_u64(v as u64)).collect(),
-            "uint64" => array.retrieve_array_subset::<Vec<u64>>(&sub).map_err(rd)?.into_iter().map(T::from_u64).collect(),
-            "int8" => array.retrieve_array_subset::<Vec<i8>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_i64(v as i64)).collect(),
-            "int16" => array.retrieve_array_subset::<Vec<i16>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_i64(v as i64)).collect(),
-            "int32" => array.retrieve_array_subset::<Vec<i32>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_i64(v as i64)).collect(),
-            "int64" => array.retrieve_array_subset::<Vec<i64>>(&sub).map_err(rd)?.into_iter().map(T::from_i64).collect(),
-            "float32" => array.retrieve_array_subset::<Vec<f32>>(&sub).map_err(rd)?.into_iter().map(|v| T::from_f64(v as f64)).collect(),
-            "float64" => array.retrieve_array_subset::<Vec<f64>>(&sub).map_err(rd)?.into_iter().map(T::from_f64).collect(),
+            "uint8" | "bool" => array
+                .retrieve_array_subset::<Vec<u8>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_u64(v as u64))
+                .collect(),
+            "uint16" => array
+                .retrieve_array_subset::<Vec<u16>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_u64(v as u64))
+                .collect(),
+            "uint32" => array
+                .retrieve_array_subset::<Vec<u32>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_u64(v as u64))
+                .collect(),
+            "uint64" => {
+                array.retrieve_array_subset::<Vec<u64>>(&sub).map_err(rd)?.into_iter().map(T::from_u64).collect()
+            }
+            "int8" => array
+                .retrieve_array_subset::<Vec<i8>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_i64(v as i64))
+                .collect(),
+            "int16" => array
+                .retrieve_array_subset::<Vec<i16>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_i64(v as i64))
+                .collect(),
+            "int32" => array
+                .retrieve_array_subset::<Vec<i32>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_i64(v as i64))
+                .collect(),
+            "int64" => {
+                array.retrieve_array_subset::<Vec<i64>>(&sub).map_err(rd)?.into_iter().map(T::from_i64).collect()
+            }
+            "float32" => array
+                .retrieve_array_subset::<Vec<f32>>(&sub)
+                .map_err(rd)?
+                .into_iter()
+                .map(|v| T::from_f64(v as f64))
+                .collect(),
+            "float64" => {
+                array.retrieve_array_subset::<Vec<f64>>(&sub).map_err(rd)?.into_iter().map(T::from_f64).collect()
+            }
             other => {
                 return Err(DspError::UnsupportedFormat(format!(
                     "{}:{z_path}: unsupported Zarr data_type '{other}'",
@@ -282,7 +372,11 @@ pub fn read_array_in<T: NpyElement>(store: &Arc<dyn ReadableStorageTraits>, labe
 }
 
 /// The array at `node_path` of `store` when it has one and it reads as `T`.
-pub fn read_optional_array_in<T: NpyElement>(store: &Arc<dyn ReadableStorageTraits>, label: &Path, node_path: &str) -> Option<NpyArray<T>> {
+pub fn read_optional_array_in<T: NpyElement>(
+    store: &Arc<dyn ReadableStorageTraits>,
+    label: &Path,
+    node_path: &str,
+) -> Option<NpyArray<T>> {
     has_array_in(store, node_path).then(|| read_array_in::<T>(store, label, node_path).ok()).flatten()
 }
 

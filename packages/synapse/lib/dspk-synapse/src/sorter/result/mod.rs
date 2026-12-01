@@ -7,9 +7,9 @@
 //! refractory ([`crate::metrics::compute_acg_refractory`]), else *mua* (Phy's `cluster_KSLabel`); it
 //! carries EMUsort's composite score, whose SNR follows [`AmplitudeScale`].
 
-use crate::io::probe::SensorLayout;
 use crate::core::{SortedUnit, SortingOutput, WaveformTemplate};
-use crate::metrics::{compute_acg_refractory, compute_composite_score, CompositeScoreOptions, RefractoryOptions};
+use crate::io::probe::SensorLayout;
+use crate::metrics::{CompositeScoreOptions, RefractoryOptions, compute_acg_refractory, compute_composite_score};
 use crate::{QualityCriteria, UnitQualityLabel};
 
 /// What the spike amplitudes (and templates) are measured in, which sets each unit's SNR.
@@ -105,8 +105,15 @@ impl SorterResult {
                 unit.quality_label = if good { UnitQualityLabel::SingleUnit } else { UnitQualityLabel::MultiUnit };
                 // `from_spikes_with` has no noise level here, so its SNR is NaN: keep the one computed above.
                 unit.snr = snr as f32;
-                unit.composite_score =
-                    compute_composite_score(&unit.spike_samples, &unit.amplitudes_uv, snr, self.total_samples, self.sample_rate_hz, &self.composite).score;
+                unit.composite_score = compute_composite_score(
+                    &unit.spike_samples,
+                    &unit.amplitudes_uv,
+                    snr,
+                    self.total_samples,
+                    self.sample_rate_hz,
+                    &self.composite,
+                )
+                .score;
                 unit
             })
             .collect();
@@ -196,7 +203,9 @@ mod tests {
     #[test]
     fn the_amplitude_scale_sets_the_snr() {
         let whitened = result(AmplitudeScale::Whitened).to_sorting_output(None).units[0].composite_score;
-        let noisy = result(AmplitudeScale::Recording { noise_levels: vec![1.0, 1.0, 40.0] }).to_sorting_output(None).units[0].composite_score;
+        let noisy =
+            result(AmplitudeScale::Recording { noise_levels: vec![1.0, 1.0, 40.0] }).to_sorting_output(None).units[0]
+                .composite_score;
         assert!(noisy < whitened * 0.1, "SNR 1 (40 / 40) must cut the score: {noisy} vs {whitened}");
     }
 

@@ -13,13 +13,13 @@
 
 pub mod buffer;
 pub mod edge;
-pub mod kernels;
 mod float;
+pub mod kernels;
 pub mod layout;
 pub mod reduce;
 mod scratch;
 
 pub use edge::EdgeMode;
+pub use float::{DspFloat, cast, cast_all, cast_f32, to_f64};
 pub use kernels::{read_extended, read_extended_strided};
-pub use float::{cast, cast_all, cast_f32, to_f64, DspFloat};
 pub use scratch::Scratch;

@@ -23,18 +23,21 @@ pub use kitchen_compute::{bench, budget, pinning, tune};
 
 pub use crate::device::{ComputeError, ComputeTarget, RUNTIME_ENV, TEST_RUNTIMES_ENV};
 pub use kitchen_compute::configure_backend as configure_runtime;
+#[cfg(all(target_family = "wasm", feature = "wgpu"))]
+pub use kitchen_compute::open_browser_gpu;
 pub use kitchen_compute::{
     ComputeTask, browser_gpu_lost, exit_now, open_device, release_device_memory, shutdown_devices,
 };
 pub use kitchen_compute::{NEGATIVE_INFINITY_BITS, POSITIVE_INFINITY_BITS, negative_infinity, positive_infinity};
 pub use kitchen_compute::{PinnedChoices, pin_tuned_choices, tuned_choices_pinned};
-pub use launch::{LaunchGeometry, RowShare, channel_position, element_position, row_position, row_share, sample_position};
+pub use launch::{
+    LaunchGeometry, RowShare, channel_position, element_position, row_position, row_share, sample_position,
+};
 pub use limits::{MAX_DEVICE_ELEMENTS, device_elements};
 pub use pointwise::{
-    POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT, POINTWISE_SQUARE, apply_pointwise,
+    POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT, POINTWISE_SQUARE,
+    apply_pointwise,
 };
-#[cfg(all(target_family = "wasm", feature = "wgpu"))]
-pub use kitchen_compute::open_browser_gpu;
 
 /// Environment variable: `0` turns off the compiled-kernel cache (autotune decisions still persist).
 pub const KERNEL_CACHE_ENV: &str = "DSPK_KERNEL_CACHE";

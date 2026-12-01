@@ -129,9 +129,20 @@ pub fn run(a: &GenerateArgs) -> anyhow::Result<()> {
         _ => a.output.clone(),
     };
 
-    println!("Synthetic recording: {} channels × {} samples at {} Hz ({:.3} s)", a.channels, info.samples, a.sample_rate, info.duration_sec());
+    println!(
+        "Synthetic recording: {} channels × {} samples at {} Hz ({:.3} s)",
+        a.channels,
+        info.samples,
+        a.sample_rate,
+        info.duration_sec()
+    );
     println!("Noise {} µV RMS, line noise {} µV, {units} drifting units", a.noise, a.line_noise);
-    println!("Writing {} ({format:?}, {order:?}, {:.2} GB) to {}", if a.format == Container::Zarr { "Zarr" } else { "raw binary" }, bytes as f64 / BYTES_PER_GB, path.display());
+    println!(
+        "Writing {} ({format:?}, {order:?}, {:.2} GB) to {}",
+        if a.format == Container::Zarr { "Zarr" } else { "raw binary" },
+        bytes as f64 / BYTES_PER_GB,
+        path.display()
+    );
 
     let started = Instant::now();
     let mut last_step = u64::MAX;
@@ -139,13 +150,21 @@ pub fn run(a: &GenerateArgs) -> anyhow::Result<()> {
         let pct = done * PERCENT / total.max(1);
         if pct / PROGRESS_STEP_PERCENT != last_step || done == total {
             last_step = pct / PROGRESS_STEP_PERCENT;
-            let mb_s = bytes as f64 * done as f64 / total.max(1) as f64 / BYTES_PER_MB / started.elapsed().as_secs_f64().max(f64::EPSILON);
+            let mb_s = bytes as f64 * done as f64
+                / total.max(1) as f64
+                / BYTES_PER_MB
+                / started.elapsed().as_secs_f64().max(f64::EPSILON);
             println!("  {pct:3}%  ({mb_s:.0} MB/s)");
         }
     };
     let chunk = ((a.sample_rate * CHUNK_SEC) as usize).max(1);
     match a.format {
-        Container::Zarr => dspk_io::write_zarr(&source, &path, &dspk_io::ZarrOptions { chunk_samples: chunk, ..Default::default() }, progress)?,
+        Container::Zarr => dspk_io::write_zarr(
+            &source,
+            &path,
+            &dspk_io::ZarrOptions { chunk_samples: chunk, ..Default::default() },
+            progress,
+        )?,
         Container::Bin => {
             dspk_io::write_raw(&source, &path, format, order, step, chunk, progress)?;
         }
@@ -155,7 +174,13 @@ pub fn run(a: &GenerateArgs) -> anyhow::Result<()> {
     // Reopen through format detection
     let reopened = dspk_synapse::io::open(&path)?;
     let i = reopened.info();
-    println!("Reopened: {} channels × {} samples at {} Hz ({:?})", i.channel_count(), i.samples, i.sample_rate_hz(), i.format);
+    println!(
+        "Reopened: {} channels × {} samples at {} Hz ({:?})",
+        i.channel_count(),
+        i.samples,
+        i.sample_rate_hz(),
+        i.format
+    );
     Ok(())
 }
 

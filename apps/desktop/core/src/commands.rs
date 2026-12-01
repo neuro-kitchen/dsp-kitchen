@@ -15,14 +15,14 @@ use gpui_kit::{App, AppContext as _, Entity, SharedString, WeakEntity, Window};
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry, Shell};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::data::store::{file_label, Store};
+use crate::data::store::{Store, file_label};
 use crate::navigation::route::Workspace;
-use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::explore::ExploreView;
-use crate::screens::pipeline::catalog::catalog;
+use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::pipeline::PipelineView;
+use crate::screens::pipeline::catalog::catalog;
 use crate::ui::recording_picker::Pick;
 
 /// The synthetic recording of the start screen and the File menu: channels, sample rate, seconds.
@@ -84,7 +84,13 @@ pub fn prompt_open(store: &Entity<Store>, pick: Pick, cx: &mut App) {
 /// What "Open file…" / "Open project…" do here: the system's file dialog on a computer; on
 /// a page served by `dspk serve`, the server's recordings; on a page on its own, the files the
 /// user picks, read by the page's engine.
-fn open_command(store: &Entity<Store>, pick: Pick, browser: &Rc<dyn Fn(&mut Window, &mut App)>, window: &mut Window, cx: &mut App) {
+fn open_command(
+    store: &Entity<Store>,
+    pick: Pick,
+    browser: &Rc<dyn Fn(&mut Window, &mut App)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     if crate::platform::LOCAL_FILES {
         prompt_open(store, pick, cx);
     } else if crate::platform::remote::runs_alone() {
@@ -98,7 +104,13 @@ fn open_command(store: &Entity<Store>, pick: Pick, browser: &Rc<dyn Fn(&mut Wind
 /// `.meta`) or a project (its place: the browser's folder chooser, which also takes a `.zarr`),
 /// hands what was picked to the page's engine, then opens the one recording among it at once;
 /// only a project holding several asks which.
-pub fn pick_page_files(store: &Entity<Store>, project: bool, browser: Rc<dyn Fn(&mut Window, &mut App)>, window: &mut Window, cx: &mut App) {
+pub fn pick_page_files(
+    store: &Entity<Store>,
+    project: bool,
+    browser: Rc<dyn Fn(&mut Window, &mut App)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let store = store.clone();
     window
         .spawn(cx, async move |cx| {
@@ -110,7 +122,12 @@ pub fn pick_page_files(store: &Entity<Store>, project: bool, browser: Rc<dyn Fn(
 
 /// Opens what was picked or dropped: the one recording at once, several by asking which; a note
 /// on the start screen when there is none.
-fn open_picked(store: &Entity<Store>, picked: anyhow::Result<(Vec<String>, Option<String>)>, browser: &Rc<dyn Fn(&mut Window, &mut App)>, cx: &mut gpui_kit::AsyncWindowContext) {
+fn open_picked(
+    store: &Entity<Store>,
+    picked: anyhow::Result<(Vec<String>, Option<String>)>,
+    browser: &Rc<dyn Fn(&mut Window, &mut App)>,
+    cx: &mut gpui_kit::AsyncWindowContext,
+) {
     match picked {
         Ok((recordings, _)) if recordings.len() == 1 => {
             let _ = store.update(cx, |s, cx| {
@@ -144,7 +161,12 @@ fn open_picked(store: &Entity<Store>, picked: anyhow::Result<(Vec<String>, Optio
 /// A page on its own: what is dropped on the window opens as if picked (a `.zarr` this way needs
 /// no browser prompt). A served page opens its server's recordings, so it says so.
 #[cfg(target_family = "wasm")]
-pub fn open_dropped(store: &Entity<Store>, browser: Rc<dyn Fn(&mut Window, &mut App)>, window: &mut Window, cx: &mut App) {
+pub fn open_dropped(
+    store: &Entity<Store>,
+    browser: Rc<dyn Fn(&mut Window, &mut App)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     use futures_util::StreamExt as _;
     let store = store.clone();
     let mut drops = crate::platform::remote::drops();
@@ -155,7 +177,9 @@ pub fn open_dropped(store: &Entity<Store>, browser: Rc<dyn Fn(&mut Window, &mut 
                     let taken = crate::platform::remote::take_dropped(dropped);
                     open_picked(&store, taken, &browser, cx);
                 } else {
-                    let _ = store.update(cx, |s, cx| s.set_status("This page opens its server's recordings: File › Open from server…", cx));
+                    let _ = store.update(cx, |s, cx| {
+                        s.set_status("This page opens its server's recordings: File › Open from server…", cx)
+                    });
                 }
             }
         })
@@ -181,7 +205,10 @@ fn tune_device(store: &Entity<Store>, cx: &mut App) {
     cx.spawn(async move |cx| {
         let tuned = cx
             .background_spawn(async move {
-                let client = dspk_core::ComputeTarget::from_env().map_err(|e| e.to_string())?.client().map_err(|e| e.to_string())?;
+                let client = dspk_core::ComputeTarget::from_env()
+                    .map_err(|e| e.to_string())?
+                    .client()
+                    .map_err(|e| e.to_string())?;
                 dspk_ops::autotune::autotune(&client, &Default::default(), |_, _| {}).map_err(|e| e.to_string())
             })
             .await;
@@ -226,42 +253,103 @@ pub fn register(registry: &Registry, c: &Ctx) {
     let recent = s.clone();
     let mut list = vec![
         // File
-        CommandSpec::new("file.open", "Open file…", IconName::File, move |w, cx| open_command(&o1, Pick::File, &b1, w, cx)).group("File").hint("A recording: .bin, .cbin, .wav, .zarr, .nwb.zarr").key("secondary-o"),
-        CommandSpec::new("file.open_folder", "Open project…", IconName::FolderOpen, move |w, cx| open_command(&o2, Pick::Folder, &b2, w, cx)).group("File").hint("A project, or a recording stored as Zarr (.zarr, .nwb.zarr)").key("secondary-alt-o"),
+        CommandSpec::new("file.open", "Open file…", IconName::File, move |w, cx| {
+            open_command(&o1, Pick::File, &b1, w, cx)
+        })
+        .group("File")
+        .hint("A recording: .bin, .cbin, .wav, .zarr, .nwb.zarr")
+        .key("secondary-o"),
+        CommandSpec::new("file.open_folder", "Open project…", IconName::FolderOpen, move |w, cx| {
+            open_command(&o2, Pick::Folder, &b2, w, cx)
+        })
+        .group("File")
+        .hint("A project, or a recording stored as Zarr (.zarr, .nwb.zarr)")
+        .key("secondary-alt-o"),
         CommandSpec::with_args::<PathArgs>("file.open_path", "Open a file", IconName::FolderOpen, move |a, _, cx| {
             o3.update(cx, |s, cx| s.open(a.path.into(), cx));
             Ok(Value::Null)
         })
         .group("File")
         .hint("Open a recording by its path"),
-        CommandSpec::new("file.open_server", "Open from server…", IconName::Server, move |w, cx| browser(w, cx)).group("File").hint("Browse the recordings a dspk server offers"),
-        CommandSpec::new("file.synthetic", "Synthetic recording", IconName::AudioWaveform, move |_, cx| open_synthetic(&o4, cx)).group("File").hint("32 channels, 5 minutes: to try things out").enabled(|_| {
-            if crate::plugin::makes_synthetic() { Ok(()) } else { Err("Not in this build yet (it comes with the Synapse plugin)".into()) }
+        CommandSpec::new("file.open_server", "Open from server…", IconName::Server, move |w, cx| browser(w, cx))
+            .group("File")
+            .hint("Browse the recordings a dspk server offers"),
+        CommandSpec::new("file.synthetic", "Synthetic recording", IconName::AudioWaveform, move |_, cx| {
+            open_synthetic(&o4, cx)
+        })
+        .group("File")
+        .hint("32 channels, 5 minutes: to try things out")
+        .enabled(|_| {
+            if crate::plugin::makes_synthetic() {
+                Ok(())
+            } else {
+                Err("Not in this build yet (it comes with the Synapse plugin)".into())
+            }
         }),
-        CommandSpec::new("file.tune", "Tune this device", IconName::Gauge, move |_, cx| tune_device(&o5, cx)).group("File").hint("Benchmark this GPU once, in the background").enabled(|_| {
-            // A page computes in its engine worker or on its server, not where this menu is
-            if cfg!(target_family = "wasm") { Err("Not in a browser: the page computes in its engine or on its server".into()) } else { Ok(()) }
-        }),
-        CommandSpec::new("file.clear_recent", "Clear recent", IconName::Trash, st(|s, cx| s.forget_recent(None, cx))).group("File").hint("Forget the recent lists (the files stay)").enabled(move |cx| {
-            let s = &recent.read(cx).session;
-            if s.recent.is_empty() && s.recent_sortings.is_empty() { Err("Nothing to clear".into()) } else { Ok(()) }
-        }),
-        CommandSpec::new("file.close_recording", "Close recording", IconName::X, st(|s, cx| s.close_recording(None, cx))).group("File").hint("Close the recording shown").enabled(needs_recording(s)),
-        CommandSpec::new("app.quit", "Quit", IconName::Power, |_, cx| cx.quit()).group("File").hint("Close dsp-kitchen").key("secondary-q"),
+        CommandSpec::new("file.tune", "Tune this device", IconName::Gauge, move |_, cx| tune_device(&o5, cx))
+            .group("File")
+            .hint("Benchmark this GPU once, in the background")
+            .enabled(|_| {
+                // A page computes in its engine worker or on its server, not where this menu is
+                if cfg!(target_family = "wasm") {
+                    Err("Not in a browser: the page computes in its engine or on its server".into())
+                } else {
+                    Ok(())
+                }
+            }),
+        CommandSpec::new("file.clear_recent", "Clear recent", IconName::Trash, st(|s, cx| s.forget_recent(None, cx)))
+            .group("File")
+            .hint("Forget the recent lists (the files stay)")
+            .enabled(move |cx| {
+                let s = &recent.read(cx).session;
+                if s.recent.is_empty() && s.recent_sortings.is_empty() {
+                    Err("Nothing to clear".into())
+                } else {
+                    Ok(())
+                }
+            }),
+        CommandSpec::new(
+            "file.close_recording",
+            "Close recording",
+            IconName::X,
+            st(|s, cx| s.close_recording(None, cx)),
+        )
+        .group("File")
+        .hint("Close the recording shown")
+        .enabled(needs_recording(s)),
+        CommandSpec::new("app.quit", "Quit", IconName::Power, |_, cx| cx.quit())
+            .group("File")
+            .hint("Close dsp-kitchen")
+            .key("secondary-q"),
         // Edit
-        CommandSpec::new("edit.undo", "Undo", IconName::Undo2, st(|s, cx| s.undo(false, cx))).group("Edit").hint("Undo the last change of the session").key("secondary-z"),
-        CommandSpec::new("edit.redo", "Redo", IconName::Redo2, st(|s, cx| s.undo(true, cx))).group("Edit").hint("Redo what was undone").key("secondary-shift-z"),
+        CommandSpec::new("edit.undo", "Undo", IconName::Undo2, st(|s, cx| s.undo(false, cx)))
+            .group("Edit")
+            .hint("Undo the last change of the session")
+            .key("secondary-z"),
+        CommandSpec::new("edit.redo", "Redo", IconName::Redo2, st(|s, cx| s.undo(true, cx)))
+            .group("Edit")
+            .hint("Redo what was undone")
+            .key("secondary-shift-z"),
         // Export (Curation)
-        CommandSpec::new("curation.export_phy", "Export to Phy…", IconName::FolderOpen, st(|s, cx| s.trigger_export_phy(cx)))
-            .group("Export")
-            .hint("Write the curated sorting as Phy reads it (spike_clusters.npy, cluster_group.tsv, cluster_info.tsv)")
-            .enabled(|_| crate::platform::LOCAL_FILES.then_some(()).ok_or_else(|| "Available in the desktop app".into())),
+        CommandSpec::new(
+            "curation.export_phy",
+            "Export to Phy…",
+            IconName::FolderOpen,
+            st(|s, cx| s.trigger_export_phy(cx)),
+        )
+        .group("Export")
+        .hint("Write the curated sorting as Phy reads it (spike_clusters.npy, cluster_group.tsv, cluster_info.tsv)")
+        .enabled(|_| crate::platform::LOCAL_FILES.then_some(()).ok_or_else(|| "Available in the desktop app".into())),
     ];
     // Real time: dspk devices (feature `device`)
     #[cfg(feature = "device")]
     {
         let devices = c.open_devices.clone();
-        list.push(CommandSpec::new("file.devices", "Devices…", IconName::Server, move |w, cx| devices(w, cx)).group("File").hint("Connect to a dspk device: its state, control, recording, a tap live"));
+        list.push(
+            CommandSpec::new("file.devices", "Devices…", IconName::Server, move |w, cx| devices(w, cx))
+                .group("File")
+                .hint("Connect to a dspk device: its state, control, recording, a tap live"),
+        );
     }
     // View: the views of Explore and its docks
     let explore = c.explore.clone();
@@ -281,12 +369,35 @@ pub fn register(registry: &Registry, c: &Ctx) {
     };
     let (d1, d2, f1, f2) = (s.clone(), s.clone(), s.clone(), s.clone());
     list.extend([
-        CommandSpec::new("view.add_traces", "Add a traces view", IconName::AudioWaveform, add(TimeViewKind::Traces)).group("View").hint("In Explore, next to the views open").key("secondary-t").enabled(needs_recording(s)),
-        CommandSpec::new("view.add_heatmap", "Add a heatmap view", IconName::LayoutGrid, add(TimeViewKind::Heatmap)).group("View").hint("In Explore, next to the views open").key("secondary-h").enabled(needs_recording(s)),
-        CommandSpec::new("view.add_raster", "Add a raster view", IconName::ChartColumn, add(TimeViewKind::Raster)).group("View").hint("Spikes by unit (needs a sorting's units)").enabled(needs_recording(s)),
-        CommandSpec::new("view.channels", "Channels", IconName::PanelLeft, dock(DockPlacement::Left)).group("View").hint("Show or hide the channel list").key("secondary-b").enabled(needs_recording(s)),
-        CommandSpec::new("view.inspector", "Inspector", IconName::PanelRight, dock(DockPlacement::Right)).group("View").hint("Show or hide the inspector").key("secondary-alt-b").enabled(needs_recording(s)),
-        CommandSpec::new("view.timeline", "Timeline", IconName::PanelBottom, dock(DockPlacement::Bottom)).group("View").hint("Show or hide the timeline").key("secondary-j").enabled(needs_recording(s)),
+        CommandSpec::new("view.add_traces", "Add a traces view", IconName::AudioWaveform, add(TimeViewKind::Traces))
+            .group("View")
+            .hint("In Explore, next to the views open")
+            .key("secondary-t")
+            .enabled(needs_recording(s)),
+        CommandSpec::new("view.add_heatmap", "Add a heatmap view", IconName::LayoutGrid, add(TimeViewKind::Heatmap))
+            .group("View")
+            .hint("In Explore, next to the views open")
+            .key("secondary-h")
+            .enabled(needs_recording(s)),
+        CommandSpec::new("view.add_raster", "Add a raster view", IconName::ChartColumn, add(TimeViewKind::Raster))
+            .group("View")
+            .hint("Spikes by unit (needs a sorting's units)")
+            .enabled(needs_recording(s)),
+        CommandSpec::new("view.channels", "Channels", IconName::PanelLeft, dock(DockPlacement::Left))
+            .group("View")
+            .hint("Show or hide the channel list")
+            .key("secondary-b")
+            .enabled(needs_recording(s)),
+        CommandSpec::new("view.inspector", "Inspector", IconName::PanelRight, dock(DockPlacement::Right))
+            .group("View")
+            .hint("Show or hide the inspector")
+            .key("secondary-alt-b")
+            .enabled(needs_recording(s)),
+        CommandSpec::new("view.timeline", "Timeline", IconName::PanelBottom, dock(DockPlacement::Bottom))
+            .group("View")
+            .hint("Show or hide the timeline")
+            .key("secondary-j")
+            .enabled(needs_recording(s)),
         CommandSpec::new("view.dark_plots", "Dark plots in the light theme", IconName::Moon, move |_, cx| {
             let on = d1.read(cx).session.dark_plots;
             d1.update(cx, |s, cx| s.set_dark_plots(!on, cx));
@@ -305,7 +416,14 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .checked(move |cx| f2.read(cx).session.dark.is_none()),
     ]);
     let ep = s.clone();
-    list.push(CommandSpec::new("timeline.new_epoch", "New epoch from the visible window", IconName::Clock, move |_, cx| crate::screens::explore::components::timeline_tab::new_epoch(&ep, cx)).group("Timeline").hint("Marks the span shown as an epoch").enabled(needs_recording(s)));
+    list.push(
+        CommandSpec::new("timeline.new_epoch", "New epoch from the visible window", IconName::Clock, move |_, cx| {
+            crate::screens::explore::components::timeline_tab::new_epoch(&ep, cx)
+        })
+        .group("Timeline")
+        .hint("Marks the span shown as an epoch")
+        .enabled(needs_recording(s)),
+    );
     // Process: every operation, a node on the Pipeline canvas
     for cat in catalog() {
         for it in cat.items {
@@ -323,7 +441,11 @@ pub fn register(registry: &Registry, c: &Ctx) {
     let (r1, rp) = (s.clone(), c.pipeline.clone());
     list.push(
         CommandSpec::with_args::<RecipeArgs>("process.recipe", "Add a recipe", IconName::Workflow, move |a, _, cx| {
-            let recipe = dspk_session::recipe::builtin().into_iter().chain(r1.read(cx).doc.recipes.values().cloned()).find(|r| r.name == a.name).ok_or_else(|| format!("no recipe {:?}", a.name))?;
+            let recipe = dspk_session::recipe::builtin()
+                .into_iter()
+                .chain(r1.read(cx).doc.recipes.values().cloned())
+                .find(|r| r.name == a.name)
+                .ok_or_else(|| format!("no recipe {:?}", a.name))?;
             r1.update(cx, |s, cx| s.set_workspace(Workspace::Pipeline, cx));
             let _ = rp.update(cx, |p, cx| p.add_recipe(recipe, cx));
             Ok(Value::Null)
@@ -344,9 +466,20 @@ pub fn register(registry: &Registry, c: &Ctx) {
     );
     // Help, where the app runs
     list.extend([
-        CommandSpec::new("help.keys", "Keyboard & mouse", IconName::Keyboard, move |w, cx| help(w, cx)).group("Help").hint("Every key and gesture").key("f1").read_only(),
-        CommandSpec::new("help.about", "About dsp-kitchen", IconName::Info, move |w, cx| about(w, cx)).group("Help").hint("Version, runtimes").read_only(),
-        CommandSpec::new("remote.this", "This computer", IconName::Monitor, |_, _| {}).group("App").hint("dsp-kitchen runs on this computer").checked(|_| true).read_only(),
+        CommandSpec::new("help.keys", "Keyboard & mouse", IconName::Keyboard, move |w, cx| help(w, cx))
+            .group("Help")
+            .hint("Every key and gesture")
+            .key("f1")
+            .read_only(),
+        CommandSpec::new("help.about", "About dsp-kitchen", IconName::Info, move |w, cx| about(w, cx))
+            .group("Help")
+            .hint("Version, runtimes")
+            .read_only(),
+        CommandSpec::new("remote.this", "This computer", IconName::Monitor, |_, _| {})
+            .group("App")
+            .hint("dsp-kitchen runs on this computer")
+            .checked(|_| true)
+            .read_only(),
         CommandSpec::new("remote.connect", "Connect to a dsp-kitchen server…", IconName::Server, |_, _| {})
             .group("App")
             .hint("Run on a server")
@@ -371,20 +504,46 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
     });
     let store = s.clone();
     registry.provide("process.recipes", move |cx| {
-        let recipes: Vec<String> = dspk_session::recipe::builtin().into_iter().chain(store.read(cx).doc.recipes.values().cloned()).map(|r| r.name).collect();
+        let recipes: Vec<String> = dspk_session::recipe::builtin()
+            .into_iter()
+            .chain(store.read(cx).doc.recipes.values().cloned())
+            .map(|r| r.name)
+            .collect();
         if recipes.is_empty() {
             return vec![];
         }
-        vec![MenuItem::Separator, MenuItem::submenu_with_icon("Recipes", IconName::Workflow, recipes.into_iter().map(|n| MenuItem::run(n.clone(), "process.recipe", json!({"name": n})).icon(IconName::Workflow)).collect())]
+        vec![
+            MenuItem::Separator,
+            MenuItem::submenu_with_icon(
+                "Recipes",
+                IconName::Workflow,
+                recipes
+                    .into_iter()
+                    .map(|n| MenuItem::run(n.clone(), "process.recipe", json!({"name": n})).icon(IconName::Workflow))
+                    .collect(),
+            ),
+        ]
     });
     registry.provide("process.families", |_| {
-        catalog().into_iter().map(|c| MenuItem::submenu_with_icon(c.name, c.icon, c.items.iter().map(|i| MenuItem::command(op_id(i.label))).collect())).collect()
+        catalog()
+            .into_iter()
+            .map(|c| {
+                MenuItem::submenu_with_icon(
+                    c.name,
+                    c.icon,
+                    c.items.iter().map(|i| MenuItem::command(op_id(i.label))).collect(),
+                )
+            })
+            .collect()
     });
 }
 
 /// The app menu (named after the app): recordings; Settings comes last (the frame's).
 pub fn app_menu(cx: &App) -> Vec<MenuItem> {
-    let mut items: Vec<MenuItem> = crate::ui::recording_picker::open_actions(cx).iter().map(|(_, pick)| MenuItem::command(if *pick == Pick::File { "file.open" } else { "file.open_folder" })).collect();
+    let mut items: Vec<MenuItem> = crate::ui::recording_picker::open_actions(cx)
+        .iter()
+        .map(|(_, pick)| MenuItem::command(if *pick == Pick::File { "file.open" } else { "file.open_folder" }))
+        .collect();
     items.push(MenuItem::command("file.open_server"));
     // Real time: the devices (built with the `device` feature)
     #[cfg(feature = "device")]
@@ -404,7 +563,16 @@ pub fn app_menu(cx: &App) -> Vec<MenuItem> {
 /// The Process menu (Explore and the plugin workspaces): find an operation, a submenu per family,
 /// the recipes.
 fn process_menu() -> MenuSpec {
-    MenuSpec::new("Process", vec![MenuItem::command("process.find"), MenuItem::Separator, MenuItem::label("A node on the Pipeline canvas"), MenuItem::provided("process.families"), MenuItem::provided("process.recipes")])
+    MenuSpec::new(
+        "Process",
+        vec![
+            MenuItem::command("process.find"),
+            MenuItem::Separator,
+            MenuItem::label("A node on the Pipeline canvas"),
+            MenuItem::provided("process.families"),
+            MenuItem::provided("process.recipes"),
+        ],
+    )
 }
 
 /// Explore's menu row: Edit, View, Timeline, Process.
@@ -436,7 +604,11 @@ pub fn explore_menus() -> Vec<MenuSpec> {
 /// The menu row of the workspaces plugins provide (Sorting) and Analysis: Edit, View, Process.
 pub fn other_menus() -> Vec<MenuSpec> {
     let c = |id: &str| MenuItem::command(id.to_string());
-    vec![MenuSpec::new("Edit", vec![c("edit.undo"), c("edit.redo")]), MenuSpec::new("View", vec![c("view.dark_plots"), c("view.follow_system"), c("shell.theme")]), process_menu()]
+    vec![
+        MenuSpec::new("Edit", vec![c("edit.undo"), c("edit.redo")]),
+        MenuSpec::new("View", vec![c("view.dark_plots"), c("view.follow_system"), c("shell.theme")]),
+        process_menu(),
+    ]
 }
 
 /// Curation's menu row: Edit, View, Process, Export (Export to Phy… lives here instead of cluttering the toolbar).
@@ -451,6 +623,10 @@ pub fn curation_menus() -> Vec<MenuSpec> {
 }
 
 /// Opens `content` over the frame in a card ("Open from server").
-pub fn modal(content: gpui_kit::AnyView, close: Rc<dyn Fn(&mut Window, &mut App)>, cx: &mut App) -> Entity<crate::app::Modal> {
+pub fn modal(
+    content: gpui_kit::AnyView,
+    close: Rc<dyn Fn(&mut Window, &mut App)>,
+    cx: &mut App,
+) -> Entity<crate::app::Modal> {
     cx.new(|_| crate::app::Modal { content, close })
 }

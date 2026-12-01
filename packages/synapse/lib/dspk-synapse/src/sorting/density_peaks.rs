@@ -27,7 +27,12 @@ impl DensityPeaksOptions {
 }
 
 /// Rodriguez-Laio density peaks of `points` (`[n, dim]` row-major).
-pub fn cluster_density_peaks(points: &[f32], n: usize, dim: usize, options: &DensityPeaksOptions) -> DensityPeaksResult {
+pub fn cluster_density_peaks(
+    points: &[f32],
+    n: usize,
+    dim: usize,
+    options: &DensityPeaksOptions,
+) -> DensityPeaksResult {
     match options.max_points {
         Some(max) => density_peaks_capped(points, n, dim, options.cutoff_distance, options.num_clusters, max),
         None => density_peaks_exact(points, n, dim, options.cutoff_distance, options.num_clusters),
@@ -159,7 +164,8 @@ fn density_peaks_capped(
     }
     for (i, label) in labels.iter_mut().enumerate() {
         let x = &features[i * dim..(i + 1) * dim];
-        let nearest = (0..m).min_by(|&a, &b| dist2(x, &sub[a * dim..(a + 1) * dim]).total_cmp(&dist2(x, &sub[b * dim..(b + 1) * dim])));
+        let nearest = (0..m)
+            .min_by(|&a, &b| dist2(x, &sub[a * dim..(a + 1) * dim]).total_cmp(&dist2(x, &sub[b * dim..(b + 1) * dim])));
         *label = res.labels[nearest.expect("m >= 1")];
     }
     DensityPeaksResult {
@@ -219,7 +225,12 @@ mod tests {
             }
         }
         let exact = cluster_density_peaks(&features, 1_200, 2, &DensityPeaksOptions::new(1.5, 3));
-        let capped = cluster_density_peaks(&features, 1_200, 2, &DensityPeaksOptions { max_points: Some(150), ..DensityPeaksOptions::new(1.5, 3) });
+        let capped = cluster_density_peaks(
+            &features,
+            1_200,
+            2,
+            &DensityPeaksOptions { max_points: Some(150), ..DensityPeaksOptions::new(1.5, 3) },
+        );
         // Same partition (labels may be permuted).
         for i in 0..1_200 {
             for j in [0, 400, 800] {

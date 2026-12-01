@@ -5,4 +5,4 @@ pub mod omp;
 pub mod tdc_peeler;
 
 pub use omp::{CircusOmp, OmpOptions, OmpSpike};
-pub use tdc_peeler::{fine_prototype, FineFilter, TdcPeeler, TdcPeelerOptions, TdcSpike};
+pub use tdc_peeler::{FineFilter, TdcPeeler, TdcPeelerOptions, TdcSpike, fine_prototype};

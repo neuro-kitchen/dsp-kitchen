@@ -191,7 +191,9 @@ fn default_block_ms() -> f64 {
 impl SourceConfig {
     pub fn name(&self) -> &str {
         match self {
-            SourceConfig::Generator { name, .. } | SourceConfig::Sensor { name, .. } | SourceConfig::Replay { name, .. } => name,
+            SourceConfig::Generator { name, .. }
+            | SourceConfig::Sensor { name, .. }
+            | SourceConfig::Replay { name, .. } => name,
         }
     }
 
@@ -208,10 +210,21 @@ impl SourceConfig {
         let SourceConfig::Sensor { name, channels, sample_rate_hz, format, gain, unit, .. } = self else { return None };
         Some((|| {
             if dspk_io::live::sensor::sample_type_code(*format).is_none() {
-                return Err(DspError::InvalidConfig(format!("sensor {name}: format {} (int16, int32 or float32)", format.name())));
+                return Err(DspError::InvalidConfig(format!(
+                    "sensor {name}: format {} (int16, int32 or float32)",
+                    format.name()
+                )));
             }
-            let channels = channels.iter().map(|n| ChannelInfo { name: n.clone(), gain: *gain, offset: 0.0, unit: unit.clone() }).collect();
-            Ok(LiveLayout { name: name.clone(), channels, sample_rate: SampleRate::new(*sample_rate_hz)?, format: *format })
+            let channels = channels
+                .iter()
+                .map(|n| ChannelInfo { name: n.clone(), gain: *gain, offset: 0.0, unit: unit.clone() })
+                .collect();
+            Ok(LiveLayout {
+                name: name.clone(),
+                channels,
+                sample_rate: SampleRate::new(*sample_rate_hz)?,
+                format: *format,
+            })
         })())
     }
 }
@@ -219,7 +232,8 @@ impl SourceConfig {
 impl DeviceConfig {
     pub fn from_file(path: &Path) -> DspResult<Self> {
         let text = std::fs::read_to_string(path).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
-        let mut config: Self = toml::from_str(&text).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", path.display())))?;
+        let mut config: Self =
+            toml::from_str(&text).map_err(|e| DspError::InvalidConfig(format!("{}: {e}", path.display())))?;
         if config.data.is_relative()
             && let Some(dir) = path.parent()
         {
@@ -251,7 +265,10 @@ impl DeviceConfig {
         let mut names: Vec<&str> = self.sources.iter().map(SourceConfig::name).collect();
         names.sort_unstable();
         if let Some(w) = names.windows(2).find(|w| w[0] == w[1]) {
-            return Err(DspError::InvalidConfig(format!("two sources are named {}: each source and its raw tap need a name of their own", w[0])));
+            return Err(DspError::InvalidConfig(format!(
+                "two sources are named {}: each source and its raw tap need a name of their own",
+                w[0]
+            )));
         }
         if !(self.ring.seconds > 0.0) || !(self.recording.chunk_seconds > 0.0) {
             return Err(DspError::InvalidConfig("ring.seconds and recording.chunk_seconds must be positive".into()));

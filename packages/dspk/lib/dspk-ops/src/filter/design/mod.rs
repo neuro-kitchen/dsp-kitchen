@@ -23,7 +23,7 @@ mod sos;
 
 pub use butterworth::{bessel_sos, butterworth_sos, chebyshev1_sos};
 pub use notch::notch_sos;
-pub use sos::{Section, Sos, DEFAULT_SETTLING_TOLERANCE};
+pub use sos::{DEFAULT_SETTLING_TOLERANCE, Section, Sos};
 
 pub use crate::error::OpsError;
 
@@ -88,7 +88,11 @@ pub const DEFAULT_BUTTERWORTH_ORDER: usize = 5;
 
 impl FilterSpec {
     pub fn butterworth(order: usize, band: FilterBand) -> Self {
-        Self { design: FilterDesign::Butterworth { order, band }, mode: FilterMode::default(), start: FilterStart::default() }
+        Self {
+            design: FilterDesign::Butterworth { order, band },
+            mode: FilterMode::default(),
+            start: FilterStart::default(),
+        }
     }
 
     pub fn bandpass(low_hz: f64, high_hz: f64) -> Self {
@@ -108,12 +112,20 @@ impl FilterSpec {
     }
 
     pub fn chebyshev1(order: usize, ripple_db: f64, band: FilterBand) -> Self {
-        Self { design: FilterDesign::Chebyshev1 { order, ripple_db, band }, mode: FilterMode::default(), start: FilterStart::default() }
+        Self {
+            design: FilterDesign::Chebyshev1 { order, ripple_db, band },
+            mode: FilterMode::default(),
+            start: FilterStart::default(),
+        }
     }
 
     /// Bessel of `order` per edge (phase-normalised, as `scipy.signal.bessel`), zero phase.
     pub fn bessel(order: usize, band: FilterBand) -> Self {
-        Self { design: FilterDesign::Bessel { order, band }, mode: FilterMode::default(), start: FilterStart::default() }
+        Self {
+            design: FilterDesign::Bessel { order, band },
+            mode: FilterMode::default(),
+            start: FilterStart::default(),
+        }
     }
 
     pub fn notch(freq_hz: f64, q: f64) -> Self {
@@ -126,7 +138,10 @@ impl FilterSpec {
 
     /// Returns the same filter with `order` (Butterworth / Chebyshev; ignored for notch / explicit SOS).
     pub fn with_order(mut self, new_order: usize) -> Self {
-        if let FilterDesign::Butterworth { order, .. } | FilterDesign::Chebyshev1 { order, .. } | FilterDesign::Bessel { order, .. } = &mut self.design {
+        if let FilterDesign::Butterworth { order, .. }
+        | FilterDesign::Chebyshev1 { order, .. }
+        | FilterDesign::Bessel { order, .. } = &mut self.design
+        {
             *order = new_order;
         }
         self
@@ -153,7 +168,9 @@ impl FilterSpec {
     pub fn design(&self, sample_rate: f64) -> Result<Sos, OpsError> {
         match &self.design {
             FilterDesign::Butterworth { order, band } => butterworth_sos(*order, *band, sample_rate),
-            FilterDesign::Chebyshev1 { order, ripple_db, band } => chebyshev1_sos(*order, *ripple_db, *band, sample_rate),
+            FilterDesign::Chebyshev1 { order, ripple_db, band } => {
+                chebyshev1_sos(*order, *ripple_db, *band, sample_rate)
+            }
             FilterDesign::Bessel { order, band } => bessel_sos(*order, *band, sample_rate),
             FilterDesign::Notch { freq_hz, q } => notch_sos(*freq_hz, *q, sample_rate),
             FilterDesign::Sos(sos) => {

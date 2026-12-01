@@ -1,11 +1,11 @@
-use dspk_core::DspError;
-use crate::filter::design::{OpsError, FilterSpec, Sos};
 use crate::core::EdgeMode;
-use crate::filter::fir::gaussian::{gaussian_radius, GAUSSIAN_DEFAULT_EDGE, GAUSSIAN_TRUNCATE};
+use crate::filter::design::{FilterSpec, OpsError, Sos};
 use crate::filter::fir::FIR_DEFAULT_EDGE;
-use crate::filter::non_linear::{MEDIAN9_RADIUS, MEDIAN_DEFAULT_EDGE, TEAGER_KAISER_DEFAULT_EDGE};
-use crate::spatial::{SpatialWhitening, SurfaceLaplacian};
+use crate::filter::fir::gaussian::{GAUSSIAN_DEFAULT_EDGE, GAUSSIAN_TRUNCATE, gaussian_radius};
+use crate::filter::non_linear::{MEDIAN_DEFAULT_EDGE, MEDIAN9_RADIUS, TEAGER_KAISER_DEFAULT_EDGE};
 use crate::math::Elementwise;
+use crate::spatial::{SpatialWhitening, SurfaceLaplacian};
+use dspk_core::DspError;
 
 /// Individual processing stage within an in-VRAM DSP pipeline.
 #[derive(Debug, Clone, PartialEq)]
@@ -143,7 +143,11 @@ impl PipelineStage {
             PipelineStage::Median { width, .. } => {
                 let most = crate::filter::non_linear::MAX_MEDIAN_WIDTH;
                 if width % 2 == 0 || *width > most {
-                    return Err(DspError::InvalidConfig(format!("median width {width}: it must be odd and at most {most} (e.g. {})", (width | 1).min(most))).into());
+                    return Err(DspError::InvalidConfig(format!(
+                        "median width {width}: it must be odd and at most {most} (e.g. {})",
+                        (width | 1).min(most)
+                    ))
+                    .into());
                 }
                 (width / 2, width / 2)
             }

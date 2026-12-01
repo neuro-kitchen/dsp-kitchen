@@ -44,16 +44,16 @@ pub mod merges;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, MatrixView};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::linalg::{MatrixView, matmul};
 use dspk_synapse::io::probe::SensorLayout;
-use dspk_synapse::metrics::{compute_ccg_refractory, RefractoryOptions};
-use dspk_synapse::sorting::kernels::bipartite::{relabel_kernel, NO_LABEL};
-use dspk_synapse::sorting::{execute_bipartite_clustering, execute_cluster_sums, BipartiteOptions, DevicePoints};
+use dspk_synapse::metrics::{RefractoryOptions, compute_ccg_refractory};
+use dspk_synapse::sorting::kernels::bipartite::{NO_LABEL, relabel_kernel};
+use dspk_synapse::sorting::{BipartiteOptions, DevicePoints, execute_bipartite_clustering, execute_cluster_sums};
 
-use super::detect::{TemplateCentres, UniversalSpike};
 use self::kernels::cluster::{embed_section_kernel, projection_histogram_active_kernel, weigh_active_node_kernel};
+use super::detect::{TemplateCentres, UniversalSpike};
 
 /// Bins of the regression-axis histogram, its range, smoothing (bins) and trough search range.
 const HIST_BINS: usize = 400;
@@ -175,7 +175,13 @@ fn smooth(hist: &[u32], sd: f64) -> Vec<f64> {
     let n = hist.len() as isize;
     let at = |i: isize| {
         // Mirror: −1 → 0, n → n − 1 (half-sample symmetric)
-        let j = if i < 0 { -i - 1 } else if i >= n { 2 * n - i - 1 } else { i };
+        let j = if i < 0 {
+            -i - 1
+        } else if i >= n {
+            2 * n - i - 1
+        } else {
+            i
+        };
         hist[j.clamp(0, n - 1) as usize] as f64
     };
     (0..n).map(|i| (-radius..=radius).zip(&w).map(|(o, &wo)| wo * at(i + o)).sum::<f64>() / norm).collect()
@@ -277,7 +283,10 @@ impl<'a> Section<'a> {
     /// only those `m` active points into the histogram.
     fn bimodality(&self, neg: &[usize], pos: &[usize]) -> f64 {
         let (client, n, d) = (self.client, self.points.n, self.points.d);
-        let (n_neg, n_pos) = (neg.iter().map(|&l| self.sizes[l]).sum::<usize>() as f64, pos.iter().map(|&l| self.sizes[l]).sum::<usize>() as f64);
+        let (n_neg, n_pos) = (
+            neg.iter().map(|&l| self.sizes[l]).sum::<usize>() as f64,
+            pos.iter().map(|&l| self.sizes[l]).sum::<usize>() as f64,
+        );
         if n_neg <= 0.0 || n_pos <= 0.0 {
             return 0.0;
         }
@@ -339,7 +348,8 @@ impl<'a> Section<'a> {
         }
         let xs_m = MatrixView::row_major(&self.xs, d * m, d, m);
         matmul::<f32>(client, &xs_m, &xs_m.transposed(), &self.gram, d * d);
-        let g: Vec<f64> = buffer::download_prefix::<f32>(client, self.gram.clone(), d * d).into_iter().map(f64::from).collect();
+        let g: Vec<f64> =
+            buffer::download_prefix::<f32>(client, self.gram.clone(), d * d).into_iter().map(f64::from).collect();
 
         // Augmented system over (u, b): [[Σwxxᵀ, Σwx], [Σwxᵀ, Σw]] (u, b) = (Σwyx, Σwy), Σwy = 0
         let e = d + 1;
@@ -486,7 +496,11 @@ pub fn cluster_spikes(
         let mut feat = Vec::with_capacity(n * n_chans * n_pcs);
         let mut slots = Vec::with_capacity(n * n_chans);
         for &i in members {
-            assert_eq!(spikes[i].features.len(), n_chans * n_pcs, "spike features: one row of n_pcs per centre channel");
+            assert_eq!(
+                spikes[i].features.len(),
+                n_chans * n_pcs,
+                "spike features: one row of n_pcs per centre channel"
+            );
             feat.extend_from_slice(&spikes[i].features);
             slots.extend((0..n_chans).map(|c| slot_of[&centres.ic[c * n_centres + spikes[i].centre]] as u32));
         }
@@ -655,7 +669,11 @@ mod tests {
         let gram = buffer::download_prefix::<f32>(&client, section.gram.clone(), d * d);
         for (a, b) in [(0usize, 0usize), (0, 3), (2, 4)] {
             let want: f64 = (0..n).map(|i| 0.5 * x[i * d + a] as f64 * x[i * d + b] as f64).sum();
-            assert!((gram[a * d + b] as f64 - want).abs() <= 1e-3 * want.abs().max(1.0), "G[{a},{b}] {} vs {want}", gram[a * d + b]);
+            assert!(
+                (gram[a * d + b] as f64 - want).abs() <= 1e-3 * want.abs().max(1.0),
+                "G[{a},{b}] {} vs {want}",
+                gram[a * d + b]
+            );
         }
         let halves: Vec<u32> = (0..per).map(|i| 2 + (i % 2) as u32).collect();
         let labels = buffer::upload(&client, &halves);
@@ -670,10 +688,12 @@ mod tests {
     #[test]
     fn decisions_walk_the_tree_from_the_top() {
         // Leaves 0..4; merges: (0,1)→4, (2,3)→5, (4,5)→6 with a low γ̂ at the root
-        let tree = [Merge { a: 0, b: 1, gamma: 5.0 }, Merge { a: 2, b: 3, gamma: 4.0 }, Merge { a: 4, b: 5, gamma: 0.1 }];
+        let tree =
+            [Merge { a: 0, b: 1, gamma: 5.0 }, Merge { a: 2, b: 3, gamma: 4.0 }, Merge { a: 4, b: 5, gamma: 0.1 }];
         let opts = ClusteringOptions::default();
         // Bimodal only for (0 | 1)
-        let mut units = decide(&tree, 4, &opts, &mut |_, _| false, &mut |a, b| if a == [0] && b == [1] { 0.9 } else { 0.1 });
+        let mut units =
+            decide(&tree, 4, &opts, &mut |_, _| false, &mut |a, b| if a == [0] && b == [1] { 0.9 } else { 0.1 });
         units.sort();
         assert_eq!(units, vec![vec![0], vec![1], vec![2, 3]]);
     }
@@ -682,7 +702,8 @@ mod tests {
     /// `γ̂` still splits.
     #[test]
     fn refractory_halves_are_not_split() {
-        let tree = [Merge { a: 0, b: 1, gamma: 5.0 }, Merge { a: 2, b: 3, gamma: 4.0 }, Merge { a: 4, b: 5, gamma: 0.1 }];
+        let tree =
+            [Merge { a: 0, b: 1, gamma: 5.0 }, Merge { a: 2, b: 3, gamma: 4.0 }, Merge { a: 4, b: 5, gamma: 0.1 }];
         let opts = ClusteringOptions::default();
         // Every node is bimodal; (0 | 1) is refractory
         let mut units = decide(&tree, 4, &opts, &mut |a, b| a == [0] && b == [1], &mut |_, _| 0.9);

@@ -130,7 +130,11 @@ mod tests {
                 doi: "10.1038/s41592-024-02232-7".into(),
                 license: None,
             }),
-            code: UpstreamCode { url: "https://github.com/MouseLand/Kilosort".into(), license: Some("GPL-3.0".into()), version: "v4.1.3".into() },
+            code: UpstreamCode {
+                url: "https://github.com/MouseLand/Kilosort".into(),
+                license: Some("GPL-3.0".into()),
+                version: "v4.1.3".into(),
+            },
             artifacts: Vec::new(),
             notes: String::new(),
         };

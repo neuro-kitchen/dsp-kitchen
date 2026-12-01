@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dspk_core::RecordingSource;
-use dspk_io::live::{SessionLog, RAW_ZARR};
+use dspk_io::live::{RAW_ZARR, SessionLog};
 use serde_json::json;
 
 /// `2026-11-17T15-04-05Z` for `unix_s` (file names cannot hold `:` everywhere).
@@ -31,7 +31,12 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 
 /// A label made safe for a folder name: letters, digits, `-` and `_` kept, others `_`, at most 40.
 pub fn safe_label(label: &str) -> String {
-    label.chars().filter(|c| !c.is_control()).map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(40).collect()
+    label
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .take(40)
+        .collect()
 }
 
 /// A new recording's folder under `dir` (never an existing one: a numeric suffix when the second
@@ -64,11 +69,16 @@ pub fn recover(dir: &Path) -> Vec<PathBuf> {
             continue;
         }
         let samples = dspk_io::ZarrRecording::open(&folder.join(RAW_ZARR)).map(|r| r.info().samples).ok();
-        let last_heartbeat = SessionLog::read(&folder).ok().and_then(|(entries, _)| entries.into_iter().rev().find(|e| e.kind == "heartbeat"));
+        let last_heartbeat = SessionLog::read(&folder)
+            .ok()
+            .and_then(|(entries, _)| entries.into_iter().rev().find(|e| e.kind == "heartbeat"));
         match SessionLog::append_to(&folder) {
             Ok(mut log) => {
                 let note = "the device stopped without ending this recording (a crash or a power loss); the data ends at the last chunk stored";
-                let _ = log.log("recovered", json!({"samples_stored": samples, "last_heartbeat": last_heartbeat, "note": note}));
+                let _ = log.log(
+                    "recovered",
+                    json!({"samples_stored": samples, "last_heartbeat": last_heartbeat, "note": note}),
+                );
                 tracing::warn!("recovered {}: {} samples stored", folder.display(), samples.unwrap_or(0));
                 recovered.push(folder);
             }

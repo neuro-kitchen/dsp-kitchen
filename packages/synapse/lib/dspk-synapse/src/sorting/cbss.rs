@@ -50,13 +50,7 @@ pub struct ConvolutiveBssDecomposer {
 
 impl Default for ConvolutiveBssDecomposer {
     fn default() -> Self {
-        Self {
-            extension_factor: 6,
-            num_sources: 8,
-            refractory_ms: 20.0,
-            peak_threshold_sigma: 3.5,
-            max_iterations: 80,
-        }
+        Self { extension_factor: 6, num_sources: 8, refractory_ms: 20.0, peak_threshold_sigma: 3.5, max_iterations: 80 }
     }
 }
 
@@ -168,9 +162,9 @@ impl ConvolutiveBssDecomposer {
         let tol_samples = (l_ext as u64) + 2;
 
         for mut cand in candidates {
-            let is_dup = unique_units.iter().any(|u| {
-                spike_train_coincidence(&u.spike_samples, &cand.spike_samples, tol_samples) > 0.5
-            });
+            let is_dup = unique_units
+                .iter()
+                .any(|u| spike_train_coincidence(&u.spike_samples, &cand.spike_samples, tol_samples) > 0.5);
             if !is_dup {
                 cand.unit_id = unique_units.len();
                 unique_units.push(cand);

@@ -76,7 +76,8 @@ impl WorkPool {
         let threads = if crate::platform::THREADS { threads.max(1) } else { 0 };
         for i in 0..threads {
             let shared = shared.clone();
-            crate::platform::spawn(&format!("dspk-app-work-{i}"), move || work(&shared)).expect("failed to spawn a work thread");
+            crate::platform::spawn(&format!("dspk-app-work-{i}"), move || work(&shared))
+                .expect("failed to spawn a work thread");
         }
         Self { shared, latest: Mutex::default() }
     }

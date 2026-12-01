@@ -2,7 +2,7 @@
 //! (`dspk_ops::crossings::detect_crossings_on_device`).
 
 use crate::ops::device::DeviceInput;
-use dspk_ops::crossings::{detect_crossings_on_device, CrossingOptions, CrossingTracker, Direction};
+use dspk_ops::crossings::{CrossingOptions, CrossingTracker, Direction, detect_crossings_on_device};
 use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -10,7 +10,13 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 
 use super::device;
 
-type Events<'py> = (Bound<'py, PyArray1<u32>>, Bound<'py, PyArray1<u64>>, Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<u64>>, Bound<'py, PyArray1<f32>>);
+type Events<'py> = (
+    Bound<'py, PyArray1<u32>>,
+    Bound<'py, PyArray1<u64>>,
+    Bound<'py, PyArray1<i64>>,
+    Bound<'py, PyArray1<u64>>,
+    Bound<'py, PyArray1<f32>>,
+);
 
 /// Events where each channel of `data` `(channels, samples)` goes past `levels` (one per channel)
 /// and back past `releases`: `direction="rising"`, `"falling"` or `"both"` (magnitudes). Events
@@ -54,7 +60,13 @@ pub fn detect<'py>(
     let offset: Vec<i64> = events.iter().map(|e| e.offset.map_or(-1, |o| o as i64)).collect();
     let peak_sample: Vec<u64> = events.iter().map(|e| e.peak_sample).collect();
     let peak_value: Vec<f32> = events.iter().map(|e| e.peak_value).collect();
-    Ok((channel.into_pyarray(py), onset.into_pyarray(py), offset.into_pyarray(py), peak_sample.into_pyarray(py), peak_value.into_pyarray(py)))
+    Ok((
+        channel.into_pyarray(py),
+        onset.into_pyarray(py),
+        offset.into_pyarray(py),
+        peak_sample.into_pyarray(py),
+        peak_value.into_pyarray(py),
+    ))
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

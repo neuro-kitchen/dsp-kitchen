@@ -3,13 +3,13 @@
 //! runtime next to WGPU.
 
 use cubecl::prelude::*;
-use dspk_ops::filter::{execute_fir, execute_median_9p, execute_teager_kaiser, FIR_DEFAULT_EDGE};
-use dspk_ops::filter::non_linear::TEAGER_KAISER_DEFAULT_EDGE;
-use dspk_ops::math::{execute_clamp, execute_scaling, execute_unpack_stored, upload_stored};
 use dspk_core::SampleFormat;
+use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::filter::non_linear::TEAGER_KAISER_DEFAULT_EDGE;
+use dspk_ops::filter::{FIR_DEFAULT_EDGE, execute_fir, execute_median_9p, execute_teager_kaiser};
+use dspk_ops::math::{execute_clamp, execute_scaling, execute_unpack_stored, upload_stored};
 use dspk_ops::pipeline::{Pipeline, PipelineStage};
 use dspk_ops::spatial::execute_direct_car;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
 
 const CHANNELS: usize = 37;
 const SAMPLES: usize = 5_003;
@@ -56,9 +56,8 @@ impl ComputeTask for Check {
         assert!(max_err(&read(&output), &expected) == 0.0, "{name}: clamp");
 
         execute_direct_car::<f32>(&client, &input, &output, CHANNELS, SAMPLES);
-        let means: Vec<f32> = (0..SAMPLES)
-            .map(|t| (0..CHANNELS).map(|c| x[c * SAMPLES + t]).sum::<f32>() / CHANNELS as f32)
-            .collect();
+        let means: Vec<f32> =
+            (0..SAMPLES).map(|t| (0..CHANNELS).map(|c| x[c * SAMPLES + t]).sum::<f32>() / CHANNELS as f32).collect();
         let expected: Vec<f32> = x.iter().enumerate().map(|(i, v)| v - means[i % SAMPLES]).collect();
         assert!(max_err(&read(&output), &expected) < 1e-3, "{name}: CAR");
 
@@ -112,9 +111,18 @@ impl ComputeTask for Check {
         let (ch, n) = (3usize, 7usize);
         let gains = [0.5f32, 2.0, 1.0];
         let offsets = [1.0f32, -3.0, 0.0];
-        let (gains_h, offsets_h) = (client.create_from_slice(f32::as_bytes(&gains)), client.create_from_slice(f32::as_bytes(&offsets)));
+        let (gains_h, offsets_h) =
+            (client.create_from_slice(f32::as_bytes(&gains)), client.create_from_slice(f32::as_bytes(&offsets)));
         let ints: [i64; 7] = [0, 1, -1, 100, -100, i64::MIN, i64::MAX];
-        for format in [SampleFormat::I8, SampleFormat::U8, SampleFormat::I16, SampleFormat::U16, SampleFormat::I24, SampleFormat::I32, SampleFormat::F32] {
+        for format in [
+            SampleFormat::I8,
+            SampleFormat::U8,
+            SampleFormat::I16,
+            SampleFormat::U16,
+            SampleFormat::I24,
+            SampleFormat::I32,
+            SampleFormat::F32,
+        ] {
             let values: Vec<f64> = (0..ch * n)
                 .map(|i| {
                     let v = ints[i % n];
@@ -152,7 +160,10 @@ impl ComputeTask for Check {
                 assert_eq!(got[i], want, "{name}: {format:?} value {i} ({v})");
             }
         }
-        assert!(execute_unpack_stored::<f32>(&client, &input, SampleFormat::F64, &gains_h, &offsets_h, &output, ch, n).is_err());
+        assert!(
+            execute_unpack_stored::<f32>(&client, &input, SampleFormat::F64, &gains_h, &offsets_h, &output, ch, n)
+                .is_err()
+        );
 
         // Pipeline with filter and stencil stages.
         let pipeline = Pipeline::with_stages(vec![

@@ -7,15 +7,15 @@ pub use template_reduce::{BatchTemplateStats, execute_reduce_templates_in_vram};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cubecl::prelude::Client;
-    use cubecl::CubeElement;
-    use crate::io::probe::{precompute_knn_table, Position3D, SensorLayout, SensorSite};
     use crate::detection::{
-        SpikePolarity, SpikeSpacing, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma,
-        detection_heights, execute_detect_spikes_in_vram,
+        SpikePolarity, SpikeSpacing, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma, detection_heights,
+        execute_detect_spikes_in_vram,
     };
-    use crate::extraction::{execute_extract_sinc_in_vram, extract_snippets, SnippetOptions};
+    use crate::extraction::{SnippetOptions, execute_extract_sinc_in_vram, extract_snippets};
+    use crate::io::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
     use crate::streaming::TemplateAccumulator;
+    use cubecl::CubeElement;
+    use cubecl::prelude::Client;
 
     fn test_clients() -> Vec<Client> {
         let targets = dspk_core::ComputeTarget::for_tests();
@@ -75,21 +75,27 @@ mod tests {
         let refrac = 25usize;
 
         // 1 kHz: the refractory period in ms is the spacing in samples
-        let settings = crate::detection::ThresholdSpikeDetector { threshold_factor, refractory_ms: refrac as f64, polarity: SpikePolarity::Negative, ..Default::default() };
+        let settings = crate::detection::ThresholdSpikeDetector {
+            threshold_factor,
+            refractory_ms: refrac as f64,
+            polarity: SpikePolarity::Negative,
+            ..Default::default()
+        };
         let cpu_spikes = detect_spikes_threshold_with_sigma(&trace, channels, samples, &sigmas, 1000.0, &settings);
         let cpu_dedup = deduplicate_spikes_spatial(&cpu_spikes, &probe, 150.0, refrac as u64);
-        let cpu_snips = extract_snippets(&trace,
+        let cpu_snips = extract_snippets(
+            &trace,
             channels,
             samples,
-            &cpu_dedup, &probe, &SnippetOptions { k_neighbors, pre_samples, post_samples, sinc_shift: true, subtract_mean: false });
+            &cpu_dedup,
+            &probe,
+            &SnippetOptions { k_neighbors, pre_samples, post_samples, sinc_shift: true, subtract_mean: false },
+        );
         let knn_table = precompute_knn_table(&probe, channels, k_neighbors);
         let mut cpu_accs: Vec<TemplateAccumulator> = (0..channels)
             .map(|ch| {
                 TemplateAccumulator::new(
-                    knn_table[ch * k_neighbors..(ch + 1) * k_neighbors]
-                        .iter()
-                        .map(|&c| c as usize)
-                        .collect(),
+                    knn_table[ch * k_neighbors..(ch + 1) * k_neighbors].iter().map(|&c| c as usize).collect(),
                     snippet_len,
                 )
             })
@@ -146,10 +152,7 @@ mod tests {
             let mut gpu_accs: Vec<TemplateAccumulator> = (0..channels)
                 .map(|ch| {
                     TemplateAccumulator::new(
-                        knn_table[ch * k_neighbors..(ch + 1) * k_neighbors]
-                            .iter()
-                            .map(|&c| c as usize)
-                            .collect(),
+                        knn_table[ch * k_neighbors..(ch + 1) * k_neighbors].iter().map(|&c| c as usize).collect(),
                         snippet_len,
                     )
                 })
@@ -195,27 +198,26 @@ mod tests {
             let heights_h = client.create_from_slice(f32::as_bytes(&detection_heights(&[5.0f32; 3], 5.0)));
             let detect = |start: usize, end: usize| {
                 execute_detect_spikes_in_vram(
-                    &client, &trace_h, &heights_h, channels, samples, start..end, 0, SpikePolarity::Negative, SpikeSpacing::new(refrac),
+                    &client,
+                    &trace_h,
+                    &heights_h,
+                    channels,
+                    samples,
+                    start..end,
+                    0,
+                    SpikePolarity::Negative,
+                    SpikeSpacing::new(refrac),
                 )
             };
             let full = detect(0, samples);
             let expected: Vec<(usize, u64)> = {
                 let mut v: Vec<(usize, u64)> = (0..channels)
-                    .flat_map(|ch| {
-                        (50 + ch..samples - 50)
-                            .step_by(40)
-                            .map(move |t| (ch, t as u64))
-                    })
+                    .flat_map(|ch| (50 + ch..samples - 50).step_by(40).map(move |t| (ch, t as u64)))
                     .collect();
                 v.sort_by_key(|&(ch, t)| (t, ch));
                 v
             };
-            assert_eq!(
-                full.iter()
-                    .map(|e| (e.channel_id, e.sample_index))
-                    .collect::<Vec<_>>(),
-                expected
-            );
+            assert_eq!(full.iter().map(|e| (e.channel_id, e.sample_index)).collect::<Vec<_>>(), expected);
 
             let mut split = Vec::new();
             for w in [0usize, 700, 1_005, 1_900, samples].windows(2) {
@@ -238,25 +240,15 @@ mod tests {
         // Every runtime the tests run on (DSPK_TEST_RUNTIMES), opened through dspk
         for client in test_clients() {
             let snip_h = client.create_from_slice(f32::as_bytes(&snippets));
-            let stats = execute_reduce_templates_in_vram(
-                &client, &snip_h, &primaries, channels, k, len,
-            );
+            let stats = execute_reduce_templates_in_vram(&client, &snip_h, &primaries, channels, k, len);
             assert_eq!(stats.counts, vec![2, 3]);
             for ch in 0..channels {
-                let members: Vec<usize> = (0..primaries.len())
-                    .filter(|&i| primaries[i] == ch as u32)
-                    .collect();
+                let members: Vec<usize> = (0..primaries.len()).filter(|&i| primaries[i] == ch as u32).collect();
                 for t in 0..len {
-                    let vals: Vec<f64> = members
-                        .iter()
-                        .map(|&i| snippets[i * len + t] as f64)
-                        .collect();
+                    let vals: Vec<f64> = members.iter().map(|&i| snippets[i * len + t] as f64).collect();
                     let mean = vals.iter().sum::<f64>() / vals.len() as f64;
                     let m2: f64 = vals.iter().map(|v| (v - mean).powi(2)).sum();
-                    assert!(
-                        (stats.mean[ch * len + t] as f64 - mean).abs() < 1e-3,
-                        "mean ch {ch} t {t}"
-                    );
+                    assert!((stats.mean[ch * len + t] as f64 - mean).abs() < 1e-3, "mean ch {ch} t {t}");
                     assert!(
                         (stats.m2[ch * len + t] as f64 - m2).abs() < 1e-2,
                         "m2 ch {ch} t {t}: {} vs {m2}",

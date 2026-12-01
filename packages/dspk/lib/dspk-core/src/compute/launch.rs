@@ -25,11 +25,7 @@ pub struct LaunchGeometry {
 /// Both cover `0..units · cubes`, so the results are the same; only the order differs.
 #[cube]
 pub fn element_position() -> usize {
-    if CUBE_DIM_X == 1 && CUBE_DIM > 1 {
-        UNIT_POS as usize * CUBE_COUNT + CUBE_POS
-    } else {
-        ABSOLUTE_POS
-    }
+    if CUBE_DIM_X == 1 && CUBE_DIM > 1 { UNIT_POS as usize * CUBE_COUNT + CUBE_POS } else { ABSOLUTE_POS }
 }
 
 /// Sample index of the unit in a [`LaunchGeometry::channels_samples`] or
@@ -205,7 +201,8 @@ mod tests {
 
     fn geometries_cover(client: &Client) {
         let max = client.properties().hardware.max_cube_count;
-        let within = |c: &CubeCount| matches!(c, CubeCount::Static(x, y, z) if *x <= max.0 && *y <= max.1 && *z <= max.2);
+        let within =
+            |c: &CubeCount| matches!(c, CubeCount::Static(x, y, z) if *x <= max.0 && *y <= max.1 && *z <= max.2);
 
         // 384 channels × 10 s at 30 kHz: more cubes than one dimension allows.
         let n = 384 * 330_000;

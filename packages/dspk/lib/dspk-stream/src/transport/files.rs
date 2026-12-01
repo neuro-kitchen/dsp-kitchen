@@ -40,7 +40,8 @@ fn refused(path: &str, why: &str) -> StreamError {
 impl DataRoot {
     /// The data root at `dir`, which must exist.
     pub fn new(dir: &Path) -> StreamResult<Self> {
-        let root = dir.canonicalize().map_err(|e| StreamError::Protocol(format!("data root {}: {e}", dir.display())))?;
+        let root =
+            dir.canonicalize().map_err(|e| StreamError::Protocol(format!("data root {}: {e}", dir.display())))?;
         if !root.is_dir() {
             return Err(StreamError::Protocol(format!("data root {} is not a directory", root.display())));
         }
@@ -79,7 +80,10 @@ impl DataRoot {
     /// plain and not hidden, and nothing is there yet (never overwritten).
     pub fn resolve_new(&self, relative: &str) -> StreamResult<PathBuf> {
         let rel = Path::new(relative);
-        let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or_else(|| refused(relative, "no file name"))?;
+        let name = rel
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| refused(relative, "no file name"))?;
         if withheld(&name) || name.contains(['/', '\\']) {
             return Err(refused(relative, "not a plain name"));
         }
@@ -97,7 +101,9 @@ impl DataRoot {
 
     /// `path` (under the root) relative to the root, with `/` separators.
     pub fn relative(&self, path: &Path) -> String {
-        path.strip_prefix(&self.root).map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")).unwrap_or_default()
+        path.strip_prefix(&self.root)
+            .map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+            .unwrap_or_default()
     }
 
     /// The entries of directory `relative`: hidden entries and links out of the root left out,
@@ -120,14 +126,25 @@ impl DataRoot {
                 continue;
             }
             let Ok(meta) = std::fs::metadata(&target) else { continue };
-            let modified_unix = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            let modified_unix =
+                meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
             let kind = kind_of(&target, meta.is_dir());
-            entries.push(wire::FileEntry { name, kind: kind as i32, size: if meta.is_dir() { 0 } else { meta.len() }, modified_unix, directory: meta.is_dir() });
+            entries.push(wire::FileEntry {
+                name,
+                kind: kind as i32,
+                size: if meta.is_dir() { 0 } else { meta.len() },
+                modified_unix,
+                directory: meta.is_dir(),
+            });
             if entries.len() >= MAX_LIST_ENTRIES {
                 break;
             }
         }
-        entries.sort_by(|a, b| (b.kind == wire::FileKind::Directory as i32).cmp(&(a.kind == wire::FileKind::Directory as i32)).then(a.name.cmp(&b.name)));
+        entries.sort_by(|a, b| {
+            (b.kind == wire::FileKind::Directory as i32)
+                .cmp(&(a.kind == wire::FileKind::Directory as i32))
+                .then(a.name.cmp(&b.name))
+        });
         Ok(wire::FileList { dir: self.relative(&dir), entries })
     }
 }
@@ -175,7 +192,16 @@ mod tests {
 
         assert!(data.resolve("mouse1/rec.ap.bin").is_ok());
         assert!(data.resolve("").is_ok(), "the root itself");
-        for bad in ["/etc/passwd", "../outside.bin", "mouse1/../../outside.bin", ".dspk-auth/ca.key.pem", "mouse1/.hidden", "missing.bin", "alice.dspk-identity.pem", "server.key"] {
+        for bad in [
+            "/etc/passwd",
+            "../outside.bin",
+            "mouse1/../../outside.bin",
+            ".dspk-auth/ca.key.pem",
+            "mouse1/.hidden",
+            "missing.bin",
+            "alice.dspk-identity.pem",
+            "server.key",
+        ] {
             assert!(data.resolve(bad).is_err(), "{bad} must be refused");
         }
         #[cfg(unix)]
@@ -186,7 +212,10 @@ mod tests {
 
         let top = data.list("").unwrap();
         let names: Vec<&str> = top.entries.iter().map(|e| e.name.as_str()).collect();
-        assert!(names.contains(&"mouse1") && !names.contains(&".dspk-auth") && !names.contains(&"link-out.bin"), "{names:?}");
+        assert!(
+            names.contains(&"mouse1") && !names.contains(&".dspk-auth") && !names.contains(&"link-out.bin"),
+            "{names:?}"
+        );
         assert!(!names.iter().any(|n| n.ends_with(".pem") || n.ends_with(".key")), "keys never listed: {names:?}");
         assert_eq!(top.entries[0].name, "mouse1", "directories first");
         let inner = data.list("mouse1").unwrap();

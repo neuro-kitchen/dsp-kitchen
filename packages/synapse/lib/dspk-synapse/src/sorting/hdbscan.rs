@@ -31,9 +31,9 @@
 use std::time::Instant;
 
 use cubecl::prelude::*;
-use dspk_ops::core::buffer;
-use dspk_core::compute::bench::sync;
 use dspk_core::compute::LaunchGeometry;
+use dspk_core::compute::bench::sync;
+use dspk_ops::core::buffer;
 
 use super::kernels::hdbscan::{cheapest_edge_tile_kernel, knn_candidate_kernel, knn_tile_kernel};
 use super::points::DevicePoints;
@@ -140,7 +140,12 @@ pub fn execute_hdbscan(client: &Client, points: &DevicePoints, options: &Hdbscan
 
 /// [`execute_hdbscan`], calling `progress(done, total)` as the work advances (`total` from
 /// [`cluster_hdbscan_progress_total`]; the last call is `(total, total)`).
-pub fn execute_hdbscan_with_progress(client: &Client, points: &DevicePoints, options: &HdbscanOptions, progress: &mut dyn FnMut(u64, u64)) -> Vec<i32> {
+pub fn execute_hdbscan_with_progress(
+    client: &Client,
+    points: &DevicePoints,
+    options: &HdbscanOptions,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Vec<i32> {
     spanning_tree_labels(client, points, options.min_cluster_size, options.allow_single_cluster, true, progress)
 }
 
@@ -333,7 +338,12 @@ fn spanning_tree_labels(
 }
 
 /// Step 3: labels from the minimum spanning tree `edges` (`(a, b, distance)`, `n − 1` of them).
-fn labels_from_spanning_tree(n: usize, mcs: usize, mut edges: Vec<(usize, usize, f64)>, allow_single: bool) -> Vec<i32> {
+fn labels_from_spanning_tree(
+    n: usize,
+    mcs: usize,
+    mut edges: Vec<(usize, usize, f64)>,
+    allow_single: bool,
+) -> Vec<i32> {
     edges.sort_by(|a, b| a.2.total_cmp(&b.2));
 
     // 3a. Single-linkage hierarchy: node n + i merges two components at edges[i].2
@@ -465,7 +475,12 @@ fn labels_from_spanning_tree(n: usize, mcs: usize, mut edges: Vec<(usize, usize,
     }
     let mut labels = vec![-1i32; n];
     // The root as the only cluster: only the points leaving it at its largest λ keep the label
-    let root_max = point_rows.iter().filter(|r| r.0 == 0).map(|r| r.2).chain(cluster_rows.iter().filter(|r| r.0 == 0).map(|r| r.2)).fold(f64::NEG_INFINITY, f64::max);
+    let root_max = point_rows
+        .iter()
+        .filter(|r| r.0 == 0)
+        .map(|r| r.2)
+        .chain(cluster_rows.iter().filter(|r| r.0 == 0).map(|r| r.2))
+        .fold(f64::NEG_INFINITY, f64::max);
     for &(p, point, lambda) in &point_rows {
         let mut c = p;
         while c != usize::MAX {
@@ -493,7 +508,12 @@ mod tests {
     /// Steps 1–2 on the host (Prim, `f64`): the reference the device path is checked against.
     fn spanning_tree_host(x: &[f32], n: usize, d: usize, mcs: usize) -> Vec<(usize, usize, f64)> {
         let dist = |a: usize, b: usize| -> f64 {
-            x[a * d..(a + 1) * d].iter().zip(&x[b * d..(b + 1) * d]).map(|(p, q)| ((p - q) as f64).powi(2)).sum::<f64>().sqrt()
+            x[a * d..(a + 1) * d]
+                .iter()
+                .zip(&x[b * d..(b + 1) * d])
+                .map(|(p, q)| ((p - q) as f64).powi(2))
+                .sum::<f64>()
+                .sqrt()
         };
 
         // 1. Core distances (min_samples = min_cluster_size, self included)
@@ -616,7 +636,11 @@ mod tests {
                 x.copy_within(row - d..row, row);
                 continue;
             }
-            let (k, spread, amp) = if i % 23 == 0 { (0, 6.0, 0.0) } else { (i % 9, 0.1 + 0.08 * (i % 9) as f32, 1.0 + 0.3 * (i % 9) as f32) };
+            let (k, spread, amp) = if i % 23 == 0 {
+                (0, 6.0, 0.0)
+            } else {
+                (i % 9, 0.1 + 0.08 * (i % 9) as f32, 1.0 + 0.3 * (i % 9) as f32)
+            };
             for t in 0..d {
                 let tau = (t as f32 - 20.0 - k as f32) / (2.0 + k as f32 * 0.5);
                 x[row + t] = -amp * (-tau * tau).exp() + spread * uniform();
@@ -656,7 +680,13 @@ mod tests {
         // device) then pick different, equally minimal edges, and a point attached through a tie
         // may end up in a cluster in one tree and noise in the other. Every other point must agree.
         let tied = |p: usize| {
-            let dist = |a: usize, b: usize| x[a * d..(a + 1) * d].iter().zip(&x[b * d..(b + 1) * d]).map(|(u, v)| ((u - v) as f64).powi(2)).sum::<f64>();
+            let dist = |a: usize, b: usize| {
+                x[a * d..(a + 1) * d]
+                    .iter()
+                    .zip(&x[b * d..(b + 1) * d])
+                    .map(|(u, v)| ((u - v) as f64).powi(2))
+                    .sum::<f64>()
+            };
             let core = |a: usize| {
                 let mut ds: Vec<f64> = (0..n).map(|b| dist(a, b)).collect();
                 *ds.select_nth_unstable_by(mcs - 1, f64::total_cmp).1

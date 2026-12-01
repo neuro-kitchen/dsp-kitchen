@@ -26,17 +26,17 @@ use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use prost::Message as _;
 use serde::{Deserialize, Serialize};
-use tokio_tungstenite::tungstenite::protocol::Role;
-use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::auth::{Authority, Peer};
 use super::pairing::{PairReply, PairToken};
-use super::server::{answer, Current, Device, Opened};
+use super::server::{Current, Device, Opened, answer};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::wire;
 
-pub use crate::pair::{WebHello, WebWelcome, WS_PATH};
+pub use crate::pair::{WS_PATH, WebHello, WebWelcome};
 /// What a page's loader asks to learn whether `dspk serve` served it (relative to the page). The
 /// web app's build ships this file with `{"server": null}` (a page on its own, e.g. GitHub
 /// Pages); `dspk serve` answers it with its name instead, so neither answers "not found".
@@ -60,14 +60,16 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'
 /// not a browser (it still needs a token or a code). Loopback names on one port are one.
 pub(super) fn same_origin(origin: Option<&str>, authority: &str) -> bool {
     let Some(origin) = origin else { return true };
-    let host = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")).unwrap_or("").trim_end_matches('/');
+    let host =
+        origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")).unwrap_or("").trim_end_matches('/');
     if host.is_empty() {
         return false;
     }
     if host.eq_ignore_ascii_case(authority) {
         return true;
     }
-    let split = |a: &str| a.rsplit_once(':').map(|(h, p)| (h.trim_matches(['[', ']']).to_ascii_lowercase(), p.to_string()));
+    let split =
+        |a: &str| a.rsplit_once(':').map(|(h, p)| (h.trim_matches(['[', ']']).to_ascii_lowercase(), p.to_string()));
     let loopback = |h: &str| h == "localhost" || h == "::1" || h.starts_with("127.");
     matches!((split(host), split(authority)), (Some((h1, p1)), Some((h2, p2))) if p1 == p2 && loopback(&h1) && loopback(&h2))
 }
@@ -118,16 +120,30 @@ pub(super) struct State {
 impl WebServer {
     /// Listens on `addr` (TCP), secured as `tls` says (`names`: the server's, for its authority's
     /// certificate and for the tokens of the pages it pairs).
-    pub async fn bind(addr: SocketAddr, authority: Arc<Authority>, device: Arc<Device>, names: Vec<String>, web_root: Option<PathBuf>, tls: WebTls) -> StreamResult<Self> {
+    pub async fn bind(
+        addr: SocketAddr,
+        authority: Arc<Authority>,
+        device: Arc<Device>,
+        names: Vec<String>,
+        web_root: Option<PathBuf>,
+        tls: WebTls,
+    ) -> StreamResult<Self> {
         let identity = match &tls {
-            WebTls::Plain if !addr.ip().is_loopback() => return Err(StreamError::Tls(format!("plain HTTP is only served on a loopback address, not on {addr}"))),
+            WebTls::Plain if !addr.ip().is_loopback() => {
+                return Err(StreamError::Tls(format!(
+                    "plain HTTP is only served on a loopback address, not on {addr}"
+                )));
+            }
             WebTls::Plain | WebTls::PlainOffLoopback => None,
             WebTls::Authority => Some(authority.server_certificate(&names)?),
             WebTls::Files(identity) => Some(super::tls::identity_chain(identity)?),
         };
         let tls = match identity {
             Some((chain, key)) => {
-                let mut crypto = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(chain, key).map_err(|e| StreamError::Tls(e.to_string()))?;
+                let mut crypto = rustls::ServerConfig::builder()
+                    .with_no_client_auth()
+                    .with_single_cert(chain, key)
+                    .map_err(|e| StreamError::Tls(e.to_string()))?;
                 crypto.alpn_protocols = vec![b"http/1.1".to_vec()];
                 Some(tokio_rustls::TlsAcceptor::from(Arc::new(crypto)))
             }
@@ -146,11 +162,21 @@ impl WebServer {
         if !addr.ip().is_unspecified() && !sans.contains(&addr.ip().to_string()) {
             sans.push(addr.ip().to_string());
         }
-        let identity = wtransport::Identity::self_signed(&sans).map_err(|e| StreamError::Tls(format!("the WebTransport certificate: {e}")))?;
-        let certificate_sha256 = identity.certificate_chain().as_slice().first().map(|c| c.hash().as_ref().to_vec()).unwrap_or_default();
-        let config = wtransport::ServerConfig::builder().with_bind_address(SocketAddr::new(addr.ip(), port)).with_identity(identity).keep_alive_interval(Some(std::time::Duration::from_secs(5))).build();
+        let identity = wtransport::Identity::self_signed(&sans)
+            .map_err(|e| StreamError::Tls(format!("the WebTransport certificate: {e}")))?;
+        let certificate_sha256 =
+            identity.certificate_chain().as_slice().first().map(|c| c.hash().as_ref().to_vec()).unwrap_or_default();
+        let config = wtransport::ServerConfig::builder()
+            .with_bind_address(SocketAddr::new(addr.ip(), port))
+            .with_identity(identity)
+            .keep_alive_interval(Some(std::time::Duration::from_secs(5)))
+            .build();
         let transport = wtransport::Endpoint::server(config)?;
-        let serve_info = crate::pair::ServeInfo { server: Some(device.name.clone()), webtransport_port: Some(port), certificate_sha256 };
+        let serve_info = crate::pair::ServeInfo {
+            server: Some(device.name.clone()),
+            webtransport_port: Some(port),
+            certificate_sha256,
+        };
         Ok(Self {
             listener,
             tls,
@@ -204,7 +230,9 @@ impl WebServer {
                         let http = hyper::server::conn::http1::Builder::new();
                         let served = match tls {
                             Some(tls) => match tls.accept(tcp).await {
-                                Ok(stream) => http.serve_connection(TokioIo::new(stream), service).with_upgrades().await,
+                                Ok(stream) => {
+                                    http.serve_connection(TokioIo::new(stream), service).with_upgrades().await
+                                }
                                 Err(e) => {
                                     tracing::debug!("web: TLS handshake with {remote} failed: {e}");
                                     return;
@@ -277,12 +305,19 @@ async fn handle(mut request: Request<Incoming>, state: Arc<State>) -> Result<Rep
         return Ok(reply(StatusCode::METHOD_NOT_ALLOWED, "text/plain", "GET only"));
     }
     let Some(root) = state.web_root.clone() else {
-        return Ok(reply(StatusCode::NOT_FOUND, "text/plain", "this server has no web app (dspk serve --web <folder>)"));
+        return Ok(reply(
+            StatusCode::NOT_FOUND,
+            "text/plain",
+            "this server has no web app (dspk serve --web <folder>)",
+        ));
     };
     let path = request.uri().path().to_string();
     let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
-    let (accepts_brotli, cached) = (header("accept-encoding").split(',').any(|e| e.trim().starts_with("br")), header("if-none-match"));
-    Ok(tokio::task::spawn_blocking(move || file(&root, &path, accepts_brotli, &cached)).await.unwrap_or_else(|_| reply(StatusCode::INTERNAL_SERVER_ERROR, "text/plain", "failed")))
+    let (accepts_brotli, cached) =
+        (header("accept-encoding").split(',').any(|e| e.trim().starts_with("br")), header("if-none-match"));
+    Ok(tokio::task::spawn_blocking(move || file(&root, &path, accepts_brotli, &cached))
+        .await
+        .unwrap_or_else(|_| reply(StatusCode::INTERNAL_SERVER_ERROR, "text/plain", "failed")))
 }
 
 /// The file at `path` under `root`: only plain components, never out of the folder. A
@@ -292,7 +327,9 @@ async fn handle(mut request: Request<Incoming>, state: Arc<State>) -> Result<Rep
 fn file(root: &Path, path: &str, accepts_brotli: bool, cached: &str) -> Reply {
     let relative = path.trim_start_matches('/');
     let relative = if relative.is_empty() { "index.html" } else { relative };
-    let plain = Path::new(relative).components().all(|c| matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.')));
+    let plain = Path::new(relative)
+        .components()
+        .all(|c| matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.')));
     if !plain {
         return reply(StatusCode::NOT_FOUND, "text/plain", "not found");
     }
@@ -316,14 +353,19 @@ fn file(root: &Path, path: &str, accepts_brotli: bool, cached: &str) -> Reply {
         Some("ttf") => "font/ttf",
         _ => "application/octet-stream",
     };
-    let compressed = accepts_brotli.then(|| full.with_file_name(format!("{}.br", full.file_name().unwrap_or_default().to_string_lossy()))).filter(|p| p.is_file());
+    let compressed = accepts_brotli
+        .then(|| full.with_file_name(format!("{}.br", full.file_name().unwrap_or_default().to_string_lossy())))
+        .filter(|p| p.is_file());
     let sent = compressed.as_deref().unwrap_or(&full);
     let tag = std::fs::metadata(sent).ok().map(|m| {
-        let time = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        let time =
+            m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
         format!("\"{:x}-{time:x}{}\"", m.len(), if compressed.is_some() { "-br" } else { "" })
     });
     let mut response = match (&tag, std::fs::read(sent)) {
-        (Some(tag), _) if !cached.is_empty() && cached.split(',').any(|t| t.trim() == tag) => reply(StatusCode::NOT_MODIFIED, content_type, Bytes::new()),
+        (Some(tag), _) if !cached.is_empty() && cached.split(',').any(|t| t.trim() == tag) => {
+            reply(StatusCode::NOT_MODIFIED, content_type, Bytes::new())
+        }
         (_, Ok(bytes)) => reply(StatusCode::OK, content_type, bytes),
         (_, Err(_)) => return reply(StatusCode::NOT_FOUND, "text/plain", "not found"),
     };
@@ -352,10 +394,16 @@ fn upgrade(request: &mut Request<Incoming>, state: Arc<State>, live: bool) -> Re
     tokio::spawn(async move {
         match upgraded.await {
             Ok(io) => {
-                let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(MAX_WEB_FRAME_BYTES)).max_frame_size(Some(MAX_WEB_FRAME_BYTES));
+                let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+                    .max_message_size(Some(MAX_WEB_FRAME_BYTES))
+                    .max_frame_size(Some(MAX_WEB_FRAME_BYTES));
                 let socket = WebSocketStream::from_raw_socket(TokioIo::new(io), Role::Server, Some(config)).await;
                 #[cfg(feature = "live")]
-                let ended = if live { super::web_live::live_session(socket, state).await } else { session(socket, state).await };
+                let ended = if live {
+                    super::web_live::live_session(socket, state).await
+                } else {
+                    session(socket, state).await
+                };
                 #[cfg(not(feature = "live"))]
                 let ended = {
                     let _ = live;
@@ -449,7 +497,18 @@ where
         Err(_) => return Err(StreamError::protocol("the page did not say who it is")),
     };
     let device = state.device.clone();
-    send_text(&mut socket, &WebWelcome { server_name: device.name.clone(), server_version: device.version.clone(), peer_name: peer.name.clone(), permission: peer.permission, has_files: device.files.is_some(), runtime: device.runtime.clone() }).await?;
+    send_text(
+        &mut socket,
+        &WebWelcome {
+            server_name: device.name.clone(),
+            server_version: device.version.clone(),
+            peer_name: peer.name.clone(),
+            permission: peer.permission,
+            has_files: device.files.is_some(),
+            runtime: device.runtime.clone(),
+        },
+    )
+    .await?;
     tracing::info!("web: {} connected ({})", peer.name, peer.permission);
 
     let current: Current = Opened::with(device.recording.clone());
@@ -479,8 +538,12 @@ where
         tokio::spawn(async move {
             let kind = match request {
                 // Files are downloaded by the desktop clients; a page reads views
-                Ok(wire::Request { kind: Some(wire::request::Kind::Fetch(_)) }) => wire::response::Kind::Error("downloads are not offered to browsers".into()),
-                Ok(request) => answer(request, &device, &current, &peer).await.unwrap_or_else(|e| wire::response::Kind::Error(e.reason())),
+                Ok(wire::Request { kind: Some(wire::request::Kind::Fetch(_)) }) => {
+                    wire::response::Kind::Error("downloads are not offered to browsers".into())
+                }
+                Ok(request) => answer(request, &device, &current, &peer)
+                    .await
+                    .unwrap_or_else(|e| wire::response::Kind::Error(e.reason())),
                 Err(e) => wire::response::Kind::Error(format!("not a request: {e}")),
             };
             let response = wire::Response { kind: Some(kind) };
@@ -528,7 +591,11 @@ async fn wt_next_json<M: for<'de> Deserialize<'de>>(recv: &mut wtransport::RecvS
 }
 
 /// Who the page is, on the session's first stream: by its token, or by pairing now.
-async fn identify_wt(send: &mut wtransport::SendStream, recv: &mut wtransport::RecvStream, state: &State) -> StreamResult<Option<Peer>> {
+async fn identify_wt(
+    send: &mut wtransport::SendStream,
+    recv: &mut wtransport::RecvStream,
+    state: &State,
+) -> StreamResult<Option<Peer>> {
     match wt_next_json::<WebHello>(recv).await? {
         WebHello::Token { token } => Ok(state.authority.authorize_token(&token)),
         WebHello::Pair { pair } => {
@@ -577,7 +644,14 @@ async fn webtransport_session(incoming: wtransport::endpoint::IncomingSession, s
         Err(_) => return Err(StreamError::protocol("the page did not say who it is")),
     };
     let device = state.device.clone();
-    let welcome = WebWelcome { server_name: device.name.clone(), server_version: device.version.clone(), peer_name: peer.name.clone(), permission: peer.permission, has_files: device.files.is_some(), runtime: device.runtime.clone() };
+    let welcome = WebWelcome {
+        server_name: device.name.clone(),
+        server_version: device.version.clone(),
+        peer_name: peer.name.clone(),
+        permission: peer.permission,
+        has_files: device.files.is_some(),
+        runtime: device.runtime.clone(),
+    };
     wt_send_json(&mut send, &welcome).await?;
     tracing::info!("webtransport: {} connected ({})", peer.name, peer.permission);
     let current: Current = Opened::with(device.recording.clone());
@@ -588,9 +662,16 @@ async fn webtransport_session(incoming: wtransport::endpoint::IncomingSession, s
         let Ok((mut send, mut recv)) = connection.accept_bi().await else { break };
         let (device, current, peer) = (device.clone(), current.clone(), peer.clone());
         tokio::spawn(async move {
-            let kind = match read_frame(&mut recv, MAX_WEB_FRAME_BYTES).await.and_then(|b| wire::Request::decode(b.as_slice()).map_err(web_error)) {
-                Ok(wire::Request { kind: Some(wire::request::Kind::Fetch(_)) }) => wire::response::Kind::Error("downloads are not offered to browsers".into()),
-                Ok(request) => answer(request, &device, &current, &peer).await.unwrap_or_else(|e| wire::response::Kind::Error(e.reason())),
+            let kind = match read_frame(&mut recv, MAX_WEB_FRAME_BYTES)
+                .await
+                .and_then(|b| wire::Request::decode(b.as_slice()).map_err(web_error))
+            {
+                Ok(wire::Request { kind: Some(wire::request::Kind::Fetch(_)) }) => {
+                    wire::response::Kind::Error("downloads are not offered to browsers".into())
+                }
+                Ok(request) => answer(request, &device, &current, &peer)
+                    .await
+                    .unwrap_or_else(|e| wire::response::Kind::Error(e.reason())),
                 Err(e) => wire::response::Kind::Error(format!("not a request: {e}")),
             };
             let response = wire::Response { kind: Some(kind) };
@@ -651,9 +732,27 @@ mod tests {
         let (channels, samples) = (4usize, 2_000usize);
         let data: Vec<f32> = (0..channels * samples).map(|i| (i % 97) as f32).collect();
         let source = Arc::new(MemoryRecording::new("rec", data.clone(), channels, 1000.0).unwrap());
-        let device = Arc::new(Device { name: "dspk".into(), version: "test".into(), files: None, recording: Some(Arc::new(OpenRecording::new(source, None))), jobs: None, runtime: String::new(), options: ServeOptions::default(), plugins: Vec::new() });
+        let device = Arc::new(Device {
+            name: "dspk".into(),
+            version: "test".into(),
+            files: None,
+            recording: Some(Arc::new(OpenRecording::new(source, None))),
+            jobs: None,
+            runtime: String::new(),
+            options: ServeOptions::default(),
+            plugins: Vec::new(),
+        });
         let names = vec!["localhost".to_string()];
-        let server = WebServer::bind("127.0.0.1:0".parse().unwrap(), authority.clone(), device, names.clone(), None, WebTls::Authority).await.unwrap();
+        let server = WebServer::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            authority.clone(),
+            device,
+            names.clone(),
+            None,
+            WebTls::Authority,
+        )
+        .await
+        .unwrap();
         let addr = server.local_addr().unwrap();
         tokio::spawn(server.run());
 
@@ -666,7 +765,10 @@ mod tests {
         say(&mut socket, &proof).await;
         let paired = client.finish(text(&mut socket).await.unwrap()).unwrap();
         let welcome: WebWelcome = text(&mut socket).await.unwrap();
-        assert_eq!((welcome.peer_name.as_str(), welcome.permission, paired.names.clone()), ("browser", Permission::Read, names));
+        assert_eq!(
+            (welcome.peer_name.as_str(), welcome.permission, paired.names.clone()),
+            ("browser", Permission::Read, names)
+        );
         drop(socket);
 
         // Later: the token, then a view under the page's own id
@@ -686,9 +788,14 @@ mod tests {
         };
         assert_eq!(&answer[..4], &7u32.to_be_bytes(), "the answer carries the request's id");
         let response = wire::Response::decode(&answer[4..]).unwrap();
-        let Some(wire::response::Kind::Envelope(envelope)) = response.kind else { panic!("a view answers with an envelope") };
-        let dspk_view::Envelope::Samples(got) = envelope_from_frame(envelope).unwrap() else { panic!("ten samples fit the width: raw samples") };
-        let expected: Vec<f32> = [1usize, 3].iter().flat_map(|c| data[c * samples + 100..c * samples + 110].to_vec()).collect();
+        let Some(wire::response::Kind::Envelope(envelope)) = response.kind else {
+            panic!("a view answers with an envelope")
+        };
+        let dspk_view::Envelope::Samples(got) = envelope_from_frame(envelope).unwrap() else {
+            panic!("ten samples fit the width: raw samples")
+        };
+        let expected: Vec<f32> =
+            [1usize, 3].iter().flat_map(|c| data[c * samples + 100..c * samples + 110].to_vec()).collect();
         assert_eq!(got, expected);
         drop(socket);
 

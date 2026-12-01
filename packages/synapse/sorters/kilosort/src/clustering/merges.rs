@@ -14,7 +14,7 @@
 //! spike-count-weighted mean of the two, without a relative shift.
 
 use cubecl::prelude::Client;
-use dspk_synapse::metrics::{compute_ccg_refractory, RefractoryOptions};
+use dspk_synapse::metrics::{RefractoryOptions, compute_ccg_refractory};
 
 use crate::clustering::SpikeClusters;
 use crate::learned::pair_similarities;
@@ -66,7 +66,8 @@ pub fn global_merges(
         trains[u as usize].push(t);
     }
     trains.iter_mut().for_each(|t| t.sort_unstable());
-    let mut templates: Vec<Vec<f32>> = (0..units).map(|u| clusters.templates[u * size..(u + 1) * size].to_vec()).collect();
+    let mut templates: Vec<Vec<f32>> =
+        (0..units).map(|u| clusters.templates[u * size..(u + 1) * size].to_vec()).collect();
     // `into[u]`: the unit `u` was merged into (itself while it stands)
     let mut into: Vec<usize> = (0..units).collect();
     let mut alive: Vec<bool> = trains.iter().map(|t| !t.is_empty()).collect();
@@ -114,7 +115,10 @@ pub fn global_merges(
                 .filter(|&(r, _)| r > opts.min_similarity)
                 .collect();
             candidates.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
-            let partner = candidates.into_iter().map(|(_, b)| b).find(|&b| compute_ccg_refractory(&trains[a], &trains[b], sample_rate_hz, &opts.refractory).1);
+            let partner = candidates
+                .into_iter()
+                .map(|(_, b)| b)
+                .find(|&b| compute_ccg_refractory(&trains[a], &trains[b], sample_rate_hz, &opts.refractory).1);
             let Some(b) = partner else { break };
             // Merge `b` into `a`, then test `a` again
             let (ca, cb) = (trains[a].len() as f32, trains[b].len() as f32);
@@ -162,7 +166,10 @@ pub fn global_merges(
     }
     let labels = clusters.labels.iter().map(|&u| new_id[root(u as usize)]).collect();
     let templates = survivors.iter().flat_map(|&u| templates[u].iter().copied()).collect();
-    MergedClusters { clusters: SpikeClusters { labels, n_units: survivors.len(), templates, ..clusters.clone() }, merges }
+    MergedClusters {
+        clusters: SpikeClusters { labels, n_units: survivors.len(), templates, ..clusters.clone() },
+        merges,
+    }
 }
 
 #[cfg(test)]
@@ -195,7 +202,8 @@ mod tests {
         let t: Vec<f32> = [1.0f32, 0.2, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0].to_vec();
         // Unit 0 and 1: alternate spikes of one train (every spike ≥ 3 ms from the next)
         let whole = train(0, 3_000, 4_000);
-        let (a, b): (Vec<u64>, Vec<u64>) = (whole.iter().step_by(2).copied().collect(), whole.iter().skip(1).step_by(2).copied().collect());
+        let (a, b): (Vec<u64>, Vec<u64>) =
+            (whole.iter().step_by(2).copied().collect(), whole.iter().skip(1).step_by(2).copied().collect());
         // Unit 2: same template, an unrelated train (overlaps the others in time)
         let c = train(1_234, 2_917, 4_000);
         let mut labels = Vec::new();
@@ -218,7 +226,14 @@ mod tests {
     fn disabled_keeps_the_units() {
         let Ok(target) = dspk_core::compute::ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
-        let clusters = SpikeClusters { labels: vec![0, 1], n_units: 2, templates: vec![1.0; 2 * 12], channels: 4, n_pcs: 3, sections: 1 };
+        let clusters = SpikeClusters {
+            labels: vec![0, 1],
+            n_units: 2,
+            templates: vec![1.0; 2 * 12],
+            channels: 4,
+            n_pcs: 3,
+            sections: 1,
+        };
         let opts = GlobalMergeOptions { enabled: false, ..Default::default() };
         let out = global_merges(&client, &clusters, &[0, 10], &universal(), FS, &opts);
         assert_eq!(out.clusters, clusters);

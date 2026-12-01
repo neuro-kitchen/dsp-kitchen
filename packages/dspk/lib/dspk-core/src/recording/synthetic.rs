@@ -139,10 +139,13 @@ impl SyntheticRecording {
         let units = (0..params.units)
             .map(|u| {
                 let h = splitmix(params.seed ^ (u as u64 + 1).wrapping_mul(UNIT_SALT));
-                let rate_hz = params.spike_rate_hz.unwrap_or(MIN_RATE_HZ + unit_frac(h) * RATE_SPAN_HZ).max(f32::MIN_POSITIVE);
+                let rate_hz =
+                    params.spike_rate_hz.unwrap_or(MIN_RATE_HZ + unit_frac(h) * RATE_SPAN_HZ).max(f32::MIN_POSITIVE);
                 Unit {
                     center: (u as f32 + 0.5) * params.channels as f32 / params.units as f32,
-                    amplitude_uv: params.spike_amplitude_uv.unwrap_or(MIN_AMPLITUDE_UV + unit_frac(h >> 16) * AMPLITUDE_SPAN_UV),
+                    amplitude_uv: params
+                        .spike_amplitude_uv
+                        .unwrap_or(MIN_AMPLITUDE_UV + unit_frac(h >> 16) * AMPLITUDE_SPAN_UV),
                     slot: ((sr / (2.0 * rate_hz as f64)) as u64).max((pre + post) as u64 * MIN_SLOT_WAVEFORMS),
                     fire_prob: FIRE_PROBABILITY,
                 }
@@ -285,7 +288,8 @@ mod tests {
 
     #[test]
     fn test_deterministic_and_chunk_independent() {
-        let rec = SyntheticRecording::new(SyntheticParams { channels: 8, duration_sec: 2.0, ..Default::default() }).unwrap();
+        let rec =
+            SyntheticRecording::new(SyntheticParams { channels: 8, duration_sec: 2.0, ..Default::default() }).unwrap();
         let mut whole = vec![0.0; 3 * 6000];
         rec.read(&[1, 4, 7], 1000..7000, &mut whole).unwrap();
 
@@ -302,7 +306,15 @@ mod tests {
 
     #[test]
     fn test_spikes_appear_at_ground_truth() {
-        let p = SyntheticParams { channels: 8, units: 1, noise_uv: 0.0, line_noise_uv: 0.0, drift_channels: 0.0, duration_sec: 5.0, ..Default::default() };
+        let p = SyntheticParams {
+            channels: 8,
+            units: 1,
+            noise_uv: 0.0,
+            line_noise_uv: 0.0,
+            drift_channels: 0.0,
+            duration_sec: 5.0,
+            ..Default::default()
+        };
         let rec = SyntheticRecording::new(p).unwrap();
         let times = rec.spike_times(0, 0..rec.info().samples);
         // 2–20 Hz over 5 s
@@ -318,7 +330,12 @@ mod tests {
 
     #[test]
     fn test_hours_long_without_memory() {
-        let rec = SyntheticRecording::new(SyntheticParams { channels: 384, duration_sec: 4.0 * 3600.0, ..Default::default() }).unwrap();
+        let rec = SyntheticRecording::new(SyntheticParams {
+            channels: 384,
+            duration_sec: 4.0 * 3600.0,
+            ..Default::default()
+        })
+        .unwrap();
         assert_eq!(rec.info().samples, 432_000_000);
         assert_eq!(rec.info().name, "synthetic_384ch_4h");
         let mut out = vec![0.0; 2 * 300];

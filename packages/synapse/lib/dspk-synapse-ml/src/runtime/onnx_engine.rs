@@ -9,14 +9,14 @@ use std::path::Path;
 use burn_tensor::activation::{gelu_approximate, leaky_relu, relu, sigmoid, softmax};
 use burn_tensor::{Device, Shape, Tensor, TensorData};
 use dspk_core::{ComputeTarget, DspError, DspResult};
+use onnx_ir::OnnxGraphBuilder;
 use onnx_ir::ir::{ArgType, Argument, Node, OnnxGraph, TensorDataExt};
 use onnx_ir::node::conv1d::Conv1dNode;
 use onnx_ir::node::gemm::GemmNode;
 use onnx_ir::node::linear::LinearNode;
 use onnx_ir::padding::PaddingConfig1d;
-use onnx_ir::OnnxGraphBuilder;
 
-use crate::runtime::burn_engine::{burn_device, PreparedConv1d, PreparedLinear2d};
+use crate::runtime::burn_engine::{PreparedConv1d, PreparedLinear2d, burn_device};
 
 /// Row-major `[rows, cols]` → `[cols, rows]`.
 fn transpose_2d(data: &[f32], rows: usize, cols: usize) -> Vec<f32> {
@@ -66,7 +66,9 @@ impl OnnxValue {
         match rt.shape.as_slice() {
             &[d0] => Self::Dev1(Tensor::<1>::from_data(TensorData::new(rt.data, Shape::new([d0])), dev)),
             &[d0, d1] => Self::Dev2(Tensor::<2>::from_data(TensorData::new(rt.data, Shape::new([d0, d1])), dev)),
-            &[d0, d1, d2] => Self::Dev3(Tensor::<3>::from_data(TensorData::new(rt.data, Shape::new([d0, d1, d2])), dev)),
+            &[d0, d1, d2] => {
+                Self::Dev3(Tensor::<3>::from_data(TensorData::new(rt.data, Shape::new([d0, d1, d2])), dev))
+            }
             _ => Self::Host(rt),
         }
     }
@@ -199,11 +201,18 @@ impl OnnxRuntimeSession {
                 };
                 if n.config.transpose_weight {
                     let (in_dim, out_dim) = (w.shape[0], w.shape[1]);
-                    let linear = PreparedLinear2d::from_pretransposed(dev, &w.data, in_dim, out_dim, b.as_ref().map(|t| t.data.as_slice()))?;
+                    let linear = PreparedLinear2d::from_pretransposed(
+                        dev,
+                        &w.data,
+                        in_dim,
+                        out_dim,
+                        b.as_ref().map(|t| t.data.as_slice()),
+                    )?;
                     Ok(Some(PreparedNodeOp::Linear { linear, in_dim, out_dim }))
                 } else {
                     let (out_dim, in_dim) = (w.shape[0], w.shape[1]);
-                    let linear = PreparedLinear2d::new(dev, &w.data, out_dim, in_dim, b.as_ref().map(|t| t.data.as_slice()))?;
+                    let linear =
+                        PreparedLinear2d::new(dev, &w.data, out_dim, in_dim, b.as_ref().map(|t| t.data.as_slice()))?;
                     Ok(Some(PreparedNodeOp::Linear { linear, in_dim, out_dim }))
                 }
             }
@@ -294,10 +303,7 @@ impl OnnxRuntimeSession {
                     dilation,
                     groups,
                 )?;
-                Ok(Some(PreparedNodeOp::Conv1d {
-                    conv,
-                    in_ch: in_per_group * groups,
-                }))
+                Ok(Some(PreparedNodeOp::Conv1d { conv, in_ch: in_per_group * groups }))
             }
             _ => Ok(None),
         }
@@ -364,14 +370,9 @@ impl OnnxRuntimeSession {
     }
 
     /// Executes the ONNX graph in topological order on named input tensors.
-    pub fn run_named(
-        &self,
-        env: HashMap<String, RuntimeTensor>,
-    ) -> DspResult<HashMap<String, RuntimeTensor>> {
-        let mut dev_env: HashMap<String, OnnxValue> = env
-            .into_iter()
-            .map(|(k, v)| (k, OnnxValue::from_runtime(v, &self.device)))
-            .collect();
+    pub fn run_named(&self, env: HashMap<String, RuntimeTensor>) -> DspResult<HashMap<String, RuntimeTensor>> {
+        let mut dev_env: HashMap<String, OnnxValue> =
+            env.into_iter().map(|(k, v)| (k, OnnxValue::from_runtime(v, &self.device))).collect();
 
         for (idx, node) in self.graph.nodes.iter().enumerate() {
             let prep = self.prepared_ops.get(idx).and_then(|p| p.as_ref());
@@ -399,9 +400,9 @@ impl OnnxRuntimeSession {
                 return Ok(t.clone());
             }
         }
-        env.get(&arg.name).cloned().ok_or_else(|| {
-            DspError::InvalidConfig(format!("ONNX tensor '{}' not found in execution scope", arg.name))
-        })
+        env.get(&arg.name)
+            .cloned()
+            .ok_or_else(|| DspError::InvalidConfig(format!("ONNX tensor '{}' not found in execution scope", arg.name)))
     }
 
     fn execute_node(
@@ -593,10 +594,7 @@ impl OnnxRuntimeSession {
                 env.insert(n.outputs[0].name.clone(), out);
             }
             other => {
-                return Err(DspError::InvalidConfig(format!(
-                    "Unsupported ONNX operator node: {:?}",
-                    other.name()
-                )));
+                return Err(DspError::InvalidConfig(format!("Unsupported ONNX operator node: {:?}", other.name())));
             }
         }
         Ok(())
@@ -633,11 +631,7 @@ impl OnnxRuntimeSession {
             b_rt.data.iter().map(|&y| host_op(s, y)).collect()
         } else if a_rt.data.len() % b_rt.data.len() == 0 {
             let stride = b_rt.data.len();
-            a_rt.data
-                .iter()
-                .enumerate()
-                .map(|(i, &x)| host_op(x, b_rt.data[i % stride]))
-                .collect()
+            a_rt.data.iter().enumerate().map(|(i, &x)| host_op(x, b_rt.data[i % stride])).collect()
         } else {
             return Err(DspError::InvalidConfig(format!(
                 "ONNX binary broadcast unsupported for {:?} and {:?}",
@@ -699,16 +693,8 @@ impl OnnxRuntimeSession {
             )));
         }
 
-        let (m, k_a) = if n.config.trans_a == 0 {
-            (a.shape[0], a.shape[1])
-        } else {
-            (a.shape[1], a.shape[0])
-        };
-        let a_row = if n.config.trans_a == 0 {
-            a.data
-        } else {
-            transpose_2d(&a.data, a.shape[0], a.shape[1])
-        };
+        let (m, k_a) = if n.config.trans_a == 0 { (a.shape[0], a.shape[1]) } else { (a.shape[1], a.shape[0]) };
+        let a_row = if n.config.trans_a == 0 { a.data } else { transpose_2d(&a.data, a.shape[0], a.shape[1]) };
         let (out_dim, k_b, w_out_in) = if n.config.trans_b != 0 {
             (b.shape[0], b.shape[1], b.data)
         } else {
@@ -719,7 +705,8 @@ impl OnnxRuntimeSession {
         }
 
         let a_t = Tensor::<2>::from_data(TensorData::new(a_row, Shape::new([m, k_a])), &self.device);
-        let w_t = Tensor::<2>::from_data(TensorData::new(w_out_in, Shape::new([out_dim, k_a])), &self.device).transpose();
+        let w_t =
+            Tensor::<2>::from_data(TensorData::new(w_out_in, Shape::new([out_dim, k_a])), &self.device).transpose();
         let mut y = a_t.matmul(w_t);
         if (n.config.alpha - 1.0).abs() > 1e-6 {
             y = y.mul_scalar(n.config.alpha);
@@ -788,12 +775,24 @@ impl OnnxRuntimeSession {
         let (out_dim, linear) = if n.config.transpose_weight {
             (
                 w.shape[1],
-                PreparedLinear2d::from_pretransposed(&self.device, &w.data, in_dim, w.shape[1], b.as_ref().map(|t| t.data.as_slice()))?,
+                PreparedLinear2d::from_pretransposed(
+                    &self.device,
+                    &w.data,
+                    in_dim,
+                    w.shape[1],
+                    b.as_ref().map(|t| t.data.as_slice()),
+                )?,
             )
         } else {
             (
                 w.shape[0],
-                PreparedLinear2d::new(&self.device, &w.data, w.shape[0], in_dim, b.as_ref().map(|t| t.data.as_slice()))?,
+                PreparedLinear2d::new(
+                    &self.device,
+                    &w.data,
+                    w.shape[0],
+                    in_dim,
+                    b.as_ref().map(|t| t.data.as_slice()),
+                )?,
             )
         };
         let x_t = Tensor::<2>::from_data(TensorData::new(x_rt.data, Shape::new([batch, in_dim])), &self.device);
@@ -835,10 +834,7 @@ impl OnnxRuntimeSession {
             None
         };
         if w.shape.len() != 3 {
-            return Err(DspError::InvalidConfig(format!(
-                "ONNX Conv1d expects 3D weight, got {:?}",
-                w.shape
-            )));
+            return Err(DspError::InvalidConfig(format!("ONNX Conv1d expects 3D weight, got {:?}", w.shape)));
         }
         let padding = match &n.config.padding {
             PaddingConfig1d::Valid => 0,
@@ -875,24 +871,30 @@ fn broadcastable<const D: usize>(a: [usize; D], b: [usize; D]) -> bool {
 
 fn try_binary_dev(a: &OnnxValue, b: &OnnxValue, op: BinaryOp) -> Option<OnnxValue> {
     match (a, b) {
-        (OnnxValue::Dev1(ta), OnnxValue::Dev1(tb)) if broadcastable(ta.dims(), tb.dims()) => Some(OnnxValue::Dev1(match op {
-            BinaryOp::Add => ta.clone() + tb.clone(),
-            BinaryOp::Sub => ta.clone() - tb.clone(),
-            BinaryOp::Mul => ta.clone() * tb.clone(),
-            BinaryOp::Div => ta.clone() / tb.clone(),
-        })),
-        (OnnxValue::Dev2(ta), OnnxValue::Dev2(tb)) if broadcastable(ta.dims(), tb.dims()) => Some(OnnxValue::Dev2(match op {
-            BinaryOp::Add => ta.clone() + tb.clone(),
-            BinaryOp::Sub => ta.clone() - tb.clone(),
-            BinaryOp::Mul => ta.clone() * tb.clone(),
-            BinaryOp::Div => ta.clone() / tb.clone(),
-        })),
-        (OnnxValue::Dev3(ta), OnnxValue::Dev3(tb)) if broadcastable(ta.dims(), tb.dims()) => Some(OnnxValue::Dev3(match op {
-            BinaryOp::Add => ta.clone() + tb.clone(),
-            BinaryOp::Sub => ta.clone() - tb.clone(),
-            BinaryOp::Mul => ta.clone() * tb.clone(),
-            BinaryOp::Div => ta.clone() / tb.clone(),
-        })),
+        (OnnxValue::Dev1(ta), OnnxValue::Dev1(tb)) if broadcastable(ta.dims(), tb.dims()) => {
+            Some(OnnxValue::Dev1(match op {
+                BinaryOp::Add => ta.clone() + tb.clone(),
+                BinaryOp::Sub => ta.clone() - tb.clone(),
+                BinaryOp::Mul => ta.clone() * tb.clone(),
+                BinaryOp::Div => ta.clone() / tb.clone(),
+            }))
+        }
+        (OnnxValue::Dev2(ta), OnnxValue::Dev2(tb)) if broadcastable(ta.dims(), tb.dims()) => {
+            Some(OnnxValue::Dev2(match op {
+                BinaryOp::Add => ta.clone() + tb.clone(),
+                BinaryOp::Sub => ta.clone() - tb.clone(),
+                BinaryOp::Mul => ta.clone() * tb.clone(),
+                BinaryOp::Div => ta.clone() / tb.clone(),
+            }))
+        }
+        (OnnxValue::Dev3(ta), OnnxValue::Dev3(tb)) if broadcastable(ta.dims(), tb.dims()) => {
+            Some(OnnxValue::Dev3(match op {
+                BinaryOp::Add => ta.clone() + tb.clone(),
+                BinaryOp::Sub => ta.clone() - tb.clone(),
+                BinaryOp::Mul => ta.clone() * tb.clone(),
+                BinaryOp::Div => ta.clone() / tb.clone(),
+            }))
+        }
         (OnnxValue::Dev1(ta), OnnxValue::Host(rb)) if rb.data.len() == 1 => {
             let s = rb.data[0];
             Some(OnnxValue::Dev1(match op {

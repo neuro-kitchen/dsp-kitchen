@@ -95,7 +95,8 @@ mod tests {
     #[test]
     fn asking_for_more_than_there_are_keeps_all() {
         let (samples, channels) = peaks();
-        let all = subsample_peaks(&samples, &channels, &SubsampleOptions { n_peaks: 5000, per_channel: false, seed: 0 });
+        let all =
+            subsample_peaks(&samples, &channels, &SubsampleOptions { n_peaks: 5000, per_channel: false, seed: 0 });
         assert_eq!(all.len(), 1000);
     }
 

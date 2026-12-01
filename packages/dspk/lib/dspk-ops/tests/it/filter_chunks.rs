@@ -18,7 +18,11 @@ const CHANNELS: usize = 4;
 fn recording(n: usize) -> Vec<f32> {
     let base = test_signal(n, FS);
     (0..CHANNELS)
-        .flat_map(|c| base.iter().enumerate().map(move |(i, v)| (*v * (1.0 + 0.25 * c as f64) + ((i * 7919 + c * 104_729) % 97) as f64 * 0.5) as f32))
+        .flat_map(|c| {
+            base.iter()
+                .enumerate()
+                .map(move |(i, v)| (*v * (1.0 + 0.25 * c as f64) + ((i * 7919 + c * 104_729) % 97) as f64 * 0.5) as f32)
+        })
         .collect()
 }
 
@@ -111,7 +115,10 @@ fn halo_windows_match_whole_recording() {
                 for batch in [4_096, 7_919, 30_000] {
                     let err = max_err(&halo_windows(client, &pipeline, &x, n, batch), &reference);
                     let runtime = client.name();
-                    assert!(err < 5e-4 * amp, "{runtime} {name} {mode:?} batch {batch}: max error {err} (amplitude {amp})");
+                    assert!(
+                        err < 5e-4 * amp,
+                        "{runtime} {name} {mode:?} batch {batch}: max error {err} (amplitude {amp})"
+                    );
                 }
             }
         }
@@ -189,7 +196,8 @@ fn forward_from_rest_has_the_sosfilt_step_transient() {
     for client in &test_clients() {
         let y = whole(client, &pipeline, &x, n);
         for c in 0..CHANNELS {
-            let err = y[c * n..(c + 1) * n].iter().zip(&expected).fold(0.0f64, |m, (a, b)| m.max((*a as f64 - b).abs()));
+            let err =
+                y[c * n..(c + 1) * n].iter().zip(&expected).fold(0.0f64, |m, (a, b)| m.max((*a as f64 - b).abs()));
             assert!(err < 1e-2, "{} channel {c}: max error {err}", client.name());
         }
         assert!(y[0].abs() > 100.0, "the step must show at the first sample");

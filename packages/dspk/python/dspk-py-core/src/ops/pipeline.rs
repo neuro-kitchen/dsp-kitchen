@@ -22,7 +22,6 @@ use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pyme
 use super::filter::{band, design, edge, mode, sos_from_numpy, start};
 use crate::runtime;
 
-
 /// One pipeline stage (build with the functions of `dspk.ops.stage`).
 #[gen_stub_pyclass]
 #[pyclass(module = "dspk._native.ops", frozen, from_py_object)]
@@ -67,22 +66,42 @@ fn stage_clamp(min: f32, max: f32) -> PyResult<Stage> {
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-fn stage_iir(band: &str, cutoff: Vec<f64>, order: usize, design: &str, ripple_db: Option<f64>, mode: &str, start: &str) -> PyResult<Stage> {
-    let spec = FilterSpec { design: self::design(design, order, self::band(band, &cutoff)?, ripple_db)?, mode: self::mode(mode)?, start: self::start(start)? };
+fn stage_iir(
+    band: &str,
+    cutoff: Vec<f64>,
+    order: usize,
+    design: &str,
+    ripple_db: Option<f64>,
+    mode: &str,
+    start: &str,
+) -> PyResult<Stage> {
+    let spec = FilterSpec {
+        design: self::design(design, order, self::band(band, &cutoff)?, ripple_db)?,
+        mode: self::mode(mode)?,
+        start: self::start(start)?,
+    };
     Ok(stage(PipelineStage::Filter(spec)))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_notch(freq: f64, q: f64, mode: &str, start: &str) -> PyResult<Stage> {
-    let spec = FilterSpec { design: FilterDesign::Notch { freq_hz: freq, q }, mode: self::mode(mode)?, start: self::start(start)? };
+    let spec = FilterSpec {
+        design: FilterDesign::Notch { freq_hz: freq, q },
+        mode: self::mode(mode)?,
+        start: self::start(start)?,
+    };
     Ok(stage(PipelineStage::Filter(spec)))
 }
 
 #[gen_stub_pyfunction(module = "dspk._native.ops")]
 #[pyfunction]
 fn stage_sos(sos: PyReadonlyArray2<'_, f64>, mode: &str, start: &str) -> PyResult<Stage> {
-    let spec = FilterSpec { design: FilterDesign::Sos(sos_from_numpy(sos)?), mode: self::mode(mode)?, start: self::start(start)? };
+    let spec = FilterSpec {
+        design: FilterDesign::Sos(sos_from_numpy(sos)?),
+        mode: self::mode(mode)?,
+        start: self::start(start)?,
+    };
     Ok(stage(PipelineStage::Filter(spec)))
 }
 
@@ -135,7 +154,9 @@ fn stage_gaussian_smooth(sigma_samples: f32, edge: &str) -> PyResult<Stage> {
 #[pyfunction]
 fn stage_median(width: usize, edge: &str) -> PyResult<Stage> {
     if width.is_multiple_of(2) || width > MAX_MEDIAN_WIDTH {
-        return Err(PyValueError::new_err(format!("median width must be odd and at most {MAX_MEDIAN_WIDTH}, got {width}")));
+        return Err(PyValueError::new_err(format!(
+            "median width must be odd and at most {MAX_MEDIAN_WIDTH}, got {width}"
+        )));
     }
     Ok(stage(PipelineStage::Median { width, edge: self::edge(edge)? }))
 }
@@ -147,7 +168,10 @@ fn stage_reorder_channels(order: Vec<usize>) -> PyResult<Stage> {
     let mut seen = vec![false; order.len()];
     for &c in &order {
         if c >= order.len() || std::mem::replace(&mut seen[c], true) {
-            return Err(PyValueError::new_err(format!("{order:?} is not an order of {} channels (each once)", order.len())));
+            return Err(PyValueError::new_err(format!(
+                "{order:?} is not an order of {} channels (each once)",
+                order.len()
+            )));
         }
     }
     Ok(stage(PipelineStage::ReorderChannels { order }))
@@ -199,9 +223,12 @@ impl Pipeline {
     fn new(stages: Vec<Stage>, sample_rate: f64, stream: bool, runtime: Option<&str>) -> PyResult<Self> {
         let stages = RustPipeline::with_stages(stages.into_iter().map(|s| s.inner).collect());
         stages.validate(sample_rate).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        let zero_phase = |s: &PipelineStage| matches!(s, PipelineStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward);
+        let zero_phase =
+            |s: &PipelineStage| matches!(s, PipelineStage::Filter(spec) if spec.mode == FilterMode::ForwardBackward);
         if stream && stages.stages().iter().any(zero_phase) {
-            return Err(PyValueError::new_err("stream=True needs forward filters (mode=\"forward\"): zero-phase filters need future samples"));
+            return Err(PyValueError::new_err(
+                "stream=True needs forward filters (mode=\"forward\"): zero-phase filters need future samples",
+            ));
         }
         Ok(Self { stages, sample_rate, stream, target: runtime::target(runtime)?, workspace: Mutex::new(None) })
     }
@@ -276,7 +303,9 @@ impl Pipeline {
             };
             Ok(buffer::download_prefix::<f32>(workspace.client(), handle, data.len()))
         });
-        let out = out.map_err(|e| if e.starts_with("this pipeline") { PyValueError::new_err(e) } else { PyRuntimeError::new_err(e) })?;
+        let out = out.map_err(|e| {
+            if e.starts_with("this pipeline") { PyValueError::new_err(e) } else { PyRuntimeError::new_err(e) }
+        })?;
         Ok(Array2::from_shape_vec((channels, samples), out).expect("one value per input value").into_pyarray(py))
     }
 
@@ -286,10 +315,15 @@ impl Pipeline {
     }
 
     fn __repr__(&self) -> String {
-        format!("Pipeline({} stages, sample_rate={} Hz, stream={}, runtime={})", self.stages.len(), self.sample_rate, self.stream, self.target.name())
+        format!(
+            "Pipeline({} stages, sample_rate={} Hz, stream={}, runtime={})",
+            self.stages.len(),
+            self.sample_rate,
+            self.stream,
+            self.target.name()
+        )
     }
 }
-
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Stage>()?;

@@ -1,8 +1,8 @@
-use cubecl::prelude::*;
 use super::session::PipelineWorkspace;
-use crate::core::DspFloat;
 use super::stage::PipelineStage;
+use crate::core::DspFloat;
 use crate::filter::design::OpsError;
+use cubecl::prelude::*;
 
 /// Stages (filters, spatial operators, pointwise math) run one after the other on a
 /// `[channels, samples]` device buffer. Intermediate results stay on the device, in two buffers
@@ -143,13 +143,7 @@ impl Pipeline {
         if self.stages.is_empty() {
             return Ok(input_handle.clone());
         }
-        let mut workspace = PipelineWorkspace::<F>::new(
-            client.clone(),
-            self.clone(),
-            channels,
-            samples,
-            sample_rate,
-        )?;
+        let mut workspace = PipelineWorkspace::<F>::new(client.clone(), self.clone(), channels, samples, sample_rate)?;
         Ok(workspace.process_handle(input_handle, samples))
     }
 }

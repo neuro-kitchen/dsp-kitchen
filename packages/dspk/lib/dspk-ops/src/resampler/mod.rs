@@ -12,7 +12,10 @@ pub mod fractional;
 pub mod kernels;
 pub mod poly;
 
-pub use decimate::{execute_decimate, decimate_len, DecimateFilter, DECIMATE_DEFAULT};
-pub use design::{firwin, FirWindow};
+pub use decimate::{DECIMATE_DEFAULT, DecimateFilter, decimate_len, execute_decimate};
+pub use design::{FirWindow, firwin};
 pub use fractional::{fractional_delay, fractional_delay_taps, fractional_delay_taps_device};
-pub use poly::{execute_resample_poly, execute_resample_poly_with, resample_poly_len, ResampleFilter, ResampleKernel, RESAMPLE_POLY_DEFAULT_EDGE};
+pub use poly::{
+    RESAMPLE_POLY_DEFAULT_EDGE, ResampleFilter, ResampleKernel, execute_resample_poly, execute_resample_poly_with,
+    resample_poly_len,
+};

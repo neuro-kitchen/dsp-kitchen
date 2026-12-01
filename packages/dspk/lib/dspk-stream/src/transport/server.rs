@@ -7,13 +7,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use dspk_core::RecordingSource;
 use dspk_view::Pyramid;
 use tokio::task::JoinHandle;
-use tokio::time::{interval, MissedTickBehavior};
+use tokio::time::{MissedTickBehavior, interval};
 
 use super::auth::{Authority, Peer, Permission};
-use super::files::{kind_of, DataRoot};
+use super::files::{DataRoot, kind_of};
 use super::jobs::Jobs;
 use crate::error::{StreamError, StreamResult};
-use crate::protocol::{frame_from_envelope, header_from_info, read_message, wire, write_message, PROTOCOL_VERSION};
+use crate::protocol::{PROTOCOL_VERSION, frame_from_envelope, header_from_info, read_message, wire, write_message};
 
 /// Seconds of signal per frame by default.
 pub const DEFAULT_FRAME_SEC: f64 = 0.02;
@@ -24,8 +24,8 @@ pub const DEFAULT_QUEUE_FRAMES: usize = 8;
 pub const DEFAULT_MAX_REQUEST_BYTES: usize = 64 << 10;
 /// Clients connected at once by default; more are refused until one leaves.
 pub const DEFAULT_MAX_CONNECTIONS: usize = 32;
+pub use crate::engine::{OpenRecording, RecordingOpener, ViewProcessor, checked_view};
 pub use crate::protocol::{MAX_VIEW_COLUMNS, MAX_VIEW_VALUES};
-pub use crate::engine::{checked_view, OpenRecording, RecordingOpener, ViewProcessor};
 
 /// When frames are sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +52,13 @@ pub struct ServeOptions {
 
 impl Default for ServeOptions {
     fn default() -> Self {
-        Self { frame_sec: DEFAULT_FRAME_SEC, pacing: Pacing::RealTime, loop_playback: false, queue_frames: DEFAULT_QUEUE_FRAMES, max_message_bytes: DEFAULT_MAX_REQUEST_BYTES }
+        Self {
+            frame_sec: DEFAULT_FRAME_SEC,
+            pacing: Pacing::RealTime,
+            loop_playback: false,
+            queue_frames: DEFAULT_QUEUE_FRAMES,
+            max_message_bytes: DEFAULT_MAX_REQUEST_BYTES,
+        }
     }
 }
 
@@ -73,7 +79,13 @@ pub const REFUSED_CLIENT: u32 = 1;
 impl Server {
     /// Listens on `addr` (UDP), at most [`DEFAULT_MAX_CONNECTIONS`] clients at once.
     pub fn bind(addr: SocketAddr, config: quinn::ServerConfig) -> StreamResult<Self> {
-        Ok(Self { endpoint: quinn::Endpoint::server(config, addr)?, max_connections: DEFAULT_MAX_CONNECTIONS, authority: None, pairing: None, anonymous: false })
+        Ok(Self {
+            endpoint: quinn::Endpoint::server(config, addr)?,
+            max_connections: DEFAULT_MAX_CONNECTIONS,
+            authority: None,
+            pairing: None,
+            anonymous: false,
+        })
     }
 
     /// Checks every client's certificate against `authority`'s registry after the handshake (use
@@ -121,7 +133,11 @@ impl Server {
                 continue;
             }
             if self.endpoint.open_connections() >= self.max_connections {
-                tracing::warn!("refused {}: {} clients connected (the limit)", incoming.remote_address(), self.max_connections);
+                tracing::warn!(
+                    "refused {}: {} clients connected (the limit)",
+                    incoming.remote_address(),
+                    self.max_connections
+                );
                 incoming.refuse();
                 continue;
             }
@@ -150,7 +166,10 @@ impl Server {
             match self.peer(&connection) {
                 Some(peer) => return Some((connection, peer)),
                 None => {
-                    tracing::warn!("refused {}: its certificate is not enrolled or is revoked", connection.remote_address());
+                    tracing::warn!(
+                        "refused {}: its certificate is not enrolled or is revoked",
+                        connection.remote_address()
+                    );
                     connection.close(quinn::VarInt::from_u32(REFUSED_CLIENT), b"client not enrolled or revoked");
                 }
             }
@@ -161,7 +180,9 @@ impl Server {
     /// else its enrolled record.
     fn peer(&self, connection: &quinn::Connection) -> Option<Peer> {
         let Some(authority) = &self.authority else { return Some(Peer::anonymous()) };
-        let certificates = connection.peer_identity().and_then(|id| id.downcast::<Vec<rustls::pki_types::CertificateDer<'static>>>().ok());
+        let certificates = connection
+            .peer_identity()
+            .and_then(|id| id.downcast::<Vec<rustls::pki_types::CertificateDer<'static>>>().ok());
         match certificates.as_deref().and_then(|c| c.first()) {
             Some(certificate) => authority.authorize(certificate),
             // With pairing the TLS layer lets certificate-less computers in: only to pair,
@@ -176,7 +197,6 @@ impl Server {
         self.endpoint.close(quinn::VarInt::from_u32(0), b"server closed");
     }
 }
-
 
 /// What a server offers every client.
 #[derive(Clone)]
@@ -236,11 +256,12 @@ impl Opened {
         if path.is_empty() {
             return self.last.clone().ok_or_else(|| StreamError::protocol("no recording is open"));
         }
-        self.by_target
-            .iter()
-            .find(|((p, s), _)| p == path && s == source)
-            .map(|(_, r)| r.clone())
-            .ok_or_else(|| StreamError::Protocol(format!("{path:?} ({}) is not open on this connection: open it first", if source.is_empty() { "its default source" } else { source })))
+        self.by_target.iter().find(|((p, s), _)| p == path && s == source).map(|(_, r)| r.clone()).ok_or_else(|| {
+            StreamError::Protocol(format!(
+                "{path:?} ({}) is not open on this connection: open it first",
+                if source.is_empty() { "its default source" } else { source }
+            ))
+        })
     }
 }
 
@@ -251,8 +272,22 @@ fn current_recording(current: &Current) -> Option<Arc<OpenRecording>> {
 }
 
 /// Serves `source` to one client (the protocol's single-recording form: no files, anonymous).
-pub async fn serve_recording(connection: quinn::Connection, source: Arc<dyn RecordingSource>, pyramid: Option<Arc<Pyramid>>, options: ServeOptions) -> StreamResult<()> {
-    let device = Device { name: "dspk".into(), version: String::new(), files: None, recording: Some(Arc::new(OpenRecording::new(source, pyramid))), jobs: None, runtime: String::new(), options, plugins: Vec::new() };
+pub async fn serve_recording(
+    connection: quinn::Connection,
+    source: Arc<dyn RecordingSource>,
+    pyramid: Option<Arc<Pyramid>>,
+    options: ServeOptions,
+) -> StreamResult<()> {
+    let device = Device {
+        name: "dspk".into(),
+        version: String::new(),
+        files: None,
+        recording: Some(Arc::new(OpenRecording::new(source, pyramid))),
+        jobs: None,
+        runtime: String::new(),
+        options,
+        plugins: Vec::new(),
+    };
     serve_session(connection, Peer::anonymous(), Arc::new(device)).await
 }
 
@@ -262,7 +297,9 @@ pub async fn serve_recording(connection: quinn::Connection, source: Arc<dyn Reco
 pub async fn serve_session(connection: quinn::Connection, peer: Peer, device: Arc<Device>) -> StreamResult<()> {
     let options = device.options.clone();
     let (mut control_send, mut control_recv) = connection.accept_bi().await?;
-    let hello: wire::ClientHello = read_message(&mut control_recv, options.max_message_bytes).await?.ok_or_else(|| StreamError::protocol("no hello"))?;
+    let hello: wire::ClientHello = read_message(&mut control_recv, options.max_message_bytes)
+        .await?
+        .ok_or_else(|| StreamError::protocol("no hello"))?;
     let info = wire::ServerInfo {
         protocol_version: PROTOCOL_VERSION,
         server_name: device.name.clone(),
@@ -276,7 +313,10 @@ pub async fn serve_session(connection: quinn::Connection, peer: Peer, device: Ar
     };
     write_message(&mut control_send, &info).await?;
     if hello.protocol_version != PROTOCOL_VERSION {
-        return Err(StreamError::protocol(format!("client speaks protocol {}, this server {PROTOCOL_VERSION}", hello.protocol_version)));
+        return Err(StreamError::protocol(format!(
+            "client speaks protocol {}, this server {PROTOCOL_VERSION}",
+            hello.protocol_version
+        )));
     }
 
     let current: Current = Opened::with(device.recording.clone());
@@ -285,7 +325,9 @@ pub async fn serve_session(connection: quinn::Connection, peer: Peer, device: Ar
     let result = loop {
         match read_message::<wire::Subscribe>(&mut control_recv, options.max_message_bytes).await {
             Ok(Some(subscribe)) => {
-                let Some(recording) = current_recording(&current) else { break Err(StreamError::protocol("subscribe before any recording is open")) };
+                let Some(recording) = current_recording(&current) else {
+                    break Err(StreamError::protocol("subscribe before any recording is open"));
+                };
                 if let Some(old) = signal.take() {
                     old.abort();
                 }
@@ -318,7 +360,8 @@ async fn answer_requests(connection: quinn::Connection, device: Arc<Device>, cur
         let (device, current, peer) = (device.clone(), current.clone(), peer.clone());
         tokio::spawn(async move {
             let answer = async {
-                let request: wire::Request = read_message(&mut recv, max).await?.ok_or_else(|| StreamError::protocol("empty request stream"))?;
+                let request: wire::Request =
+                    read_message(&mut recv, max).await?.ok_or_else(|| StreamError::protocol("empty request stream"))?;
                 if let Some(wire::request::Kind::Fetch(fetch)) = &request.kind {
                     return send_file(&mut send, &device, &fetch.path).await;
                 }
@@ -338,7 +381,12 @@ async fn answer_requests(connection: quinn::Connection, device: Arc<Device>, cur
 }
 
 /// The answer to one request.
-pub(crate) async fn answer(request: wire::Request, device: &Device, current: &Current, peer: &Peer) -> StreamResult<wire::response::Kind> {
+pub(crate) async fn answer(
+    request: wire::Request,
+    device: &Device,
+    current: &Current,
+    peer: &Peer,
+) -> StreamResult<wire::response::Kind> {
     use wire::request::Kind as Req;
     use wire::response::Kind as Resp;
     match request.kind.ok_or_else(|| StreamError::protocol("empty request"))? {
@@ -352,12 +400,17 @@ pub(crate) async fn answer(request: wire::Request, device: &Device, current: &Cu
             // then answered from it (as a browser's engine does)
             if let Some(processing) = view.processing.clone().filter(|p| !p.ops.is_empty()) {
                 let made = recording.clone();
-                let warmed = match tokio::task::spawn_blocking(move || made.processed(&processing).map(|_| ())).await.map_err(StreamError::protocol)? {
+                let warmed = match tokio::task::spawn_blocking(move || made.processed(&processing).map(|_| ()))
+                    .await
+                    .map_err(StreamError::protocol)?
+                {
                     // In a task of its own: a panic in a kernel's launch is this view's error, not
                     // a request left unanswered (the page would wait on it forever)
                     Ok(()) => {
                         let (r, v) = (recording.clone(), view.clone());
-                        tokio::spawn(async move { crate::engine::warm_view(&r, &v).await }).await.unwrap_or_else(|e| Err(StreamError::Server(format!("the view failed: {e}"))))
+                        tokio::spawn(async move { crate::engine::warm_view(&r, &v).await })
+                            .await
+                            .unwrap_or_else(|e| Err(StreamError::Server(format!("the view failed: {e}"))))
                     }
                     Err(e) => Err(e),
                 };
@@ -368,17 +421,22 @@ pub(crate) async fn answer(request: wire::Request, device: &Device, current: &Cu
                     return Ok(Resp::Envelope(frame_from_envelope(Err(e))));
                 }
             }
-            let envelope = tokio::task::spawn_blocking(move || crate::engine::answer_view(&recording, &view)).await.map_err(StreamError::protocol)?;
+            let envelope = tokio::task::spawn_blocking(move || crate::engine::answer_view(&recording, &view))
+                .await
+                .map_err(StreamError::protocol)?;
             Ok(Resp::Envelope(frame_from_envelope(envelope)))
         }
         Req::ListFiles(list) => {
-            let (root, _) = device.files.as_ref().ok_or_else(|| StreamError::protocol("this server serves no files"))?;
+            let (root, _) =
+                device.files.as_ref().ok_or_else(|| StreamError::protocol("this server serves no files"))?;
             let root = root.clone();
-            let files = tokio::task::spawn_blocking(move || root.list(&list.dir)).await.map_err(StreamError::protocol)??;
+            let files =
+                tokio::task::spawn_blocking(move || root.list(&list.dir)).await.map_err(StreamError::protocol)??;
             Ok(Resp::Files(files))
         }
         Req::Sources(list) => {
-            let (root, opener) = device.files.clone().ok_or_else(|| StreamError::protocol("this server serves no files"))?;
+            let (root, opener) =
+                device.files.clone().ok_or_else(|| StreamError::protocol("this server serves no files"))?;
             let sources = tokio::task::spawn_blocking(move || -> StreamResult<Vec<wire::SourceInfo>> {
                 let path = root.resolve(&list.path)?;
                 opener.sources(&path)
@@ -388,7 +446,8 @@ pub(crate) async fn answer(request: wire::Request, device: &Device, current: &Cu
             Ok(Resp::Sources(wire::SourceList { sources }))
         }
         Req::Open(open) => {
-            let (root, opener) = device.files.clone().ok_or_else(|| StreamError::protocol("this server serves no files"))?;
+            let (root, opener) =
+                device.files.clone().ok_or_else(|| StreamError::protocol("this server serves no files"))?;
             let key = (open.path.clone(), open.source.clone());
             let recording = tokio::task::spawn_blocking(move || -> StreamResult<OpenRecording> {
                 let path = root.resolve(&open.path)?;
@@ -406,7 +465,11 @@ pub(crate) async fn answer(request: wire::Request, device: &Device, current: &Cu
         Req::Configure(configure) => {
             let jobs = jobs_of(device)?;
             let peer = peer.clone();
-            Ok(Resp::Status(tokio::task::spawn_blocking(move || jobs.configure(&peer, configure)).await.map_err(StreamError::protocol)??))
+            Ok(Resp::Status(
+                tokio::task::spawn_blocking(move || jobs.configure(&peer, configure))
+                    .await
+                    .map_err(StreamError::protocol)??,
+            ))
         }
         Req::Start(_) => Ok(Resp::Status(jobs_of(device)?.start(peer)?)),
         Req::Stop(_) => Ok(Resp::Status(jobs_of(device)?.stop(peer)?)),
@@ -414,25 +477,51 @@ pub(crate) async fn answer(request: wire::Request, device: &Device, current: &Cu
         Req::Logs(logs) => Ok(Resp::Logs(wire::LogLines { lines: jobs_of(device)?.logs(logs.lines as usize) })),
         Req::Fetch(_) => Err(StreamError::protocol("fetch is answered by send_file")),
         Req::Plugin(call) => {
-            let plugin = device.plugins.iter().find(|p| p.id() == call.plugin).cloned().ok_or_else(|| StreamError::Protocol(format!("this server has no plugin {:?}", call.plugin)))?;
+            let plugin = device
+                .plugins
+                .iter()
+                .find(|p| p.id() == call.plugin)
+                .cloned()
+                .ok_or_else(|| StreamError::Protocol(format!("this server has no plugin {:?}", call.plugin)))?;
             let root = device.files.as_ref().map(|(root, _)| root.clone());
             let open = current_recording(current);
             let recording = open.as_ref().map(|r| r.source.clone());
             let processed = open.map(|r| {
-                Box::new(move |ops: &[String]| r.processed(&wire::Processing { channels: Vec::new(), ops: ops.to_vec() }))
+                Box::new(move |ops: &[String]| {
+                    r.processed(&wire::Processing { channels: Vec::new(), ops: ops.to_vec() })
+                })
                     as Box<dyn Fn(&[String]) -> StreamResult<Arc<dyn dspk_view::SignalBackend>> + Send + Sync>
             });
-            let context = crate::plugin::PluginContext { resolve: root.map(|r| Box::new(move |p: &str| r.resolve(p)) as Box<dyn Fn(&str) -> StreamResult<std::path::PathBuf> + Send + Sync>), recording, peer: peer.name.clone(), may_write: peer.permission == Permission::Control, processed };
+            let context = crate::plugin::PluginContext {
+                resolve: root.map(|r| {
+                    Box::new(move |p: &str| r.resolve(p))
+                        as Box<dyn Fn(&str) -> StreamResult<std::path::PathBuf> + Send + Sync>
+                }),
+                recording,
+                peer: peer.name.clone(),
+                may_write: peer.permission == Permission::Control,
+                processed,
+            };
             // A call that writes a file is audited with the jobs (who, what, whether it worked)
-            let writes = plugin.writes(&call.method, &call.body).map(|what| (what, format!("{}", call.plugin), call.method.clone()));
+            let writes = plugin
+                .writes(&call.method, &call.body)
+                .map(|what| (what, format!("{}", call.plugin), call.method.clone()));
             let (plugin_id, method) = (call.plugin.clone(), call.method.clone());
-            let replied = tokio::task::spawn_blocking(move || plugin.call(&call.method, &call.body, &context)).await.map_err(StreamError::protocol)?;
+            let replied = tokio::task::spawn_blocking(move || plugin.call(&call.method, &call.body, &context))
+                .await
+                .map_err(StreamError::protocol)?;
             // The page shows a failed call as empty panels: said here too
             if let Err(e) = &replied {
                 tracing::warn!("{plugin_id} {method} for {}: {e}", peer.name);
             }
             if let (Some((what, plugin_id, method)), Some(jobs)) = (writes, &device.jobs) {
-                jobs.audit_plugin_write(peer, &plugin_id, &method, &what, &replied.as_ref().map(|_| ()).map_err(|e| e.to_string()));
+                jobs.audit_plugin_write(
+                    peer,
+                    &plugin_id,
+                    &method,
+                    &what,
+                    &replied.as_ref().map(|_| ()).map_err(|e| e.to_string()),
+                );
             }
             Ok(Resp::Plugin(wire::PluginReply { body: replied? }))
         }
@@ -446,7 +535,8 @@ pub const FILE_CHUNK_BYTES: usize = 1 << 20;
 async fn send_file(send: &mut quinn::SendStream, device: &Device, path: &str) -> StreamResult<()> {
     use tokio::io::AsyncReadExt as _;
     let opened = async {
-        let (root, _) = device.files.as_ref().ok_or_else(|| StreamError::Server("this server serves no files".into()))?;
+        let (root, _) =
+            device.files.as_ref().ok_or_else(|| StreamError::Server("this server serves no files".into()))?;
         let full = root.resolve(path)?;
         if !full.is_file() {
             return Err(StreamError::Server(format!("{path:?} is not a file (fetch a directory file by file)")));
@@ -462,7 +552,11 @@ async fn send_file(send: &mut quinn::SendStream, device: &Device, path: &str) ->
             return send.finish().map_err(StreamError::protocol);
         }
     };
-    write_message(send, &wire::Response { kind: Some(wire::response::Kind::File(wire::FileHeader { path: relative, size })) }).await?;
+    write_message(
+        send,
+        &wire::Response { kind: Some(wire::response::Kind::File(wire::FileHeader { path: relative, size })) },
+    )
+    .await?;
     let mut buf = vec![0u8; FILE_CHUNK_BYTES];
     loop {
         let n = file.read(&mut buf).await?;
@@ -478,11 +572,15 @@ fn jobs_of(device: &Device) -> StreamResult<Arc<Jobs>> {
     device.jobs.clone().ok_or_else(|| StreamError::Server("this server runs no jobs".into()))
 }
 
-
 /// Streams frames from `first_sample` on a new unidirectional stream. A reader thread fills a
 /// bounded queue, so the recording is read ahead of the network but never held whole; the thread
 /// ends by itself once the queue is dropped.
-async fn stream_signal(connection: quinn::Connection, recording: Arc<OpenRecording>, first_sample: u64, options: ServeOptions) -> StreamResult<()> {
+async fn stream_signal(
+    connection: quinn::Connection,
+    recording: Arc<OpenRecording>,
+    first_sample: u64,
+    options: ServeOptions,
+) -> StreamResult<()> {
     let (source, info, stored) = (recording.source.clone(), recording.info().clone(), recording.stored);
     let total = info.samples;
     let frame = ((options.frame_sec * info.sample_rate_hz()).round() as u64).max(1);
@@ -532,7 +630,8 @@ async fn stream_signal(connection: quinn::Connection, recording: Arc<OpenRecordi
                 ticker.tick().await;
             }
             let sent_unix_ns = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
-            write_message(&mut send, &wire::SignalFrame { sequence, first_sample, samples, data, sent_unix_ns }).await?;
+            write_message(&mut send, &wire::SignalFrame { sequence, first_sample, samples, data, sent_unix_ns })
+                .await?;
             sequence += 1;
         }
         send.finish().map_err(StreamError::protocol)?;
@@ -547,7 +646,8 @@ mod opened_tests {
     use dspk_core::MemoryRecording;
 
     fn recording(channels: usize) -> Arc<OpenRecording> {
-        let source: Arc<dyn dspk_core::RecordingSource> = Arc::new(MemoryRecording::new("r", vec![0.0; channels * 10], channels, 1000.0).unwrap());
+        let source: Arc<dyn dspk_core::RecordingSource> =
+            Arc::new(MemoryRecording::new("r", vec![0.0; channels * 10], channels, 1000.0).unwrap());
         Arc::new(OpenRecording::new(source, None))
     }
 
@@ -561,7 +661,10 @@ mod opened_tests {
         opened.put("rec.nwb.zarr".into(), String::new(), main.clone());
         opened.put("rec.nwb.zarr".into(), "/acquisition/inPe".into(), other.clone());
         assert!(Arc::ptr_eq(opened.last.as_ref().unwrap(), &main), "the series shown stays the one requests read");
-        assert!(Arc::ptr_eq(&opened.get("rec.nwb.zarr", "/acquisition/inPe").unwrap(), &other), "the other series is open by name");
+        assert!(
+            Arc::ptr_eq(&opened.get("rec.nwb.zarr", "/acquisition/inPe").unwrap(), &other),
+            "the other series is open by name"
+        );
         opened.put("next.bin".into(), String::new(), next.clone());
         assert!(Arc::ptr_eq(opened.last.as_ref().unwrap(), &next), "another file is opened last");
     }

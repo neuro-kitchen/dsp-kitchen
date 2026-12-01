@@ -9,9 +9,9 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use dspk_core::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::RowSource;
-use dspk_core::compute::LaunchGeometry;
 use dspk_synapse::features::ChannelNeighbourhoods;
 
 use self::kernels::{gather_snippets_kernel, scatter_snippets_kernel};
@@ -95,12 +95,21 @@ impl MaskedSnippets {
     /// # Panics
     ///
     /// If a window leaves the trace, the arrays differ in length, or there are no events.
-    pub fn gather(&self, client: &Client, trace: &Handle, n_samples: usize, samples: &[u32], channels: &[u32]) -> Handle {
+    pub fn gather(
+        &self,
+        client: &Client,
+        trace: &Handle,
+        n_samples: usize,
+        samples: &[u32],
+        channels: &[u32],
+    ) -> Handle {
         assert_eq!(samples.len(), channels.len(), "one channel per event");
         let n = samples.len();
         assert!(n > 0, "no events to gather");
         assert!(
-            samples.iter().all(|&t| t as usize >= self.n_before && t as usize + self.width - self.n_before <= n_samples),
+            samples
+                .iter()
+                .all(|&t| t as usize >= self.n_before && t as usize + self.width - self.n_before <= n_samples),
             "snippet windows must lie inside the trace"
         );
         let total = n * self.row_len();

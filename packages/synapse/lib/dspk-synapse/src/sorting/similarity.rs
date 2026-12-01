@@ -17,12 +17,8 @@ pub fn template_max_cosine_similarity(
     max_lag_samples: usize,
 ) -> (f32, isize) {
     let len = a.num_samples.min(b.num_samples);
-    let pairs: Vec<(&[f32], &[f32])> = a
-        .channel_ids
-        .iter()
-        .enumerate()
-        .filter_map(|(r, &c)| b.channel_row(c).map(|rb| (a.row(r), rb)))
-        .collect();
+    let pairs: Vec<(&[f32], &[f32])> =
+        a.channel_ids.iter().enumerate().filter_map(|(r, &c)| b.channel_row(c).map(|rb| (a.row(r), rb))).collect();
     if pairs.is_empty() || len == 0 {
         return (0.0, 0);
     }
@@ -46,17 +42,13 @@ pub fn template_max_cosine_similarity(
 }
 
 /// Computes the symmetric `[U, U]` lag-maximized cosine similarity matrix across all unit templates.
-pub fn compute_template_similarity_matrix(
-    templates: &[WaveformTemplate],
-    max_lag_samples: usize,
-) -> Vec<f32> {
+pub fn compute_template_similarity_matrix(templates: &[WaveformTemplate], max_lag_samples: usize) -> Vec<f32> {
     let u = templates.len();
     let mut mat = vec![0.0f32; u * u];
     for i in 0..u {
         mat[i * u + i] = 1.0;
         for j in (i + 1)..u {
-            let (sim, _lag) =
-                template_max_cosine_similarity(&templates[i], &templates[j], max_lag_samples);
+            let (sim, _lag) = template_max_cosine_similarity(&templates[i], &templates[j], max_lag_samples);
             mat[i * u + j] = sim;
             mat[j * u + i] = sim;
         }

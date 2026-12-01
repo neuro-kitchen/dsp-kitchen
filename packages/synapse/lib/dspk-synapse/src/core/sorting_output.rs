@@ -11,15 +11,14 @@ use std::collections::BTreeMap;
 use crate::io::probe::SensorLayout;
 use serde::{Deserialize, Serialize};
 
+use super::events::DeduplicatedSpike;
+use super::snippets::WaveformSnippet;
+use super::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
 use crate::metrics::{
-    QualityCriteria, compute_amplitude_cutoff, compute_isi_violations, compute_presence_ratio,
-    compute_snr,
+    QualityCriteria, compute_amplitude_cutoff, compute_isi_violations, compute_presence_ratio, compute_snr,
 };
 use crate::sorting::MotorUnitPulseTrain;
 use crate::spatial::DriftEstimate;
-use super::events::DeduplicatedSpike;
-use super::snippets::WaveformSnippet;
-use super::template::{compute_mean_template, UnitQualityLabel, WaveformTemplate};
 
 /// Optional source recording provenance associated with a [`SortingOutput`] (e.g., from `params.py`
 /// or the recording source that was sorted). Avoids hardcoding dummy `recording.dat` / `int16`
@@ -183,9 +182,7 @@ impl SortedUnit {
         let duration_sec = if total_samples > 0 && sample_rate_hz > 0.0 {
             (total_samples as f64) / sample_rate_hz
         } else {
-            spike_samples
-                .last()
-                .map_or(1.0, |&last| ((last + 1) as f64) / sample_rate_hz.max(1.0))
+            spike_samples.last().map_or(1.0, |&last| ((last + 1) as f64) / sample_rate_hz.max(1.0))
         };
 
         let isi = compute_isi_violations(
@@ -211,28 +208,15 @@ impl SortedUnit {
 
         let peak_uv = template
             .as_ref()
-            .and_then(|t| {
-                t.mean
-                    .iter()
-                    .copied()
-                    .map(f32::abs)
-                    .max_by(|a, b| a.total_cmp(b))
-            })
-            .or_else(|| {
-                amplitudes_uv
-                    .iter()
-                    .copied()
-                    .map(f32::abs)
-                    .max_by(|a, b| a.total_cmp(b))
-            })
+            .and_then(|t| t.mean.iter().copied().map(f32::abs).max_by(|a, b| a.total_cmp(b)))
+            .or_else(|| amplitudes_uv.iter().copied().map(f32::abs).max_by(|a, b| a.total_cmp(b)))
             .unwrap_or(0.0);
         let snr = match channel_noise_std_uv {
             Some(sd) => compute_snr(peak_uv, sd),
             None => f32::NAN,
         };
-        let resolved_primary = primary_channel
-            .or_else(|| template.as_ref().and_then(|t| t.best_channel()))
-            .unwrap_or(0);
+        let resolved_primary =
+            primary_channel.or_else(|| template.as_ref().and_then(|t| t.best_channel())).unwrap_or(0);
         let quality_label = criteria.classify(spike_samples.len(), snr, isi.isi_violations_ratio);
 
         Self {
@@ -354,19 +338,9 @@ impl SortingOutput {
                 }
             }
 
-            let primary_channel = ch_counts
-                .into_iter()
-                .max_by_key(|&(_, count)| count)
-                .map_or(0, |(ch, _)| ch);
-            let template = if unit_snips.is_empty() {
-                None
-            } else {
-                compute_mean_template(&unit_snips)
-            };
-            let noise_sd = channel_sigmas_uv
-                .get(primary_channel)
-                .copied()
-                .unwrap_or(f32::NAN);
+            let primary_channel = ch_counts.into_iter().max_by_key(|&(_, count)| count).map_or(0, |(ch, _)| ch);
+            let template = if unit_snips.is_empty() { None } else { compute_mean_template(&unit_snips) };
+            let noise_sd = channel_sigmas_uv.get(primary_channel).copied().unwrap_or(f32::NAN);
 
             units.push(SortedUnit::from_spikes(
                 unit_id,
@@ -394,11 +368,8 @@ impl SortingOutput {
     ) -> Self {
         let mut units = Vec::with_capacity(motor_units.len());
         for mu in motor_units {
-            let amps: Vec<f32> = mu
-                .spike_samples
-                .iter()
-                .map(|&s| mu.ipt.get(s as usize).copied().unwrap_or(f32::NAN))
-                .collect();
+            let amps: Vec<f32> =
+                mu.spike_samples.iter().map(|&s| mu.ipt.get(s as usize).copied().unwrap_or(f32::NAN)).collect();
             let mut unit = SortedUnit::from_spikes(
                 mu.unit_id,
                 0,
@@ -411,8 +382,7 @@ impl SortingOutput {
                 1.0,
             );
             unit.snr = mu.pnr_db;
-            unit.quality_label = if mu.pnr_db >= 20.0 && (mu.cov_isi.is_nan() || mu.cov_isi <= 0.35)
-            {
+            unit.quality_label = if mu.pnr_db >= 20.0 && (mu.cov_isi.is_nan() || mu.cov_isi <= 0.35) {
                 UnitQualityLabel::SingleUnit
             } else {
                 UnitQualityLabel::MultiUnit
@@ -529,4 +499,3 @@ impl SortingOutput {
         out
     }
 }
-

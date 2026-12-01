@@ -97,7 +97,9 @@ mod tests {
     fn solves_several_right_hand_sides() {
         let a = [4.0, 2.0, 0.4, 2.0, 5.0, 1.0, 0.4, 1.0, 3.0];
         let x_true = [1.0, -2.0, 0.5, 3.0, -1.0, 2.0];
-        let b: Vec<f64> = (0..3).flat_map(|i| (0..2).map(move |c| (0..3).map(|k| a[i * 3 + k] * x_true[k * 2 + c]).sum::<f64>())).collect();
+        let b: Vec<f64> = (0..3)
+            .flat_map(|i| (0..2).map(move |c| (0..3).map(|k| a[i * 3 + k] * x_true[k * 2 + c]).sum::<f64>()))
+            .collect();
         let x = cholesky_solve(&a, &b, 3, 2).unwrap();
         for (got, want) in x.iter().zip(x_true) {
             assert!((got - want).abs() < 1e-12);

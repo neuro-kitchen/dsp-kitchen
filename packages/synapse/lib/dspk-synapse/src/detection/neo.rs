@@ -4,12 +4,12 @@
 //! which simultaneously boosts high-frequency, high-amplitude action potentials
 //! while suppressing low-frequency LFP hum.
 
-use dspk_ops::peaks::{local_extrema, DistanceRule, Polarity};
+use dspk_ops::peaks::{DistanceRule, Polarity, local_extrema};
 
-use crate::core::SpikeDetector;
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
+use crate::core::SpikeDetector;
 
 /// Samples on each side of an energy peak searched for the voltage trough.
 const TROUGH_SEARCH_SAMPLES: usize = 2;
@@ -33,8 +33,17 @@ pub fn compute_neo_energy(signal: &[f32]) -> Vec<f32> {
 /// Detects multi-channel spikes with the Teager-Kaiser Nonlinear Energy Operator (NEO): energy
 /// peaks above `neo_threshold_factor · σ(ψ)` where the voltage is negative, moved to the voltage
 /// trough within ±2 samples, spaced by `spacing` (larger energy wins).
-pub fn detect_spikes_neo(data: &[f32], channels: usize, samples: usize, sample_rate_hz: f64, settings: &NeoSpikeDetector) -> Vec<SpikeEvent> {
-    let (neo_threshold_factor, spacing) = (settings.threshold_factor, SpikeSpacing::from_ms(settings.refractory_ms, sample_rate_hz, settings.distance_rule));
+pub fn detect_spikes_neo(
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    sample_rate_hz: f64,
+    settings: &NeoSpikeDetector,
+) -> Vec<SpikeEvent> {
+    let (neo_threshold_factor, spacing) = (
+        settings.threshold_factor,
+        SpikeSpacing::from_ms(settings.refractory_ms, sample_rate_hz, settings.distance_rule),
+    );
     assert_eq!(data.len(), channels * samples);
     let mut events = Vec::new();
     if samples < 3 {
@@ -83,11 +92,7 @@ pub struct NeoSpikeDetector {
 
 impl Default for NeoSpikeDetector {
     fn default() -> Self {
-        Self {
-            threshold_factor: 8.0,
-            refractory_ms: 1.0,
-            distance_rule: DistanceRule::LocallyExclusive,
-        }
+        Self { threshold_factor: 8.0, refractory_ms: 1.0, distance_rule: DistanceRule::LocallyExclusive }
     }
 }
 
@@ -119,7 +124,13 @@ mod tests {
         sig[400] = -95.0;
         sig[401] = 35.0;
 
-        let spikes = detect_spikes_neo(&sig, 1, samples, 1000.0, &NeoSpikeDetector { threshold_factor: 8.0, refractory_ms: 20.0, ..Default::default() });
+        let spikes = detect_spikes_neo(
+            &sig,
+            1,
+            samples,
+            1000.0,
+            &NeoSpikeDetector { threshold_factor: 8.0, refractory_ms: 20.0, ..Default::default() },
+        );
         assert_eq!(spikes.len(), 1);
         assert_eq!(spikes[0].sample_index, 400);
         assert_eq!(spikes[0].peak_amplitude_uv, -95.0);

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use dspk_core::{DspError, DspResult, RecordingSource};
 
-use crate::envelope::fold::{finish, fold_block, Columns, EMPTY};
+use crate::envelope::fold::{Columns, EMPTY, finish, fold_block};
 use crate::pyramid::Pyramid;
 use crate::read::read_channel_blocks;
 
@@ -72,7 +72,12 @@ impl View {
     ///   columns, streamed in blocks of at most [`RAW_BLOCK_VALUES`] values aligned to the source's
     ///   storage chunks (each chunk decoded once), the next block read while the current one is
     ///   folded. Memory stays bounded however long the window.
-    pub fn read_into(&self, source: &dyn RecordingSource, pyramid: Option<&Pyramid>, out: &mut Envelope) -> DspResult<()> {
+    pub fn read_into(
+        &self,
+        source: &dyn RecordingSource,
+        pyramid: Option<&Pyramid>,
+        out: &mut Envelope,
+    ) -> DspResult<()> {
         let info = source.info();
         self.validate(info.channel_count(), info.samples)?;
         let (rows, n) = (self.channels.len(), self.samples());
@@ -97,7 +102,9 @@ impl View {
         }
         let columns = self.columns();
         let ranges = chunk_aligned(self.start, self.end, source.chunk_samples(), RAW_BLOCK_VALUES / rows.max(1));
-        read_channel_blocks(source, &self.channels, &ranges, |block| fold_block(block, 0..block.samples, columns, &mut values))?;
+        read_channel_blocks(source, &self.channels, &ranges, |block| {
+            fold_block(block, 0..block.samples, columns, &mut values)
+        })?;
         finish(&mut values);
         *out = Envelope::Columns { values, complete: true };
         Ok(())
@@ -180,7 +187,9 @@ mod tests {
         assert!(!complete, "nothing built yet");
 
         assert!(pyramid.fill(&rec, 0, 20_000, 1 << 20, || false).unwrap());
-        let Envelope::Columns { values: from_pyramid, complete } = view.read(&rec, Some(&pyramid)).unwrap() else { panic!() };
+        let Envelope::Columns { values: from_pyramid, complete } = view.read(&rec, Some(&pyramid)).unwrap() else {
+            panic!()
+        };
         let Envelope::Columns { values: raw, .. } = view.read(&rec, None).unwrap() else { panic!() };
         assert!(complete);
         let span = |v: &[[f32; 2]]| v.iter().fold(EMPTY, |a, c| [a[0].min(c[0]), a[1].max(c[1])]);

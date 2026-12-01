@@ -26,7 +26,7 @@ mod stream;
 
 use dspk_core::{DspError, DspResult, SampleFormat};
 
-use super::{unix_now_ns, LiveBlock, LiveLayout, SourceCounters};
+use super::{LiveBlock, LiveLayout, SourceCounters, unix_now_ns};
 
 pub use stream::{SensorListener, SensorSource, SensorTransport};
 
@@ -97,8 +97,20 @@ impl PacketHeader {
 
 /// Writes one packet (what a sensor does; tests and the `dspk device` tools use it too).
 /// `time_major` holds `channels × samples` values of `format` in time-major order.
-pub fn encode_packet(format: SampleFormat, channels: u16, sequence: u32, samples: u16, source_time_us: Option<u64>, time_major: &[u8]) -> DspResult<Vec<u8>> {
-    let code = sample_type_code(format).ok_or_else(|| DspError::UnsupportedFormat(format!("sensor packets carry int16, int32, float16 or float32, not {}", format.name())))?;
+pub fn encode_packet(
+    format: SampleFormat,
+    channels: u16,
+    sequence: u32,
+    samples: u16,
+    source_time_us: Option<u64>,
+    time_major: &[u8],
+) -> DspResult<Vec<u8>> {
+    let code = sample_type_code(format).ok_or_else(|| {
+        DspError::UnsupportedFormat(format!(
+            "sensor packets carry int16, int32, float16 or float32, not {}",
+            format.name()
+        ))
+    })?;
     let expected = channels as usize * samples as usize * format.bytes();
     if time_major.len() != expected {
         return Err(DspError::ShapeMismatch { expected: vec![expected], actual: vec![time_major.len()] });
@@ -158,7 +170,16 @@ pub struct PacketReader {
 
 impl PacketReader {
     pub fn new(layout: LiveLayout) -> Self {
-        Self { layout, buffer: Vec::new(), counters: SourceCounters::default(), next_sample: 0, last_sequence: None, last_time_us: None, time_wraps: 0, first_time_us: None }
+        Self {
+            layout,
+            buffer: Vec::new(),
+            counters: SourceCounters::default(),
+            next_sample: 0,
+            last_sequence: None,
+            last_time_us: None,
+            time_wraps: 0,
+            first_time_us: None,
+        }
     }
 
     pub fn layout(&self) -> &LiveLayout {
@@ -197,7 +218,9 @@ impl PacketReader {
                 return None;
             }
             let header = PacketHeader::parse(&self.buffer[..HEADER_BYTES]);
-            let Some(sample_bytes) = header.sample_bytes().filter(|&n| HEADER_BYTES + n + CRC_BYTES <= MAX_PACKET_BYTES) else {
+            let Some(sample_bytes) =
+                header.sample_bytes().filter(|&n| HEADER_BYTES + n + CRC_BYTES <= MAX_PACKET_BYTES)
+            else {
                 self.refuse_at_magic();
                 continue;
             };
@@ -217,7 +240,8 @@ impl PacketReader {
                 self.buffer.drain(..1);
                 continue;
             }
-            let fits = format_of_code(header.sample_type) == Some(self.layout.format) && header.channels as usize == self.layout.channel_count();
+            let fits = format_of_code(header.sample_type) == Some(self.layout.format)
+                && header.channels as usize == self.layout.channel_count();
             if !fits {
                 self.counters.refused_packets += 1;
                 self.buffer.drain(..total);
@@ -264,7 +288,14 @@ impl PacketReader {
         } else {
             super::sample_time_ns(first, self.layout.sample_rate)
         };
-        LiveBlock { first_sample: first, samples, source_time_ns, received_unix_ns: unix_now_ns(), lost_before: lost, data }
+        LiveBlock {
+            first_sample: first,
+            samples,
+            source_time_ns,
+            received_unix_ns: unix_now_ns(),
+            lost_before: lost,
+            data,
+        }
     }
 
     /// A sensor clock that wraps at 2³² µs (32-bit `micros()`), made continuous, from its first
@@ -293,8 +324,16 @@ mod tests {
     use dspk_core::{ChannelInfo, SampleRate, SignalUnit};
 
     fn layout() -> LiveLayout {
-        let channels = ["red", "ir"].iter().map(|n| ChannelInfo { name: n.to_string(), gain: 1.0, offset: 0.0, unit: SignalUnit::Dimensionless }).collect();
-        LiveLayout { name: "ppg".into(), channels, sample_rate: SampleRate::new(400.0).unwrap(), format: SampleFormat::I32 }
+        let channels = ["red", "ir"]
+            .iter()
+            .map(|n| ChannelInfo { name: n.to_string(), gain: 1.0, offset: 0.0, unit: SignalUnit::Dimensionless })
+            .collect();
+        LiveLayout {
+            name: "ppg".into(),
+            channels,
+            sample_rate: SampleRate::new(400.0).unwrap(),
+            format: SampleFormat::I32,
+        }
     }
 
     /// Time-major int32 samples: channel c at t is `c * 1000 + first + t`.

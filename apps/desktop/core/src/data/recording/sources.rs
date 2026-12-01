@@ -42,7 +42,8 @@ impl SourceSet {
                 set.path = Some(path.to_path_buf());
                 return Ok(set);
             }
-            let default = dspk_io::default_source(&listed).and_then(|d| listed.iter().position(|e| e.id == d.id)).unwrap_or(0);
+            let default =
+                dspk_io::default_source(&listed).and_then(|d| listed.iter().position(|e| e.id == d.id)).unwrap_or(0);
             let mut opened = vec![None; listed.len()];
             opened[default] = Some(first);
             // The others opened now, here (a worker: opening waits on the server), not when a view
@@ -62,10 +63,12 @@ impl SourceSet {
             }
             return Ok(Self { path: Some(path.to_path_buf()), entries: listed, default, opened: Mutex::new(opened) });
         }
-        let entries = crate::plugin::sources(path).with_context(|| format!("Failed to open {}", dspk_session::paths::short_path(&path)))?;
+        let entries = crate::plugin::sources(path)
+            .with_context(|| format!("Failed to open {}", dspk_session::paths::short_path(&path)))?;
         let default_id = dspk_io::default_source(&entries).map(|e| e.id.clone()).unwrap_or_default();
         let default = entries.iter().position(|e| e.id == default_id).unwrap_or(0);
-        let set = Self { path: Some(path.to_path_buf()), opened: Mutex::new(vec![None; entries.len()]), entries, default };
+        let set =
+            Self { path: Some(path.to_path_buf()), opened: Mutex::new(vec![None; entries.len()]), entries, default };
         set.load(default)?;
         Ok(set)
     }
@@ -128,15 +131,18 @@ impl SourceSet {
         let entry = &self.entries[i];
         // A source of a file on a server: opened there, drawn from its pyramid
         if crate::data::remote::parse_uri(path).is_some() {
-            let signal = crate::data::remote::open_uri_source(path, Some(&entry.id)).with_context(|| format!("Failed to open source {} on the server", entry.name))?;
+            let signal = crate::data::remote::open_uri_source(path, Some(&entry.id))
+                .with_context(|| format!("Failed to open source {} on the server", entry.name))?;
             let source: Arc<dyn dspk_core::RecordingSource> = signal.source();
             let ds = Arc::new(Dataset::new(signal, None).with_source(source));
             self.opened.lock().unwrap()[i] = Some(ds.clone());
             return Ok(ds);
         }
-        let rec = crate::plugin::open_source(path, &entry.id).with_context(|| format!("Failed to open source {}", entry.name))?;
+        let rec = crate::plugin::open_source(path, &entry.id)
+            .with_context(|| format!("Failed to open source {}", entry.name))?;
         let source: Arc<dyn dspk_core::RecordingSource> = Arc::from(CachedRecording::wrap(rec, CHUNK_CACHE_BYTES));
-        let signal = dspk_view::LocalSignal::open(source.clone(), Some((path, &entry.id))).with_context(|| format!("Failed to prepare {} for viewing", entry.name))?;
+        let signal = dspk_view::LocalSignal::open(source.clone(), Some((path, &entry.id)))
+            .with_context(|| format!("Failed to prepare {} for viewing", entry.name))?;
         let layout = crate::plugin::layout(path, &entry.id);
         let ds = Arc::new(Dataset::new(Arc::new(signal), layout).with_source(source));
         self.opened.lock().unwrap()[i] = Some(ds.clone());

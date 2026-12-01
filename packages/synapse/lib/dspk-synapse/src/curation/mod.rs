@@ -23,7 +23,7 @@ pub mod unit_stats;
 pub mod views;
 pub mod waveforms;
 
-pub use similarity::{similar, SIMILARITY_LAG};
+pub use similarity::{SIMILARITY_LAG, similar};
 pub use sorting::SortingData;
 pub use unit_stats::UnitPoint;
 pub use waveforms::{Snippets, Windows};
@@ -43,15 +43,27 @@ pub const LABELS: [&str; 4] = ["good", "mua", "noise", "unsorted"];
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum CurationOp {
-    Label { units: Vec<usize>, label: String },
+    Label {
+        units: Vec<usize>,
+        label: String,
+    },
     /// `units` become one unit, id `into` (labelled unsorted, as Phy does).
-    Merge { units: Vec<usize>, into: usize },
+    Merge {
+        units: Vec<usize>,
+        into: usize,
+    },
     /// The spikes of `unit` at sample times `spikes` become a new unit, id `into`.
-    Split { unit: usize, spikes: Vec<u64>, into: usize },
+    Split {
+        unit: usize,
+        spikes: Vec<u64>,
+        into: usize,
+    },
     /// The merged unit `unit` is taken apart: the units merged into it come back, each with the
     /// spikes it brought (and its label then); `unit` is gone. Its spikes split off since stay
     /// where they went.
-    Unmerge { unit: usize },
+    Unmerge {
+        unit: usize,
+    },
 }
 
 /// The units merged into `unit` by `ops` (`None`: `unit` is not a merge, or was taken apart).
@@ -134,7 +146,6 @@ pub struct Curation {
     pub saved: usize,
 }
 
-
 impl Curation {
     /// The log saved in `store` (none: an empty one).
     pub fn load(store: &Path) -> DspResult<Self> {
@@ -147,9 +158,14 @@ impl Curation {
                 None => return Ok(Self::default()),
             }
         };
-        let file: CurationFile = serde_json::from_str(&text).map_err(|e| DspError::UnsupportedFormat(format!("{}: {e}", path.display())))?;
+        let file: CurationFile =
+            serde_json::from_str(&text).map_err(|e| DspError::UnsupportedFormat(format!("{}: {e}", path.display())))?;
         if file.dspk_curation != CURATION_VERSION {
-            return Err(DspError::UnsupportedFormat(format!("{}: curation version {} (this version reads {CURATION_VERSION})", path.display(), file.dspk_curation)));
+            return Err(DspError::UnsupportedFormat(format!(
+                "{}: curation version {} (this version reads {CURATION_VERSION})",
+                path.display(),
+                file.dspk_curation
+            )));
         }
         Ok(Self::from_file(file))
     }
@@ -276,7 +292,11 @@ pub fn apply(base: &SortingData, ops: &[CurationOp]) -> SortingData {
                 }
             }
             CurationOp::Merge { units, into } => {
-                let idx: Vec<usize> = units.iter().filter_map(|id| s.by_id.get(&(*id as i32)).copied()).filter(|&u| s.units[u].merged_into.is_none()).collect();
+                let idx: Vec<usize> = units
+                    .iter()
+                    .filter_map(|id| s.by_id.get(&(*id as i32)).copied())
+                    .filter(|&u| s.units[u].merged_into.is_none())
+                    .collect();
                 if idx.len() < 2 || s.by_id.contains_key(&(*into as i32)) {
                     continue;
                 }
@@ -355,8 +375,8 @@ pub fn apply(base: &SortingData, ops: &[CurationOp]) -> SortingData {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::sorting::testing::sorting_of_units;
+    use super::*;
 
     #[test]
     fn test_label_merge_undo() {
@@ -413,7 +433,10 @@ mod tests {
         assert!(dir.join(LEGACY_CURATION_FILE).is_file(), "reading changes nothing");
         log.push(CurationOp::Label { units: vec![4], label: "good".into() });
         log.save(&dir).unwrap();
-        assert!(dir.join(CURATION_FILE).is_file() && !dir.join(LEGACY_CURATION_FILE).exists(), "one log, under the new name");
+        assert!(
+            dir.join(CURATION_FILE).is_file() && !dir.join(LEGACY_CURATION_FILE).exists(),
+            "one log, under the new name"
+        );
         assert_eq!(Curation::load(&dir).unwrap().ops.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -436,7 +459,9 @@ mod tests {
     #[test]
     fn test_the_new_name_wins_over_a_log_under_the_earlier_one() {
         let dir = store("both");
-        let file = |label: &str| serde_json::json!({"dspk_curation": CURATION_VERSION, "ops": [CurationOp::Label { units: vec![1], label: label.into() }]}).to_string();
+        let file = |label: &str| {
+            serde_json::json!({"dspk_curation": CURATION_VERSION, "ops": [CurationOp::Label { units: vec![1], label: label.into() }]}).to_string()
+        };
         std::fs::write(dir.join(LEGACY_CURATION_FILE), file("noise")).unwrap();
         std::fs::write(dir.join(CURATION_FILE), file("good")).unwrap();
         assert_eq!(Curation::load(&dir).unwrap().ops, vec![CurationOp::Label { units: vec![1], label: "good".into() }]);
@@ -451,16 +476,31 @@ mod tests {
         let mut log = Curation::default();
         let by = EditMeta { by: Some("browser-de22bc".into()), ..EditMeta::at(1_763_377_923, "page") };
         log.push_with(CurationOp::Merge { units: vec![5, 6], into: 9 }, by.clone());
-        log.push_with(CurationOp::Label { units: vec![9], label: "good".into() }, EditMeta::at(1_763_377_930, "desktop"));
+        log.push_with(
+            CurationOp::Label { units: vec![9], label: "good".into() },
+            EditMeta::at(1_763_377_930, "desktop"),
+        );
         log.undo();
         log.save(&dir).unwrap();
         let text = std::fs::read_to_string(dir.join(CURATION_FILE)).unwrap();
-        assert!(text.contains(r#""at": "2025-11-17T11:12:03Z""#) && text.contains(r#""by": "browser-de22bc""#) && text.contains("saved_at") && text.contains("written_by"), "{text}");
+        assert!(
+            text.contains(r#""at": "2025-11-17T11:12:03Z""#)
+                && text.contains(r#""by": "browser-de22bc""#)
+                && text.contains("saved_at")
+                && text.contains("written_by"),
+            "{text}"
+        );
         let mut back = Curation::load(&dir).unwrap();
         assert_eq!((back.ops.len(), back.meta[0].clone()), (1, by));
         assert!(back.redo(), "the undone edit is kept");
         assert_eq!(back.meta[1].via.as_deref(), Some("desktop"));
-        assert_eq!(back.ops, vec![CurationOp::Merge { units: vec![5, 6], into: 9 }, CurationOp::Label { units: vec![9], label: "good".into() }]);
+        assert_eq!(
+            back.ops,
+            vec![
+                CurationOp::Merge { units: vec![5, 6], into: 9 },
+                CurationOp::Label { units: vec![9], label: "good".into() }
+            ]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -469,9 +509,14 @@ mod tests {
     #[test]
     fn test_an_unmerge_gives_back_the_units_merged() {
         let base = sorting::testing::sorting_of_units(&[(5, 0, 4), (6, 100, 4), (7, 200, 4)]);
-        let n_spikes = |s: &SortingData, id: usize| s.by_id.get(&(id as i32)).map(|&u| s.unit_of.iter().filter(|&&x| x == Some(u as u32)).count());
+        let n_spikes = |s: &SortingData, id: usize| {
+            s.by_id.get(&(id as i32)).map(|&u| s.unit_of.iter().filter(|&&x| x == Some(u as u32)).count())
+        };
         let into = next_unit_id(&base);
-        let mut ops = vec![CurationOp::Label { units: vec![5], label: "good".into() }, CurationOp::Merge { units: vec![5, 6], into }];
+        let mut ops = vec![
+            CurationOp::Label { units: vec![5], label: "good".into() },
+            CurationOp::Merge { units: vec![5, 6], into },
+        ];
         assert_eq!(merged_parts(&ops, into), Some(vec![5, 6]));
         let merged = apply(&base, &ops);
         assert_eq!(n_spikes(&merged, into), Some(8));

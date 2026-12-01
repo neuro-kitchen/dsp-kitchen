@@ -33,7 +33,8 @@ fn server_transport() -> quinn::TransportConfig {
 /// The client's side: keep-alives within the server's idle timeout.
 fn client_transport() -> quinn::TransportConfig {
     let mut t = quinn::TransportConfig::default();
-    t.keep_alive_interval(Some(KEEP_ALIVE)).max_idle_timeout(Some(quinn::IdleTimeout::try_from(IDLE_TIMEOUT).expect("idle timeout fits QUIC's range")));
+    t.keep_alive_interval(Some(KEEP_ALIVE))
+        .max_idle_timeout(Some(quinn::IdleTimeout::try_from(IDLE_TIMEOUT).expect("idle timeout fits QUIC's range")));
     t
 }
 
@@ -60,7 +61,8 @@ impl ServerTrust {
     /// Trusts the certificates in `path`: PEM (one or more) or a single DER certificate.
     pub fn from_file(path: &std::path::Path) -> StreamResult<Self> {
         let bytes = std::fs::read(path)?;
-        let pem: Vec<Vec<u8>> = CertificateDer::pem_slice_iter(&bytes).filter_map(Result::ok).map(|c| c.to_vec()).collect();
+        let pem: Vec<Vec<u8>> =
+            CertificateDer::pem_slice_iter(&bytes).filter_map(Result::ok).map(|c| c.to_vec()).collect();
         Ok(Self::Certificates(if pem.is_empty() { vec![bytes] } else { pem }))
     }
 }
@@ -88,7 +90,8 @@ impl ServerTrust {
 pub fn server_config(identity: &ServerIdentity) -> StreamResult<ServerTls> {
     let (chain, key) = identity_chain(identity)?;
     let certificate = chain[0].to_vec();
-    let crypto = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(chain, key).map_err(tls_error)?;
+    let crypto =
+        rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(chain, key).map_err(tls_error)?;
     finish_server(crypto, certificate)
 }
 
@@ -97,19 +100,37 @@ pub fn server_config(identity: &ServerIdentity) -> StreamResult<ServerTls> {
 /// the handshake). The server presents `identity` when it is files, else
 /// ([`ServerIdentity::SelfSigned`]) a certificate the authority issues for its names; clients
 /// then trust the authority (the returned `certificate` is its CA).
-pub fn server_config_with_clients(authority: &Authority, identity: &ServerIdentity, anonymous: bool) -> StreamResult<ServerTls> {
+pub fn server_config_with_clients(
+    authority: &Authority,
+    identity: &ServerIdentity,
+    anonymous: bool,
+) -> StreamResult<ServerTls> {
     server_config_for(authority, identity, anonymous, false)
 }
 
 /// As [`server_config_with_clients`], and computers without a certificate may also connect to
 /// pair with a code ([`crate::protocol::PAIR_ALPN`]; use with [`super::Server::with_pairing`],
 /// which lets them do nothing else unless `anonymous`).
-pub fn server_config_with_pairing(authority: &Authority, identity: &ServerIdentity, anonymous: bool) -> StreamResult<ServerTls> {
+pub fn server_config_with_pairing(
+    authority: &Authority,
+    identity: &ServerIdentity,
+    anonymous: bool,
+) -> StreamResult<ServerTls> {
     server_config_for(authority, identity, anonymous, true)
 }
 
-fn server_config_for(authority: &Authority, identity: &ServerIdentity, anonymous: bool, pairing: bool) -> StreamResult<ServerTls> {
-    server_config_protocols(authority, identity, anonymous || pairing, if pairing { &[ALPN, PAIR_ALPN] } else { &[ALPN] })
+fn server_config_for(
+    authority: &Authority,
+    identity: &ServerIdentity,
+    anonymous: bool,
+    pairing: bool,
+) -> StreamResult<ServerTls> {
+    server_config_protocols(
+        authority,
+        identity,
+        anonymous || pairing,
+        if pairing { &[ALPN, PAIR_ALPN] } else { &[ALPN] },
+    )
 }
 
 /// A device's QUIC configuration (`crate::live`): clients present a certificate the device's
@@ -127,7 +148,12 @@ pub fn live_client_config(trust: &ServerTrust, identity: Option<&ClientIdentity>
     client_config_for(trust, identity, crate::live::ALPN)
 }
 
-fn server_config_protocols(authority: &Authority, identity: &ServerIdentity, unauthenticated: bool, protocols: &[&[u8]]) -> StreamResult<ServerTls> {
+fn server_config_protocols(
+    authority: &Authority,
+    identity: &ServerIdentity,
+    unauthenticated: bool,
+    protocols: &[&[u8]],
+) -> StreamResult<ServerTls> {
     let (chain, key, certificate) = match identity {
         ServerIdentity::Files { .. } => {
             let (chain, key) = identity_chain(identity)?;
@@ -146,7 +172,10 @@ fn server_config_protocols(authority: &Authority, identity: &ServerIdentity, una
         verifier = verifier.allow_unauthenticated();
     }
     let verifier = verifier.build().map_err(tls_error)?;
-    let crypto = rustls::ServerConfig::builder().with_client_cert_verifier(verifier).with_single_cert(chain, key).map_err(tls_error)?;
+    let crypto = rustls::ServerConfig::builder()
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(chain, key)
+        .map_err(tls_error)?;
     finish_server_for(crypto, certificate, protocols)
 }
 
@@ -154,7 +183,11 @@ fn finish_server(crypto: rustls::ServerConfig, certificate: Vec<u8>) -> StreamRe
     finish_server_for(crypto, certificate, &[ALPN])
 }
 
-fn finish_server_for(mut crypto: rustls::ServerConfig, certificate: Vec<u8>, protocols: &[&[u8]]) -> StreamResult<ServerTls> {
+fn finish_server_for(
+    mut crypto: rustls::ServerConfig,
+    certificate: Vec<u8>,
+    protocols: &[&[u8]],
+) -> StreamResult<ServerTls> {
     crypto.alpn_protocols = protocols.iter().map(|p| p.to_vec()).collect();
     let quic = quinn::crypto::rustls::QuicServerConfig::try_from(crypto).map_err(tls_error)?;
     let mut config = quinn::ServerConfig::with_crypto(Arc::new(quic));
@@ -163,7 +196,9 @@ fn finish_server_for(mut crypto: rustls::ServerConfig, certificate: Vec<u8>, pro
 }
 
 /// The certificate chain and key `identity` names (a new self-signed one, or PEM files).
-pub(crate) fn identity_chain(identity: &ServerIdentity) -> StreamResult<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
+pub(crate) fn identity_chain(
+    identity: &ServerIdentity,
+) -> StreamResult<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
     Ok(match identity {
         ServerIdentity::SelfSigned { names } => {
             let generated = rcgen::generate_simple_self_signed(names.clone()).map_err(tls_error)?;
@@ -171,7 +206,10 @@ pub(crate) fn identity_chain(identity: &ServerIdentity) -> StreamResult<(Vec<Cer
             (vec![generated.cert.der().clone()], key)
         }
         ServerIdentity::Files { certificate_chain, private_key } => {
-            let chain = CertificateDer::pem_file_iter(certificate_chain).map_err(tls_error)?.collect::<Result<Vec<_>, _>>().map_err(tls_error)?;
+            let chain = CertificateDer::pem_file_iter(certificate_chain)
+                .map_err(tls_error)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(tls_error)?;
             if chain.is_empty() {
                 return Err(StreamError::Tls(format!("no certificate in {}", certificate_chain.display())));
             }
@@ -197,7 +235,11 @@ pub(crate) fn pairing_client_config() -> StreamResult<quinn::ClientConfig> {
     client_config_for(&ServerTrust::DangerAcceptAnyCertificate, None, PAIR_ALPN)
 }
 
-fn client_config_for(trust: &ServerTrust, identity: Option<&ClientIdentity>, protocol: &[u8]) -> StreamResult<quinn::ClientConfig> {
+fn client_config_for(
+    trust: &ServerTrust,
+    identity: Option<&ClientIdentity>,
+    protocol: &[u8],
+) -> StreamResult<quinn::ClientConfig> {
     let builder = match trust {
         ServerTrust::Certificates(certificates) => {
             let mut roots = rustls::RootCertStore::empty();
@@ -206,11 +248,16 @@ fn client_config_for(trust: &ServerTrust, identity: Option<&ClientIdentity>, pro
             }
             rustls::ClientConfig::builder().with_root_certificates(roots)
         }
-        ServerTrust::DangerAcceptAnyCertificate => rustls::ClientConfig::builder().dangerous().with_custom_certificate_verifier(Arc::new(AcceptAnyCertificate)),
+        ServerTrust::DangerAcceptAnyCertificate => {
+            rustls::ClientConfig::builder().dangerous().with_custom_certificate_verifier(Arc::new(AcceptAnyCertificate))
+        }
     };
     let mut crypto = match identity {
         Some(id) => builder
-            .with_client_auth_cert(vec![CertificateDer::from(id.certificate.clone())], PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id.private_key.clone())))
+            .with_client_auth_cert(
+                vec![CertificateDer::from(id.certificate.clone())],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id.private_key.clone())),
+            )
             .map_err(tls_error)?,
         None => builder.with_no_client_auth(),
     };
@@ -244,7 +291,12 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertificate {
         cert: &CertificateDer<'_>,
         dss: &rustls::DigitallySignedStruct,
     ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(message, cert, dss, &rustls::crypto::ring::default_provider().signature_verification_algorithms)
+        rustls::crypto::verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
@@ -253,7 +305,12 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertificate {
         cert: &CertificateDer<'_>,
         dss: &rustls::DigitallySignedStruct,
     ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(message, cert, dss, &rustls::crypto::ring::default_provider().signature_verification_algorithms)
+        rustls::crypto::verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {

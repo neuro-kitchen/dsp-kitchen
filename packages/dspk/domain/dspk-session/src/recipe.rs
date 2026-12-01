@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use dspk_pipeline::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::session::OpDoc;
 
@@ -108,7 +108,8 @@ impl RecipeDoc {
             .iter()
             .map(|op| {
                 let prefix = format!("{}.", op.id);
-                let mine: Vec<(&str, &Value)> = overrides.iter().filter_map(|(k, v)| k.strip_prefix(&prefix).map(|key| (key, v))).collect();
+                let mine: Vec<(&str, &Value)> =
+                    overrides.iter().filter_map(|(k, v)| k.strip_prefix(&prefix).map(|key| (key, v))).collect();
                 if mine.is_empty() {
                     return op.clone();
                 }
@@ -125,7 +126,8 @@ impl RecipeDoc {
     /// The overrides that turn op `op`'s values into `node`'s.
     pub fn overrides_for(&self, op: &str, node: &Node) -> BTreeMap<String, Value> {
         let Some(def) = self.ops.iter().find(|o| o.id == op) else { return BTreeMap::new() };
-        let (a, b) = (serde_json::to_value(&def.node).unwrap_or(Value::Null), serde_json::to_value(node).unwrap_or(Value::Null));
+        let (a, b) =
+            (serde_json::to_value(&def.node).unwrap_or(Value::Null), serde_json::to_value(node).unwrap_or(Value::Null));
         let mut out = BTreeMap::new();
         if let (Value::Object(a), Value::Object(b)) = (a, b) {
             for (k, v) in b {
@@ -146,7 +148,8 @@ impl RecipeDoc {
     }
 
     pub fn load(path: &Path) -> Result<Self, RecipeError> {
-        let text = std::fs::read_to_string(path).map_err(|e| RecipeError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| RecipeError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
         Self::from_json(&text).map_err(|e| match e {
             RecipeError::Parse(_, m) => RecipeError::Parse(crate::paths::short_path(&path), m),
             other => other,
@@ -194,17 +197,27 @@ pub fn library(dir: &Path) -> (Vec<RecipeDoc>, Vec<String>) {
 
 /// Recipes that come with the app.
 pub fn builtin() -> Vec<RecipeDoc> {
-    let op = |id: &str, node: Value| OpDoc { id: id.into(), enabled: true, node: serde_json::from_value(node).expect("built-in recipe ops are valid") };
+    let op = |id: &str, node: Value| OpDoc {
+        id: id.into(),
+        enabled: true,
+        node: serde_json::from_value(node).expect("built-in recipe ops are valid"),
+    };
     let mut spike = RecipeDoc::new(
         "Spike band",
         vec!["filter".into(), "reference".into(), "ephys".into()],
-        vec![op("bandpass", json!({"op": "iir", "band": "bandpass", "cutoff": [300.0, 6000.0]})), op("cmr", json!({"op": "cmr"}))],
+        vec![
+            op("bandpass", json!({"op": "iir", "band": "bandpass", "cutoff": [300.0, 6000.0]})),
+            op("cmr", json!({"op": "cmr"})),
+        ],
     );
     spike.description = "Band-pass 300–6000 Hz then common median reference: what sorters expect.".into();
     let mut lfp = RecipeDoc::new(
         "LFP",
         vec!["filter".into(), "ephys".into()],
-        vec![op("lowpass", json!({"op": "iir", "band": "lowpass", "cutoff": [300.0], "order": 4})), op("car", json!({"op": "car"}))],
+        vec![
+            op("lowpass", json!({"op": "iir", "band": "lowpass", "cutoff": [300.0], "order": 4})),
+            op("car", json!({"op": "car"})),
+        ],
     );
     lfp.description = "Low-pass 300 Hz then common average reference.".into();
     let mut emg = RecipeDoc::new(
@@ -217,7 +230,14 @@ pub fn builtin() -> Vec<RecipeDoc> {
         ],
     );
     emg.description = "Band-pass 20–450 Hz, Teager–Kaiser energy, Gaussian smoothing.".into();
-    let mut mains = RecipeDoc::new("Mains removal (60 Hz)", vec!["filter".into()], vec![op("notch60", json!({"op": "notch", "freq": 60.0, "q": 30.0})), op("notch120", json!({"op": "notch", "freq": 120.0, "q": 30.0}))]);
+    let mut mains = RecipeDoc::new(
+        "Mains removal (60 Hz)",
+        vec!["filter".into()],
+        vec![
+            op("notch60", json!({"op": "notch", "freq": 60.0, "q": 30.0})),
+            op("notch120", json!({"op": "notch", "freq": 120.0, "q": 30.0})),
+        ],
+    );
     mains.description = "Notches at 60 Hz and its first harmonic.".into();
     let mut rectified = RecipeDoc::new(
         "EMG envelope (rectified)",
@@ -246,7 +266,10 @@ pub fn builtin() -> Vec<RecipeDoc> {
             op("bandpass", json!({"op": "iir", "band": "bandpass", "cutoff": [20.0, 450.0], "order": 4})),
             op("rectify", json!({"op": "rectify"})),
             op("lowpass", json!({"op": "iir", "band": "lowpass", "cutoff": [6.0], "order": 4})),
-            op("crossings", json!({"op": "crossings", "level": 50.0, "release": 25.0, "min_duration_ms": 30.0, "refractory_ms": 80.0})),
+            op(
+                "crossings",
+                json!({"op": "crossings", "level": 50.0, "release": 25.0, "min_duration_ms": 30.0, "refractory_ms": 80.0}),
+            ),
         ],
     );
     onsets.description = "The linear envelope, then its crossings of a level: contractions as events (set the level with the ruler on the traces; a Write saves them).".into();

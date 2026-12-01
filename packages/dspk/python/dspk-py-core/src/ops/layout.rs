@@ -19,7 +19,12 @@ fn invalid(e: impl std::fmt::Display) -> PyErr {
 #[gen_stub_pyfunction(module = "dspk._native.ops.layout")]
 #[pyfunction]
 #[pyo3(signature = (data, order, *, runtime))]
-pub fn gather_channels<'py>(py: Python<'py>, data: DeviceInput, order: Vec<usize>, runtime: Option<&str>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+pub fn gather_channels<'py>(
+    py: Python<'py>,
+    data: DeviceInput,
+    order: Vec<usize>,
+    runtime: Option<&str>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let (channels, samples) = data.dim();
     if let Some(&c) = order.iter().find(|&&c| c >= channels) {
         return Err(PyValueError::new_err(format!("channel {c} does not exist (the data has {channels})")));

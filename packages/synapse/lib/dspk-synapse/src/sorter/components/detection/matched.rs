@@ -22,12 +22,12 @@ use std::ops::Range;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::peaks::{find_peak_candidates, Polarity};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
 use super::detect::PeakSign;
-use super::exclusive::{locally_exclusive, Candidate};
+use super::exclusive::{Candidate, locally_exclusive};
 use super::kernels::{correlate_prototype_kernel, gather_points_kernel, spatial_sum_kernel};
 
 /// `0.6744897501960817`: the MAD of a standard normal.
@@ -65,9 +65,16 @@ impl Default for MatchedFilterOptions {
 /// Upstream `get_convolution_weights(mode="exponential_3d")`: `[z, i, j]` = `exp(−√(d_ij² + z²) /
 /// σ)`, each column `j` scaled to unit norm over `i`, entries below the sparsity threshold set to
 /// 0, columns normalised again (all-zero columns stay 0). Row-major `[z_list.len(), n, n]`.
-pub fn convolution_weights(positions: &[[f32; 2]], z_list_um: &[f64], sigma_3d: f64, sparsity_threshold: Option<f64>) -> Vec<f64> {
+pub fn convolution_weights(
+    positions: &[[f32; 2]],
+    z_list_um: &[f64],
+    sigma_3d: f64,
+    sparsity_threshold: Option<f64>,
+) -> Vec<f64> {
     let n = positions.len();
-    let dist = |i: usize, j: usize| ((positions[i][0] - positions[j][0]) as f64).hypot((positions[i][1] - positions[j][1]) as f64);
+    let dist = |i: usize, j: usize| {
+        ((positions[i][0] - positions[j][0]) as f64).hypot((positions[i][1] - positions[j][1]) as f64)
+    };
     let threshold = sparsity_threshold.unwrap_or(0.5 / (n.max(1) as f64).sqrt());
     let mut w = vec![0.0f64; z_list_um.len() * n * n];
     let normalise = |w: &mut [f64]| {
@@ -133,7 +140,13 @@ impl MatchedFilter {
     /// # Panics
     ///
     /// If the prototype's sample at `nbefore` has the wrong sign for `peak_sign`.
-    pub fn new(client: &Client, positions: &[[f32; 2]], prototype: &[f32], nbefore: usize, opts: MatchedFilterOptions) -> Self {
+    pub fn new(
+        client: &Client,
+        positions: &[[f32; 2]],
+        prototype: &[f32],
+        nbefore: usize,
+        opts: MatchedFilterOptions,
+    ) -> Self {
         let n = positions.len();
         let len = prototype.len();
         match opts.peak_sign {
@@ -279,7 +292,14 @@ impl MatchedFilter {
     /// # Panics
     ///
     /// Before [`Self::fit_thresholds`].
-    pub fn detect(&self, client: &Client, trace: &Handle, samples: usize, emit: Range<usize>, global_offset: u64) -> Vec<MatchedPeak> {
+    pub fn detect(
+        &self,
+        client: &Client,
+        trace: &Handle,
+        samples: usize,
+        emit: Range<usize>,
+        global_offset: u64,
+    ) -> Vec<MatchedPeak> {
         let heights = self.heights.as_ref().expect("fit_thresholds first");
         if emit.is_empty() || samples < self.len {
             return Vec::new();
@@ -292,18 +312,29 @@ impl MatchedFilter {
         if lo >= hi {
             return Vec::new();
         }
-        let found = find_peak_candidates::<f32>(client, &filtered, heights, self.rows, samples, lo..hi, Polarity::Positive);
+        let found =
+            find_peak_candidates::<f32>(client, &filtered, heights, self.rows, samples, lo..hi, Polarity::Positive);
         let mut cands: Vec<Candidate> = Vec::new();
         for r in 0..self.rows {
             let (z, t) = (r / self.templates, r % self.templates);
             let (idx, vals) = found.channel(r);
             for (&i, &v) in idx.iter().zip(vals) {
-                cands.push(Candidate { sample: i as u64, row: t as u32, score: v as f64 / self.thresholds[r], tiebreak: z as u32 });
+                cands.push(Candidate {
+                    sample: i as u64,
+                    row: t as u32,
+                    score: v as f64 / self.thresholds[r],
+                    tiebreak: z as u32,
+                });
             }
         }
         cands.sort_by_key(|c| (c.sample, c.tiebreak, c.row));
         let n = self.channels;
-        let keep = locally_exclusive(&cands, self.opts.exclude_sweep as u64, |a, b| self.neighbours[(a as usize % n) * n + b as usize % n], true);
+        let keep = locally_exclusive(
+            &cands,
+            self.opts.exclude_sweep as u64,
+            |a, b| self.neighbours[(a as usize % n) * n + b as usize % n],
+            true,
+        );
         let kept: Vec<Candidate> = cands
             .into_iter()
             .zip(keep)
@@ -318,13 +349,25 @@ impl MatchedFilter {
         let amps = gather_points(client, trace, &chans, &at, n * samples, samples);
         kept.iter()
             .zip(amps)
-            .map(|(c, a)| MatchedPeak { sample: global_offset + c.sample + self.nbefore as u64, channel: c.row % n as u32, z: c.tiebreak, amplitude: a })
+            .map(|(c, a)| MatchedPeak {
+                sample: global_offset + c.sample + self.nbefore as u64,
+                channel: c.row % n as u32,
+                z: c.tiebreak,
+                amplitude: a,
+            })
             .collect()
     }
 }
 
 /// Values of a `[_, samples]` device buffer at `(channels[i], at[i])`.
-pub fn gather_points(client: &Client, x: &Handle, channels: &[u32], at: &[u32], len: usize, samples: usize) -> Vec<f32> {
+pub fn gather_points(
+    client: &Client,
+    x: &Handle,
+    channels: &[u32],
+    at: &[u32],
+    len: usize,
+    samples: usize,
+) -> Vec<f32> {
     let k = channels.len();
     if k == 0 {
         return Vec::new();
@@ -393,7 +436,11 @@ mod tests {
         let (m, n) = (5usize, 6000usize);
         let pos: Vec<[f32; 2]> = (0..m).map(|c| [0.0, 25.0 * c as f32]).collect();
         let nbefore = 8;
-        let proto: Vec<f32> = (0..30).map(|k| -(-((k as f32 - nbefore as f32) / 3.0).powi(2)).exp() + 0.3 * (-((k as f32 - 16.0) / 4.0).powi(2)).exp()).collect();
+        let proto: Vec<f32> = (0..30)
+            .map(|k| {
+                -(-((k as f32 - nbefore as f32) / 3.0).powi(2)).exp() + 0.3 * (-((k as f32 - 16.0) / 4.0).powi(2)).exp()
+            })
+            .collect();
         let mut state = 11u64;
         let mut x: Vec<f32> = (0..m * n)
             .map(|_| {

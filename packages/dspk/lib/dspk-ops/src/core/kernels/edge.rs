@@ -15,7 +15,15 @@ pub fn read_extended<F: Float>(input: &[F], base: usize, len: u32, pad: u32, j: 
 /// [`fn@read_extended`] for a row whose consecutive samples are `stride` values apart (sample `i` at
 /// `input[base + i · stride]`), e.g. a channel of a time-major buffer.
 #[cube]
-pub fn read_extended_strided<F: Float>(input: &[F], base: usize, stride: u32, len: u32, pad: u32, j: u32, #[comptime] mode: u32) -> F {
+pub fn read_extended_strided<F: Float>(
+    input: &[F],
+    base: usize,
+    stride: u32,
+    len: u32,
+    pad: u32,
+    j: u32,
+    #[comptime] mode: u32,
+) -> F {
     let last = len - 1u32;
     let mut value = F::new(0.0f32);
     if j < pad {
@@ -34,7 +42,8 @@ pub fn read_extended_strided<F: Float>(input: &[F], base: usize, stride: u32, le
         // Right of the row: distance k ≥ 1 from the last sample
         let k = u32::min(j - pad - last, last + 1u32);
         if comptime!(mode == EDGE_ODD) {
-            value = F::new(2.0f32) * input[base + (last * stride) as usize] - input[base + ((last - u32::min(k, last)) * stride) as usize];
+            value = F::new(2.0f32) * input[base + (last * stride) as usize]
+                - input[base + ((last - u32::min(k, last)) * stride) as usize];
         } else if comptime!(mode == EDGE_REFLECT) {
             value = input[base + ((last + 1u32 - k) * stride) as usize];
         } else if comptime!(mode == EDGE_NEAREST) {

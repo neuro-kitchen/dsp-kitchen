@@ -3,15 +3,15 @@
 
 use dspk_stream::protocol::wire;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    div, px, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Task, Window,
+    Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
 };
 
 use crate::data::remote::{self, ServerProfile};
 use crate::data::store::Store;
-use crate::ui::widgets::{row, MenuSelect};
+use crate::ui::widgets::{MenuSelect, row};
 
 pub struct ServerBrowser {
     store: Entity<Store>,
@@ -36,7 +36,16 @@ impl gpui_kit::EventEmitter<BrowserEvent> for ServerBrowser {}
 impl ServerBrowser {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let first = (!store.read(cx).session.servers.is_empty()).then_some(0);
-        let mut b = Self { store, server: first, dir: String::new(), list: None, loading: false, show_cache: false, message: None, _tasks: Vec::new() };
+        let mut b = Self {
+            store,
+            server: first,
+            dir: String::new(),
+            list: None,
+            loading: false,
+            show_cache: false,
+            message: None,
+            _tasks: Vec::new(),
+        };
         if first.is_some() {
             b.load(String::new(), cx);
         }
@@ -110,7 +119,8 @@ impl Render for ServerBrowser {
         let (muted, danger, ok, border) = (t.muted_foreground, t.danger, t.success, t.border);
         let me = cx.entity().downgrade();
         let servers = self.store.read(cx).session.servers.clone();
-        let names: Vec<SharedString> = servers.iter().map(|s| SharedString::from(format!("{} ({})", s.name, s.address))).collect();
+        let names: Vec<SharedString> =
+            servers.iter().map(|s| SharedString::from(format!("{} ({})", s.name, s.address))).collect();
         let m = me.clone();
         let picker = MenuSelect::new("browser-server", names, self.server, move |i, _, cx| {
             let _ = m.update(cx, |b, cx| {
@@ -125,9 +135,11 @@ impl Render for ServerBrowser {
             if !self.dir.is_empty() {
                 let m = me.clone();
                 let up = self.dir.rsplit_once('/').map_or(String::new(), |(p, _)| p.to_string());
-                entries = entries.child(Button::new("browser-up").ghost().xsmall().label("↑ Up").on_click(move |_, _, cx| {
-                    let _ = m.update(cx, |b, cx| b.load(up.clone(), cx));
-                }));
+                entries = entries.child(Button::new("browser-up").ghost().xsmall().label("↑ Up").on_click(
+                    move |_, _, cx| {
+                        let _ = m.update(cx, |b, cx| b.load(up.clone(), cx));
+                    },
+                ));
             }
             if list.entries.is_empty() {
                 entries = entries.child(div().text_xs().text_color(muted).child("Nothing here."));
@@ -135,7 +147,10 @@ impl Render for ServerBrowser {
             for (i, e) in list.entries.iter().enumerate() {
                 let kind = wire::FileKind::try_from(e.kind).unwrap_or(wire::FileKind::Other);
                 // Hide internal cache folders by default
-                if !self.show_cache && kind == wire::FileKind::Directory && (e.name == "cache" || e.name.ends_with(".cache")) {
+                if !self.show_cache
+                    && kind == wire::FileKind::Directory
+                    && (e.name == "cache" || e.name.ends_with(".cache"))
+                {
                     continue;
                 }
                 let label = match kind {
@@ -151,34 +166,61 @@ impl Render for ServerBrowser {
                 let mut actions = h_flex().gap_1().flex_none();
                 if kind != wire::FileKind::Directory && !alone {
                     let (m, n) = (me.clone(), name.clone());
-                    actions = actions.child(Button::new(SharedString::from(format!("browser-fetch-{i}"))).ghost().xsmall().label("Fetch").on_click(move |_, _, cx| {
-                        let _ = m.update(cx, |b, cx| b.fetch(&n, cx));
-                    }));
+                    actions = actions.child(
+                        Button::new(SharedString::from(format!("browser-fetch-{i}")))
+                            .ghost()
+                            .xsmall()
+                            .label("Fetch")
+                            .on_click(move |_, _, cx| {
+                                let _ = m.update(cx, |b, cx| b.fetch(&n, cx));
+                            }),
+                    );
                 }
                 if kind == wire::FileKind::Directory {
                     let (m, n) = (me.clone(), name.clone());
-                    actions = actions.child(Button::new(SharedString::from(format!("browser-cd-{i}"))).ghost().xsmall().label("Enter").on_click(move |_, _, cx| {
-                        let _ = m.update(cx, |b, cx| {
-                            let p = b.path_of(&n);
-                            b.load(p, cx)
-                        });
-                    }));
+                    actions = actions.child(
+                        Button::new(SharedString::from(format!("browser-cd-{i}")))
+                            .ghost()
+                            .xsmall()
+                            .label("Enter")
+                            .on_click(move |_, _, cx| {
+                                let _ = m.update(cx, |b, cx| {
+                                    let p = b.path_of(&n);
+                                    b.load(p, cx)
+                                });
+                            }),
+                    );
                 }
                 if kind == wire::FileKind::Recording {
                     let (m, n) = (me.clone(), name.clone());
-                    actions = actions.child(Button::new(SharedString::from(format!("browser-open-{i}"))).primary().xsmall().label("Open").on_click(move |_, _, cx| {
-                        let _ = m.update(cx, |b, cx| b.open(&n, cx));
-                    }));
+                    actions = actions.child(
+                        Button::new(SharedString::from(format!("browser-open-{i}")))
+                            .primary()
+                            .xsmall()
+                            .label("Open")
+                            .on_click(move |_, _, cx| {
+                                let _ = m.update(cx, |b, cx| b.open(&n, cx));
+                            }),
+                    );
                 }
                 // Plugin primary actions (e.g. Curate on a Sorting) always sit on the right
                 for (k, (label, action)) in crate::plugin::server_entry_actions(kind).into_iter().enumerate() {
                     let (m, n) = (me.clone(), name.clone());
-                    actions = actions.child(Button::new(SharedString::from(format!("browser-plugin-{i}-{k}"))).primary().xsmall().label(label).on_click(move |_, window, cx| {
-                        let Some(browser) = m.upgrade() else { return };
-                        let (store, path) = { let b = browser.read(cx); (b.store.clone(), b.path_of(&n)) };
-                        action(&store, path, window, cx);
-                        browser.update(cx, |_, cx| cx.emit(BrowserEvent::Opened));
-                    }));
+                    actions = actions.child(
+                        Button::new(SharedString::from(format!("browser-plugin-{i}-{k}")))
+                            .primary()
+                            .xsmall()
+                            .label(label)
+                            .on_click(move |_, window, cx| {
+                                let Some(browser) = m.upgrade() else { return };
+                                let (store, path) = {
+                                    let b = browser.read(cx);
+                                    (b.store.clone(), b.path_of(&n))
+                                };
+                                action(&store, path, window, cx);
+                                browser.update(cx, |_, cx| cx.emit(BrowserEvent::Opened));
+                            }),
+                    );
                 }
                 entries = entries.child(
                     h_flex()
@@ -198,9 +240,14 @@ impl Render for ServerBrowser {
         let refresh = {
             let m = me.clone();
             let dir = self.dir.clone();
-            Button::new("browser-refresh").ghost().xsmall().label("Refresh").disabled(self.loading || self.server.is_none()).on_click(move |_, _, cx| {
-                let _ = m.update(cx, |b, cx| b.load(dir.clone(), cx));
-            })
+            Button::new("browser-refresh")
+                .ghost()
+                .xsmall()
+                .label("Refresh")
+                .disabled(self.loading || self.server.is_none())
+                .on_click(move |_, _, cx| {
+                    let _ = m.update(cx, |b, cx| b.load(dir.clone(), cx));
+                })
         };
         v_flex()
             .id("server-browser")

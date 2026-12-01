@@ -41,7 +41,7 @@ impl SpikeEventStore {
     /// never detects on its own; user-run extraction replaces it.
     #[cfg(test)]
     pub fn detect(source: &dyn dspk_view::SignalBackend) -> Self {
-        use dspk_synapse::{detect_spikes_threshold, SpikePolarity, ThresholdSpikeDetector};
+        use dspk_synapse::{SpikePolarity, ThresholdSpikeDetector, detect_spikes_threshold};
         const THRESHOLD_FACTOR: f32 = 4.5;
         const REFRACTORY_SEC: f64 = 0.002;
         let info = source.info();
@@ -60,10 +60,7 @@ impl SpikeEventStore {
             // Channels are detected independently so the refractory state never leaks across them
             let settings = ThresholdSpikeDetector::new(THRESHOLD_FACTOR, REFRACTORY_SEC * 1e3, SpikePolarity::Negative);
             let events = detect_spikes_threshold(&trace, 1, samples, sample_rate, &settings);
-            let times: Vec<f64> = events
-                .iter()
-                .map(|e| e.sample_index as f64 / sample_rate)
-                .collect();
+            let times: Vec<f64> = events.iter().map(|e| e.sample_index as f64 / sample_rate).collect();
             all.extend_from_slice(&times);
             by_channel.push(times);
         }

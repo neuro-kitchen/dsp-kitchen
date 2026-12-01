@@ -3,8 +3,8 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
 
 use super::kernels::points::{block_sums_kernel, gather_points_kernel};
 

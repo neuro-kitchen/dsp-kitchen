@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use dspk_core::{DspError, DspResult};
 use dspk_io::container::zarr::{open_rw_store, open_store, read_all, read_node_json, write_array_str, write_group};
-use serde_json::{json, Map};
+use serde_json::{Map, json};
 
-use crate::session_meta::{SessionMetadata, FIELDS};
+use crate::session_meta::{FIELDS, SessionMetadata};
 
 /// The root attribute that holds it.
 pub const ATTRIBUTE: &str = "nwb_session";
@@ -17,13 +17,17 @@ pub const ATTRIBUTE: &str = "nwb_session";
 /// What was filled in for `recording` (none yet: empty).
 pub fn read(recording: &Path) -> SessionMetadata {
     let dir = super::derived_store(recording);
-    read_node_json(&dir, "/").and_then(|n| n.get("attributes")?.get(ATTRIBUTE).cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    read_node_json(&dir, "/")
+        .and_then(|n| n.get("attributes")?.get(ATTRIBUTE).cloned())
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
 }
 
 /// Keeps `meta` for `recording` (the store's other attributes stay); returns the store.
 pub fn write(recording: &Path, meta: &SessionMetadata) -> DspResult<PathBuf> {
     let dir = super::ensure(recording, &[])?;
-    let mut attrs: Map<String, serde_json::Value> = read_node_json(&dir, "/").and_then(|n| n.get("attributes")?.as_object().cloned()).unwrap_or_default();
+    let mut attrs: Map<String, serde_json::Value> =
+        read_node_json(&dir, "/").and_then(|n| n.get("attributes")?.as_object().cloned()).unwrap_or_default();
     attrs.insert(ATTRIBUTE.into(), serde_json::to_value(meta).map_err(|e| DspError::Io(e.to_string()))?);
     let store = open_rw_store(&dir)?;
     write_group(&store, &dir, "/", attrs)?;
@@ -84,7 +88,8 @@ pub fn write_nwb_zarr(dir: &Path, meta: &SessionMetadata) -> DspResult<usize> {
         }
         let values: Vec<&str> = list.iter().map(String::as_str).collect();
         // Lists are 1-D (experimenter, keywords); the rest scalars, as NWB writes them
-        let shape: Vec<usize> = if matches!(f.key, "experimenter" | "keywords") { vec![values.len()] } else { Vec::new() };
+        let shape: Vec<usize> =
+            if matches!(f.key, "experimenter" | "keywords") { vec![values.len()] } else { Vec::new() };
         write_array_str(&store, dir, &path, &values, &shape, Map::new())?;
         written += 1;
     }
@@ -138,7 +143,10 @@ mod tests {
         assert_eq!(write_nwb_zarr(&dir, &filled).unwrap(), 3, "the description was there: kept");
         let back = from_nwb_zarr(&dir);
         assert_eq!(back.session_description, "from the file");
-        assert_eq!((back.identifier.as_str(), back.experimenter.clone(), back.subject.species.as_str()), ("m1-2026-11-17", vec!["Ada".to_string(), "Grace".to_string()], "Mus musculus"));
+        assert_eq!(
+            (back.identifier.as_str(), back.experimenter.clone(), back.subject.species.as_str()),
+            ("m1-2026-11-17", vec!["Ada".to_string(), "Grace".to_string()], "Mus musculus")
+        );
         assert_eq!(read_node_json(&dir, "/general/subject").unwrap()["attributes"]["neurodata_type"], "Subject");
         let _ = std::fs::remove_dir_all(&dir);
     }

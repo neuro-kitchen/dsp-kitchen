@@ -63,7 +63,11 @@ impl SessionLog {
     /// Creates the log in `folder` (a new recording's folder); fails if one exists there already.
     pub fn create(folder: &Path) -> DspResult<Self> {
         let path = folder.join(SESSION_LOG_FILE);
-        let file = OpenOptions::new().create_new(true).append(true).open(&path).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
+        let file = OpenOptions::new()
+            .create_new(true)
+            .append(true)
+            .open(&path)
+            .map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
         Ok(Self { path, file, last_sync: Instant::now() })
     }
 

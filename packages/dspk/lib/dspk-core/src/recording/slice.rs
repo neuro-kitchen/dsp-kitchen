@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::info::RecordingInfo;
-use super::source::{check_read, check_read_stored, RecordingSource};
+use super::source::{RecordingSource, check_read, check_read_stored};
 use crate::error::{DspError, DspResult};
 use crate::time::RationalTime;
 
@@ -39,28 +39,19 @@ impl SlicedRecording {
         let total_ch = p_info.channel_count();
         let channel_map = channels.unwrap_or_else(|| (0..total_ch).collect());
         if let Some(&ch) = channel_map.iter().find(|&&c| c >= total_ch) {
-            return Err(DspError::InvalidChannel {
-                channel: ch,
-                total: total_ch,
-            });
+            return Err(DspError::InvalidChannel { channel: ch, total: total_ch });
         }
 
         let mut info = p_info.clone();
         info.samples = sample_range.end - sample_range.start;
         info.start_time = RationalTime::from_samples(sample_range.start, p_info.sample_rate)?
             .checked_add(&p_info.start_time)
-            .ok_or_else(|| DspError::InvalidConfig(format!("start time of slice at sample {} overflows", sample_range.start)))?;
-        info.channels = channel_map
-            .iter()
-            .map(|&c| p_info.channels[c].clone())
-            .collect();
+            .ok_or_else(|| {
+                DspError::InvalidConfig(format!("start time of slice at sample {} overflows", sample_range.start))
+            })?;
+        info.channels = channel_map.iter().map(|&c| p_info.channels[c].clone()).collect();
 
-        Ok(Self {
-            parent,
-            sample_range,
-            channel_map,
-            info,
-        })
+        Ok(Self { parent, sample_range, channel_map, info })
     }
 
     /// Global sample offset (`sample_range.start`) relative to the parent recording.
@@ -89,8 +80,7 @@ impl RecordingSource for SlicedRecording {
         let _ = check_read(&self.info, channels, &samples, out.len())?;
         let mapped_ch: Vec<usize> = channels.iter().map(|&c| self.channel_map[c]).collect();
         let offset = self.sample_range.start;
-        self.parent
-            .read(&mapped_ch, (offset + samples.start)..(offset + samples.end), out)
+        self.parent.read(&mapped_ch, (offset + samples.start)..(offset + samples.end), out)
     }
 
     fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> DspResult<()> {
@@ -115,8 +105,7 @@ mod tests {
                 data[c * 100 + t] = (c * 1000 + t) as f32;
             }
         }
-        let parent: Arc<dyn RecordingSource> =
-            Arc::new(MemoryRecording::new("mem", data, 3, 1000.0).unwrap());
+        let parent: Arc<dyn RecordingSource> = Arc::new(MemoryRecording::new("mem", data, 3, 1000.0).unwrap());
 
         let sliced = SlicedRecording::new(parent, 20..50, Some(vec![2, 0])).unwrap();
         assert_eq!(sliced.info().channel_count(), 2);

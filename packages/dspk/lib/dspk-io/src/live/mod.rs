@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 pub use generator::{Generator, GeneratorParams};
 pub use paced::Paced;
 pub use ring::{LiveRing, RingStats};
-pub use session_log::{SessionEntry, SessionLog, SESSION_LOG_FILE};
+pub use session_log::{SESSION_LOG_FILE, SessionEntry, SessionLog};
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 pub use zarr_append::{LiveZarrWriter, RAW_ZARR};
 
@@ -155,18 +155,32 @@ pub fn block_samples(block_ms: f64, rate: SampleRate) -> usize {
 
 /// Stores `values` (scaled, channel-major) as `format` with every channel's gain and offset
 /// undone: the inverse of [`LiveBlock::to_f32`]. Integers are rounded and clamped to their range.
-pub fn encode_stored(values: &[f32], channels: &[ChannelInfo], samples: usize, format: SampleFormat) -> DspResult<Vec<u8>> {
+pub fn encode_stored(
+    values: &[f32],
+    channels: &[ChannelInfo],
+    samples: usize,
+    format: SampleFormat,
+) -> DspResult<Vec<u8>> {
     let mut out = Vec::with_capacity(values.len() * format.bytes());
     for (c, ch) in channels.iter().enumerate() {
         let gain = if ch.gain == 0.0 { 1.0 } else { ch.gain };
         for &v in &values[c * samples..(c + 1) * samples] {
             let s = (v - ch.offset) / gain;
             match format {
-                SampleFormat::I16 => out.extend_from_slice(&(s.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16).to_le_bytes()),
-                SampleFormat::I32 => out.extend_from_slice(&(s.round().clamp(i32::MIN as f32, i32::MAX as f32) as i32).to_le_bytes()),
+                SampleFormat::I16 => {
+                    out.extend_from_slice(&(s.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16).to_le_bytes())
+                }
+                SampleFormat::I32 => {
+                    out.extend_from_slice(&(s.round().clamp(i32::MIN as f32, i32::MAX as f32) as i32).to_le_bytes())
+                }
                 SampleFormat::F16 => out.extend_from_slice(&dspk_core::recording::f32_to_f16(s).to_le_bytes()),
                 SampleFormat::F32 => out.extend_from_slice(&s.to_le_bytes()),
-                other => return Err(DspError::UnsupportedFormat(format!("live sources store int16, int32, float16 or float32, not {}", other.name()))),
+                other => {
+                    return Err(DspError::UnsupportedFormat(format!(
+                        "live sources store int16, int32, float16 or float32, not {}",
+                        other.name()
+                    )));
+                }
             }
         }
     }
@@ -179,18 +193,23 @@ mod tests {
     use dspk_core::SignalUnit;
 
     fn layout(format: SampleFormat, gain: f32) -> LiveLayout {
-        let channels = (0..2).map(|i| ChannelInfo { name: format!("ch{i}"), gain, offset: 0.0, unit: SignalUnit::Microvolt }).collect();
+        let channels = (0..2)
+            .map(|i| ChannelInfo { name: format!("ch{i}"), gain, offset: 0.0, unit: SignalUnit::Microvolt })
+            .collect();
         LiveLayout { name: "t".into(), channels, sample_rate: SampleRate::new(1000.0).unwrap(), format }
     }
 
     #[test]
     fn encode_then_decode_round_trips() {
-        for (format, gain) in [(SampleFormat::I16, 0.5f32), (SampleFormat::I32, 0.5), (SampleFormat::F16, 1.0), (SampleFormat::F32, 1.0)] {
+        for (format, gain) in
+            [(SampleFormat::I16, 0.5f32), (SampleFormat::I32, 0.5), (SampleFormat::F16, 1.0), (SampleFormat::F32, 1.0)]
+        {
             // Integer formats round-trip values on their grid (multiples of the gain)
             let l = layout(format, gain);
             let values = vec![1.0, -2.0, 3.5, 100.0, 0.0, -0.5];
             let data = encode_stored(&values, &l.channels, 3, format).unwrap();
-            let block = LiveBlock { first_sample: 0, samples: 3, source_time_ns: 0, received_unix_ns: 0, lost_before: 0, data };
+            let block =
+                LiveBlock { first_sample: 0, samples: 3, source_time_ns: 0, received_unix_ns: 0, lost_before: 0, data };
             block.check(&l).unwrap();
             assert_eq!(block.to_f32(&l), values, "{format:?}");
         }

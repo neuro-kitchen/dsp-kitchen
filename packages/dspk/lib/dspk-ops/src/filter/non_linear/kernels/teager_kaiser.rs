@@ -22,8 +22,16 @@ pub fn teager_kaiser_kernel<F: Float>(
         let curr = input[base + t as usize];
         let interior = t >= 1u32 && t + 1u32 < num_samples;
         // Extended positions with one sample of padding: t − 1 → t, t + 1 → t + 2
-        let prev = if interior { input[base + (t - 1u32) as usize] } else { read_extended::<F>(input, base, num_samples, 1u32, t, edge) };
-        let next = if interior { input[base + (t + 1u32) as usize] } else { read_extended::<F>(input, base, num_samples, 1u32, t + 2u32, edge) };
+        let prev = if interior {
+            input[base + (t - 1u32) as usize]
+        } else {
+            read_extended::<F>(input, base, num_samples, 1u32, t, edge)
+        };
+        let next = if interior {
+            input[base + (t + 1u32) as usize]
+        } else {
+            read_extended::<F>(input, base, num_samples, 1u32, t + 2u32, edge)
+        };
         output[base + t as usize] = curr * curr - prev * next;
     }
 }

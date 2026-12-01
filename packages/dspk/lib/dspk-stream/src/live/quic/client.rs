@@ -2,14 +2,14 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::super::{unix_now_ns, wire, ClockEstimate, ClockSample, LiveError, PROTOCOL_VERSION};
+use super::super::{ClockEstimate, ClockSample, LiveError, PROTOCOL_VERSION, unix_now_ns, wire};
 use crate::error::{StreamError, StreamResult};
-use crate::protocol::{read_message, write_message, DEFAULT_MAX_MESSAGE_BYTES};
+use crate::protocol::{DEFAULT_MAX_MESSAGE_BYTES, read_message, write_message};
 
 /// Device events buffered per client before the oldest are dropped.
 const EVENT_QUEUE: usize = 256;
@@ -30,15 +30,27 @@ pub struct DeviceClient {
 }
 
 /// One clock exchange on `connection`, reporting `estimate`'s best so far, and its result added to it.
-async fn exchange(connection: &quinn::Connection, estimate: &std::sync::Mutex<ClockEstimate>, max: usize) -> StreamResult<ClockSample> {
+async fn exchange(
+    connection: &quinn::Connection,
+    estimate: &std::sync::Mutex<ClockEstimate>,
+    max: usize,
+) -> StreamResult<ClockSample> {
     let best = estimate.lock().unwrap_or_else(|e| e.into_inner()).best();
-    let ping = wire::ClockPing { client_sent_ns: unix_now_ns(), last_offset_ns: best.map_or(0, |b| b.offset_ns), last_round_trip_ns: best.map_or(0, |b| b.round_trip_ns) };
+    let ping = wire::ClockPing {
+        client_sent_ns: unix_now_ns(),
+        last_offset_ns: best.map_or(0, |b| b.offset_ns),
+        last_round_trip_ns: best.map_or(0, |b| b.round_trip_ns),
+    };
     let (mut send, mut recv) = connection.open_bi().await?;
     write_message(&mut send, &wire::LiveRequest { kind: Some(wire::live_request::Kind::Clock(ping)) }).await?;
     send.finish().map_err(StreamError::protocol)?;
-    let response: wire::LiveResponse = read_message(&mut recv, max).await?.ok_or_else(|| StreamError::protocol("no answer"))?;
-    let Some(wire::live_response::Kind::Clock(p)) = response.kind else { return Err(StreamError::protocol("expected a clock answer")) };
-    let sample = ClockSample::from_exchange(p.client_sent_ns, p.device_received_unix_ns, p.device_sent_unix_ns, unix_now_ns());
+    let response: wire::LiveResponse =
+        read_message(&mut recv, max).await?.ok_or_else(|| StreamError::protocol("no answer"))?;
+    let Some(wire::live_response::Kind::Clock(p)) = response.kind else {
+        return Err(StreamError::protocol("expected a clock answer"));
+    };
+    let sample =
+        ClockSample::from_exchange(p.client_sent_ns, p.device_received_unix_ns, p.device_sent_unix_ns, unix_now_ns());
     estimate.lock().unwrap_or_else(|e| e.into_inner()).add(sample);
     Ok(sample)
 }
@@ -47,22 +59,34 @@ impl DeviceClient {
     /// Connects to `addr` (its certificate checked against `server_name` per `config`, from
     /// [`crate::transport::live_client_config`]) and reads the device's welcome.
     pub async fn connect(addr: SocketAddr, server_name: &str, config: quinn::ClientConfig) -> StreamResult<Self> {
-        let local: SocketAddr = if addr.is_ipv6() { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };
+        let local: SocketAddr =
+            if addr.is_ipv6() { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };
         let mut endpoint = quinn::Endpoint::client(local)?;
         endpoint.set_default_client_config(config);
         let connection = endpoint.connect(addr, server_name)?.await?;
         let (mut control, mut control_recv) = connection.open_bi().await?;
-        write_message(&mut control, &wire::DeviceHello { protocol_version: PROTOCOL_VERSION, client_version: env!("CARGO_PKG_VERSION").into() }).await?;
-        let welcome: wire::DeviceWelcome = read_message(&mut control_recv, DEFAULT_MAX_MESSAGE_BYTES).await?.ok_or_else(|| StreamError::protocol("no welcome"))?;
+        write_message(
+            &mut control,
+            &wire::DeviceHello { protocol_version: PROTOCOL_VERSION, client_version: env!("CARGO_PKG_VERSION").into() },
+        )
+        .await?;
+        let welcome: wire::DeviceWelcome = read_message(&mut control_recv, DEFAULT_MAX_MESSAGE_BYTES)
+            .await?
+            .ok_or_else(|| StreamError::protocol("no welcome"))?;
         if welcome.protocol_version != PROTOCOL_VERSION {
-            return Err(StreamError::protocol(format!("the device speaks live protocol {}, this client {PROTOCOL_VERSION}", welcome.protocol_version)));
+            return Err(StreamError::protocol(format!(
+                "the device speaks live protocol {}, this client {PROTOCOL_VERSION}",
+                welcome.protocol_version
+            )));
         }
         let (events, _) = broadcast::channel(EVENT_QUEUE);
         let sender = events.clone();
         tokio::spawn(async move {
             // The control stream's send half lives as long as this task: the device keeps writing
             let _control = control;
-            while let Ok(Some(event)) = read_message::<wire::DeviceEvent>(&mut control_recv, DEFAULT_MAX_MESSAGE_BYTES).await {
+            while let Ok(Some(event)) =
+                read_message::<wire::DeviceEvent>(&mut control_recv, DEFAULT_MAX_MESSAGE_BYTES).await
+            {
                 let _ = sender.send(event);
             }
         });
@@ -77,7 +101,15 @@ impl DeviceClient {
                 tokio::time::sleep(CLOCK_EVERY).await;
             }
         });
-        Ok(Self { _endpoint: endpoint, connection, welcome, events, subscribing: Mutex::new(()), clock, max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES })
+        Ok(Self {
+            _endpoint: endpoint,
+            connection,
+            welcome,
+            events,
+            subscribing: Mutex::new(()),
+            clock,
+            max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES,
+        })
     }
 
     /// The device, and who this client is to it.
@@ -113,13 +145,20 @@ impl DeviceClient {
     }
 
     /// As [`Self::request`], with a refusal's code kept.
-    pub async fn request_coded(&self, kind: wire::live_request::Kind) -> StreamResult<Result<wire::live_response::Kind, LiveError>> {
+    pub async fn request_coded(
+        &self,
+        kind: wire::live_request::Kind,
+    ) -> StreamResult<Result<wire::live_response::Kind, LiveError>> {
         let (mut send, mut recv) = self.connection.open_bi().await?;
         write_message(&mut send, &wire::LiveRequest { kind: Some(kind) }).await?;
         send.finish().map_err(StreamError::protocol)?;
-        let response: wire::LiveResponse = read_message(&mut recv, self.max_message_bytes).await?.ok_or_else(|| StreamError::protocol("no answer"))?;
+        let response: wire::LiveResponse =
+            read_message(&mut recv, self.max_message_bytes).await?.ok_or_else(|| StreamError::protocol("no answer"))?;
         Ok(match response.kind {
-            Some(wire::live_response::Kind::Error(e)) => Err(LiveError::new(wire::ErrorCode::try_from(e.code).unwrap_or(wire::ErrorCode::Unspecified), e.message)),
+            Some(wire::live_response::Kind::Error(e)) => Err(LiveError::new(
+                wire::ErrorCode::try_from(e.code).unwrap_or(wire::ErrorCode::Unspecified),
+                e.message,
+            )),
             Some(kind) => Ok(kind),
             None => return Err(StreamError::protocol("an empty answer")),
         })
@@ -138,14 +177,22 @@ impl DeviceClient {
 
     /// Configures (or with `dry_run` only checks) a chain: a pipeline spec, JSON or TOML.
     pub async fn configure(&self, spec: &str, dry_run: bool) -> StreamResult<wire::ConfigureResult> {
-        match self.request(wire::live_request::Kind::Configure(wire::ConfigureChain { spec_json: spec.into(), dry_run })).await? {
+        match self
+            .request(wire::live_request::Kind::Configure(wire::ConfigureChain { spec_json: spec.into(), dry_run }))
+            .await?
+        {
             wire::live_response::Kind::Configured(r) => Ok(r),
             _ => Err(StreamError::protocol("expected a configure result")),
         }
     }
 
     pub async fn start(&self, record: bool, label: &str, notes: &str) -> StreamResult<wire::DeviceStatus> {
-        self.status_of(wire::live_request::Kind::Start(wire::Start { record, label: label.into(), notes: notes.into() })).await
+        self.status_of(wire::live_request::Kind::Start(wire::Start {
+            record,
+            label: label.into(),
+            notes: notes.into(),
+        }))
+        .await
     }
 
     pub async fn stop(&self) -> StreamResult<wire::DeviceStatus> {
@@ -168,8 +215,18 @@ impl DeviceClient {
         self.status_of(wire::live_request::Kind::Mark(wire::Mark { sample, label: label.into() })).await
     }
 
-    pub async fn set_parameter(&self, node: &str, parameter: &str, value_json: &str) -> StreamResult<wire::DeviceStatus> {
-        self.status_of(wire::live_request::Kind::SetParameter(wire::SetParameter { node: node.into(), parameter: parameter.into(), value_json: value_json.into() })).await
+    pub async fn set_parameter(
+        &self,
+        node: &str,
+        parameter: &str,
+        value_json: &str,
+    ) -> StreamResult<wire::DeviceStatus> {
+        self.status_of(wire::live_request::Kind::SetParameter(wire::SetParameter {
+            node: node.into(),
+            parameter: parameter.into(),
+            value_json: value_json.into(),
+        }))
+        .await
     }
 
     pub async fn list_taps(&self) -> StreamResult<Vec<wire::TapInfo>> {
@@ -180,7 +237,13 @@ impl DeviceClient {
     }
 
     /// A stretch of a tap of the run (from the device's ring or its disk).
-    pub async fn read_range(&self, tap: &str, first_sample: u64, count: u32, channels: &[u32]) -> StreamResult<wire::TapFrame> {
+    pub async fn read_range(
+        &self,
+        tap: &str,
+        first_sample: u64,
+        count: u32,
+        channels: &[u32],
+    ) -> StreamResult<wire::TapFrame> {
         let request = wire::ReadRange { tap: tap.into(), first_sample, count, channels: channels.to_vec() };
         match self.request(wire::live_request::Kind::ReadRange(request)).await? {
             wire::live_response::Kind::Frame(f) => Ok(f),
@@ -189,8 +252,16 @@ impl DeviceClient {
     }
 
     /// A view of a stretch of a tap of the run (scrolling back).
-    pub async fn view(&self, tap: &str, plot_key: u64, view: crate::protocol::wire::ViewRequest) -> StreamResult<crate::protocol::wire::EnvelopeFrame> {
-        match self.request(wire::live_request::Kind::View(wire::TapView { tap: tap.into(), plot_key, view: Some(view) })).await? {
+    pub async fn view(
+        &self,
+        tap: &str,
+        plot_key: u64,
+        view: crate::protocol::wire::ViewRequest,
+    ) -> StreamResult<crate::protocol::wire::EnvelopeFrame> {
+        match self
+            .request(wire::live_request::Kind::View(wire::TapView { tap: tap.into(), plot_key, view: Some(view) }))
+            .await?
+        {
             wire::live_response::Kind::Envelope(e) => Ok(e),
             _ => Err(StreamError::protocol("expected a view")),
         }
@@ -198,7 +269,8 @@ impl DeviceClient {
 
     /// The last log entries of the device at `min_level` and above.
     pub async fn log(&self, entries: u32, min_level: wire::LogLevel) -> StreamResult<Vec<wire::LogEntry>> {
-        match self.request(wire::live_request::Kind::Log(wire::GetLog { entries, min_level: min_level as i32 })).await? {
+        match self.request(wire::live_request::Kind::Log(wire::GetLog { entries, min_level: min_level as i32 })).await?
+        {
             wire::live_response::Kind::Log(l) => Ok(l.entries),
             _ => Err(StreamError::protocol("expected log entries")),
         }
@@ -224,7 +296,12 @@ impl DeviceClient {
 
     /// Every value of `tap` from the head on (`channels` empty: all).
     pub async fn subscribe(&self, tap: &str, channels: &[u32]) -> StreamResult<TapReceiver> {
-        let (info, recv) = self.open_subscription(wire::live_request::Kind::Subscribe(wire::Subscribe { tap: tap.into(), channels: channels.to_vec() })).await?;
+        let (info, recv) = self
+            .open_subscription(wire::live_request::Kind::Subscribe(wire::Subscribe {
+                tap: tap.into(),
+                channels: channels.to_vec(),
+            }))
+            .await?;
         Ok(TapReceiver { recv, info, max_message_bytes: self.max_message_bytes })
     }
 
@@ -235,17 +312,31 @@ impl DeviceClient {
     }
 
     pub async fn unsubscribe(&self, taps: &[String], plot_keys: &[u64]) -> StreamResult<()> {
-        self.request(wire::live_request::Kind::Unsubscribe(wire::Unsubscribe { taps: taps.to_vec(), plot_keys: plot_keys.to_vec() })).await?;
+        self.request(wire::live_request::Kind::Unsubscribe(wire::Unsubscribe {
+            taps: taps.to_vec(),
+            plot_keys: plot_keys.to_vec(),
+        }))
+        .await?;
         Ok(())
     }
 
-    async fn open_subscription(&self, kind: wire::live_request::Kind) -> StreamResult<(wire::TapInfo, quinn::RecvStream)> {
+    async fn open_subscription(
+        &self,
+        kind: wire::live_request::Kind,
+    ) -> StreamResult<(wire::TapInfo, quinn::RecvStream)> {
         let _one_at_a_time = self.subscribing.lock().await;
         let answer = self.request(kind).await?;
-        let wire::live_response::Kind::Taps(list) = answer else { return Err(StreamError::protocol("expected the tap")) };
+        let wire::live_response::Kind::Taps(list) = answer else {
+            return Err(StreamError::protocol("expected the tap"));
+        };
         let mut recv = self.connection.accept_uni().await?;
-        let opened: wire::TapOpened = read_message(&mut recv, self.max_message_bytes).await?.ok_or_else(|| StreamError::protocol("the tap's stream ended at once"))?;
-        let info = opened.info.or_else(|| list.taps.into_iter().next()).ok_or_else(|| StreamError::protocol("a tap without its description"))?;
+        let opened: wire::TapOpened = read_message(&mut recv, self.max_message_bytes)
+            .await?
+            .ok_or_else(|| StreamError::protocol("the tap's stream ended at once"))?;
+        let info = opened
+            .info
+            .or_else(|| list.taps.into_iter().next())
+            .ok_or_else(|| StreamError::protocol("a tap without its description"))?;
         Ok((info, recv))
     }
 }

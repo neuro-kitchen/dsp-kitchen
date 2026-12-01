@@ -19,19 +19,19 @@ mod layout;
 mod storage;
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use dspk_core::{DspError, DspResult, RecordingSource};
 
-use crate::envelope::fold::{finish, fold_block, merge, Block, Columns, EMPTY};
+use crate::envelope::fold::{Block, Columns, EMPTY, finish, fold_block, merge};
 use crate::read::read_pipelined;
 use layout::Layout;
-use storage::{data_offset, Storage};
+use storage::{Storage, data_offset};
 
 pub use builder::{OnProgress, Progress, PyramidBuilder};
 pub use layout::PAGE_SEC;
-pub use storage::{cache_dir, drv_pyramid_path, new_uuid, pyramid_path, recording_uuid, PyramidIdentity};
+pub use storage::{PyramidIdentity, cache_dir, drv_pyramid_path, new_uuid, pyramid_path, recording_uuid};
 
 /// Level-0 bucket (samples) of an in-memory pyramid. The pyramid holds about `4 / base` floats
 /// per sample, so 256 costs 1/64 of the recording as f32 (filled regions only).
@@ -102,7 +102,17 @@ impl Pyramid {
         let upper = (layout.page_level + 1..layout.levels.len())
             .map(|k| {
                 let below = layout.levels[k - 1].buckets;
-                (0..layout.levels[k].buckets).map(|j| AtomicU8::new(if complete { DONE } else if 2 * j + 1 < below { 2 } else { 1 })).collect()
+                (0..layout.levels[k].buckets)
+                    .map(|j| {
+                        AtomicU8::new(if complete {
+                            DONE
+                        } else if 2 * j + 1 < below {
+                            2
+                        } else {
+                            1
+                        })
+                    })
+                    .collect()
             })
             .collect();
         let p = Self {
@@ -179,7 +189,13 @@ impl Pyramid {
     /// `<dir>/cache/<file name>.cache/drv/<drv_id>_drv_<source_id>.minmax` for `identity` (which
     /// carries the chain's signature). Resumes if the file matches `identity`; resets in place if
     /// the chain changed; falls back to memory if the folder cannot be written.
-    pub fn open_or_create_drv(path: &Path, source_id: &str, drv_id: &str, identity: &PyramidIdentity, base: u64) -> DspResult<Self> {
+    pub fn open_or_create_drv(
+        path: &Path,
+        source_id: &str,
+        drv_id: &str,
+        identity: &PyramidIdentity,
+        base: u64,
+    ) -> DspResult<Self> {
         let file = drv_pyramid_path(path, source_id, drv_id);
         if let Some(pyramid) = Self::open_file(&file, identity, base)? {
             return Ok(pyramid);
@@ -346,7 +362,14 @@ impl Pyramid {
     /// values per read, at least one page), reading ahead while pages are built. Returns
     /// `Ok(false)` when `stop` returned true before a read; pages built until then are kept. A
     /// file is marked complete once every page is built.
-    pub fn fill(&self, source: &dyn RecordingSource, start: u64, end: u64, block_values: usize, stop: impl Fn() -> bool + Sync) -> DspResult<bool> {
+    pub fn fill(
+        &self,
+        source: &dyn RecordingSource,
+        start: u64,
+        end: u64,
+        block_values: usize,
+        stop: impl Fn() -> bool + Sync,
+    ) -> DspResult<bool> {
         let info = source.info();
         if info.channel_count() != self.layout.channels || info.samples != self.layout.samples {
             return Err(DspError::InvalidConfig("source does not match the min/max pyramid shape".into()));
@@ -389,18 +412,40 @@ impl Pyramid {
     /// row by row into `out` (`channels.len() × width`). Columns not built yet, or holding only
     /// NaN samples, are NaN. Returns `false` (leaving `out` untouched) when a column spans fewer
     /// than `base` samples: read those windows from the recording.
-    pub fn envelope(&self, channels: &[usize], start: u64, end: u64, width: usize, out: &mut [[f32; 2]]) -> DspResult<bool> {
+    pub fn envelope(
+        &self,
+        channels: &[usize],
+        start: u64,
+        end: u64,
+        width: usize,
+        out: &mut [[f32; 2]],
+    ) -> DspResult<bool> {
         self.envelope_inner(channels, start, end, width, false, out)
     }
 
     /// Like [`Self::envelope`], but falls back to level 0 when a column spans fewer than `base`
     /// samples (so zoomed-out views wider than the GPU tile budget never hit a blank dead zone on
     /// high-channel recordings or 4K displays).
-    pub fn envelope_clamped(&self, channels: &[usize], start: u64, end: u64, width: usize, out: &mut [[f32; 2]]) -> DspResult<()> {
+    pub fn envelope_clamped(
+        &self,
+        channels: &[usize],
+        start: u64,
+        end: u64,
+        width: usize,
+        out: &mut [[f32; 2]],
+    ) -> DspResult<()> {
         self.envelope_inner(channels, start, end, width, true, out).map(|_| ())
     }
 
-    fn envelope_inner(&self, channels: &[usize], start: u64, end: u64, width: usize, clamp: bool, out: &mut [[f32; 2]]) -> DspResult<bool> {
+    fn envelope_inner(
+        &self,
+        channels: &[usize],
+        start: u64,
+        end: u64,
+        width: usize,
+        clamp: bool,
+        out: &mut [[f32; 2]],
+    ) -> DspResult<bool> {
         let l = &self.layout;
         if let Some(&channel) = channels.iter().find(|&&c| c >= l.channels) {
             return Err(DspError::InvalidChannel { channel, total: l.channels });
@@ -429,7 +474,8 @@ impl Pyramid {
             }
             let built = (j0..j1).all(|j| self.bucket_ready(k, j));
             for (r, &ch) in channels.iter().enumerate() {
-                out[r * width + x] = if built { (j0..j1).fold(EMPTY, |acc, j| merge(acc, self.get(k, ch, j))) } else { EMPTY };
+                out[r * width + x] =
+                    if built { (j0..j1).fold(EMPTY, |acc, j| merge(acc, self.get(k, ch, j))) } else { EMPTY };
             }
         }
         finish(out);
@@ -490,7 +536,10 @@ impl Pyramid {
         }
         let count = self.page_buckets(page);
         if rows.len() != count * self.layout.channels {
-            return Err(DspError::ShapeMismatch { expected: vec![self.layout.channels, count], actual: vec![rows.len()] });
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.layout.channels, count],
+                actual: vec![rows.len()],
+            });
         }
         let (word, bit) = ((page / 64) as usize, 1u64 << (page % 64));
         if self.claimed[word].fetch_or(bit, Ordering::AcqRel) & bit != 0 {
@@ -529,7 +578,10 @@ impl Pyramid {
     /// same recording and base, and marks it complete. Returns `false`, changing nothing, when
     /// the length does not match or a page was taken already.
     pub fn restore(&self, bytes: &[u8]) -> bool {
-        if bytes.len() != self.layout.bytes || (0..self.layout.pages).any(|p| self.claimed[(p / 64) as usize].load(Ordering::Acquire) & (1 << (p % 64)) != 0) {
+        if bytes.len() != self.layout.bytes
+            || (0..self.layout.pages)
+                .any(|p| self.claimed[(p / 64) as usize].load(Ordering::Acquire) & (1 << (p % 64)) != 0)
+        {
             return false;
         }
         for w in &self.claimed {
@@ -578,14 +630,22 @@ mod tests {
     }
 
     /// Brute-force min/max over each column's bucket-aligned sample range.
-    fn expected(rec: &MemoryRecording, p: &Pyramid, channels: &[usize], start: u64, end: u64, width: usize) -> Vec<[f32; 2]> {
+    fn expected(
+        rec: &MemoryRecording,
+        p: &Pyramid,
+        channels: &[usize],
+        start: u64,
+        end: u64,
+        width: usize,
+    ) -> Vec<[f32; 2]> {
         let mut out = vec![[0.0; 2]; channels.len() * width];
         for x in 0..width {
             let (c0, c1) = p.column_samples(start, end, width, x).unwrap();
             let mut buf = vec![0.0f32; channels.len() * (c1 - c0) as usize];
             rec.read(channels, c0..c1, &mut buf).unwrap();
             for (r, row) in buf.chunks_exact((c1 - c0) as usize).enumerate() {
-                out[r * width + x] = row.iter().fold([f32::INFINITY, f32::NEG_INFINITY], |[a, b], &v| [a.min(v), b.max(v)]);
+                out[r * width + x] =
+                    row.iter().fold([f32::INFINITY, f32::NEG_INFINITY], |[a, b], &v| [a.min(v), b.max(v)]);
             }
         }
         out
@@ -663,12 +723,22 @@ mod tests {
 
     fn identity(rec: &MemoryRecording) -> PyramidIdentity {
         let info = rec.info();
-        PyramidIdentity { source_id: "main".into(), len: 0, mtime_ns: 0, channels: info.channel_count(), samples: info.samples, sample_rate_hz: info.sample_rate_hz(), signature: [0u8; 32] }
+        PyramidIdentity {
+            source_id: "main".into(),
+            len: 0,
+            mtime_ns: 0,
+            channels: info.channel_count(),
+            samples: info.samples,
+            sample_rate_hz: info.sample_rate_hz(),
+            signature: [0u8; 32],
+        }
     }
 
     fn check_matches_brute_force(rec: &MemoryRecording, p: &Pyramid) {
         let channels = [4, 0, 2];
-        for (start, end, width) in [(0u64, 100_003u64, 97usize), (123, 99_000, 640), (5_000, 7_000, 100), (0, 100_003, 1)] {
+        for (start, end, width) in
+            [(0u64, 100_003u64, 97usize), (123, 99_000, 640), (5_000, 7_000, 100), (0, 100_003, 1)]
+        {
             let mut out = vec![[0.0; 2]; channels.len() * width];
             assert!(p.envelope(&channels, start, end, width, &mut out).unwrap());
             assert_eq!(out, expected(rec, p, &channels, start, end, width), "{start}..{end} @ {width}");

@@ -6,7 +6,7 @@ use dspk_pipeline::Node;
 use kitchen_ui::Params as _;
 use serde_json::Value;
 
-use crate::ui::param_editor::{choices, label_of, trim_number, NodeParams};
+use crate::ui::param_editor::{NodeParams, choices, label_of, trim_number};
 
 /// One row of a node card: a field (or one element of a list field) and its value.
 #[derive(Debug, Clone, PartialEq)]
@@ -62,9 +62,18 @@ pub fn param_rows(node: &Node) -> Vec<ParamRow> {
         if field == "op" {
             continue;
         }
-        let row = |index: Option<usize>, label: String, value: ParamValue| ParamRow { field: field.clone(), index, label, value };
+        let row = |index: Option<usize>, label: String, value: ParamValue| ParamRow {
+            field: field.clone(),
+            index,
+            label,
+            value,
+        };
         match v {
-            Value::Number(n) => rows.push(row(None, label_of(&field), ParamValue::Number { value: n.as_f64().unwrap_or(0.0), integer: n.is_i64() || n.is_u64() })),
+            Value::Number(n) => rows.push(row(
+                None,
+                label_of(&field),
+                ParamValue::Number { value: n.as_f64().unwrap_or(0.0), integer: n.is_i64() || n.is_u64() },
+            )),
             Value::Bool(b) => rows.push(row(None, label_of(&field), ParamValue::Flag(b))),
             Value::String(s) => rows.push(match choices(&field) {
                 Some(options) => row(None, label_of(&field), ParamValue::Choice { value: s, options }),
@@ -73,12 +82,15 @@ pub fn param_rows(node: &Node) -> Vec<ParamRow> {
             Value::Array(a) if !a.is_empty() && a.len() <= LIST_ROWS_MAX && a.iter().all(Value::is_number) => {
                 for (i, e) in a.iter().enumerate() {
                     let n = e.as_number().expect("checked");
-                    let value = ParamValue::Number { value: n.as_f64().unwrap_or(0.0), integer: n.is_i64() || n.is_u64() };
+                    let value =
+                        ParamValue::Number { value: n.as_f64().unwrap_or(0.0), integer: n.is_i64() || n.is_u64() };
                     rows.push(row(Some(i), NodeParams::element_label(&field, a.len(), i), value));
                 }
             }
             Value::Array(a) => rows.push(row(None, label_of(&field), ParamValue::Text(format!("{} values", a.len())))),
-            Value::Object(o) => rows.push(row(None, label_of(&field), ParamValue::Text(format!("{} entries", o.len())))),
+            Value::Object(o) => {
+                rows.push(row(None, label_of(&field), ParamValue::Text(format!("{} entries", o.len()))))
+            }
             Value::Null => {}
         }
     }
@@ -143,20 +155,50 @@ pub const CODE_URL: &str = "https://github.com/neuro-kitchen/dsp-kitchen/blob/ma
 pub fn op_links(node: &Node) -> OpLinks {
     // (docs page and section, source under packages/dspk/lib/dspk-ops/src, kernel under the same)
     let (docs, source, kernel): (&str, &str, Option<&str>) = match node {
-        Node::Iir { .. } | Node::Sos { .. } => ("operations/filters/#iir", "filter/iir/sos.rs", Some("filter/iir/kernels/sos.rs")),
-        Node::Notch { .. } => ("operations/filters/#notch", "filter/design/notch.rs", Some("filter/iir/kernels/sos.rs")),
+        Node::Iir { .. } | Node::Sos { .. } => {
+            ("operations/filters/#iir", "filter/iir/sos.rs", Some("filter/iir/kernels/sos.rs"))
+        }
+        Node::Notch { .. } => {
+            ("operations/filters/#notch", "filter/design/notch.rs", Some("filter/iir/kernels/sos.rs"))
+        }
         Node::Fir { .. } => ("operations/filters/#fir", "filter/fir/conv.rs", Some("filter/fir/kernels/conv.rs")),
-        Node::GaussianSmooth { .. } => ("operations/filters/#gaussian-smoothing", "filter/fir/gaussian.rs", Some("filter/fir/kernels/conv.rs")),
-        Node::Median { .. } => ("operations/filters/#running-median", "filter/non_linear/median.rs", Some("filter/non_linear/kernels/median.rs")),
-        Node::TeagerKaiser { .. } => ("operations/filters/#teagerkaiser-energy", "filter/non_linear/teager_kaiser.rs", Some("filter/non_linear/kernels/teager_kaiser.rs")),
-        Node::Car {} | Node::Cmr {} => ("operations/referencing/#common-average-and-median-reference", "spatial/car.rs", Some("spatial/kernels/car.rs")),
-        Node::Laplacian { .. } => ("operations/referencing/#surface-laplacian", "spatial/laplacian.rs", Some("spatial/kernels/sparse.rs")),
-        Node::Whiten { .. } => ("operations/referencing/#whitening", "spatial/whitening.rs", Some("linalg/kernels/matmul.rs")),
-        Node::Resample { .. } => ("operations/rate/#polyphase-resampling", "resampler/poly.rs", Some("resampler/kernels/poly.rs")),
-        Node::Crossings { .. } => ("operations/statistics/#crossing-a-threshold", "crossings/mod.rs", Some("crossings/kernels/mod.rs")),
-        Node::Scale { .. } | Node::SubtractBaseline { .. } => ("operations/per-sample/", "math/scaling.rs", Some("math/kernels/scale.rs")),
+        Node::GaussianSmooth { .. } => {
+            ("operations/filters/#gaussian-smoothing", "filter/fir/gaussian.rs", Some("filter/fir/kernels/conv.rs"))
+        }
+        Node::Median { .. } => (
+            "operations/filters/#running-median",
+            "filter/non_linear/median.rs",
+            Some("filter/non_linear/kernels/median.rs"),
+        ),
+        Node::TeagerKaiser { .. } => (
+            "operations/filters/#teagerkaiser-energy",
+            "filter/non_linear/teager_kaiser.rs",
+            Some("filter/non_linear/kernels/teager_kaiser.rs"),
+        ),
+        Node::Car {} | Node::Cmr {} => (
+            "operations/referencing/#common-average-and-median-reference",
+            "spatial/car.rs",
+            Some("spatial/kernels/car.rs"),
+        ),
+        Node::Laplacian { .. } => {
+            ("operations/referencing/#surface-laplacian", "spatial/laplacian.rs", Some("spatial/kernels/sparse.rs"))
+        }
+        Node::Whiten { .. } => {
+            ("operations/referencing/#whitening", "spatial/whitening.rs", Some("linalg/kernels/matmul.rs"))
+        }
+        Node::Resample { .. } => {
+            ("operations/rate/#polyphase-resampling", "resampler/poly.rs", Some("resampler/kernels/poly.rs"))
+        }
+        Node::Crossings { .. } => {
+            ("operations/statistics/#crossing-a-threshold", "crossings/mod.rs", Some("crossings/kernels/mod.rs"))
+        }
+        Node::Scale { .. } | Node::SubtractBaseline { .. } => {
+            ("operations/per-sample/", "math/scaling.rs", Some("math/kernels/scale.rs"))
+        }
         Node::Clamp { .. } => ("operations/per-sample/", "math/clamp.rs", Some("math/kernels/clamp.rs")),
-        Node::Rectify {} | Node::Square {} | Node::Sqrt {} | Node::Log10 {} => ("operations/per-sample/", "math/elementwise.rs", Some("math/kernels/elementwise.rs")),
+        Node::Rectify {} | Node::Square {} | Node::Sqrt {} | Node::Log10 {} => {
+            ("operations/per-sample/", "math/elementwise.rs", Some("math/kernels/elementwise.rs"))
+        }
         Node::Remap { .. } => ("operations/channels/", "core/kernels/gather.rs", Some("core/kernels/gather.rs")),
         Node::Read { .. } | Node::Write { .. } => ("operations/pipelines/", "", None),
     };
@@ -164,7 +206,11 @@ pub fn op_links(node: &Node) -> OpLinks {
     OpLinks {
         docs: format!("{DOCS_URL}{docs}"),
         // Reading and writing are the pipeline's own
-        source: if source.is_empty() { format!("{CODE_URL}packages/dspk/lib/dspk-pipeline/src/run.rs") } else { ops(source) },
+        source: if source.is_empty() {
+            format!("{CODE_URL}packages/dspk/lib/dspk-pipeline/src/run.rs")
+        } else {
+            ops(source)
+        },
         kernel: kernel.map(ops),
     }
 }
@@ -185,7 +231,10 @@ mod tests {
         assert!(shown.contains(&("Low (Hz)".into(), "300".into())), "{shown:?}");
         assert!(shown.contains(&("High (Hz)".into(), "6000".into())), "{shown:?}");
         assert!(rows.iter().any(|r| r.field == "band" && matches!(r.value, ParamValue::Choice { .. })), "{shown:?}");
-        assert!(rows.iter().any(|r| r.field == "order" && matches!(r.value, ParamValue::Number { integer: true, .. })), "{shown:?}");
+        assert!(
+            rows.iter().any(|r| r.field == "order" && matches!(r.value, ParamValue::Number { integer: true, .. })),
+            "{shown:?}"
+        );
         // No parameters, no rows
         assert!(param_rows(&node(json!({"op": "car"}))).is_empty());
         // The numbers come first: the cutoffs and the order fit in a card's rows
@@ -215,7 +264,11 @@ mod tests {
 
     #[test]
     fn every_op_has_docs_and_code() {
-        for v in [json!({"op": "iir", "band": "lowpass", "cutoff": [100.0], "order": 2}), json!({"op": "car"}), json!({"op": "rectify"})] {
+        for v in [
+            json!({"op": "iir", "band": "lowpass", "cutoff": [100.0], "order": 2}),
+            json!({"op": "car"}),
+            json!({"op": "rectify"}),
+        ] {
             let links = op_links(&node(v));
             assert!(links.docs.starts_with(DOCS_URL) && links.source.starts_with(CODE_URL));
             assert!(links.kernel.is_some());

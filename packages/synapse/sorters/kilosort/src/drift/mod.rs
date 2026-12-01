@@ -25,10 +25,10 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 use dspk_core::HaloWindow;
+use dspk_core::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, MatrixView};
+use dspk_ops::linalg::{MatrixView, matmul};
 
 pub mod kernels;
 use kernels::kriging_kernel;
@@ -104,7 +104,9 @@ impl DriftModel {
         let batch_sec = total_samples as f64 / sample_rate_hz / self.batches.max(1) as f64;
         dspk_synapse::spatial::drift::DriftEstimate {
             time_bin_centers_sec: (0..self.batches).map(|b| (b as f64 + 0.5) * batch_sec).collect(),
-            drift_um: (0..self.batches).map(|b| self.dshift[b * self.blocks..(b + 1) * self.blocks].iter().sum::<f32>() / self.blocks as f32).collect(),
+            drift_um: (0..self.batches)
+                .map(|b| self.dshift[b * self.blocks..(b + 1) * self.blocks].iter().sum::<f32>() / self.blocks as f32)
+                .collect(),
             activity_map: Vec::new(),
             num_time_bins: self.batches,
             num_depth_bins: 0,
@@ -139,7 +141,13 @@ impl DriftModel {
 
 /// The fingerprints `[batches, depth_bins, AMP_BINS]` (`log2(1 + count)`) and the depth bins'
 /// centres (µm).
-pub fn fingerprints(spikes: &[DriftSpike], batches: usize, channel_y: &[f32], th_universal: f32, binning_depth_um: f32) -> (Vec<f64>, Vec<f64>, usize) {
+pub fn fingerprints(
+    spikes: &[DriftSpike],
+    batches: usize,
+    channel_y: &[f32],
+    th_universal: f32,
+    binning_depth_um: f32,
+) -> (Vec<f64>, Vec<f64>, usize) {
     let ymin = channel_y.iter().copied().fold(f32::INFINITY, f32::min) as f64;
     let ymax = channel_y.iter().copied().fold(f32::NEG_INFINITY, f32::max) as f64;
     let dd = binning_depth_um as f64;
@@ -248,7 +256,13 @@ pub fn gaussian_filter_3d(x: &mut [f64], dims: [usize; 3], sigma: [f64; 3]) {
 
 /// Drift of a recording from its universal-template spikes (module docs). `channel_y`: the
 /// channels' depths (µm); `th_universal`: the detection threshold the amplitudes start at.
-pub fn estimate_drift(spikes: &[DriftSpike], batches: usize, channel_y: &[f32], th_universal: f32, opts: &DriftOptions) -> DriftModel {
+pub fn estimate_drift(
+    spikes: &[DriftSpike],
+    batches: usize,
+    channel_y: &[f32],
+    th_universal: f32,
+    opts: &DriftOptions,
+) -> DriftModel {
     assert!(opts.enabled(), "drift correction is off (nblocks = 0)");
     let (f, ysamp, nd) = fingerprints(spikes, batches, channel_y, th_universal, opts.binning_depth_um);
     let na = AMP_BINS;
@@ -274,12 +288,16 @@ pub fn estimate_drift(spikes: &[DriftSpike], batches: usize, channel_y: &[f32], 
             }
         }
         // The new target: the mean of the aligned fingerprints
-        target = (0..size).map(|i| (0..batches).map(|b| fg[b * size + i]).sum::<f64>() / batches.max(1) as f64).collect();
+        target =
+            (0..size).map(|i| (0..batches).map(|b| fg[b * size + i]).sum::<f64>() / batches.max(1) as f64).collect();
     }
 
     // Blocks: `nblocks` along depth plus the half-overlapping ones between them
     let yl = nd / opts.nblocks;
-    let firsts: Vec<usize> = linspace(0.0, (nd - yl) as f64, 2 * opts.nblocks - 1).into_iter().map(|v| v.round_ties_even() as usize).collect();
+    let firsts: Vec<usize> = linspace(0.0, (nd - yl) as f64, 2 * opts.nblocks - 1)
+        .into_iter()
+        .map(|v| v.round_ties_even() as usize)
+        .collect();
     let blocks = firsts.len();
     let fine: Vec<i32> = (-FINE_SHIFTS..=FINE_SHIFTS).collect();
     let nf = fine.len();
@@ -303,7 +321,9 @@ pub fn estimate_drift(spikes: &[DriftSpike], batches: usize, channel_y: &[f32], 
     let mut dshift = vec![0.0f32; batches * blocks];
     for j in 0..blocks {
         for b in 0..batches {
-            let best = argmax((0..up.len()).map(|u| (0..nf).map(|t| kn(t, u) * dcs[(t * batches + b) * blocks + j]).sum::<f64>()));
+            let best = argmax(
+                (0..up.len()).map(|u| (0..nf).map(|t| kn(t, u) * dcs[(t * batches + b) * blocks + j]).sum::<f64>()),
+            );
             dshift[b * blocks + j] = ((coarse_total[b] + up[best]) * opts.binning_depth_um as f64) as f32;
         }
     }
@@ -418,7 +438,8 @@ impl DriftCorrector {
         let y_h = buffer::upload(client, &channel_y);
         let inv_h = buffer::upload(client, &inverse);
         let batches = model.batches.max(1);
-        let precompute_bytes = batches.saturating_mul(channels).saturating_mul(channels).saturating_mul(size_of::<f32>());
+        let precompute_bytes =
+            batches.saturating_mul(channels).saturating_mul(channels).saturating_mul(size_of::<f32>());
 
         let (matrices, fallback) = if channels > 0 && precompute_bytes <= MAX_PRECOMPUTED_KRIGING_BYTES {
             let kyx = buffer::empty::<f32>(client, channels * channels);
@@ -456,7 +477,11 @@ impl DriftCorrector {
     /// The corrected `[channels, samples]` window of batch `batch` (the corrector's buffer: valid
     /// until the next call).
     pub fn correct(&mut self, input: &Handle, batch: usize, samples: usize) -> Handle {
-        assert!(samples <= self.max_samples, "window of {samples} samples exceeds the corrector's {}", self.max_samples);
+        assert!(
+            samples <= self.max_samples,
+            "window of {samples} samples exceeds the corrector's {}",
+            self.max_samples
+        );
         let c = self.channels;
         let x = MatrixView::row_major(input, c * samples, c, samples);
         if !self.matrices.is_empty() {
@@ -535,7 +560,8 @@ mod tests {
             for j in 0..n {
                 let mut acc = 0.0;
                 for k in 0..n {
-                    let (dx, dy) = ((positions[k][0] - positions[j][0]) as f64, (positions[k][1] - positions[j][1]) as f64);
+                    let (dx, dy) =
+                        ((positions[k][0] - positions[j][0]) as f64, (positions[k][1] - positions[j][1]) as f64);
                     let a = (-(dx * dx + dy * dy) / 800.0).exp() + if k == j { 0.01 } else { 0.0 };
                     acc += inv[i * n + k] * a;
                 }
@@ -547,7 +573,12 @@ mod tests {
     /// Several blocks: shifts interpolated between block centres, extrapolated past the ends.
     #[test]
     fn channel_shifts_interpolate_between_blocks() {
-        let model = DriftModel { batches: 1, blocks: 3, dshift: vec![0.0, 10.0, 30.0], block_centres_um: vec![100.0, 200.0, 300.0] };
+        let model = DriftModel {
+            batches: 1,
+            blocks: 3,
+            dshift: vec![0.0, 10.0, 30.0],
+            block_centres_um: vec![100.0, 200.0, 300.0],
+        };
         assert_eq!(model.channel_shifts(0, &[50.0, 150.0, 250.0, 400.0]), vec![-5.0, 5.0, 20.0, 50.0]);
     }
 

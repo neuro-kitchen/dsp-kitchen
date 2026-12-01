@@ -22,8 +22,8 @@
 
 use std::collections::VecDeque;
 
-use dspk_ops::linalg::symmetric_eigen_cpu;
 use crate::features::ChannelNeighbourhoods;
+use dspk_ops::linalg::symmetric_eigen_cpu;
 
 /// Settings of [`split_clusters`] (SpyKING CIRCUS 2's in [`Default`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,7 +38,14 @@ pub struct SplitOptions {
 
 impl Default for SplitOptions {
     fn default() -> Self {
-        Self { split_radius_um: 75.0, recursive: true, recursive_depth: 3, min_size_split: 40, n_pca_features: 3, minimum_overlap_ratio: 0.25 }
+        Self {
+            split_radius_um: 75.0,
+            recursive: true,
+            recursive_depth: 3,
+            min_size_split: 40,
+            n_pca_features: 3,
+            minimum_overlap_ratio: 0.25,
+        }
     }
 }
 
@@ -98,7 +105,11 @@ pub fn split_clusters(
                 new.dedup();
                 for l in new {
                     // A new label holds only this job's peaks; −2 is collected everywhere, as upstream
-                    let idx = if l == -2 { members(&labels, l) } else { peaks.iter().copied().filter(|&i| labels[i] == l).collect() };
+                    let idx = if l == -2 {
+                        members(&labels, l)
+                    } else {
+                        peaks.iter().copied().filter(|&i| labels[i] == l).collect()
+                    };
                     if !idx.is_empty() {
                         jobs.push_back(idx);
                     }
@@ -153,7 +164,11 @@ fn split_one(
         return None;
     }
     let (n, d) = (kept.len(), comps * k);
-    let (x, d) = if d > opts.n_pca_features { (truncated_svd(&x, n, d, opts.n_pca_features), opts.n_pca_features) } else { (x, d) };
+    let (x, d) = if d > opts.n_pca_features {
+        (truncated_svd(&x, n, d, opts.n_pca_features), opts.n_pca_features)
+    } else {
+        (x, d)
+    };
     let labels = clusterer(&x, n, d);
     let mut distinct: Vec<i32> = labels.iter().copied().filter(|&l| l != -1).collect();
     distinct.sort_unstable();
@@ -230,7 +245,8 @@ mod tests {
         let start: Vec<i64> = channels.iter().map(|&c| c as i64).collect();
         let opts = SplitOptions { split_radius_um: 25.0, min_size_split: 10, recursive_depth: 2, ..Default::default() };
         // A clusterer splitting on the sign of the first feature
-        let mut by_sign = |x: &[f32], n: usize, d: usize| -> Vec<i32> { (0..n).map(|i| (x[i * d] > 0.0) as i32).collect() };
+        let mut by_sign =
+            |x: &[f32], n: usize, d: usize| -> Vec<i32> { (0..n).map(|i| (x[i * d] > 0.0) as i32).collect() };
         let labels = split_clusters(&start, &channels, &f, &pos, &opts, &mut by_sign);
         let a: Vec<i64> = (0..100).step_by(2).map(|i| labels[i]).collect();
         let b: Vec<i64> = (1..100).step_by(2).map(|i| labels[i]).collect();
@@ -241,7 +257,12 @@ mod tests {
     #[test]
     fn truncated_svd_recovers_a_rank_one_direction() {
         let d = 4;
-        let x: Vec<f32> = (0..50).flat_map(|i| { let t = i as f32 - 25.0; [t, 2.0 * t, 0.0, -t] }).collect();
+        let x: Vec<f32> = (0..50)
+            .flat_map(|i| {
+                let t = i as f32 - 25.0;
+                [t, 2.0 * t, 0.0, -t]
+            })
+            .collect();
         let p = truncated_svd(&x, 50, d, 1);
         let norm = (1.0f32 + 4.0 + 1.0).sqrt();
         for i in 0..50 {

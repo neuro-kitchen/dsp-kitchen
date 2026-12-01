@@ -5,13 +5,13 @@ use cubecl::server::Handle;
 
 use super::engine::Pipeline;
 use super::stage::PipelineStage;
-use crate::core::{buffer, cast, cast_f32, DspFloat};
+use crate::core::{DspFloat, buffer, cast, cast_f32};
 use crate::filter::design::OpsError;
 use crate::filter::fir::gaussian::GAUSSIAN_TRUNCATE;
 use crate::filter::iir::DeviceFilter;
-use crate::filter::{execute_median, execute_teager_kaiser, gaussian_kernel_1d, FilterMode, PreparedFir};
+use crate::filter::{FilterMode, PreparedFir, execute_median, execute_teager_kaiser, gaussian_kernel_1d};
 use crate::math::{execute_clamp, execute_scaling, execute_unpack_stored, stored_word_bytes, write_stored_owned};
-use crate::spatial::{execute_common_median, execute_direct_car, DeviceSpatialMatrix};
+use crate::spatial::{DeviceSpatialMatrix, execute_common_median, execute_direct_car};
 use dspk_core::{DspError, SampleFormat};
 
 use crate::error::OpsResult;
@@ -33,11 +33,16 @@ pub enum ChunkMode {
 
 enum Planned<F: DspFloat> {
     Stage(PipelineStage),
-    Filter { filter: DeviceFilter<F>, state: Handle },
+    Filter {
+        filter: DeviceFilter<F>,
+        state: Handle,
+    },
     SpatialMatrix(DeviceSpatialMatrix),
     Fir(PreparedFir),
     /// The channel order, uploaded once.
-    Reorder { rows: Handle },
+    Reorder {
+        rows: Handle,
+    },
     /// Consecutive pointwise stages fused into one kernel (two or more; one runs as it is).
     Pointwise(crate::math::PointwiseRun),
 }
@@ -120,13 +125,21 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                 }
                 PipelineStage::SpatialWhitening(w) => {
                     if w.num_channels != channels {
-                        return Err(OpsError::SpatialChannelMismatch { stage: "spatial whitening", expected: w.num_channels, actual: channels });
+                        return Err(OpsError::SpatialChannelMismatch {
+                            stage: "spatial whitening",
+                            expected: w.num_channels,
+                            actual: channels,
+                        });
                     }
                     plan.push(Planned::SpatialMatrix(DeviceSpatialMatrix::upload::<F>(&client, &w.matrix, channels)));
                 }
                 PipelineStage::SurfaceLaplacian(lap) => {
                     if lap.num_channels != channels {
-                        return Err(OpsError::SpatialChannelMismatch { stage: "the surface Laplacian", expected: lap.num_channels, actual: channels });
+                        return Err(OpsError::SpatialChannelMismatch {
+                            stage: "the surface Laplacian",
+                            expected: lap.num_channels,
+                            actual: channels,
+                        });
                     }
                     plan.push(Planned::SpatialMatrix(DeviceSpatialMatrix::upload::<F>(&client, &lap.matrix, channels)));
                 }
@@ -149,11 +162,15 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                     let mut seen = vec![false; channels];
                     for &c in order {
                         if c >= channels || std::mem::replace(&mut seen[c], true) {
-                            return Err(OpsError::InvalidChannelOrder(format!("{order:?} is not an order of {channels} channels (each once)")));
+                            return Err(OpsError::InvalidChannelOrder(format!(
+                                "{order:?} is not an order of {channels} channels (each once)"
+                            )));
                         }
                     }
                     if order.len() != channels {
-                        return Err(OpsError::InvalidChannelOrder(format!("{order:?} is not an order of {channels} channels (each once)")));
+                        return Err(OpsError::InvalidChannelOrder(format!(
+                            "{order:?} is not an order of {channels} channels (each once)"
+                        )));
                     }
                     let rows: Vec<u32> = order.iter().map(|&c| c as u32).collect();
                     plan.push(Planned::Reorder { rows: buffer::upload(&client, &rows) });
@@ -165,7 +182,10 @@ impl<F: DspFloat> PipelineWorkspace<F> {
         // for the run instead of once per stage)
         let mut fused: Vec<Planned<F>> = Vec::with_capacity(plan.len());
         let mut run: Vec<(u32, f64, f64)> = Vec::new();
-        let flush = |run: &mut Vec<(u32, f64, f64)>, stages: &mut Vec<PipelineStage>, fused: &mut Vec<Planned<F>>, client: &Client| {
+        let flush = |run: &mut Vec<(u32, f64, f64)>,
+                     stages: &mut Vec<PipelineStage>,
+                     fused: &mut Vec<Planned<F>>,
+                     client: &Client| {
             if run.len() >= 2 {
                 fused.push(Planned::Pointwise(crate::math::PointwiseRun::upload::<F>(client, run)));
             } else {
@@ -227,7 +247,13 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     pub fn device_bytes(&self) -> u64 {
         let f = size_of::<F>() as u64;
         let rows = (self.channels * self.capacity_samples) as u64 * f;
-        let state: u64 = self.plan.iter().map(|p| if let Planned::Filter { filter, .. } = p { (self.channels * filter.state_len()) as u64 * f } else { 0 }).sum();
+        let state: u64 = self
+            .plan
+            .iter()
+            .map(|p| {
+                if let Planned::Filter { filter, .. } = p { (self.channels * filter.state_len()) as u64 * f } else { 0 }
+            })
+            .sum();
         2 * rows
             + self.scratch_len as u64 * f
             + if self.unpacked.is_some() { rows } else { 0 }
@@ -265,7 +291,11 @@ impl<F: DspFloat> PipelineWorkspace<F> {
             .iter()
             .map(|p| match p {
                 Planned::Filter { filter, .. } => filter.scratch_len(self.channels, samples),
-                Planned::Stage(_) | Planned::SpatialMatrix(_) | Planned::Fir(_) | Planned::Reorder { .. } | Planned::Pointwise(_) => 0,
+                Planned::Stage(_)
+                | Planned::SpatialMatrix(_)
+                | Planned::Fir(_)
+                | Planned::Reorder { .. }
+                | Planned::Pointwise(_) => 0,
             })
             .max()
             .unwrap_or(0);
@@ -316,7 +346,15 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                     fir.execute::<F>(client, &current_in, &out, channels, samples);
                 }
                 Planned::Reorder { rows } => {
-                    crate::core::layout::execute_gather_rows::<F>(client, &current_in, rows, &out, channels, channels, samples);
+                    crate::core::layout::execute_gather_rows::<F>(
+                        client,
+                        &current_in,
+                        rows,
+                        &out,
+                        channels,
+                        channels,
+                        samples,
+                    );
                 }
                 Planned::Pointwise(run) => run.apply::<F>(client, &current_in, &out, total),
                 Planned::Stage(stage) => match stage {
@@ -329,7 +367,9 @@ impl<F: DspFloat> PipelineWorkspace<F> {
                     PipelineStage::Clamp { min, max } => {
                         execute_clamp::<F>(client, &current_in, &out, total, cast(*min as f64), cast(*max as f64))
                     }
-                    PipelineStage::Elementwise(f) => crate::math::execute_elementwise::<F>(client, &current_in, &out, total, *f),
+                    PipelineStage::Elementwise(f) => {
+                        crate::math::execute_elementwise::<F>(client, &current_in, &out, total, *f)
+                    }
                     PipelineStage::CommonAverageReference => {
                         execute_direct_car::<F>(client, &current_in, &out, channels, samples)
                     }
@@ -384,8 +424,10 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     pub fn set_stored_scaling(&mut self, gains: &[f32], offsets: &[f32]) {
         assert_eq!(gains.len(), self.channels);
         assert_eq!(offsets.len(), self.channels);
-        self.stored_scaling =
-            Some((buffer::upload(&self.client, &cast_f32::<F>(gains)), buffer::upload(&self.client, &cast_f32::<F>(offsets))));
+        self.stored_scaling = Some((
+            buffer::upload(&self.client, &cast_f32::<F>(gains)),
+            buffer::upload(&self.client, &cast_f32::<F>(offsets)),
+        ));
     }
 
     /// Uploads a `[channels, samples]` chunk of stored values (`format`, little-endian, as
@@ -398,7 +440,12 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     /// [`DspError::ShapeMismatch`] when `stored` is not `channels × samples × format.bytes()` long;
     /// [`DspError::InvalidConfig`] before [`Self::set_stored_scaling`]; [`DspError::UnsupportedFormat`]
     /// for `float64` storage.
-    pub fn process_stored_chunk_in_vram(&mut self, stored: &[u8], format: SampleFormat, samples: usize) -> OpsResult<Handle> {
+    pub fn process_stored_chunk_in_vram(
+        &mut self,
+        stored: &[u8],
+        format: SampleFormat,
+        samples: usize,
+    ) -> OpsResult<Handle> {
         self.process_owned_stored_chunk_in_vram(stored.to_vec(), format, samples)
     }
 
@@ -409,9 +456,18 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     /// # Errors
     ///
     /// As [`Self::process_stored_chunk_in_vram`].
-    pub fn process_owned_stored_chunk_in_vram(&mut self, stored: Vec<u8>, format: SampleFormat, samples: usize) -> OpsResult<Handle> {
+    pub fn process_owned_stored_chunk_in_vram(
+        &mut self,
+        stored: Vec<u8>,
+        format: SampleFormat,
+        samples: usize,
+    ) -> OpsResult<Handle> {
         if stored.len() != self.channels * samples * format.bytes() {
-            return Err(DspError::ShapeMismatch { expected: vec![self.channels, samples, format.bytes()], actual: vec![stored.len()] }.into());
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.channels, samples, format.bytes()],
+                actual: vec![stored.len()],
+            }
+            .into());
         }
         let (gains, offsets) = self
             .stored_scaling
@@ -447,7 +503,11 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     /// As [`Self::process_stored_chunk_in_vram`].
     pub fn upload_stored_owned(&mut self, stored: Vec<u8>, format: SampleFormat, samples: usize) -> OpsResult<Handle> {
         if stored.len() != self.channels * samples * format.bytes() {
-            return Err(DspError::ShapeMismatch { expected: vec![self.channels, samples, format.bytes()], actual: vec![stored.len()] }.into());
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.channels, samples, format.bytes()],
+                actual: vec![stored.len()],
+            }
+            .into());
         }
         let (gains, offsets) = self
             .stored_scaling

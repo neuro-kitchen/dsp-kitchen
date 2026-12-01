@@ -4,8 +4,8 @@
 //! coefficients with the largest spread across the spike population, ranked by a normalized
 //! interquartile range (Wave_Clus uses a Lilliefors test; this is a simpler proxy).
 
-use dspk_ops::math::interquartile_range;
 use crate::core::{FeatureEmbedder, SnippetBatch};
+use dspk_ops::math::interquartile_range;
 
 /// Computes a multi-level 1D Haar Discrete Wavelet Transform (DWT) of `signal`.
 pub fn compute_haar_dwt(signal: &[f32], levels: usize) -> Vec<f32> {
@@ -43,10 +43,7 @@ pub struct WaveletFeatureEmbedder {
 
 impl Default for WaveletFeatureEmbedder {
     fn default() -> Self {
-        Self {
-            num_components: 8,
-            levels: 4,
-        }
+        Self { num_components: 8, levels: 4 }
     }
 }
 

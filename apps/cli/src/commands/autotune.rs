@@ -2,9 +2,9 @@
 
 use clap::Args;
 use dspk_core::compute::ComputeTarget;
-use dspk_ops::autotune::{autotune, AutotuneOptions, DEFAULT_CHANNELS, DEFAULT_SAMPLES};
+use dspk_ops::autotune::{AutotuneOptions, DEFAULT_CHANNELS, DEFAULT_SAMPLES, autotune};
 
-use crate::style::{paint, OK, WARN};
+use crate::style::{OK, WARN, paint};
 
 #[derive(Args, Debug)]
 pub struct AutotuneArgs {
@@ -18,7 +18,8 @@ pub struct AutotuneArgs {
 
 /// Tunes every runtime compiled in that can open a device here, or `--runtime`'s (`DSPK_RUNTIME`).
 pub fn run(args: &AutotuneArgs) -> anyhow::Result<()> {
-    let options = AutotuneOptions { channels: args.channels.clone(), samples: args.samples.clone(), ..Default::default() };
+    let options =
+        AutotuneOptions { channels: args.channels.clone(), samples: args.samples.clone(), ..Default::default() };
     let targets: Vec<ComputeTarget> = match std::env::var(dspk_core::compute::RUNTIME_ENV) {
         Ok(_) => vec![ComputeTarget::from_env()?],
         Err(_) => ComputeTarget::ALL.into_iter().filter(|t| t.is_available()).collect(),

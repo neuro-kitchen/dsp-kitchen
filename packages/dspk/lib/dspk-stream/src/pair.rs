@@ -81,7 +81,8 @@ pub struct WebWelcome {
 /// `42-8317-2956` (spaces and dashes optional) as its id and secret.
 pub fn parse_code(code: &str) -> Option<(String, String)> {
     let digits: String = code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
-    (digits.len() == 10 && digits.chars().all(|c| c.is_ascii_digit())).then(|| (digits[..2].to_string(), digits[2..].to_string()))
+    (digits.len() == 10 && digits.chars().all(|c| c.is_ascii_digit()))
+        .then(|| (digits[..2].to_string(), digits[2..].to_string()))
 }
 
 /// The computer's first message: which code, its name, its SPAKE2 message.
@@ -98,14 +99,29 @@ pub struct PairHello {
 #[serde(tag = "pair", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PairReply {
     /// The server's SPAKE2 message.
-    Spake { spake: Vec<u8> },
+    Spake {
+        spake: Vec<u8>,
+    },
     /// The certificate issued, the CA, the server's names (to connect by) and the permission,
     /// with a MAC proving the server knows the code.
-    Paired { certificate_pem: String, ca_pem: String, names: Vec<String>, permission: Permission, mac: Vec<u8> },
+    Paired {
+        certificate_pem: String,
+        ca_pem: String,
+        names: Vec<String>,
+        permission: Permission,
+        mac: Vec<u8>,
+    },
     /// For a browser (see [`PairToken`]): a token instead of a certificate, with a MAC proving
     /// the server knows the code.
-    Token { token: String, names: Vec<String>, permission: Permission, mac: Vec<u8> },
-    Error { reason: String },
+    Token {
+        token: String,
+        names: Vec<String>,
+        permission: Permission,
+        mac: Vec<u8>,
+    },
+    Error {
+        reason: String,
+    },
 }
 
 /// A browser's second message: it asks for a token (it cannot hold a certificate), with a MAC
@@ -155,12 +171,16 @@ pub struct ClientPairing {
     pub(crate) name: String,
 }
 
-
 impl ClientPairing {
     /// Starts pairing as `name` with `code`: the state and the first message to send.
     pub fn start(code: &str, name: &str) -> StreamResult<(Self, PairHello)> {
-        let (id, secret) = parse_code(code).ok_or_else(|| StreamError::Server("a pairing code is ten digits, like 42-8317-2956".into()))?;
-        let (state, outbound) = Spake2::<Ed25519Group>::start_a(&Password::new(secret.as_bytes()), &Identity::new(ID_CLIENT), &Identity::new(ID_SERVER));
+        let (id, secret) = parse_code(code)
+            .ok_or_else(|| StreamError::Server("a pairing code is ten digits, like 42-8317-2956".into()))?;
+        let (state, outbound) = Spake2::<Ed25519Group>::start_a(
+            &Password::new(secret.as_bytes()),
+            &Identity::new(ID_CLIENT),
+            &Identity::new(ID_SERVER),
+        );
         Ok((Self { state, name: name.into() }, PairHello { id, name: name.into(), spake: outbound }))
     }
 }
@@ -201,4 +221,3 @@ impl ClientPairingToken {
         }
     }
 }
-

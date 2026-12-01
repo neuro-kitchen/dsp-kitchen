@@ -51,7 +51,11 @@ pub fn unpack_stored_kernel<F: Float>(
             if raw >= 0x8000_0000u32 { -F::cast_from((!raw) + 1u32) } else { F::cast_from(raw) }
         } else {
             let half = comptime!(1u32 << (bytes * 8 - 1));
-            if raw >= half { F::cast_from(raw) - F::cast_from(comptime!(1u32 << (bytes * 8))) } else { F::cast_from(raw) }
+            if raw >= half {
+                F::cast_from(raw) - F::cast_from(comptime!(1u32 << (bytes * 8)))
+            } else {
+                F::cast_from(raw)
+            }
         };
         output[idx as usize] = value * gains[ch as usize] + offsets[ch as usize];
     }

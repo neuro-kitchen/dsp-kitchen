@@ -100,7 +100,10 @@ impl JobRunner for SorterRunner {
             match outcome {
                 Some(o) => o,
                 None if status.success() => Ok("done".into()),
-                None => Err(why_failed(&status.to_string(), &tail.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>())),
+                None => Err(why_failed(
+                    &status.to_string(),
+                    &tail.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>(),
+                )),
             }
         })
     }
@@ -109,7 +112,8 @@ impl JobRunner for SorterRunner {
 /// Why `dspk-cli-sorter` ended without an answer, from its last lines on stderr: the GPU's memory
 /// said in words (another program holds it), else the panic's own line, else the exit status.
 fn why_failed(status: &str, stderr: &[String]) -> String {
-    if stderr.iter().any(|l| l.contains("Out of Memory") || l.contains("out of memory") || l.contains("OUT_OF_MEMORY")) {
+    if stderr.iter().any(|l| l.contains("Out of Memory") || l.contains("out of memory") || l.contains("OUT_OF_MEMORY"))
+    {
         return "the GPU ran out of memory: another program holds it (nvidia-smi lists who); sort when it is free, or with a shorter part".into();
     }
     match stderr.iter().rev().find(|l| l.contains("panicked at") || l.starts_with("Error") || l.starts_with("error")) {
@@ -129,7 +133,14 @@ fn read_event(line: &str, report: &dyn JobReport) -> Option<Result<String, Strin
     let num = |k: &str| v.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
     match v.get("event").and_then(|e| e.as_str()) {
         Some("progress") => {
-            report.progress(JobProgress { stage: text("stage"), step: num("step") as u32, steps: num("steps") as u32, done: num("done"), total: num("total"), unit: text("unit") });
+            report.progress(JobProgress {
+                stage: text("stage"),
+                step: num("step") as u32,
+                steps: num("steps") as u32,
+                done: num("done"),
+                total: num("total"),
+                unit: text("unit"),
+            });
             None
         }
         Some("done") => {

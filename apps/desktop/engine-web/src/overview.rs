@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use dspk_core::RecordingSource;
 use dspk_view::Pyramid;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Pages per unit a helper builds: units span several chunks, so the chunks at a unit's edges
 /// (decoded by both neighbours) are a small share (about 5 % at 1-s pages and 1-s chunks).
@@ -72,8 +72,26 @@ pub struct Overview {
 pub const DECIDE_WITHIN_MS: f64 = 2000.0;
 
 impl Overview {
-    pub fn new(generation: u64, source: Arc<dyn RecordingSource>, pyramid: Arc<Pyramid>, plan: Option<Plan>, key: String) -> Self {
-        Self { generation, source, pyramid, focus: 0, handed_out: BTreeSet::new(), helpers: false, plan, key, kept: false, decided: false, opened_ms: js_sys::Date::now() }
+    pub fn new(
+        generation: u64,
+        source: Arc<dyn RecordingSource>,
+        pyramid: Arc<Pyramid>,
+        plan: Option<Plan>,
+        key: String,
+    ) -> Self {
+        Self {
+            generation,
+            source,
+            pyramid,
+            focus: 0,
+            handed_out: BTreeSet::new(),
+            helpers: false,
+            plan,
+            key,
+            kept: false,
+            decided: false,
+            opened_ms: js_sys::Date::now(),
+        }
     }
 
     fn free(&self, page: u64) -> bool {
@@ -88,7 +106,12 @@ impl Overview {
             return None;
         }
         let at = (self.focus / self.pyramid.page_samples().max(1)).min(pages - 1);
-        let nearest = (0..pages).find_map(|d| [at.checked_add(d).filter(|&p| p < pages), at.checked_sub(d + 1)].into_iter().flatten().find(|&p| self.free(p)))?;
+        let nearest = (0..pages).find_map(|d| {
+            [at.checked_add(d).filter(|&p| p < pages), at.checked_sub(d + 1)]
+                .into_iter()
+                .flatten()
+                .find(|&p| self.free(p))
+        })?;
         // Back to the start of its unit while free: units stay aligned, so their edge chunks
         // (decoded by both neighbours) repeat little
         let unit_start = nearest / max * max;
@@ -121,7 +144,9 @@ impl Overview {
         let last = (samples.end.max(samples.start + 1) - 1) / plan.chunk_samples;
         (first..=last)
             .flat_map(|i| (0..plan.channel_chunks).map(move |j| (i, j)))
-            .map(|(i, j)| (i * plan.chunk_samples, j * plan.chunk_channels, format!("{}c{sep}{i}{sep}{j}", plan.prefix)))
+            .map(|(i, j)| {
+                (i * plan.chunk_samples, j * plan.chunk_channels, format!("{}c{sep}{i}{sep}{j}", plan.prefix))
+            })
             .collect()
     }
 
@@ -136,7 +161,10 @@ impl Overview {
         let counts: Vec<usize> = pages.clone().map(|p| self.pyramid.page_buckets(p)).collect();
         let per_channel: usize = counts.iter().sum();
         if values.len() != 2 * channels * per_channel {
-            return Err(format!("pages {pages:?}: {} values for {channels} channels × {per_channel} buckets", values.len()));
+            return Err(format!(
+                "pages {pages:?}: {} values for {channels} channels × {per_channel} buckets",
+                values.len()
+            ));
         }
         let pairs: &[[f32; 2]] = values.as_chunks::<2>().0;
         let mut offset = 0;
@@ -204,7 +232,8 @@ pub fn plan_for(zarr_json: &str, prefix: &str, gain: f64, offset: f64) -> Option
     if meta["chunk_grid"]["name"].as_str()? != "regular" {
         return None;
     }
-    let chunk: Vec<u64> = meta["chunk_grid"]["configuration"]["chunk_shape"].as_array()?.iter().filter_map(Value::as_u64).collect();
+    let chunk: Vec<u64> =
+        meta["chunk_grid"]["configuration"]["chunk_shape"].as_array()?.iter().filter_map(Value::as_u64).collect();
     let (&[_, channels], &[chunk_samples, chunk_channels]) = (shape.as_slice(), chunk.as_slice()) else { return None };
     if chunk_samples == 0 || chunk_channels == 0 {
         return None;
@@ -219,7 +248,9 @@ pub fn plan_for(zarr_json: &str, prefix: &str, gain: f64, offset: f64) -> Option
     };
     let codecs = meta["codecs"].as_array()?;
     let bytes_codec = codecs.first()?;
-    if bytes_codec["name"].as_str()? != "bytes" || bytes_codec["configuration"]["endian"].as_str().unwrap_or("little") != "little" {
+    if bytes_codec["name"].as_str()? != "bytes"
+        || bytes_codec["configuration"]["endian"].as_str().unwrap_or("little") != "little"
+    {
         return None;
     }
     let compression = match &codecs[1..] {

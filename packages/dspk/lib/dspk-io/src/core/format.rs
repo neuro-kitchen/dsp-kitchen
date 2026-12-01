@@ -4,7 +4,7 @@ use std::path::Path;
 
 use dspk_core::{DspError, DspResult, RecordingSource};
 
-use super::sources::{default_source, SourceEntry};
+use super::sources::{SourceEntry, default_source};
 
 /// One file format. Implemented by a unit struct in the format's folder and listed in
 /// [`crate::registry::formats`].

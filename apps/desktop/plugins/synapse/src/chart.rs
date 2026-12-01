@@ -127,7 +127,8 @@ pub fn draw(grid: &ChartGrid, view: &Range2, w: u32, h: u32, palette: &Palette, 
     canvas.pixels.fill(palette.background);
     let (cols, rows) = (grid.cols.max(1), grid.rows());
     let gap = CELL_GAP * scale;
-    let (cw, ch) = ((w as f32 - gap * (cols - 1) as f32) / cols as f32, (h as f32 - gap * (rows - 1) as f32) / rows as f32);
+    let (cw, ch) =
+        ((w as f32 - gap * (cols - 1) as f32) / cols as f32, (h as f32 - gap * (rows - 1) as f32) / rows as f32);
     for (i, cell) in grid.cells.iter().enumerate() {
         let (ox, oy) = ((i % cols) as f32 * (cw + gap), (i / cols) as f32 * (ch + gap));
         let (x0, x1) = view.x;
@@ -168,8 +169,13 @@ pub fn draw(grid: &ChartGrid, view: &Range2, w: u32, h: u32, palette: &Palette, 
                 Layer::Lines { ink, alpha, width, lines } => {
                     let color = &color_of(palette, *ink);
                     for line in lines {
-                        let pts: Vec<(f32, f32)> = line.iter().map(|&(x, y)| (px(x), py(y).clamp(oy, oy + ch))).filter(|&(x, _)| x >= ox - cw && x <= ox + 2.0 * cw).collect();
-                        let clipped: Vec<(f32, f32)> = pts.into_iter().map(|(x, y)| (x.clamp(ox, ox + cw), y)).collect();
+                        let pts: Vec<(f32, f32)> = line
+                            .iter()
+                            .map(|&(x, y)| (px(x), py(y).clamp(oy, oy + ch)))
+                            .filter(|&(x, _)| x >= ox - cw && x <= ox + 2.0 * cw)
+                            .collect();
+                        let clipped: Vec<(f32, f32)> =
+                            pts.into_iter().map(|(x, y)| (x.clamp(ox, ox + cw), y)).collect();
                         polyline(&mut canvas, &clipped, *color, *alpha, width * scale);
                     }
                 }
@@ -212,7 +218,15 @@ mod tests {
 
     #[test]
     fn test_histograms_fit_the_visible_bars() {
-        let c = Chart { layers: vec![Layer::Bars { ink: Ink::Grid, start: 0.0, width: 1.0, counts: vec![1.0, 10.0, 3.0] }], x_label: String::new(), y_label: String::new(), x: (0.0, 3.0), y: (0.0, 10.0), y_fit: true, title: String::new() };
+        let c = Chart {
+            layers: vec![Layer::Bars { ink: Ink::Grid, start: 0.0, width: 1.0, counts: vec![1.0, 10.0, 3.0] }],
+            x_label: String::new(),
+            y_label: String::new(),
+            x: (0.0, 3.0),
+            y: (0.0, 10.0),
+            y_fit: true,
+            title: String::new(),
+        };
         let g = ChartGrid::one(c);
         let (lo, hi) = g.cell_y(0, &Range2 { x: (2.0, 3.0), y: (0.0, 1.0) });
         assert!(lo == 0.0 && (hi - 3.3).abs() < 1e-4, "only the visible bar (3) counts: {hi}");

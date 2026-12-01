@@ -18,27 +18,30 @@ use std::sync::Arc;
 
 use dspk_app_core::data::jobs::processed_path;
 use dspk_app_core::data::remote;
-use dspk_app_core::data::store::{file_label, AppEvent, Store};
-use dspk_session::command::SessionCommand;
+use dspk_app_core::data::store::{AppEvent, Store, file_label};
 use dspk_app_core::navigation::route::Workspace;
 use dspk_app_core::screens::explore::trace::trace_panel::color;
-use dspk_app_core::ui::widgets::{row, EmptyState, MenuSelect, Section};
+use dspk_app_core::ui::widgets::{EmptyState, MenuSelect, Section, row};
+use dspk_session::command::SessionCommand;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, img, px, AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, Window, div, img, px,
 };
 
-use crate::sort::{self, Described, Param, SortRequest, PROBES};
-use crate::sorting::{compute_isi_histogram, write_start_sec, Snippets, SortingData};
-use crate::strip::{view_signal, BottomStrip};
+use crate::sort::{self, Described, PROBES, Param, SortRequest};
+use crate::sorting::{Snippets, SortingData, compute_isi_histogram, write_start_sec};
+use crate::strip::{BottomStrip, view_signal};
 use crate::templates::TemplateGrid;
-use dspk_app_core::ui::panel_edge::{follow_panel_drag, panel_edge, rail, toggle_item, PanelResize, Side, RAIL_W};
+use crate::{ID, SynapseEvent, plots, plugin_data, runs_of, sorting_of, state};
+use dspk_app_core::ui::panel_edge::{PanelResize, RAIL_W, Side, follow_panel_drag, panel_edge, rail, toggle_item};
 use dspk_app_core::ui::theme::{PANE_GAP, RADIUS_LG};
-use crate::{plots, plugin_data, runs_of, sorting_of, state, SynapseEvent, ID};
 
 /// Widths of the side columns (logical px), card size (logical and rendered px).
 const LEFT_W: f32 = 300.;
@@ -109,7 +112,8 @@ pub struct SortingWorkspace {
 
 impl SortingWorkspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let strip = cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_core::navigation::route::Workspace::Sorting, cx));
+        let strip =
+            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_core::navigation::route::Workspace::Sorting, cx));
         let me = cx.weak_entity();
         let grid = cx.new(|_| {
             TemplateGrid::new(std::rc::Rc::new(move |u, add, _, cx| {
@@ -117,7 +121,9 @@ impl SortingWorkspace {
             }))
         });
         let start = cx.new(|cx| InputState::new(window, cx).default_value("0"));
-        let duration = cx.new(|cx| InputState::new(window, cx).default_value(format!("{DEFAULT_DURATION_SEC}")).placeholder("to the end"));
+        let duration = cx.new(|cx| {
+            InputState::new(window, cx).default_value(format!("{DEFAULT_DURATION_SEC}")).placeholder("to the end")
+        });
         let mut subs = vec![cx.subscribe(&store, |this, _, e: &AppEvent, cx| match e {
             AppEvent::Document(_) | AppEvent::RecordingChanged => this.refresh(cx),
             AppEvent::JobChanged => cx.notify(),
@@ -191,8 +197,15 @@ impl SortingWorkspace {
         // A page served by a server: the sorters are the server's
         let work: Task<Result<sort::Described, String>> = if dspk_app_core::platform::remote::served() {
             cx.spawn(async move |_, _| {
-                let reply = dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "sorters", Vec::new()).await.map_err(|e| format!("{e:#}"))?;
-                let v: serde_json::Value = serde_json::from_slice(&reply).map_err(|e| format!("the server's sorters: {e}"))?;
+                let reply = dspk_app_core::platform::remote::plugin_call(
+                    dspk_synapse::curation::service::PLUGIN,
+                    "sorters",
+                    Vec::new(),
+                )
+                .await
+                .map_err(|e| format!("{e:#}"))?;
+                let v: serde_json::Value =
+                    serde_json::from_slice(&reply).map_err(|e| format!("the server's sorters: {e}"))?;
                 sort::parse_describe(PathBuf::from("dspk-cli-sorter (on the server)"), &v)
             })
         } else {
@@ -224,8 +237,21 @@ impl SortingWorkspace {
             .params
             .iter()
             .map(|p| {
-                let hint = if p.choices.is_empty() { p.default.clone() } else { format!("{} ({})", p.default, p.choices.join(" / ")) };
-                (p.clone(), cx.new(|cx| InputState::new(window, cx).placeholder(if hint.is_empty() { "unset".to_string() } else { hint })))
+                let hint = if p.choices.is_empty() {
+                    p.default.clone()
+                } else {
+                    format!("{} ({})", p.default, p.choices.join(" / "))
+                };
+                (
+                    p.clone(),
+                    cx.new(|cx| {
+                        InputState::new(window, cx).placeholder(if hint.is_empty() {
+                            "unset".to_string()
+                        } else {
+                            hint
+                        })
+                    }),
+                )
             })
             .collect();
     }
@@ -238,7 +264,8 @@ impl SortingWorkspace {
             self.shown = ptr;
             if let Some(s) = &sorting {
                 if !self.channel.is_some_and(|c| s.alive().any(|u| s.units[u].info.primary_channel == c)) {
-                    self.channel = s.alive().max_by_key(|&u| s.units[u].info.num_spikes).map(|u| s.units[u].info.primary_channel);
+                    self.channel =
+                        s.alive().max_by_key(|&u| s.units[u].info.num_spikes).map(|u| s.units[u].info.primary_channel);
                 }
             }
             self.focused.clear();
@@ -269,7 +296,8 @@ impl SortingWorkspace {
             });
             return;
         };
-        let work = cx.background_spawn(async move { crate::sorting::compare(&a, &b, crate::sorting::MATCH_TOLERANCE_MS) });
+        let work =
+            cx.background_spawn(async move { crate::sorting::compare(&a, &b, crate::sorting::MATCH_TOLERANCE_MS) });
         self._compare = Some(cx.spawn(async move |this, cx| {
             let m = work.await;
             let _ = this.update(cx, |w, cx| {
@@ -285,8 +313,12 @@ impl SortingWorkspace {
         let (muted, border) = (t.muted_foreground, t.border);
         let view = self.store.read(cx).active_view().cloned();
         let shown = view.as_ref().and_then(sorting_of);
-        let runs: Vec<PathBuf> = view.as_ref().map(runs_of).unwrap_or_default().into_iter().filter(|r| Some(r) != shown.as_ref()).collect();
-        let names: Vec<SharedString> = runs.iter().map(|p| SharedString::from(file_label(p).trim_end_matches(".sorting.zarr").to_string())).collect();
+        let runs: Vec<PathBuf> =
+            view.as_ref().map(runs_of).unwrap_or_default().into_iter().filter(|r| Some(r) != shown.as_ref()).collect();
+        let names: Vec<SharedString> = runs
+            .iter()
+            .map(|p| SharedString::from(file_label(p).trim_end_matches(".sorting.zarr").to_string()))
+            .collect();
         let current = self.compare_with.as_ref().and_then(|c| runs.iter().position(|r| r == c));
         let me = cx.entity().downgrade();
         let runs2 = runs.clone();
@@ -303,7 +335,12 @@ impl SortingWorkspace {
             let l = labels.iter().map(|(k, v)| format!("{v} {k}")).collect::<Vec<_>>().join(" · ");
             format!("{} · {} units · {} spikes · {l}", s.sorter, s.alive().count(), s.times.len())
         };
-        let rows = self.matches.as_ref().filter(|(a, b, _)| Some(a) == shown.as_ref() && Some(b) == self.compare_with.as_ref()).map(|(_, _, m)| m.clone()).unwrap_or_default();
+        let rows = self
+            .matches
+            .as_ref()
+            .filter(|(a, b, _)| Some(a) == shown.as_ref() && Some(b) == self.compare_with.as_ref())
+            .map(|(_, _, m)| m.clone())
+            .unwrap_or_default();
         let agreeing = rows.iter().filter(|r| r.2 >= 0.8).count();
         v_flex()
             .id("sorting-compare")
@@ -312,8 +349,17 @@ impl SortingWorkspace {
             .overflow_y_scroll()
             .p_3()
             .gap_3()
-            .child(h_flex().gap_2().child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Compare with")).child(pick))
-            .when(runs.is_empty(), |d| d.child(div().text_xs().text_color(muted).child("Run another sorter (or the same with other settings): every run of this view can be compared.")))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Compare with"))
+                    .child(pick),
+            )
+            .when(runs.is_empty(), |d| {
+                d.child(div().text_xs().text_color(muted).child(
+                    "Run another sorter (or the same with other settings): every run of this view can be compared.",
+                ))
+            })
             .child(div().text_xs().child(format!("Shown: {}", summary(sorting))))
             .children(other.as_ref().map(|o| div().text_xs().child(format!("Other: {}", summary(o)))))
             .when(!rows.is_empty(), |d| {
@@ -323,22 +369,25 @@ impl SortingWorkspace {
                     crate::sorting::MATCH_TOLERANCE_MS
                 )))
             })
-            .child(
-                v_flex().children(rows.iter().take(200).map(|&(u, v, sc)| {
-                    let other_id = other.as_ref().map_or_else(|| "?".to_string(), |o| o.units.get(v).map_or("?".into(), |x| x.info.unit_id.to_string()));
-                    h_flex()
-                        .h(px(22.))
-                        .gap_3()
-                        .border_b_1()
-                        .border_color(border)
-                        .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))
-                        .child(div().w(px(80.)).text_xs().child(format!("Unit {}", sorting.units[u].info.unit_id)))
-                        .child(div().w(px(80.)).text_xs().child(format!("↔ unit {other_id}")))
-                        .child(div().w(px(50.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{sc:.2}")))
-                        .child(div().h(px(4.)).w(px(120. * sc)).rounded_sm().bg(color(palette.unit(u))))
-                        .child(div().text_xs().text_color(muted).child(format!("{} spikes", sorting.units[u].info.num_spikes)))
-                })),
-            )
+            .child(v_flex().children(rows.iter().take(200).map(|&(u, v, sc)| {
+                let other_id = other.as_ref().map_or_else(
+                    || "?".to_string(),
+                    |o| o.units.get(v).map_or("?".into(), |x| x.info.unit_id.to_string()),
+                );
+                h_flex()
+                    .h(px(22.))
+                    .gap_3()
+                    .border_b_1()
+                    .border_color(border)
+                    .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))
+                    .child(div().w(px(80.)).text_xs().child(format!("Unit {}", sorting.units[u].info.unit_id)))
+                    .child(div().w(px(80.)).text_xs().child(format!("↔ unit {other_id}")))
+                    .child(div().w(px(50.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{sc:.2}")))
+                    .child(div().h(px(4.)).w(px(120. * sc)).rounded_sm().bg(color(palette.unit(u))))
+                    .child(
+                        div().text_xs().text_color(muted).child(format!("{} spikes", sorting.units[u].info.num_spikes)),
+                    )
+            })))
             .into_any_element()
     }
 
@@ -375,7 +424,12 @@ impl SortingWorkspace {
         };
         self.channel = Some(sorting.units[lead].info.primary_channel);
         self.compute(cx);
-        let map = self.store.read(cx).active_view().and_then(|v| v.recording.channels.clone()).filter(|c| sorting.channels == Some(c.len()));
+        let map = self
+            .store
+            .read(cx)
+            .active_view()
+            .and_then(|v| v.recording.channels.clone())
+            .filter(|c| sorting.channels == Some(c.len()));
         let mut channels: Vec<usize> = Vec::new();
         for &u in &self.focused {
             for &c in &sorting.units[u].extent.channels {
@@ -403,7 +457,8 @@ impl SortingWorkspace {
 
     /// The units of the channel, largest first.
     fn channel_units(sorting: &SortingData, channel: usize) -> Vec<usize> {
-        let mut units: Vec<usize> = sorting.alive().filter(|&u| sorting.units[u].info.primary_channel == channel).collect();
+        let mut units: Vec<usize> =
+            sorting.alive().filter(|&u| sorting.units[u].info.primary_channel == channel).collect();
         units.sort_by_key(|&u| std::cmp::Reverse(sorting.units[u].info.num_spikes));
         units
     }
@@ -418,13 +473,17 @@ impl SortingWorkspace {
         let s = self.store.read(cx);
         let Some((signal, _, _)) = view_signal(s) else { return };
         // A subset view sorted on its own output: the sorting's channel i is the view's i-th
-        let map = s.active_view().and_then(|v| v.recording.channels.clone()).filter(|c| sorting.channels == Some(c.len()));
+        let map =
+            s.active_view().and_then(|v| v.recording.channels.clone()).filter(|c| sorting.channels == Some(c.len()));
         let to_view = move |c: usize| map.as_ref().map_or(Some(c), |m| m.get(c).copied());
         let Some(view_channel) = to_view(channel) else { return };
         let mut units = Self::channel_units(&sorting, channel);
         units.truncate(MAX_CARDS);
         let palette = s.palette();
-        let lead_channels: Vec<usize> = units.first().map(|&u| sorting.units[u].extent.channels.iter().filter_map(|&c| to_view(c)).collect()).unwrap_or_else(|| vec![view_channel]);
+        let lead_channels: Vec<usize> = units
+            .first()
+            .map(|&u| sorting.units[u].extent.channels.iter().filter_map(|&c| to_view(c)).collect())
+            .unwrap_or_else(|| vec![view_channel]);
         let strip_units = units.clone();
         // Templates picked in the grid keep the strip on them
         if self.focused.is_empty() {
@@ -437,9 +496,20 @@ impl SortingWorkspace {
             let cards = units
                 .iter()
                 .filter_map(|&u| {
-                    let rows: Vec<&Vec<f32>> = snippets.rows.iter().filter(|(x, _, _)| *x == Some(u as u32)).map(|(_, _, r)| r).collect();
-                    let isi = compute_isi_histogram(&sorting.unit_times(u), sorting.sample_rate, ISI_MAX_MS, ISI_BIN_MS);
-                    let frame = plots::unit_card(&rows, &isi, (REFRACTORY_MS / ISI_BIN_MS) as f32, palette.unit(u), &palette, CARD_PX.0, CARD_PX.1, 1.5);
+                    let rows: Vec<&Vec<f32>> =
+                        snippets.rows.iter().filter(|(x, _, _)| *x == Some(u as u32)).map(|(_, _, r)| r).collect();
+                    let isi =
+                        compute_isi_histogram(&sorting.unit_times(u), sorting.sample_rate, ISI_MAX_MS, ISI_BIN_MS);
+                    let frame = plots::unit_card(
+                        &rows,
+                        &isi,
+                        (REFRACTORY_MS / ISI_BIN_MS) as f32,
+                        palette.unit(u),
+                        &palette,
+                        CARD_PX.0,
+                        CARD_PX.1,
+                        1.5,
+                    );
                     plots::to_image(frame).map(|i| (u, i))
                 })
                 .collect::<Vec<_>>();
@@ -465,7 +535,11 @@ impl SortingWorkspace {
         if text.is_empty() {
             return Ok(None);
         }
-        text.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).map(Some).ok_or_else(|| format!("{text:?} is not a number of seconds"))
+        text.parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(Some)
+            .ok_or_else(|| format!("{text:?} is not a number of seconds"))
     }
 
     /// The visible window becomes the part to sort.
@@ -508,7 +582,11 @@ impl SortingWorkspace {
         let probe = state(cx).map_or(0, |s| s.read(cx).probe);
         let part = match (start, duration) {
             (None, None) => "the whole recording".to_string(),
-            (s, d) => format!("{} s{}", s.unwrap_or(0.0), d.map(|d| format!(" + {d} s")).unwrap_or_else(|| " to the end".into())),
+            (s, d) => format!(
+                "{} s{}",
+                s.unwrap_or(0.0),
+                d.map(|d| format!(" + {d} s")).unwrap_or_else(|| " to the end".into())
+            ),
         };
         // The same sorter over the same part already: ask before running it again (the new run is
         // kept beside it, named with the time it starts)
@@ -521,7 +599,13 @@ impl SortingWorkspace {
             let mut earlier: Vec<PathBuf> = runs_of(&view).into_iter().filter(|r| sort::same_run(&base, r)).collect();
             #[cfg(not(target_family = "wasm"))]
             if let Some(dir) = base.parent().filter(|d| d.is_dir()) {
-                let on_disk: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| sort::same_run(&base, p) && !earlier.contains(p)).collect();
+                let on_disk: Vec<PathBuf> = std::fs::read_dir(dir)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| sort::same_run(&base, p) && !earlier.contains(p))
+                    .collect();
                 earlier.extend(on_disk);
             }
             if let Some(last) = earlier.into_iter().max_by_key(|p| sort::run_time(&base, p).is_some()) {
@@ -549,13 +633,23 @@ impl SortingWorkspace {
         // A recording on a server (dspk://): sorted there, the sorting fetched here
         if let Some((server, remote_path)) = remote::parse_uri(&view.recording.path) {
             if processed {
-                return status(self, format!("{} has processing ops: on a server, sort the recording itself (turn its ops off); processing there comes later", view.name), cx);
+                return status(
+                    self,
+                    format!(
+                        "{} has processing ops: on a server, sort the recording itself (turn its ops off); processing there comes later",
+                        view.name
+                    ),
+                    cx,
+                );
             }
             let Some(profile) = remote::profile_named(&server) else {
                 return status(self, format!("No server named {server:?} in Settings"), cx);
             };
             // Named after the part, as local runs are, so runs of different parts do not collide
-            let output = sort::stamped(&sort::run_path(std::path::Path::new(&remote_path), &sorter, start, duration), started).to_string_lossy().into_owned();
+            let output =
+                sort::stamped(&sort::run_path(std::path::Path::new(&remote_path), &sorter, start, duration), started)
+                    .to_string_lossy()
+                    .into_owned();
             let job = remote::wire::Configure {
                 sorter: sorter.clone(),
                 recording: remote_path,
@@ -569,30 +663,64 @@ impl SortingWorkspace {
             let results = self.store.read(cx).session.results_dir();
             let label = format!("{sorter} on {} ({part}) on {}", view.name, profile.name);
             let node = view.id.clone();
-            self.store.update(cx, |s, cx| s.start_job_on([node], label, move |send| remote::remote_sort(profile, job, results, move |m| send(m)), done, cx));
+            self.store.update(cx, |s, cx| {
+                s.start_job_on(
+                    [node],
+                    label,
+                    move |send| remote::remote_sort(profile, job, results, move |m| send(m)),
+                    done,
+                    cx,
+                )
+            });
             return;
         }
 
         let (recording, source) = if processed {
             let written = processed_path(&view.recording.path, &view.id);
             if !written.exists() {
-                return status(self, format!("Write the processed recording of {} first (Pipeline or Explore → Processing → Write): sorters read files", view.name), cx);
+                return status(
+                    self,
+                    format!(
+                        "Write the processed recording of {} first (Pipeline or Explore → Processing → Write): sorters read files",
+                        view.name
+                    ),
+                    cx,
+                );
             }
             (written, None)
         } else {
             (view.recording.path.clone(), view.recording.source.clone())
         };
         let output = sort::stamped(&sort::run_path(&recording, &sorter, start, duration), started);
-        let req = SortRequest { sorter: sorter.clone(), recording, source, probe: PROBES[probe].0.map(str::to_string), output, params, start_sec: start, duration_sec: duration };
+        let req = SortRequest {
+            sorter: sorter.clone(),
+            recording,
+            source,
+            probe: PROBES[probe].0.map(str::to_string),
+            output,
+            params,
+            start_sec: start,
+            duration_sec: duration,
+        };
         let node = view.id.clone();
-        self.store.update(cx, |s, cx| s.start_job_on([node], format!("{sorter} on {} ({part})", view.name), move |send| sort::sort(&req, move |m| send(m)), done, cx));
+        self.store.update(cx, |s, cx| {
+            s.start_job_on(
+                [node],
+                format!("{sorter} on {} ({part})", view.name),
+                move |send| sort::sort(&req, move |m| send(m)),
+                done,
+                cx,
+            )
+        });
     }
 
     /// Shows run `path` (links it to the view; Explore, Curation and this follow).
     fn show_run(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let Some(view) = self.store.read(cx).active_view().cloned() else { return };
         let data = plugin_data(&view, Some(&path), None);
-        let _ = self.store.update(cx, |s, cx| s.execute(SessionCommand::SetPluginData { view: view.id.clone(), plugin: ID.into(), data }, cx));
+        let _ = self.store.update(cx, |s, cx| {
+            s.execute(SessionCommand::SetPluginData { view: view.id.clone(), plugin: ID.into(), data }, cx)
+        });
     }
 
     // ------------------------------------------------------------------------
@@ -657,24 +785,36 @@ impl SortingWorkspace {
             }
         };
         let probe = state(cx).map_or(0, |s| s.read(cx).probe);
-        let probe_pick = MenuSelect::new("sorting-probe", PROBES.iter().map(|(_, n)| SharedString::from(*n)).collect(), Some(probe), move |i, _, cx| {
-            if let Some(st) = state(cx) {
-                st.update(cx, |s, cx| {
-                    s.probe = i;
-                    s.choices_changed(cx);
-                });
-            }
-        });
+        let probe_pick = MenuSelect::new(
+            "sorting-probe",
+            PROBES.iter().map(|(_, n)| SharedString::from(*n)).collect(),
+            Some(probe),
+            move |i, _, cx| {
+                if let Some(st) = state(cx) {
+                    st.update(cx, |s, cx| {
+                        s.probe = i;
+                        s.choices_changed(cx);
+                    });
+                }
+            },
+        );
         let part = Section::new("Part of the recording")
             .child(row("Start (s)", div().w_full().child(Input::new(&self.start).small())))
             .child(row("Duration (s)", div().w_full().child(Input::new(&self.duration).small())))
             .child({
                 let me = me.clone();
-                Button::new("sorting-visible-window").ghost().xsmall().label("Use the visible window").on_click(move |_, window, cx| {
-                    let _ = me.update(cx, |w, cx| w.use_visible_window(window, cx));
-                })
+                Button::new("sorting-visible-window").ghost().xsmall().label("Use the visible window").on_click(
+                    move |_, window, cx| {
+                        let _ = me.update(cx, |w, cx| w.use_visible_window(window, cx));
+                    },
+                )
             })
-            .child(div().text_xs().text_color(muted).child("Sort a minute first to try settings; an empty duration sorts to the end."))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Sort a minute first to try settings; an empty duration sorts to the end."),
+            )
             .child(row("Probe", probe_pick));
         // Each parameter: its name over a full-width input (its default as the placeholder), its
         // help under it; nothing wider than the panel
@@ -683,16 +823,25 @@ impl SortingWorkspace {
                 .gap_1()
                 .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).truncate().child(p.name.replace('_', " ")))
                 .child(div().w_full().child(Input::new(input).small()))
-                .when(!p.help.is_empty(), |d| d.child(div().text_xs().text_color(muted).line_clamp(3).child(p.help.clone())))
+                .when(!p.help.is_empty(), |d| {
+                    d.child(div().text_xs().text_color(muted).line_clamp(3).child(p.help.clone()))
+                })
         }));
         let run = match running {
             Some((label, fraction, line)) => v_flex()
                 .gap_1()
-                .child(div().text_xs().child(format!("{label}{}", fraction.map(|f| format!(" · {:.0} %", f * 100.0)).unwrap_or_default())))
+                .child(div().text_xs().child(format!(
+                    "{label}{}",
+                    fraction.map(|f| format!(" · {:.0} %", f * 100.0)).unwrap_or_default()
+                )))
                 .child(div().text_xs().text_color(muted).truncate().child(line))
                 .child({
                     let store = self.store.clone();
-                    Button::new("sorting-cancel").outline().small().label("Cancel").on_click(move |_, _, cx| store.update(cx, |s, cx| s.cancel_job(cx)))
+                    Button::new("sorting-cancel")
+                        .outline()
+                        .small()
+                        .label("Cancel")
+                        .on_click(move |_, _, cx| store.update(cx, |s, cx| s.cancel_job(cx)))
                 })
                 .into_any_element(),
             None => {
@@ -700,7 +849,10 @@ impl SortingWorkspace {
                 let me_ask = me.clone();
                 let ready = matches!(self.described, Some(Ok(_))) && self.store.read(cx).active_view().is_some();
                 // Why the last run did not start, or how the last job failed
-                let failed = self.run_error.clone().or_else(|| self.store.read(cx).last_failed.as_ref().map(|(label, e)| format!("{label}: {e}")));
+                let failed = self
+                    .run_error
+                    .clone()
+                    .or_else(|| self.store.read(cx).last_failed.as_ref().map(|(label, e)| format!("{label}: {e}")));
                 v_flex()
                     .gap_1()
                     .child(Button::new("sorting-run").primary().icon(Icon::new(IconName::Play)).label("Run").disabled(!ready).on_click(move |_, _, cx| {
@@ -757,8 +909,15 @@ impl SortingWorkspace {
             .overflow_y_scroll()
             .p_3()
             .gap_3()
-            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(format!("PARAMETERS · {n}")))
-            .child(div().text_xs().text_color(muted).child("Empty: the default (shown in grey). Typed values go to the sorter."))
+            .child(
+                div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(format!("PARAMETERS · {n}")),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Empty: the default (shown in grey). Typed values go to the sorter."),
+            )
             .child(params)
             .into_any_element();
         (left, right)
@@ -811,10 +970,14 @@ impl SortingWorkspace {
                             .label("Curate")
                             .tooltip("Judge and edit the shown run's units")
                             .disabled(linked.is_none())
-                            .on_click(move |_, _, cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Curation, cx))),
+                            .on_click(move |_, _, cx| {
+                                store.update(cx, |s, cx| s.set_workspace(Workspace::Curation, cx))
+                            }),
                     ),
             )
-            .when(rows.is_empty(), |d| d.child(div().px_1().text_xs().text_color(muted).child("None yet: Run above. Each run is kept here.")))
+            .when(rows.is_empty(), |d| {
+                d.child(div().px_1().text_xs().text_color(muted).child("None yet: Run above. Each run is kept here."))
+            })
             .children(rows)
     }
 
@@ -840,15 +1003,26 @@ impl SortingWorkspace {
                         .px_2()
                         .gap_1p5()
                         .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(*u))))
-                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("Unit {}", info.unit_id)))
+                        .child(
+                            div().text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("Unit {}", info.unit_id)),
+                        )
                         .child(div().flex_1())
                         .child(div().text_xs().text_color(muted).child(info.quality_label.clone())),
                 )
                 .child(img(image.clone()).w(px(CARD_W)).h(px(CARD_IMG_H)))
-                .child(h_flex().h(px(22.)).px_2().text_xs().text_color(muted).child(format!("spikes {} · {:.2} Hz · SNR {}", info.num_spikes, info.firing_rate_hz, if info.snr.is_finite() { format!("{:.1}", info.snr) } else { "—".into() })))
+                .child(h_flex().h(px(22.)).px_2().text_xs().text_color(muted).child(format!(
+                    "spikes {} · {:.2} Hz · SNR {}",
+                    info.num_spikes,
+                    info.firing_rate_hz,
+                    if info.snr.is_finite() { format!("{:.1}", info.snr) } else { "—".into() }
+                )))
         });
         let title = match channel {
-            Some(c) => format!("Channel {c} · {n_units} unit{}{}", if n_units == 1 { "" } else { "s" }, if n_units > MAX_CARDS { format!(" (largest {MAX_CARDS} shown)") } else { String::new() }),
+            Some(c) => format!(
+                "Channel {c} · {n_units} unit{}{}",
+                if n_units == 1 { "" } else { "s" },
+                if n_units > MAX_CARDS { format!(" (largest {MAX_CARDS} shown)") } else { String::new() }
+            ),
             None => "Pick a channel on the right".to_string(),
         };
         v_flex()
@@ -859,12 +1033,23 @@ impl SortingWorkspace {
             .overflow_y_scroll()
             .p_3()
             .gap_3()
-            .child(h_flex().gap_2().child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title)).when(self.computing, |d| d.child(div().text_xs().text_color(muted).child("Reading spikes…"))))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .when(self.computing, |d| d.child(div().text_xs().text_color(muted).child("Reading spikes…"))),
+            )
             .child(h_flex().flex_wrap().gap_2().children(cards))
             .child(
                 v_flex()
                     .gap_1()
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child("CLUSTERS · PC1 × PC2 of the channel's spikes (unsorted grey)"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(muted)
+                            .child("CLUSTERS · PC1 × PC2 of the channel's spikes (unsorted grey)"),
+                    )
                     .child(match &self.clusters {
                         Some(i) => img(i.clone()).w(px(480.)).h(px(360.)).rounded_md().into_any_element(),
                         None => div().h(px(120.)).text_xs().text_color(muted).child("—").into_any_element(),
@@ -896,7 +1081,9 @@ impl SortingWorkspace {
                 .rounded_sm()
                 .when(on, |d| d.bg(accent))
                 .child(div().w(px(40.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{c}")))
-                .child(h_flex().w(px(80.)).gap_0p5().children(units.iter().take(6).map(|&u| div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))))
+                .child(h_flex().w(px(80.)).gap_0p5().children(
+                    units.iter().take(6).map(|&u| div().size(px(8.)).rounded_full().bg(color(palette.unit(u)))),
+                ))
                 .child(div().w(px(24.)).text_xs().text_color(muted).child(units.len().to_string()))
                 .child(div().flex_1().text_xs().text_color(muted).text_right().child(spikes.to_string()))
                 .on_click(move |_, _, cx| {
@@ -932,7 +1119,12 @@ impl Render for SortingWorkspace {
         let (controls, parameters) = self.control_grid(window, cx);
         let (left_w, right_w, left_open, right_open) = {
             let s = self.store.read(cx);
-            (s.panel_width("sorting.left", LEFT_W), s.panel_width("sorting.right", RIGHT_W), s.panel_open("sorting.left"), s.panel_open("sorting.right"))
+            (
+                s.panel_width("sorting.left", LEFT_W),
+                s.panel_width("sorting.right", RIGHT_W),
+                s.panel_open("sorting.left"),
+                s.panel_open("sorting.right"),
+            )
         };
         let sorting = self.sorting(cx);
         let me = cx.entity().downgrade();
@@ -956,10 +1148,20 @@ impl Render for SortingWorkspace {
             (Some(s), CenterTab::Channel) => h_flex()
                 .flex_1()
                 .min_h_0()
-                .child(div().w(px(CHANNELS_W)).flex_none().h_full().border_r_1().border_color(border).child(self.channels(s, cx)))
+                .child(
+                    div()
+                        .w(px(CHANNELS_W))
+                        .flex_none()
+                        .h_full()
+                        .border_r_1()
+                        .border_color(border)
+                        .child(self.channels(s, cx)),
+                )
                 .child(self.units(s, cx))
                 .into_any_element(),
-            (Some(_), CenterTab::Templates) => div().flex_1().min_h_0().p_2().child(self.grid.clone()).into_any_element(),
+            (Some(_), CenterTab::Templates) => {
+                div().flex_1().min_h_0().p_2().child(self.grid.clone()).into_any_element()
+            }
             (Some(s), CenterTab::Compare) => self.compare_view(s, cx),
             (None, _) => div()
                 .flex_1()
@@ -971,8 +1173,20 @@ impl Render for SortingWorkspace {
                 .into_any_element(),
         };
         let _ = muted;
-        let left_rail = rail(vec![toggle_item(&self.store, "sorting.left", Icon::new(gpui_kit::assets::IconName::SlidersHorizontal), "Sorter, part of the recording, runs", cx)]);
-        let right_rail = rail(vec![toggle_item(&self.store, "sorting.right", Icon::new(gpui_kit::assets::IconName::Settings2), "The sorter's parameters", cx)]);
+        let left_rail = rail(vec![toggle_item(
+            &self.store,
+            "sorting.left",
+            Icon::new(gpui_kit::assets::IconName::SlidersHorizontal),
+            "Sorter, part of the recording, runs",
+            cx,
+        )]);
+        let right_rail = rail(vec![toggle_item(
+            &self.store,
+            "sorting.right",
+            Icon::new(gpui_kit::assets::IconName::Settings2),
+            "The sorter's parameters",
+            cx,
+        )]);
         // The rails, panels, the centre and the strip are cards on the chrome, PANE_GAP apart
         // (kitchen-ui); a side panel starts after the padding, its rail and a gap
         let side_offset = PANE_GAP + RAIL_W + PANE_GAP;
@@ -994,9 +1208,23 @@ impl Render for SortingWorkspace {
                     .min_h_0()
                     .gap(px(PANE_GAP))
                     .child(left_rail)
-                    .when(left_open, |d| d.child(card().relative().w(px(left_w)).flex_none().h_full().child(controls).child(panel_edge("sorting.left", Side::Left, side_offset))))
+                    .when(left_open, |d| {
+                        d.child(card().relative().w(px(left_w)).flex_none().h_full().child(controls).child(panel_edge(
+                            "sorting.left",
+                            Side::Left,
+                            side_offset,
+                        )))
+                    })
                     .child(card().flex().flex_col().flex_1().min_w_0().h_full().child(tabs).child(centre))
-                    .when(right_open, |d| d.child(card().relative().w(px(right_w)).flex_none().h_full().child(parameters).child(panel_edge("sorting.right", Side::Right, side_offset))))
+                    .when(right_open, |d| {
+                        d.child(
+                            card().relative().w(px(right_w)).flex_none().h_full().child(parameters).child(panel_edge(
+                                "sorting.right",
+                                Side::Right,
+                                side_offset,
+                            )),
+                        )
+                    })
                     .child(right_rail),
             )
             .child(self.strip.clone())

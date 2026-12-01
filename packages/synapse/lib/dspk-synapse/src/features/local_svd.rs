@@ -21,12 +21,12 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, symmetric_eigen, EigenOptions, MatrixView};
 use dspk_core::compute::LaunchGeometry;
+use dspk_ops::core::buffer;
+use dspk_ops::linalg::{EigenOptions, MatrixView, matmul, symmetric_eigen};
 
-use super::kernels::local_svd::{gather_fit_waveforms_kernel, project_local_kernel, NO_CHANNEL};
-use crate::sorting::{subsample_peaks, SubsampleOptions};
+use super::kernels::local_svd::{NO_CHANNEL, gather_fit_waveforms_kernel, project_local_kernel};
+use crate::sorting::{SubsampleOptions, subsample_peaks};
 
 /// Settings of [`LocalSvd`] (upstream's defaults).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,7 +89,10 @@ impl ChannelNeighbourhoods {
 
     /// Channels of `channel`'s neighbourhood.
     pub fn of(&self, channel: usize) -> impl Iterator<Item = usize> + '_ {
-        self.table[channel * self.max_neighbours..(channel + 1) * self.max_neighbours].iter().take_while(|&&c| c != NO_CHANNEL).map(|&c| c as usize)
+        self.table[channel * self.max_neighbours..(channel + 1) * self.max_neighbours]
+            .iter()
+            .take_while(|&&c| c != NO_CHANNEL)
+            .map(|&c| c as usize)
     }
 }
 
@@ -127,7 +130,11 @@ impl LocalSvd {
         let (n_before, width) = opts.window(sample_rate_hz);
         let s64: Vec<u64> = peak_samples.iter().map(|&s| s as u64).collect();
         let ch: Vec<usize> = peak_channels.iter().map(|&c| c as usize).collect();
-        let chosen = subsample_peaks(&s64, &ch, &SubsampleOptions { n_peaks: opts.n_peaks_fit, per_channel: false, seed: opts.seed });
+        let chosen = subsample_peaks(
+            &s64,
+            &ch,
+            &SubsampleOptions { n_peaks: opts.n_peaks_fit, per_channel: false, seed: opts.seed },
+        );
         let fit_samples: Vec<u32> = chosen.iter().map(|&i| peak_samples[i]).collect();
         let fit_channels: Vec<u32> = chosen.iter().map(|&i| peak_channels[i]).collect();
         let n = chosen.len();
@@ -159,7 +166,11 @@ impl LocalSvd {
         matmul::<f32>(client, &x.transposed(), &x, &gram, width * width);
         let eig = symmetric_eigen::<f32>(client, &gram, width, EigenOptions::default());
         let n_fit = buffer::download::<u32>(client, valid).iter().filter(|&&v| v == 1).count();
-        assert!(n_fit >= opts.n_components, "{n_fit} peaks pass the shape check, fewer than {} components", opts.n_components);
+        assert!(
+            n_fit >= opts.n_components,
+            "{n_fit} peaks pass the shape check, fewer than {} components",
+            opts.n_components
+        );
 
         // Columns of `vectors` are eigenvectors, largest eigenvalue first
         let mut components = vec![0.0f32; opts.n_components * width];
@@ -283,8 +294,18 @@ mod tests {
     /// Two waveform shapes (the trough at the peak, rebounds after): every spike is a mix, so the
     /// first two components span the data.
     fn shapes(width: usize, n_before: usize) -> [Vec<f32>; 2] {
-        let a = (0..width).map(|t| { let d = t as f32 - n_before as f32; -(-0.5 * (d / 2.0).powi(2)).exp() }).collect();
-        let b = (0..width).map(|t| { let d = t as f32 - n_before as f32 - 8.0; 0.3 * (-0.5 * (d / 4.0).powi(2)).exp() }).collect();
+        let a = (0..width)
+            .map(|t| {
+                let d = t as f32 - n_before as f32;
+                -(-0.5 * (d / 2.0).powi(2)).exp()
+            })
+            .collect();
+        let b = (0..width)
+            .map(|t| {
+                let d = t as f32 - n_before as f32 - 8.0;
+                0.3 * (-0.5 * (d / 4.0).powi(2)).exp()
+            })
+            .collect();
         [a, b]
     }
 
@@ -303,8 +324,11 @@ mod tests {
         let svd = LocalSvd::fit_rows(&rows, width, n_before, 2);
         assert_eq!(svd.n_fit, 100);
         for row in rows.chunks_exact(width).take(100) {
-            let proj: Vec<f32> = (0..2).map(|c| (0..width).map(|t| row[t] * svd.components[c * width + t]).sum()).collect();
-            let resid: f32 = (0..width).map(|t| (row[t] - proj[0] * svd.components[t] - proj[1] * svd.components[width + t]).powi(2)).sum();
+            let proj: Vec<f32> =
+                (0..2).map(|c| (0..width).map(|t| row[t] * svd.components[c * width + t]).sum()).collect();
+            let resid: f32 = (0..width)
+                .map(|t| (row[t] - proj[0] * svd.components[t] - proj[1] * svd.components[width + t]).powi(2))
+                .sum();
             assert!(resid < 1e-6, "{resid}");
         }
     }
@@ -349,8 +373,11 @@ mod tests {
         for k in [0usize, 37, 199] {
             let t0 = peak_samples[k] as usize - n_before;
             let w: Vec<f32> = (0..width).map(|t| data[samples + t0 + t]).collect();
-            let coef: Vec<f32> = (0..2).map(|c| (0..width).map(|t| w[t] * svd.components[c * width + t]).sum()).collect();
-            let err: f32 = (0..width).map(|t| (w[t] - coef[0] * svd.components[t] - coef[1] * svd.components[width + t]).powi(2)).sum();
+            let coef: Vec<f32> =
+                (0..2).map(|c| (0..width).map(|t| w[t] * svd.components[c * width + t]).sum()).collect();
+            let err: f32 = (0..width)
+                .map(|t| (w[t] - coef[0] * svd.components[t] - coef[1] * svd.components[width + t]).powi(2))
+                .sum();
             let energy: f32 = w.iter().map(|v| v * v).sum();
             assert!(err / energy < 1e-4, "spike {k}: residual {:.2e}", err / energy);
         }
@@ -358,16 +385,23 @@ mod tests {
         // Transform: device features equal the host dot products on each neighbourhood
         let pos: Vec<[f32; 2]> = (0..channels).map(|i| [0.0, 25.0 * i as f32]).collect();
         let nb = ChannelNeighbourhoods::within_radius(&pos, 30.0);
-        let feats = buffer::download::<f32>(&client, svd.transform(&client, &handle, channels, samples, &peak_samples, &peak_channels, &nb));
+        let feats = buffer::download::<f32>(
+            &client,
+            svd.transform(&client, &handle, channels, samples, &peak_samples, &peak_channels, &nb),
+        );
         let m = nb.max_neighbours;
         assert_eq!(feats.len(), peak_samples.len() * 2 * m);
         for p in [0usize, 100] {
             let t0 = peak_samples[p] as usize - n_before;
             for (w, ch) in nb.of(1).enumerate() {
                 for c in 0..2 {
-                    let host: f32 = (0..width).map(|t| data[ch * samples + t0 + t] * svd.components[c * width + t]).sum();
+                    let host: f32 =
+                        (0..width).map(|t| data[ch * samples + t0 + t] * svd.components[c * width + t]).sum();
                     let dev = feats[(p * 2 + c) * m + w];
-                    assert!((host - dev).abs() <= 1e-3 * host.abs().max(1.0), "peak {p} ch {ch} c {c}: {host} vs {dev}");
+                    assert!(
+                        (host - dev).abs() <= 1e-3 * host.abs().max(1.0),
+                        "peak {p} ch {ch} c {c}: {host} vs {dev}"
+                    );
                 }
             }
         }

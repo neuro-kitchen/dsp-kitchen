@@ -6,10 +6,11 @@
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_core::compute::{
-    apply_pointwise, element_position, LaunchGeometry, POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT, POINTWISE_SQUARE,
+    LaunchGeometry, POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT,
+    POINTWISE_SQUARE, apply_pointwise, element_position,
 };
 
-use crate::core::{buffer, cast, DspFloat};
+use crate::core::{DspFloat, buffer, cast};
 use crate::math::{Elementwise, LOG10_FLOOR};
 use crate::pipeline::PipelineStage;
 
@@ -47,7 +48,11 @@ impl PointwiseRun {
             codes.push(POINTWISE_AFFINE);
             params.extend([cast::<F>(1.0), cast::<F>(0.0)]);
         }
-        Self { codes: client.create_from_slice(u32::as_bytes(&codes)), params: buffer::upload(client, &params), count: ops.len() }
+        Self {
+            codes: client.create_from_slice(u32::as_bytes(&codes)),
+            params: buffer::upload(client, &params),
+            count: ops.len(),
+        }
     }
 
     /// Ops in the run.
@@ -89,7 +94,13 @@ impl PointwiseRun {
 }
 
 #[cube(launch)]
-fn pointwise_run_kernel<F: Float + CubeElement + LaunchArg>(input: &[F], output: &mut [F], codes: &[u32], params: &[F], count: u32) {
+fn pointwise_run_kernel<F: Float + CubeElement + LaunchArg>(
+    input: &[F],
+    output: &mut [F],
+    codes: &[u32],
+    params: &[F],
+    count: u32,
+) {
     let i = element_position();
     if i < input.len() {
         output[i] = apply_pointwise::<F>(input[i], codes, params, count);
@@ -124,7 +135,9 @@ mod tests {
                 let out = buffer::empty::<f32>(&client, n);
                 match stage {
                     PipelineStage::Scale { alpha, beta } => execute_scaling::<f32>(&client, &a, &out, n, *alpha, *beta),
-                    PipelineStage::SubtractBaseline { baseline } => execute_scaling::<f32>(&client, &a, &out, n, 1.0, -*baseline),
+                    PipelineStage::SubtractBaseline { baseline } => {
+                        execute_scaling::<f32>(&client, &a, &out, n, 1.0, -*baseline)
+                    }
                     PipelineStage::Clamp { min, max } => execute_clamp::<f32>(&client, &a, &out, n, *min, *max),
                     PipelineStage::Elementwise(f) => execute_elementwise::<f32>(&client, &a, &out, n, *f),
                     _ => unreachable!(),

@@ -1,3 +1,3 @@
 pub mod detect;
 
-pub use detect::{locally_exclusive_kernel, NO_CHANNEL};
+pub use detect::{NO_CHANNEL, locally_exclusive_kernel};

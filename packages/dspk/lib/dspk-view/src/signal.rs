@@ -10,8 +10,10 @@ use std::sync::{Arc, Mutex};
 
 use dspk_core::{DspResult, RecordingInfo, RecordingSource};
 
-use crate::pyramid::{pyramid_path, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity, FILE_BASE, MEMORY_BASE};
-use crate::view::{Envelope, View, RAW_BLOCK_VALUES};
+use crate::pyramid::{
+    FILE_BASE, MEMORY_BASE, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity, pyramid_path,
+};
+use crate::view::{Envelope, RAW_BLOCK_VALUES, View};
 
 /// Recordings with at least this many stored bytes keep their pyramid in a file next to them
 /// (built once, nearest the view first, resumable across restarts); smaller ones keep it in

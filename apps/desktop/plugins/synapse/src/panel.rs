@@ -6,17 +6,20 @@ use std::path::PathBuf;
 
 use dspk_app_core::data::jobs::processed_path;
 use dspk_app_core::data::store::Store;
-use dspk_session::command::SessionCommand;
-use dspk_session::session::ViewDoc;
 use dspk_app_core::screens::explore::trace::trace_panel::color;
 use dspk_app_core::ui::widgets::{MenuSelect, Section};
+use dspk_session::command::SessionCommand;
+use dspk_session::session::ViewDoc;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, IconName, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{div, px, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString, StatefulInteractiveElement as _, Styled as _, Window};
+use gpui_kit::{
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
 
-use crate::sort::{self, SortRequest, PROBES, SORTERS};
-use crate::{sorting_of, state, ID};
+use crate::sort::{self, PROBES, SORTERS, SortRequest};
+use crate::{ID, sorting_of, state};
 
 /// The section for `view`.
 pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: &mut App) -> AnyElement {
@@ -44,21 +47,57 @@ pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: 
                     .gap_2()
                     .cursor_pointer()
                     .rounded_sm()
-                    .child(div().size(px(9.)).rounded_full().bg(if hidden { color(palette.unit(u)).opacity(0.25) } else { color(palette.unit(u)) }))
-                    .child(div().w(px(40.)).text_xs().when(hidden, |d| d.text_color(muted)).child(unit.info.unit_id.to_string()))
-                    .child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).child(unit.info.quality_label.clone()))
+                    .child(div().size(px(9.)).rounded_full().bg(if hidden {
+                        color(palette.unit(u)).opacity(0.25)
+                    } else {
+                        color(palette.unit(u))
+                    }))
+                    .child(
+                        div()
+                            .w(px(40.))
+                            .text_xs()
+                            .when(hidden, |d| d.text_color(muted))
+                            .child(unit.info.unit_id.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(unit.info.quality_label.clone()),
+                    )
                     .child(div().text_xs().text_color(muted).child(unit.info.num_spikes.to_string()))
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.toggle_unit(&path, u, cx)))
             });
             let (s1, s2, p1, p2) = (state.clone(), state.clone(), path.clone(), path.clone());
             section = section
                 .child(div().text_xs().child(sorting.summary()))
-                .child(div().text_xs().text_color(muted).truncate().child(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .truncate()
+                        .child(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())),
+                )
                 .child(
                     h_flex()
                         .gap_1()
-                        .child(Button::new("units-all").ghost().xsmall().label("Show all").on_click(move |_, _, cx| s1.update(cx, |s, cx| s.show_all(&p1, true, cx))))
-                        .child(Button::new("units-none").ghost().xsmall().label("Hide all").on_click(move |_, _, cx| s2.update(cx, |s, cx| s.show_all(&p2, false, cx))))
+                        .child(
+                            Button::new("units-all")
+                                .ghost()
+                                .xsmall()
+                                .label("Show all")
+                                .on_click(move |_, _, cx| s1.update(cx, |s, cx| s.show_all(&p1, true, cx))),
+                        )
+                        .child(
+                            Button::new("units-none")
+                                .ghost()
+                                .xsmall()
+                                .label("Hide all")
+                                .on_click(move |_, _, cx| s2.update(cx, |s, cx| s.show_all(&p2, false, cx))),
+                        )
                         .child(div().flex_1())
                         .child(detach(store, view)),
                 )
@@ -66,30 +105,48 @@ pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: 
                 .child(div().text_xs().text_color(muted).child("Click a unit to show or hide it (windows ≤ 30 s)."));
         }
         (Some(path), None) => {
-            section = section.child(div().text_xs().text_color(muted).child(format!("Loading {}…", dspk_session::paths::short_path(&path)))).child(detach(store, view));
+            section = section
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(format!("Loading {}…", dspk_session::paths::short_path(&path))),
+                )
+                .child(detach(store, view));
         }
         (None, _) => {
             section = section.child(div().text_xs().text_color(muted).child("No sorting linked to this view."));
         }
     }
-    section = section.child(div().text_xs().text_color(muted).child("Add or change it in the Timeline panel: + → Sorting…"));
+    section =
+        section.child(div().text_xs().text_color(muted).child("Add or change it in the Timeline panel: + → Sorting…"));
 
     // Sort
     let (sorter, probe) = (state.read(cx).sorter, state.read(cx).probe);
     let s1 = state.clone();
-    let sorter_pick = MenuSelect::new("sorter", SORTERS.iter().map(|(_, n)| SharedString::from(*n)).collect(), Some(sorter), move |i, _, cx| {
-        s1.update(cx, |s, cx| {
-            s.sorter = i;
-            s.choices_changed(cx);
-        })
-    });
+    let sorter_pick = MenuSelect::new(
+        "sorter",
+        SORTERS.iter().map(|(_, n)| SharedString::from(*n)).collect(),
+        Some(sorter),
+        move |i, _, cx| {
+            s1.update(cx, |s, cx| {
+                s.sorter = i;
+                s.choices_changed(cx);
+            })
+        },
+    );
     let s2 = state.clone();
-    let probe_pick = MenuSelect::new("probe", PROBES.iter().map(|(_, n)| SharedString::from(*n)).collect(), Some(probe), move |i, _, cx| {
-        s2.update(cx, |s, cx| {
-            s.probe = i;
-            s.choices_changed(cx);
-        })
-    });
+    let probe_pick = MenuSelect::new(
+        "probe",
+        PROBES.iter().map(|(_, n)| SharedString::from(*n)).collect(),
+        Some(probe),
+        move |i, _, cx| {
+            s2.update(cx, |s, cx| {
+                s.probe = i;
+                s.choices_changed(cx);
+            })
+        },
+    );
     let processed = view.ops.iter().any(|o| o.enabled);
     let input_note = if processed {
         "Sorts the written processed recording (Write it first)."
@@ -97,7 +154,13 @@ pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: 
         "Sorts the recording as stored."
     };
     let (store_c, view_c) = (store.clone(), view.clone());
-    let run = Button::new("sort-view").small().primary().icon(IconName::Play).label("Sort").disabled(running).on_click(move |_, _, cx| start_sort(&store_c, &view_c, sorter, probe, cx));
+    let run = Button::new("sort-view")
+        .small()
+        .primary()
+        .icon(IconName::Play)
+        .label("Sort")
+        .disabled(running)
+        .on_click(move |_, _, cx| start_sort(&store_c, &view_c, sorter, probe, cx));
     v_flex()
         .gap_6()
         .child(section)
@@ -115,7 +178,9 @@ fn detach(store: &Entity<Store>, view: &ViewDoc) -> impl IntoElement {
     let (store, view) = (store.clone(), view.clone());
     Button::new("detach-sorting").ghost().xsmall().label("Detach").on_click(move |_, _, cx| {
         let data = crate::plugin_data(&view, None, None);
-        let _ = store.update(cx, |s, cx| s.execute(SessionCommand::SetPluginData { view: view.id.clone(), plugin: ID.into(), data }, cx));
+        let _ = store.update(cx, |s, cx| {
+            s.execute(SessionCommand::SetPluginData { view: view.id.clone(), plugin: ID.into(), data }, cx)
+        });
     })
 }
 
@@ -131,14 +196,20 @@ pub fn pick_and_attach(store: &Entity<Store>, view: String, cx: &mut App) {
         store.update(cx, |s, cx| s.set_status("Sortings open in the desktop app for now", cx));
         return;
     }
-    let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Open a sorting (.sorting.zarr or Phy folder)".into()) });
+    let rx = cx.prompt_for_paths(PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: Some("Open a sorting (.sorting.zarr or Phy folder)".into()),
+    });
     let store = store.clone();
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(paths))) = rx.await else { return };
         let Some(path) = paths.into_iter().next() else { return };
         let path = if dspk_synapse::io::phy::PhyFolder::is_phy_folder(&path) {
             let folder = path.clone();
-            match cx.background_executor().spawn(async move { dspk_synapse::curation::phy::import_phy(&folder) }).await {
+            match cx.background_executor().spawn(async move { dspk_synapse::curation::phy::import_phy(&folder) }).await
+            {
                 Ok(imported) => {
                     let note = format!("Phy folder imported as {}", dspk_session::paths::short_path(&imported));
                     let _ = store.update(cx, |s, cx| s.set_status(note, cx));
@@ -230,7 +301,10 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
                 return;
             }
             let task_name = name.clone();
-            let loaded = cx.background_executor().spawn(async move { dspk_synapse::curation::sorting::SortingData::load_files(&task_name, files) }).await;
+            let loaded = cx
+                .background_executor()
+                .spawn(async move { dspk_synapse::curation::sorting::SortingData::load_files(&task_name, files) })
+                .await;
             let path = PathBuf::from(&name);
             match loaded {
                 Ok(data) => {
@@ -238,7 +312,8 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
                         st.standalone_sorting = Some(path.clone());
                         st.loaded(path, data, Ok(Default::default()), cx);
                     });
-                    let _ = store.update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
+                    let _ = store
+                        .update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
                 }
                 Err(e) => {
                     let _ = store.update(cx, |s, cx| s.set_status(format!("{name}: {e:#}"), cx));
@@ -252,14 +327,20 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
         store.update(cx, |s, cx| s.set_status("Sortings open in the desktop app for now", cx));
         return;
     }
-    let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Open a sorting (.sorting.zarr or Phy folder)".into()) });
+    let rx = cx.prompt_for_paths(PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: Some("Open a sorting (.sorting.zarr or Phy folder)".into()),
+    });
     let store = store.clone();
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(paths))) = rx.await else { return };
         let Some(path) = paths.into_iter().next() else { return };
         let path = if dspk_synapse::io::phy::PhyFolder::is_phy_folder(&path) {
             let folder = path.clone();
-            match cx.background_executor().spawn(async move { dspk_synapse::curation::phy::import_phy(&folder) }).await {
+            match cx.background_executor().spawn(async move { dspk_synapse::curation::phy::import_phy(&folder) }).await
+            {
                 Ok(imported) => imported,
                 Err(e) => {
                     let _ = store.update(cx, |s, cx| s.set_status(format!("Phy folder not imported: {e:#}"), cx));
@@ -319,9 +400,11 @@ pub fn timeline_section(store: &Entity<Store>, cx: &mut App) -> AnyElement {
         .items_center()
         .child(gpui_kit::component::Icon::new(gpui_kit::assets::IconName::Microscope).xsmall().text_color(muted))
         .child(div().flex_1().min_w_0().truncate().text_sm().child(name))
-        .child(Button::new("timeline-curate").ghost().xsmall().label("Curate").tooltip("Open it in Curation").on_click(move |_, _, cx| {
-            store2.update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
-        }))
+        .child(Button::new("timeline-curate").ghost().xsmall().label("Curate").tooltip("Open it in Curation").on_click(
+            move |_, _, cx| {
+                store2.update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
+            },
+        ))
         .child(detach(store, &view))
         .into_any_element()
 }
@@ -340,7 +423,15 @@ fn start_sort(store: &Entity<Store>, view: &ViewDoc, sorter: usize, probe: usize
     let (recording, source) = if processed {
         let written = processed_path(&view.recording.path, &view.id);
         if !written.exists() {
-            store.update(cx, |s, cx| s.set_status(format!("Write the processed recording of {} first (Output → Write): sorters read files", view.name), cx));
+            store.update(cx, |s, cx| {
+                s.set_status(
+                    format!(
+                        "Write the processed recording of {} first (Output → Write): sorters read files",
+                        view.name
+                    ),
+                    cx,
+                )
+            });
             return;
         }
         (written, None)
@@ -348,9 +439,23 @@ fn start_sort(store: &Entity<Store>, view: &ViewDoc, sorter: usize, probe: usize
         (view.recording.path.clone(), view.recording.source.clone())
     };
     let output = sort::sorting_path(&recording, key);
-    let req = SortRequest { sorter: key.to_string(), recording, source, probe: PROBES[probe].0.map(str::to_string), output, params: Vec::new(), start_sec: None, duration_sec: None };
+    let req = SortRequest {
+        sorter: key.to_string(),
+        recording,
+        source,
+        probe: PROBES[probe].0.map(str::to_string),
+        output,
+        params: Vec::new(),
+        start_sec: None,
+        duration_sec: None,
+    };
     let id = view.id.clone();
     store.update(cx, |s, cx| {
-        s.start_job(format!("{name} on {}", view.name), move |send| sort::sort(&req, move |m| send(m)), move |s, path, cx| link(s, &id, path, cx), cx);
+        s.start_job(
+            format!("{name} on {}", view.name),
+            move |send| sort::sort(&req, move |m| send(m)),
+            move |s, path, cx| link(s, &id, path, cx),
+            cx,
+        );
     });
 }

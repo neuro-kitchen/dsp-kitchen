@@ -127,7 +127,10 @@ mod tests {
         let plain = MemoryRecording::new("m", data.clone(), 3, 1000.0).unwrap();
         let reads = Arc::new(AtomicUsize::new(0));
         // Room for 4 chunks of 3 channels
-        let cached = CachedRecording::wrap(Box::new(Chunked(MemoryRecording::new("m", data, 3, 1000.0).unwrap(), reads.clone())), 4 * 100 * 3 * 4);
+        let cached = CachedRecording::wrap(
+            Box::new(Chunked(MemoryRecording::new("m", data, 3, 1000.0).unwrap(), reads.clone())),
+            4 * 100 * 3 * 4,
+        );
 
         for (channels, range) in [(vec![2, 0], 50u64..330), (vec![1], 1000..1050), (vec![0, 1, 2], 120..180)] {
             let (mut a, mut b) = (vec![0.0; channels.len() * (range.end - range.start) as usize], vec![]);

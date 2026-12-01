@@ -14,4 +14,4 @@ pub mod result;
 pub mod windows;
 
 pub use result::{AmplitudeScale, SorterResult};
-pub use windows::{snippet_fits, spread_windows, DeviceWindows, WindowAligner};
+pub use windows::{DeviceWindows, WindowAligner, snippet_fits, spread_windows};

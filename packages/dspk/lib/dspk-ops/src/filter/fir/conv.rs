@@ -14,10 +14,11 @@ use dspk_core::compute::LaunchGeometry;
 use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::{
-    fir_centered_filter_kernel, fir_centered_tiled_kernel, fir_centered_vector_kernel, fir_centered_vector_unaligned_kernel, fir_filter_kernel,
-    fir_tiled_kernel, fir_vector_kernel, fir_vector_table_kernel, fir_vector_unaligned_kernel,
+    fir_centered_filter_kernel, fir_centered_tiled_kernel, fir_centered_vector_kernel,
+    fir_centered_vector_unaligned_kernel, fir_filter_kernel, fir_tiled_kernel, fir_vector_kernel,
+    fir_vector_table_kernel, fir_vector_unaligned_kernel,
 };
-use crate::core::{buffer, DspFloat, EdgeMode};
+use crate::core::{DspFloat, EdgeMode, buffer};
 
 /// Edge handling of [`execute_fir`] matching `scipy.signal.lfilter` (zero history).
 pub const FIR_DEFAULT_EDGE: EdgeMode = EdgeMode::Zeros;
@@ -77,31 +78,26 @@ impl PreparedFir {
     pub fn causal<F: DspFloat>(client: &Client, taps: Handle, num_taps: usize, edge: EdgeMode) -> Self {
         let num_taps = num_taps.max(1);
         let spectrum = super::overlap_save::prepare_spectrum::<F>(client, &taps, num_taps, false);
-        Self {
-            taps,
-            shape: Shape::Causal { num_taps },
-            edge,
-            spectrum,
-            tables: Arc::default(),
-        }
+        Self { taps, shape: Shape::Causal { num_taps }, edge, spectrum, tables: Arc::default() }
     }
 
     /// Precomputes cached FIR artifacts for a centered filter of `2 * radius + 1` taps.
     pub fn centered<F: DspFloat>(client: &Client, taps: Handle, radius: usize, edge: EdgeMode) -> Self {
         let num_taps = 2 * radius + 1;
         let spectrum = super::overlap_save::prepare_spectrum::<F>(client, &taps, num_taps, true);
-        Self {
-            taps,
-            shape: Shape::Centered { radius },
-            edge,
-            spectrum,
-            tables: Arc::default(),
-        }
+        Self { taps, shape: Shape::Centered { radius }, edge, spectrum, tables: Arc::default() }
     }
 
     /// Executes the prepared FIR filter over `[channels, samples]` without recomputing tap spectra or
     /// rebuilding previously seen vector tap tables.
-    pub fn execute<F: DspFloat>(&self, client: &Client, input: &Handle, output: &Handle, channels: usize, samples: usize) {
+    pub fn execute<F: DspFloat>(
+        &self,
+        client: &Client,
+        input: &Handle,
+        output: &Handle,
+        channels: usize,
+        samples: usize,
+    ) {
         let inputs = FirInputs {
             client: client.clone(),
             input: input.clone(),
@@ -136,7 +132,10 @@ struct FirInputs {
 impl FirInputs {
     fn run<F: DspFloat>(&self, kernel: FirKernel) {
         let num_taps = self.shape.num_taps();
-        if kernel == FirKernel::Fft && num_taps >= super::overlap_save::MIN_TAPS && super::overlap_save::supports::<F>(num_taps) {
+        if kernel == FirKernel::Fft
+            && num_taps >= super::overlap_save::MIN_TAPS
+            && super::overlap_save::supports::<F>(num_taps)
+        {
             let centered = matches!(self.shape, Shape::Centered { .. });
             return super::overlap_save::execute_with_spectrum::<F>(
                 &self.client,
@@ -172,23 +171,69 @@ impl FirInputs {
         let (channels, samples, edge) = (self.channels as u32, self.samples as u32, self.edge.id());
         match (self.shape, tiled) {
             (Shape::Causal { num_taps }, false) => fir_filter_kernel::launch::<F>(
-                client, geom.cube_count, geom.cube_dim, input, output, taps, channels, samples, num_taps as u32, edge,
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                input,
+                output,
+                taps,
+                channels,
+                samples,
+                num_taps as u32,
+                edge,
             ),
             (Shape::Causal { num_taps }, true) => fir_tiled_kernel::launch::<F>(
-                client, geom.cube_count, geom.cube_dim, input, output, taps, channels, samples, num_taps as u32, tile_x, tile_y, edge,
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                input,
+                output,
+                taps,
+                channels,
+                samples,
+                num_taps as u32,
+                tile_x,
+                tile_y,
+                edge,
             ),
             (Shape::Centered { radius }, false) => fir_centered_filter_kernel::launch::<F>(
-                client, geom.cube_count, geom.cube_dim, input, output, taps, channels, samples, radius as u32, edge,
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                input,
+                output,
+                taps,
+                channels,
+                samples,
+                radius as u32,
+                edge,
             ),
             (Shape::Centered { radius }, true) => fir_centered_tiled_kernel::launch::<F>(
-                client, geom.cube_count, geom.cube_dim, input, output, taps, channels, samples, radius as u32, tile_x, tile_y, edge,
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                input,
+                output,
+                taps,
+                channels,
+                samples,
+                radius as u32,
+                tile_x,
+                tile_y,
+                edge,
             ),
         }
     }
 }
 
 impl FirInputs {
-    fn build_vector_table<F: DspFloat>(client: &Client, taps: &Handle, num_taps: usize, width: usize, centered: bool) -> Handle {
+    fn build_vector_table<F: DspFloat>(
+        client: &Client,
+        taps: &Handle,
+        num_taps: usize,
+        width: usize,
+        centered: bool,
+    ) -> Handle {
         let table_len = (num_taps + width - 1) * width;
         let table = buffer::empty::<F>(client, table_len);
         let geom = LaunchGeometry::elementwise(client, table_len);
@@ -237,10 +282,28 @@ impl FirInputs {
             let geom = LaunchGeometry::elementwise(client, total / width);
             match self.shape {
                 Shape::Causal { num_taps } => fir_vector_kernel::launch::<F>(
-                    client, geom.cube_count, geom.cube_dim, width, input, output, table, samples, num_taps as u32, edge,
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    width,
+                    input,
+                    output,
+                    table,
+                    samples,
+                    num_taps as u32,
+                    edge,
                 ),
                 Shape::Centered { radius } => fir_centered_vector_kernel::launch::<F>(
-                    client, geom.cube_count, geom.cube_dim, width, input, output, table, samples, radius as u32, edge,
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    width,
+                    input,
+                    output,
+                    table,
+                    samples,
+                    radius as u32,
+                    edge,
                 ),
             }
             return;
@@ -251,10 +314,32 @@ impl FirInputs {
         let (per_row, units) = (per_row as u32, units as u32);
         match self.shape {
             Shape::Causal { num_taps } => fir_vector_unaligned_kernel::launch::<F>(
-                client, geom.cube_count, geom.cube_dim, width, input, output, table, samples, num_taps as u32, per_row, units, edge,
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                width,
+                input,
+                output,
+                table,
+                samples,
+                num_taps as u32,
+                per_row,
+                units,
+                edge,
             ),
             Shape::Centered { radius } => fir_centered_vector_unaligned_kernel::launch::<F>(
-                client, geom.cube_count, geom.cube_dim, width, input, output, table, samples, radius as u32, per_row, units, edge,
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                width,
+                input,
+                output,
+                table,
+                samples,
+                radius as u32,
+                per_row,
+                units,
+                edge,
             ),
         }
     }
@@ -277,12 +362,25 @@ fn tuned<F: DspFloat>(inputs: FirInputs) {
     let set = TUNER.init(&id, move || {
         let key = |p: &FirInputs| {
             // `a`: the power of two dividing the row (up to 16): which widths run aligned
-            format!("{}-{:?}-c{}-t{}-a{}", F::type_name(), p.shape, size_class(p.channels), size_class(p.samples), p.samples.trailing_zeros().min(4))
+            format!(
+                "{}-{:?}-c{}-t{}-a{}",
+                F::type_name(),
+                p.shape,
+                size_class(p.channels),
+                size_class(p.samples),
+                p.samples.trailing_zeros().min(4)
+            )
         };
-        let scratch = |_: &String, p: &FirInputs| FirInputs { output: buffer::empty::<F>(&p.client, p.channels * p.samples), ..p.clone() };
+        let scratch = |_: &String, p: &FirInputs| FirInputs {
+            output: buffer::empty::<F>(&p.client, p.channels * p.samples),
+            ..p.clone()
+        };
         let set: TunableSet<String, FirInputs, ()> = TunableSet::new(key, scratch);
         // The FFT path is timed too (it runs `Direct` where it does not apply: short filters)
-        let kernels = [FirKernel::Direct, FirKernel::Tiled, FirKernel::Fft].into_iter().filter(|&k| !(k == FirKernel::Tiled && cpu)).chain(widths.iter().map(|&width| FirKernel::Vectorized { width }));
+        let kernels = [FirKernel::Direct, FirKernel::Tiled, FirKernel::Fft]
+            .into_iter()
+            .filter(|&k| !(k == FirKernel::Tiled && cpu))
+            .chain(widths.iter().map(|&width| FirKernel::Vectorized { width }));
         kernels.fold(set, |set, kernel| {
             set.with(Tunable::new(&format!("{kernel:?}"), move |p: FirInputs| {
                 p.run::<F>(kernel);
@@ -302,7 +400,9 @@ fn dispatch<F: DspFloat>(inputs: FirInputs, kernel: Option<FirKernel>) {
         // Pinned (a preview, a reproducible run): a fixed rule, never a benchmark. The FFT path
         // rounds differently from the direct kernels, so it is part of the rule, not a tuner's
         // pick that could change from run to run
-        None if dspk_core::compute::tuned_choices_pinned() => inputs.run::<F>(pinned_kernel::<F>(inputs.shape.num_taps())),
+        None if dspk_core::compute::tuned_choices_pinned() => {
+            inputs.run::<F>(pinned_kernel::<F>(inputs.shape.num_taps()))
+        }
         None => tuned::<F>(inputs),
     }
 }
@@ -311,7 +411,11 @@ fn dispatch<F: DspFloat>(inputs: FirInputs, kernel: Option<FirKernel>) {
 /// where it applies, the direct kernel below (the tiled and vectorized kernels give the same values
 /// as the direct one; only their speed differs).
 fn pinned_kernel<F: DspFloat>(num_taps: usize) -> FirKernel {
-    if num_taps >= super::overlap_save::MIN_TAPS && super::overlap_save::supports::<F>(num_taps) { FirKernel::Fft } else { FirKernel::Direct }
+    if num_taps >= super::overlap_save::MIN_TAPS && super::overlap_save::supports::<F>(num_taps) {
+        FirKernel::Fft
+    } else {
+        FirKernel::Direct
+    }
 }
 
 /// Causal multi-channel FIR filtering of a `[channels, samples]` buffer with `num_taps` taps.
@@ -414,22 +518,50 @@ mod tests {
                 let taps_h = buffer::upload(client, &taps);
                 let run = |kernel| {
                     let out = buffer::empty::<f32>(client, x.len());
-                    execute_fir_with::<f32>(client, &input, &out, &taps_h, channels, samples, num_taps, edge, Some(kernel));
+                    execute_fir_with::<f32>(
+                        client,
+                        &input,
+                        &out,
+                        &taps_h,
+                        channels,
+                        samples,
+                        num_taps,
+                        edge,
+                        Some(kernel),
+                    );
                     buffer::download::<f32>(client, out)
                 };
                 let (direct, tiled) = (run(FirKernel::Direct), run(FirKernel::Tiled));
-                assert!(direct.iter().zip(&tiled).all(|(a, b)| (a - b).abs() < 1e-3), "{} causal {num_taps} taps {edge:?}", client.name());
+                assert!(
+                    direct.iter().zip(&tiled).all(|(a, b)| (a - b).abs() < 1e-3),
+                    "{} causal {num_taps} taps {edge:?}",
+                    client.name()
+                );
             }
             for radius in [0usize, 3, 20] {
                 let taps: Vec<f32> = (0..2 * radius + 1).map(|k| 1.0 / (k as f32 + 1.0)).collect();
                 let taps_h = buffer::upload(client, &taps);
                 let run = |kernel| {
                     let out = buffer::empty::<f32>(client, x.len());
-                    execute_fir_centered_with::<f32>(client, &input, &out, &taps_h, channels, samples, radius, edge, Some(kernel));
+                    execute_fir_centered_with::<f32>(
+                        client,
+                        &input,
+                        &out,
+                        &taps_h,
+                        channels,
+                        samples,
+                        radius,
+                        edge,
+                        Some(kernel),
+                    );
                     buffer::download::<f32>(client, out)
                 };
                 let (direct, tiled) = (run(FirKernel::Direct), run(FirKernel::Tiled));
-                assert!(direct.iter().zip(&tiled).all(|(a, b)| (a - b).abs() < 1e-3), "{} centered radius {radius} {edge:?}", client.name());
+                assert!(
+                    direct.iter().zip(&tiled).all(|(a, b)| (a - b).abs() < 1e-3),
+                    "{} centered radius {radius} {edge:?}",
+                    client.name()
+                );
             }
         }
     }
@@ -440,7 +572,9 @@ mod tests {
     fn vectorized_matches_direct_of<F: DspFloat + std::fmt::Debug>(client: &Client) {
         let channels = 3usize;
         for samples in [5usize, 64, 1_000, 1_003] {
-            let x: Vec<F> = (0..channels * samples).map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0)).collect();
+            let x: Vec<F> = (0..channels * samples)
+                .map(|i| crate::core::cast::<F>(((i * 7919) % 211) as f64 * 0.37 - 40.0))
+                .collect();
             let input = buffer::upload(client, &x);
             for edge in [EdgeMode::Zeros, EdgeMode::Odd, EdgeMode::Reflect, EdgeMode::Nearest] {
                 for (centered, n) in [(false, 1usize), (false, 4), (false, 33), (true, 0), (true, 3), (true, 20)] {
@@ -450,15 +584,41 @@ mod tests {
                     let run = |kernel| {
                         let out = buffer::empty::<F>(client, x.len());
                         if centered {
-                            execute_fir_centered_with::<F>(client, &input, &out, &taps_h, channels, samples, n, edge, Some(kernel));
+                            execute_fir_centered_with::<F>(
+                                client,
+                                &input,
+                                &out,
+                                &taps_h,
+                                channels,
+                                samples,
+                                n,
+                                edge,
+                                Some(kernel),
+                            );
                         } else {
-                            execute_fir_with::<F>(client, &input, &out, &taps_h, channels, samples, n, edge, Some(kernel));
+                            execute_fir_with::<F>(
+                                client,
+                                &input,
+                                &out,
+                                &taps_h,
+                                channels,
+                                samples,
+                                n,
+                                edge,
+                                Some(kernel),
+                            );
                         }
                         buffer::download::<F>(client, out)
                     };
                     let direct = run(FirKernel::Direct);
                     for width in [2usize, 4, 8, 16] {
-                        assert_eq!(run(FirKernel::Vectorized { width }), direct, "{} {} samples {samples} {edge:?} centered {centered} n {n} width {width}", client.name(), F::type_name());
+                        assert_eq!(
+                            run(FirKernel::Vectorized { width }),
+                            direct,
+                            "{} {} samples {samples} {edge:?} centered {centered} n {n} width {width}",
+                            client.name(),
+                            F::type_name()
+                        );
                     }
                 }
             }

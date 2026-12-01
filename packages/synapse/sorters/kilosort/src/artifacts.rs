@@ -11,9 +11,9 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::{element_position, LaunchGeometry};
 use dspk_core::HaloWindow;
-use dspk_ops::core::{buffer, DspFloat};
+use dspk_core::compute::{LaunchGeometry, element_position};
+use dspk_ops::core::{DspFloat, buffer};
 
 /// `flag[0] += 1` for every `|x[i]| ≥ threshold`. One unit per value.
 #[cube(launch)]
@@ -48,7 +48,13 @@ pub struct ArtifactBlanker {
 
 impl ArtifactBlanker {
     pub fn new(client: &Client, channels: usize, max_samples: usize, threshold: f32) -> Self {
-        Self { client: client.clone(), channels, threshold, output: buffer::empty::<f32>(client, channels * max_samples), max_samples }
+        Self {
+            client: client.clone(),
+            channels,
+            threshold,
+            output: buffer::empty::<f32>(client, channels * max_samples),
+            max_samples,
+        }
     }
 
     /// The window, or zeros if it holds an artifact (the blanker's buffer: valid until the next
@@ -102,11 +108,19 @@ mod tests {
         let (channels, samples) = (3usize, 50usize);
         let mut blanker = ArtifactBlanker::new(&client, channels, samples, 20.0);
         let quiet: Vec<f32> = (0..channels * samples).map(|i| ((i % 7) as f32 - 3.0) * 2.0).collect();
-        let out = buffer::download_prefix::<f32>(&client, blanker.blank(&buffer::upload(&client, &quiet), samples), channels * samples);
+        let out = buffer::download_prefix::<f32>(
+            &client,
+            blanker.blank(&buffer::upload(&client, &quiet), samples),
+            channels * samples,
+        );
         assert_eq!(out, quiet, "below the threshold: unchanged");
         let mut loud = quiet.clone();
         loud[77] = -25.0;
-        let out = buffer::download_prefix::<f32>(&client, blanker.blank(&buffer::upload(&client, &loud), samples), channels * samples);
+        let out = buffer::download_prefix::<f32>(
+            &client,
+            blanker.blank(&buffer::upload(&client, &loud), samples),
+            channels * samples,
+        );
         assert!(out.iter().all(|&v| v == 0.0), "an artifact: zeroed");
     }
 }

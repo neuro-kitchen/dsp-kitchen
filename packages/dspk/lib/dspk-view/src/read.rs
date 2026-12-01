@@ -33,7 +33,13 @@ pub(crate) fn read_channel_blocks(
     BLOCKS.with_borrow_mut(|[current, next]| {
         read(first, current)?;
         for (i, range) in ranges.iter().enumerate() {
-            let block = Block { data: current, order: MemoryOrder::ChannelMajor, channels: rows, samples: (range.end - range.start) as usize, first: range.start };
+            let block = Block {
+                data: current,
+                order: MemoryOrder::ChannelMajor,
+                channels: rows,
+                samples: (range.end - range.start) as usize,
+                first: range.start,
+            };
             match ranges.get(i + 1) {
                 Some(r) => {
                     let (read_next, ()) = join(|| read(r, next), || fold(&block));
@@ -70,7 +76,8 @@ pub(crate) fn read_pipelined(
     let mut current = read(first)?;
     loop {
         let (data, order, range) = &current;
-        let block = Block { data, order: *order, channels, samples: (range.end - range.start) as usize, first: range.start };
+        let block =
+            Block { data, order: *order, channels, samples: (range.end - range.start) as usize, first: range.start };
         let next = match ranges.next() {
             Some(r) if !stop() => {
                 let (next, ()) = join(|| read(r), || fold(&block));

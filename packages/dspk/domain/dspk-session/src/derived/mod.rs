@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use dspk_core::DspResult;
 use dspk_io::container::zarr::{open_rw_store, read_node_json, write_group};
-use serde_json::{json, Map};
+use serde_json::{Map, json};
 
 /// Format version of the store (`dspk_derived` attribute).
 pub const DERIVED_VERSION: u32 = 1;
@@ -35,7 +35,12 @@ pub fn derived_store(recording: &Path) -> PathBuf {
 /// The recording's file name without `.zarr`, `.nwb`, `.bin` or `.cbin` (and a trailing `/`).
 pub fn stem(recording: &Path) -> String {
     let name = recording.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    name.trim_end_matches('/').trim_end_matches(".zarr").trim_end_matches(".nwb").trim_end_matches(".bin").trim_end_matches(".cbin").to_string()
+    name.trim_end_matches('/')
+        .trim_end_matches(".zarr")
+        .trim_end_matches(".nwb")
+        .trim_end_matches(".bin")
+        .trim_end_matches(".cbin")
+        .to_string()
 }
 
 /// The folder of the recording's event sets (the store's `events` group).
@@ -45,7 +50,8 @@ pub fn events_dir(recording: &Path) -> PathBuf {
 
 /// Event set `name` of the recording (`name` made safe for a group name).
 pub fn events_group(recording: &Path, name: &str) -> PathBuf {
-    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
+    let safe: String =
+        name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
     events_dir(recording).join(if safe.is_empty() { "events".into() } else { safe })
 }
 

@@ -7,12 +7,12 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::isosplit6::{IsosplitOptions, isosplit6};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use rayon::prelude::*;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{DeviceRows, TopComponents, TopComponentsOptions};
-use crate::isosplit6::{isosplit6, IsosplitOptions};
+use rayon::prelude::*;
 
 /// Settings of [`isosplit6_subdivision`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,7 +26,12 @@ pub struct SubdivisionOptions {
 
 impl Default for SubdivisionOptions {
     fn default() -> Self {
-        Self { npca_per_subdivision: 10, isosplit: IsosplitOptions::default(), pca: TopComponentsOptions::default(), parallel: true }
+        Self {
+            npca_per_subdivision: 10,
+            isosplit: IsosplitOptions::default(),
+            pca: TopComponentsOptions::default(),
+            parallel: true,
+        }
     }
 }
 
@@ -88,7 +93,13 @@ struct Points<'a> {
     dim: usize,
 }
 
-fn subdivide(client: &Client, points: &Points<'_>, inds: &[usize], opts: &SubdivisionOptions, finished: &AtomicUsize) -> Vec<u32> {
+fn subdivide(
+    client: &Client,
+    points: &Points<'_>,
+    inds: &[usize],
+    opts: &SubdivisionOptions,
+    finished: &AtomicUsize,
+) -> Vec<u32> {
     let (x, d) = (points.host, points.dim);
     let l = inds.len();
     if l == 0 {
@@ -139,7 +150,10 @@ fn subdivide(client: &Client, points: &Points<'_>, inds: &[usize], opts: &Subdiv
     }
     // The halves are independent: their labels are combined in the same order either way
     let (labels1, labels2) = if opts.parallel {
-        rayon::join(|| subdivide(client, points, &i1, opts, finished), || subdivide(client, points, &i2, opts, finished))
+        rayon::join(
+            || subdivide(client, points, &i1, opts, finished),
+            || subdivide(client, points, &i2, opts, finished),
+        )
     } else {
         (subdivide(client, points, &i1, opts, finished), subdivide(client, points, &i2, opts, finished))
     };
@@ -171,7 +185,8 @@ fn median(v: &mut [f64]) -> f64 {
 /// numbers groups by first appearance).
 fn single_linkage_halves(points: &[Vec<f64>]) -> Vec<bool> {
     let k = points.len();
-    let dist = |a: usize, b: usize| points[a].iter().zip(&points[b]).map(|(u, v)| (u - v) * (u - v)).sum::<f64>().sqrt();
+    let dist =
+        |a: usize, b: usize| points[a].iter().zip(&points[b]).map(|(u, v)| (u - v) * (u - v)).sum::<f64>().sqrt();
     // Prim's tree: parent and edge length of every point but 0
     let mut in_tree = vec![false; k];
     let mut best = vec![f64::INFINITY; k];

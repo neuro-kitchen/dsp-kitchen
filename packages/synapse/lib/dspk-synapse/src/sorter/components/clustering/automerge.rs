@@ -80,7 +80,15 @@ pub struct AutoMerged {
 
 /// Units' spikes (`units[u]`: indices into `samples`, sorted by sample) with their templates, merged
 /// (module docs). `samples`: every spike's sample; `positions`: `(x, y)` µm per channel.
-pub fn auto_merge(samples: &[u64], units: Vec<Vec<usize>>, templates: Templates, positions: &[[f32; 2]], fs: f64, total: u64, opts: &AutoMergeOptions) -> AutoMerged {
+pub fn auto_merge(
+    samples: &[u64],
+    units: Vec<Vec<usize>>,
+    templates: Templates,
+    positions: &[[f32; 2]],
+    fs: f64,
+    total: u64,
+    opts: &AutoMergeOptions,
+) -> AutoMerged {
     let mut units = units;
     let mut t = templates;
     let mut sim = crate::sorter::components::templates::template_similarity(&t, opts.num_shifts).0;
@@ -117,7 +125,17 @@ pub fn auto_merge(samples: &[u64], units: Vec<Vec<usize>>, templates: Templates,
 
 /// One iteration's merge groups (unit indices; module docs, steps 1–5 and the graph).
 #[allow(clippy::too_many_arguments)]
-fn merge_groups(samples: &[u64], units: &[Vec<usize>], t: &Templates, sim: &[f64], loc: &[[f64; 2]], fs: f64, total: u64, thresh: f64, opts: &AutoMergeOptions) -> Vec<Vec<usize>> {
+fn merge_groups(
+    samples: &[u64],
+    units: &[Vec<usize>],
+    t: &Templates,
+    sim: &[f64],
+    loc: &[[f64; 2]],
+    fs: f64,
+    total: u64,
+    thresh: f64,
+    opts: &AutoMergeOptions,
+) -> Vec<Vec<usize>> {
     let k = t.len();
     let trains: Vec<Vec<i64>> = units.iter().map(|u| u.iter().map(|&i| samples[i] as i64).collect()).collect();
     let t_c = (opts.censored_period_ms * fs * 1e-3).round();
@@ -145,7 +163,8 @@ fn merge_groups(samples: &[u64], units: &[Vec<usize>], t: &Templates, sim: &[f64
             let delta = (opts.censored_period_ms / 1000.0 * fs) as i64;
             let merged = non_duplicated(&trains[i], &trains[j], delta);
             let c_new = rp_contamination(&merged, total as f64, t_c, t_r);
-            let (f1, f2, fnew) = (trains[i].len() as f64 / duration, trains[j].len() as f64 / duration, merged.len() as f64 / duration);
+            let (f1, f2, fnew) =
+                (trains[i].len() as f64 / duration, trains[j].len() as f64 / duration, merged.len() as f64 / duration);
             let kk = 1.0 + opts.firing_contamination_balance;
             let (s1, s2, snew) = (f1 * (1.0 - kk * cont[i]), f2 * (1.0 - kk * cont[j]), fnew * (1.0 - kk * c_new));
             if snew < s1 || snew < s2 {
@@ -179,7 +198,17 @@ fn merge_groups(samples: &[u64], units: &[Vec<usize>], t: &Templates, sim: &[f64
 
 /// Applies the merge groups (module docs).
 #[allow(clippy::too_many_arguments)]
-fn apply_merges(samples: &[u64], units: &mut Vec<Vec<usize>>, t: &mut Templates, sim: &mut Vec<f64>, loc: &mut Vec<[f64; 2]>, groups: &[Vec<usize>], positions: &[[f32; 2]], fs: f64, opts: &AutoMergeOptions) {
+fn apply_merges(
+    samples: &[u64],
+    units: &mut Vec<Vec<usize>>,
+    t: &mut Templates,
+    sim: &mut Vec<f64>,
+    loc: &mut Vec<[f64; 2]>,
+    groups: &[Vec<usize>],
+    positions: &[[f32; 2]],
+    fs: f64,
+    opts: &AutoMergeOptions,
+) {
     let (k, w, m) = (t.len(), t.width, t.channels);
     let rpv = (fs * opts.censor_ms / 1000.0) as u64;
     let next_id = t.unit_ids.iter().copied().max().unwrap_or(-1) + 1;
@@ -204,7 +233,11 @@ fn apply_merges(samples: &[u64], units: &mut Vec<Vec<usize>>, t: &mut Templates,
         let mask: Vec<bool> = (0..m).map(|c| g.iter().all(|&u| t.sparsity[u * m + c])).collect();
         for s in 0..w {
             for c in 0..m {
-                let v: f64 = if mask[c] { g.iter().zip(&counts).map(|(&u, n)| t.data[(u * w + s) * m + c] as f64 * n / total).sum() } else { 0.0 };
+                let v: f64 = if mask[c] {
+                    g.iter().zip(&counts).map(|(&u, n)| t.data[(u * w + s) * m + c] as f64 * n / total).sum()
+                } else {
+                    0.0
+                };
                 data.push(v as f32);
             }
         }
@@ -212,7 +245,8 @@ fn apply_merges(samples: &[u64], units: &mut Vec<Vec<usize>>, t: &mut Templates,
         ids.push(next_id + gi as i64);
         new_units.push(kept);
     }
-    let old_index: Vec<Option<usize>> = (0..keep.len()).map(|i| Some(keep[i])).chain(groups.iter().map(|_| None)).collect();
+    let old_index: Vec<Option<usize>> =
+        (0..keep.len()).map(|i| Some(keep[i])).chain(groups.iter().map(|_| None)).collect();
     let n = ids.len();
     let nt = Templates { unit_ids: ids, width: w, channels: m, data, sparsity };
     // Similarities: kept pairs from before, merged rows anew against all
@@ -381,7 +415,8 @@ fn cross_contamination_p(a: &[i64], b: &[i64], fs: f64, total: f64, opts: &AutoM
 /// Upstream `binom_sf`: `binom.sf(x, ·, p)` at the integers `⌊n − 2⌋ .. ⌈n + 3⌉` (non-negative),
 /// interpolated at `n` by SciPy's quadratic interpolating spline.
 pub fn binom_sf_interp(x: i64, n: f64, p: f64) -> f64 {
-    let xs: Vec<f64> = ((n - 2.0).floor() as i64..(n + 3.0).ceil() as i64).filter(|&v| v >= 0).map(|v| v as f64).collect();
+    let xs: Vec<f64> =
+        ((n - 2.0).floor() as i64..(n + 3.0).ceil() as i64).filter(|&v| v >= 0).map(|v| v as f64).collect();
     let ys: Vec<f64> = xs.iter().map(|&ni| binom_sf(x, ni, p)).collect();
     quadratic_spline(&xs, &ys, n)
 }
@@ -513,7 +548,8 @@ fn quadratic_spline(xs: &[f64], ys: &[f64], at: f64) -> f64 {
 /// Cox–de Boor basis `B_{j,k}(x)`; `last`: the right end belongs to the last interval.
 fn bspline_basis(t: &[f64], j: usize, k: usize, x: f64, last: bool) -> f64 {
     if k == 0 {
-        let inside = (t[j] <= x && x < t[j + 1]) || (last && x == t[j + 1] && t[j] < t[j + 1] && t[j + 1] == t[t.len() - 1]);
+        let inside =
+            (t[j] <= x && x < t[j + 1]) || (last && x == t[j + 1] && t[j] < t[j + 1] && t[j + 1] == t[t.len() - 1]);
         return if inside { 1.0 } else { 0.0 };
     }
     let mut v = 0.0;
@@ -572,7 +608,11 @@ mod tests {
         // A large n, small p: Poisson-like; sf(9; 1e6, 1e-5) ≈ P(Poisson(10) > 9) = 0.54207
         assert!((binom_sf(9, 1e6, 1e-5) - 0.542_070_911_061_030_4).abs() < 1e-9, "{}", binom_sf(9, 1e6, 1e-5));
         // Upstream's interpolated `binom_sf` at non-integer n (SciPy `interp1d(kind="quadratic")`)
-        for (x, n, p, want) in [(5, 1234.6, 0.004, 0.373_210_018_512_101_2), (40, 98765.3, 3e-4, 0.027_436_597_478_162_36), (0, 2.5, 0.3, 0.590_050_312_5)] {
+        for (x, n, p, want) in [
+            (5, 1234.6, 0.004, 0.373_210_018_512_101_2),
+            (40, 98765.3, 3e-4, 0.027_436_597_478_162_36),
+            (0, 2.5, 0.3, 0.590_050_312_5),
+        ] {
             let got = binom_sf_interp(x, n, p);
             assert!((got - want).abs() < 1e-9 * want.max(1e-3), "binom_sf({x}, {n}, {p}) = {got}, scipy {want}");
         }

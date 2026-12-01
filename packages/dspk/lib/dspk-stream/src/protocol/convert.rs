@@ -4,8 +4,8 @@
 use dspk_core::{ChannelInfo, MemoryOrder, RationalTime, RecordingInfo, SampleFormat, SampleRate, SignalUnit};
 use dspk_view::{Envelope, View};
 
-use super::wire;
 use super::PROTOCOL_VERSION;
+use super::wire;
 use crate::error::{StreamError, StreamResult};
 
 /// Values per column in `Columns.min_max`.
@@ -102,7 +102,10 @@ pub fn header_from_info(info: &RecordingInfo) -> wire::Header {
 /// The recording a `Header` describes, as received: samples arrive channel-major.
 pub fn info_from_header(header: &wire::Header) -> StreamResult<RecordingInfo> {
     if header.protocol_version != PROTOCOL_VERSION {
-        return Err(StreamError::protocol(format!("server speaks protocol {}, this client {PROTOCOL_VERSION}", header.protocol_version)));
+        return Err(StreamError::protocol(format!(
+            "server speaks protocol {}, this client {PROTOCOL_VERSION}",
+            header.protocol_version
+        )));
     }
     let rate = header.sample_rate_hz.as_ref().ok_or_else(|| StreamError::protocol("header without a sample rate"))?;
     let start_time = match header.start_time_s {
@@ -112,7 +115,14 @@ pub fn info_from_header(header: &wire::Header) -> StreamResult<RecordingInfo> {
     let channels = header
         .channels
         .iter()
-        .map(|c| Ok(ChannelInfo { name: c.name.clone(), gain: c.gain, offset: c.offset, unit: unit_from_wire(c.unit, &c.unit_symbol)? }))
+        .map(|c| {
+            Ok(ChannelInfo {
+                name: c.name.clone(),
+                gain: c.gain,
+                offset: c.offset,
+                unit: unit_from_wire(c.unit, &c.unit_symbol)?,
+            })
+        })
         .collect::<StreamResult<Vec<_>>>()?;
     Ok(RecordingInfo {
         name: header.name.clone(),
@@ -136,27 +146,49 @@ pub fn decode_signal(frame: &wire::SignalFrame, info: &RecordingInfo) -> StreamR
         return Err(StreamError::protocol(format!("signal frame of {} bytes, expected {expected}", frame.data.len())));
     }
     let mut out = vec![0.0f32; info.channel_count() * n];
-    for ((row, bytes), c) in out.chunks_exact_mut(n.max(1)).zip(frame.data.chunks_exact(row_bytes.max(1))).zip(&info.channels) {
+    for ((row, bytes), c) in
+        out.chunks_exact_mut(n.max(1)).zip(frame.data.chunks_exact(row_bytes.max(1))).zip(&info.channels)
+    {
         info.format.decode(bytes, row, c.gain, c.offset);
     }
     Ok(out)
 }
 
 pub fn request_from_view(view: &View) -> StreamResult<wire::ViewRequest> {
-    let channels = view.channels.iter().map(|&c| u32::try_from(c)).collect::<Result<_, _>>().map_err(|_| StreamError::protocol("channel index beyond 32 bits"))?;
+    let channels = view
+        .channels
+        .iter()
+        .map(|&c| u32::try_from(c))
+        .collect::<Result<_, _>>()
+        .map_err(|_| StreamError::protocol("channel index beyond 32 bits"))?;
     let width = u32::try_from(view.width).map_err(|_| StreamError::protocol("view width beyond 32 bits"))?;
-    Ok(wire::ViewRequest { channels, start: view.start, end: view.end, width, processing: None, path: String::new(), source: String::new() })
+    Ok(wire::ViewRequest {
+        channels,
+        start: view.start,
+        end: view.end,
+        width,
+        processing: None,
+        path: String::new(),
+        source: String::new(),
+    })
 }
 
 pub fn view_from_request(request: &wire::ViewRequest) -> View {
-    View { channels: request.channels.iter().map(|&c| c as usize).collect(), start: request.start, end: request.end, width: request.width as usize }
+    View {
+        channels: request.channels.iter().map(|&c| c as usize).collect(),
+        start: request.start,
+        end: request.end,
+        width: request.width as usize,
+    }
 }
 
 pub fn frame_from_envelope(envelope: StreamResult<Envelope>) -> wire::EnvelopeFrame {
     use wire::envelope_frame::Content;
     let content = match envelope {
         Ok(Envelope::Samples(values)) => Content::Samples(wire::Samples { values }),
-        Ok(Envelope::Columns { values, complete }) => Content::Columns(wire::Columns { min_max: values.into_iter().flatten().collect(), complete }),
+        Ok(Envelope::Columns { values, complete }) => {
+            Content::Columns(wire::Columns { min_max: values.into_iter().flatten().collect(), complete })
+        }
         Err(e) => Content::Error(e.to_string()),
     };
     wire::EnvelopeFrame { content: Some(content) }
@@ -183,8 +215,15 @@ mod tests {
 
     #[test]
     fn header_round_trips_exactly() {
-        let mut info = RecordingInfo::new("rec", 3, 1_000, SampleRate::new(30_000.12).unwrap(), SampleFormat::I16, MemoryOrder::TimeMajor)
-            .with_gain(0.195, SignalUnit::Microvolt);
+        let mut info = RecordingInfo::new(
+            "rec",
+            3,
+            1_000,
+            SampleRate::new(30_000.12).unwrap(),
+            SampleFormat::I16,
+            MemoryOrder::TimeMajor,
+        )
+        .with_gain(0.195, SignalUnit::Microvolt);
         info.channels[2].unit = SignalUnit::Other("Pa".into());
         info.start_time = RationalTime::new(7, 3).unwrap();
         info.metadata.insert("device".into(), "probe".into());
@@ -194,9 +233,23 @@ mod tests {
 
     #[test]
     fn signal_frames_decode_to_scaled_rows() {
-        let info = RecordingInfo::new("rec", 2, 4, SampleRate::new(1000.0).unwrap(), SampleFormat::I16, MemoryOrder::ChannelMajor).with_gain(0.5, SignalUnit::Microvolt);
+        let info = RecordingInfo::new(
+            "rec",
+            2,
+            4,
+            SampleRate::new(1000.0).unwrap(),
+            SampleFormat::I16,
+            MemoryOrder::ChannelMajor,
+        )
+        .with_gain(0.5, SignalUnit::Microvolt);
         let stored: Vec<i16> = vec![2, 4, 6, 8, -2, -4, -6, -8];
-        let frame = wire::SignalFrame { sequence: 0, first_sample: 0, samples: 4, data: stored.iter().flat_map(|v| v.to_le_bytes()).collect(), sent_unix_ns: 0 };
+        let frame = wire::SignalFrame {
+            sequence: 0,
+            first_sample: 0,
+            samples: 4,
+            data: stored.iter().flat_map(|v| v.to_le_bytes()).collect(),
+            sent_unix_ns: 0,
+        };
         assert_eq!(decode_signal(&frame, &info).unwrap(), vec![1.0, 2.0, 3.0, 4.0, -1.0, -2.0, -3.0, -4.0]);
         let short = wire::SignalFrame { data: vec![0; 3], ..frame };
         assert!(decode_signal(&short, &info).is_err());

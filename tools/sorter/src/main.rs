@@ -64,10 +64,22 @@ enum Command {
 /// permissively licensed code in it.
 const LICENSE_TEXTS: [(&str, &str); 5] = [
     ("GNU General Public License v3 (this program; Kilosort4, EMUsort)", include_str!("../LICENSE")),
-    ("Apache License 2.0 (MountainSort 5 and isosplit6, dspk-sorter-ms5)", include_str!("../../../packages/synapse/sorters/ms5/LICENSE")),
-    ("Apache License 2.0 (dspk code, also under MIT)", include_str!("../../../packages/synapse/lib/dspk-synapse/LICENSE-APACHE")),
-    ("MIT License (dspk code, also under Apache-2.0)", include_str!("../../../packages/synapse/lib/dspk-synapse/LICENSE-MIT")),
-    ("MIT License of SpikeInterface (SpyKING CIRCUS 2, Tridesclous 2, their isosplit, shared components)", include_str!("../../../packages/synapse/lib/dspk-synapse/LICENSE-SPIKEINTERFACE")),
+    (
+        "Apache License 2.0 (MountainSort 5 and isosplit6, dspk-sorter-ms5)",
+        include_str!("../../../packages/synapse/sorters/ms5/LICENSE"),
+    ),
+    (
+        "Apache License 2.0 (dspk code, also under MIT)",
+        include_str!("../../../packages/synapse/lib/dspk-synapse/LICENSE-APACHE"),
+    ),
+    (
+        "MIT License (dspk code, also under Apache-2.0)",
+        include_str!("../../../packages/synapse/lib/dspk-synapse/LICENSE-MIT"),
+    ),
+    (
+        "MIT License of SpikeInterface (SpyKING CIRCUS 2, Tridesclous 2, their isosplit, shared components)",
+        include_str!("../../../packages/synapse/lib/dspk-synapse/LICENSE-SPIKEINTERFACE"),
+    ),
 ];
 
 /// Log level when `--verbose` is not given (as `dspk`).
@@ -76,7 +88,9 @@ const DEFAULT_LOG_LEVEL: tracing::Level = tracing::Level::WARN;
 fn main() {
     let cli = Cli::parse();
     let _ = JSON_PROGRESS.set(cli.progress == ProgressMode::Json);
-    tracing_subscriber::fmt().with_max_level(if cli.verbose { tracing::Level::DEBUG } else { DEFAULT_LOG_LEVEL }).init();
+    tracing_subscriber::fmt()
+        .with_max_level(if cli.verbose { tracing::Level::DEBUG } else { DEFAULT_LOG_LEVEL })
+        .init();
     let mut status = 0;
     if let Err(e) = dispatch(&cli) {
         if json_progress() {
@@ -116,7 +130,22 @@ fn dispatch(cli: &Cli) -> anyhow::Result<()> {
 }
 
 /// Arguments of the recording / output / run, not sorter parameters (the front end sets them).
-const RUN_ARGS: [&str; 14] = ["recording", "source", "probe", "probe_file", "channel_map", "pitch_um", "start_sec", "duration_sec", "bad_channels", "output", "format", "keep_good_only", "templates", "show_config"];
+const RUN_ARGS: [&str; 14] = [
+    "recording",
+    "source",
+    "probe",
+    "probe_file",
+    "channel_map",
+    "pitch_um",
+    "start_sec",
+    "duration_sec",
+    "bad_channels",
+    "output",
+    "format",
+    "keep_good_only",
+    "templates",
+    "show_config",
+];
 
 /// The plugin description: program, version, licence, and per sorter its parameters (from the
 /// command line definition, so it never drifts from what the program accepts).

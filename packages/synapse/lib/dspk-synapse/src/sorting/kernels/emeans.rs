@@ -50,7 +50,19 @@ pub fn shuffle_index(j: u32, n: u32, half: u32, mask: u32, k0: u32, k1: u32, k2:
 /// `[d, m]`). One unit per position: its feature loop writes neighbouring addresses across units.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
-pub fn gather_shuffled_kernel<F: Float>(x: &[F], out: &mut [F], n: u32, m: u32, d: u32, half: u32, mask: u32, k0: u32, k1: u32, k2: u32, k3: u32) {
+pub fn gather_shuffled_kernel<F: Float>(
+    x: &[F],
+    out: &mut [F],
+    n: u32,
+    m: u32,
+    d: u32,
+    half: u32,
+    mask: u32,
+    k0: u32,
+    k1: u32,
+    k2: u32,
+    k3: u32,
+) {
     let j = element_position() as u32;
     if j < m {
         let src = shuffle_index(j, n, half, mask, k0, k1, k2, k3);
@@ -78,7 +90,16 @@ pub fn gather_rows_kernel<F: Float>(x: &[F], index: &[u32], centres: &mut [F], n
 /// batch. One unit per batch point.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
-pub fn batch_nearest_kernel<F: Float>(x: &[F], centres: &[F], label: &mut [u32], n: u32, start: u32, len: u32, d: u32, k: u32) {
+pub fn batch_nearest_kernel<F: Float>(
+    x: &[F],
+    centres: &[F],
+    label: &mut [u32],
+    n: u32,
+    start: u32,
+    len: u32,
+    d: u32,
+    k: u32,
+) {
     let j = element_position() as u32;
     if j < len {
         let i = start + j;

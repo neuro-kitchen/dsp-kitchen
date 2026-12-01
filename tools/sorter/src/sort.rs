@@ -10,13 +10,13 @@ use std::time::Instant;
 
 use clap::{Args, Subcommand};
 use dspk_cli::commands::recording::{OutputArgs, RecordingArgs};
-use dspk_cli::progress::{json_line, RunProgress};
+use dspk_cli::progress::{RunProgress, json_line};
 use dspk_core::ComputeTarget;
-use dspk_sorter_kilosort::{run_plan, EmusortConfig, Kilosort4Config, RunPlan, UniversalTemplates};
+use dspk_sorter_kilosort::{EmusortConfig, Kilosort4Config, RunPlan, UniversalTemplates, run_plan};
 use dspk_sorter_ms5::Mountainsort5Config;
 use dspk_sorter_si::sc2::Spykingcircus2Config;
-use dspk_synapse::SortingOutput;
 use dspk_sorter_si::tdc2::Tridesclous2Config;
+use dspk_synapse::SortingOutput;
 
 static KILOSORT4: LazyLock<Kilosort4Config> = LazyLock::new(Kilosort4Config::default);
 static EMUSORT: LazyLock<EmusortConfig> = LazyLock::new(EmusortConfig::default);
@@ -258,19 +258,22 @@ pub fn run(target: ComputeTarget, sorter: &SortCommand) -> anyhow::Result<()> {
         SortCommand::Mountainsort5(a) => {
             let config = Mountainsort5Config::default();
             run_defaults(target, a, "MountainSort 5", &config, |client, opened, progress| {
-                Ok(dspk_sorter_ms5::run(client, opened.source.as_ref(), &opened.probe, &config, progress)?.to_sorting_output(Some(opened.probe.clone())))
+                Ok(dspk_sorter_ms5::run(client, opened.source.as_ref(), &opened.probe, &config, progress)?
+                    .to_sorting_output(Some(opened.probe.clone())))
             })
         }
         SortCommand::Spykingcircus2(a) => {
             let config = Spykingcircus2Config::default();
             run_defaults(target, a, "SpyKING CIRCUS 2", &config, |client, opened, progress| {
-                Ok(dspk_sorter_si::sc2::run(client, opened.source.as_ref(), &opened.probe, &config, progress)?.to_sorting_output(Some(opened.probe.clone())))
+                Ok(dspk_sorter_si::sc2::run(client, opened.source.as_ref(), &opened.probe, &config, progress)?
+                    .to_sorting_output(Some(opened.probe.clone())))
             })
         }
         SortCommand::Tridesclous2(a) => {
             let config = Tridesclous2Config::default();
             run_defaults(target, a, "Tridesclous 2", &config, |client, opened, progress| {
-                Ok(dspk_sorter_si::tdc2::run(client, opened.source.as_ref(), &opened.probe, &config, progress)?.to_sorting_output(Some(opened.probe.clone())))
+                Ok(dspk_sorter_si::tdc2::run(client, opened.source.as_ref(), &opened.probe, &config, progress)?
+                    .to_sorting_output(Some(opened.probe.clone())))
             })
         }
     }
@@ -283,7 +286,11 @@ fn run_defaults(
     args: &DefaultsArgs,
     name: &str,
     config: &dyn std::fmt::Debug,
-    sort: impl Fn(&cubecl::prelude::Client, &dspk_cli::commands::recording::Opened, &RunProgress) -> anyhow::Result<SortingOutput>,
+    sort: impl Fn(
+        &cubecl::prelude::Client,
+        &dspk_cli::commands::recording::Opened,
+        &RunProgress,
+    ) -> anyhow::Result<SortingOutput>,
 ) -> anyhow::Result<()> {
     if args.show_config {
         println!("{config:#?}");
@@ -312,7 +319,8 @@ fn execute(target: ComputeTarget, args: &RunArgs, plan: impl Fn(f64) -> RunPlan)
     println!("{} on {} channels × {:.1} s, {}", plan.sorter, info.channel_count(), info.duration_sec(), target.name());
     let client = target.client()?;
     let t = Instant::now();
-    let result = run_plan(&client, opened.source.as_ref(), &opened.probe, &plan, &RunProgress::new(crate::json_progress()))?;
+    let result =
+        run_plan(&client, opened.source.as_ref(), &opened.probe, &plan, &RunProgress::new(crate::json_progress()))?;
     println!(
         "{} units, {} spikes ({} merges, {} duplicates removed) in {:.1} s",
         result.clusters.n_units,
@@ -337,6 +345,8 @@ fn execute(target: ComputeTarget, args: &RunArgs, plan: impl Fn(f64) -> RunPlan)
 /// With `--progress json`: the run's summary as the last JSON line.
 fn done_line(units: usize, spikes: usize, seconds: f64, output: &std::path::Path) {
     if crate::json_progress() {
-        json_line(&serde_json::json!({"event": "done", "units": units, "spikes": spikes, "seconds": seconds, "output": output}));
+        json_line(
+            &serde_json::json!({"event": "done", "units": units, "spikes": spikes, "seconds": seconds, "output": output}),
+        );
     }
 }

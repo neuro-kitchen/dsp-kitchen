@@ -28,7 +28,13 @@ pub struct BurstEpoch {
 /// A Gaussian-smoothed instantaneous firing rate (Hz) of a spike train (samples at
 /// `sample_rate_hz`) over the recording's `total_samples`, in `bin_width_ms` bins smoothed by
 /// `kernel_sigma_ms`.
-pub fn compute_instantaneous_firing_rate(spike_samples: &[u64], total_samples: u64, sample_rate_hz: f64, bin_width_ms: f64, kernel_sigma_ms: f64) -> FiringRateCurve {
+pub fn compute_instantaneous_firing_rate(
+    spike_samples: &[u64],
+    total_samples: u64,
+    sample_rate_hz: f64,
+    bin_width_ms: f64,
+    kernel_sigma_ms: f64,
+) -> FiringRateCurve {
     let times: Vec<f64> = spike_samples.iter().map(|&s| s as f64 / sample_rate_hz).collect();
     firing_rate_seconds(&times, total_samples as f64 / sample_rate_hz, bin_width_ms, kernel_sigma_ms)
 }
@@ -52,27 +58,14 @@ fn firing_rate_seconds(
     }
 
     let sigma_samples = (kernel_sigma_ms.max(0.0) / bin_width_ms.max(1e-3)) as f32;
-    let rate_hz = if sigma_samples > 0.05 {
-        gaussian_smooth_1d(&raw_rate, sigma_samples)
-    } else {
-        raw_rate
-    };
+    let rate_hz = if sigma_samples > 0.05 { gaussian_smooth_1d(&raw_rate, sigma_samples) } else { raw_rate };
 
     let time_bin_centers_sec: Vec<f64> = (0..num_bins).map(|b| (b as f64 + 0.5) * dt).collect();
-    FiringRateCurve {
-        time_bin_centers_sec,
-        rate_hz,
-        bin_width_sec: dt,
-        kernel_sigma_ms,
-    }
+    FiringRateCurve { time_bin_centers_sec, rate_hz, bin_width_sec: dt, kernel_sigma_ms }
 }
 
 /// Detects burst epochs where the continuous firing rate exceeds `threshold_hz` for at least `min_duration_ms`.
-pub fn detect_burst_epochs(
-    curve: &FiringRateCurve,
-    threshold_hz: f32,
-    min_duration_ms: f64,
-) -> Vec<BurstEpoch> {
+pub fn detect_burst_epochs(curve: &FiringRateCurve, threshold_hz: f32, min_duration_ms: f64) -> Vec<BurstEpoch> {
     let mut epochs = Vec::new();
     let min_dur_sec = min_duration_ms * 1e-3;
     let dt = curve.bin_width_sec;
@@ -94,11 +87,7 @@ pub fn detect_burst_epochs(
             let onset = start_idx as f64 * dt;
             let offset = i as f64 * dt;
             if offset - onset >= min_dur_sec {
-                epochs.push(BurstEpoch {
-                    onset_sec: onset,
-                    offset_sec: offset,
-                    peak_rate_hz: peak_rate,
-                });
+                epochs.push(BurstEpoch { onset_sec: onset, offset_sec: offset, peak_rate_hz: peak_rate });
             }
             in_burst = false;
         }
@@ -108,11 +97,7 @@ pub fn detect_burst_epochs(
         let onset = start_idx as f64 * dt;
         let offset = curve.rate_hz.len() as f64 * dt;
         if offset - onset >= min_dur_sec {
-            epochs.push(BurstEpoch {
-                onset_sec: onset,
-                offset_sec: offset,
-                peak_rate_hz: peak_rate,
-            });
+            epochs.push(BurstEpoch { onset_sec: onset, offset_sec: offset, peak_rate_hz: peak_rate });
         }
     }
 
@@ -130,15 +115,8 @@ mod tests {
         let spikes: Vec<u64> = (0..50).map(|i| ((1.0 + (i as f64) * 0.01) * fs).round() as u64).collect();
         let curve = compute_instantaneous_firing_rate(&spikes, (3.0 * fs) as u64, fs, 5.0, 20.0);
 
-        let integral_spikes: f64 = curve
-            .rate_hz
-            .iter()
-            .map(|&r| (r as f64) * curve.bin_width_sec)
-            .sum();
-        assert!(
-            (integral_spikes - 50.0).abs() < 0.5,
-            "integral={integral_spikes}, expected 50.0"
-        );
+        let integral_spikes: f64 = curve.rate_hz.iter().map(|&r| (r as f64) * curve.bin_width_sec).sum();
+        assert!((integral_spikes - 50.0).abs() < 0.5, "integral={integral_spikes}, expected 50.0");
 
         let bursts = detect_burst_epochs(&curve, 40.0, 100.0);
         assert_eq!(bursts.len(), 1);

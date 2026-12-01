@@ -6,9 +6,9 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use anyhow::{bail, Context};
-use clap::Args;
 use crate::sorters_program as sorters;
+use anyhow::{Context, bail};
+use clap::Args;
 
 #[derive(Args, Debug)]
 pub struct SortArgs {

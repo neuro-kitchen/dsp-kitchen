@@ -10,7 +10,7 @@ pub mod non_linear;
 pub mod template;
 
 use dspk_ops::core::EdgeMode;
-use dspk_ops::filter::{FilterBand, FilterDesign, OpsError, FilterMode, FilterStart, Section, Sos};
+use dspk_ops::filter::{FilterBand, FilterDesign, FilterMode, FilterStart, OpsError, Section, Sos};
 use numpy::PyReadonlyArray2;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -25,8 +25,12 @@ pub(crate) fn band(kind: &str, cutoff: &[f64]) -> PyResult<FilterBand> {
         ("highpass", [f]) => Ok(FilterBand::Highpass(*f)),
         ("bandpass", [lo, hi]) => Ok(FilterBand::Bandpass(*lo, *hi)),
         ("bandstop", [lo, hi]) => Ok(FilterBand::Bandstop(*lo, *hi)),
-        ("lowpass" | "highpass", _) => Err(PyValueError::new_err(format!("{kind} takes one cutoff frequency, got {}", cutoff.len()))),
-        ("bandpass" | "bandstop", _) => Err(PyValueError::new_err(format!("{kind} takes two cutoff frequencies (low, high), got {}", cutoff.len()))),
+        ("lowpass" | "highpass", _) => {
+            Err(PyValueError::new_err(format!("{kind} takes one cutoff frequency, got {}", cutoff.len())))
+        }
+        ("bandpass" | "bandstop", _) => {
+            Err(PyValueError::new_err(format!("{kind} takes two cutoff frequencies (low, high), got {}", cutoff.len())))
+        }
         _ => Err(PyValueError::new_err(format!("unknown band {kind:?} (lowpass, highpass, bandpass, bandstop)"))),
     }
 }
@@ -37,7 +41,9 @@ pub(crate) fn design(name: &str, order: usize, band: FilterBand, ripple_db: Opti
         ("bessel", None) => Ok(FilterDesign::Bessel { order, band }),
         ("chebyshev1", Some(ripple_db)) => Ok(FilterDesign::Chebyshev1 { order, ripple_db, band }),
         ("chebyshev1", None) => Err(PyValueError::new_err("design=\"chebyshev1\" needs ripple_db")),
-        ("butterworth" | "bessel", Some(_)) => Err(PyValueError::new_err(format!("ripple_db applies to chebyshev1 only, not {name}"))),
+        ("butterworth" | "bessel", Some(_)) => {
+            Err(PyValueError::new_err(format!("ripple_db applies to chebyshev1 only, not {name}")))
+        }
         _ => Err(PyValueError::new_err(format!("unknown design {name:?} (butterworth, chebyshev1, bessel)"))),
     }
 }

@@ -113,7 +113,9 @@ impl SensorListener {
                 (Listener::Unix(l, path.clone()), format!("unix://{}", path.display()))
             }
             #[cfg(not(unix))]
-            SensorTransport::Unix(path) => return Err(DspError::UnsupportedFormat(format!("{}: Unix sockets on this system", path.display()))),
+            SensorTransport::Unix(path) => {
+                return Err(DspError::UnsupportedFormat(format!("{}: Unix sockets on this system", path.display())));
+            }
         };
         Ok(Self { listener, label })
     }
@@ -215,7 +217,9 @@ impl LiveSource for SensorSource {
                 socket.set_read_timeout(Some(left)).map_err(|e| DspError::Io(e.to_string()))?;
                 match socket.recv(&mut self.buf) {
                     Ok(n) => self.reader.feed(&self.buf[..n]),
-                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return Ok(LiveEvent::Idle),
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                        return Ok(LiveEvent::Idle);
+                    }
                     Err(e) => return Err(DspError::Io(format!("{}: {e}", self.listener.label))),
                 }
                 continue;
@@ -254,8 +258,15 @@ mod tests {
     use std::io::Write;
 
     fn layout() -> LiveLayout {
-        let channels = (0..2).map(|i| ChannelInfo { name: format!("ch{i}"), gain: 1.0, offset: 0.0, unit: SignalUnit::Dimensionless }).collect();
-        LiveLayout { name: "s".into(), channels, sample_rate: SampleRate::new(100.0).unwrap(), format: SampleFormat::I16 }
+        let channels = (0..2)
+            .map(|i| ChannelInfo { name: format!("ch{i}"), gain: 1.0, offset: 0.0, unit: SignalUnit::Dimensionless })
+            .collect();
+        LiveLayout {
+            name: "s".into(),
+            channels,
+            sample_rate: SampleRate::new(100.0).unwrap(),
+            format: SampleFormat::I16,
+        }
     }
 
     fn packet(seq: u32) -> Vec<u8> {

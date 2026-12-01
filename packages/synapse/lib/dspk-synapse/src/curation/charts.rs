@@ -22,12 +22,29 @@ pub enum Ink {
 #[serde(tag = "layer", rename_all = "snake_case")]
 pub enum Layer {
     /// Polylines in data coordinates.
-    Lines { ink: Ink, alpha: f32, width: f32, lines: Vec<Vec<(f32, f32)>> },
-    Points { ink: Ink, alpha: f32, radius: f32, points: Vec<(f32, f32)> },
+    Lines {
+        ink: Ink,
+        alpha: f32,
+        width: f32,
+        lines: Vec<Vec<(f32, f32)>>,
+    },
+    Points {
+        ink: Ink,
+        alpha: f32,
+        radius: f32,
+        points: Vec<(f32, f32)>,
+    },
     /// A histogram: bin `i` spans `start + i·width … start + (i+1)·width`.
-    Bars { ink: Ink, start: f32, width: f32, counts: Vec<f32> },
+    Bars {
+        ink: Ink,
+        start: f32,
+        width: f32,
+        counts: Vec<f32>,
+    },
     /// A vertical marker (zero lag, the refractory period).
-    Marker { x: f32 },
+    Marker {
+        x: f32,
+    },
 }
 
 /// One chart: its layers, axis names (with units), and the full extent of its data.
@@ -64,14 +81,24 @@ impl ChartGrid {
 impl Chart {
     /// A chart of `points` (x, y) in one layer per group, its range padded by 6 %; `None` when
     /// no point is finite.
-    pub fn scatter(groups: Vec<(Ink, Vec<(f32, f32)>)>, radius: f32, x_label: String, y_label: String, title: String) -> Option<Self> {
+    pub fn scatter(
+        groups: Vec<(Ink, Vec<(f32, f32)>)>,
+        radius: f32,
+        x_label: String,
+        y_label: String,
+        title: String,
+    ) -> Option<Self> {
         let all = groups.iter().flat_map(|(_, p)| p.iter());
-        let ((x0, x1), (y0, y1)) = all.fold(((f32::INFINITY, f32::NEG_INFINITY), (f32::INFINITY, f32::NEG_INFINITY)), |((a, b), (c, d)), p| ((a.min(p.0), b.max(p.0)), (c.min(p.1), d.max(p.1))));
+        let ((x0, x1), (y0, y1)) = all
+            .fold(((f32::INFINITY, f32::NEG_INFINITY), (f32::INFINITY, f32::NEG_INFINITY)), |((a, b), (c, d)), p| {
+                ((a.min(p.0), b.max(p.0)), (c.min(p.1), d.max(p.1)))
+            });
         if !(x0.is_finite() && y0.is_finite()) {
             return None;
         }
         let (px, py) = ((x1 - x0).max(1e-6) * 0.06, (y1 - y0).max(1e-6) * 0.06);
-        let layers = groups.into_iter().map(|(ink, points)| Layer::Points { ink, alpha: 0.6, radius, points }).collect();
+        let layers =
+            groups.into_iter().map(|(ink, points)| Layer::Points { ink, alpha: 0.6, radius, points }).collect();
         Some(Self { layers, x_label, y_label, x: (x0 - px, x1 + px), y: (y0 - py, y1 + py), y_fit: false, title })
     }
 }
@@ -103,8 +130,17 @@ mod tests {
 
     #[test]
     fn a_scatter_pads_its_range_and_needs_a_finite_point() {
-        let c = Chart::scatter(vec![(Ink::Unit(0), vec![(0.0, 0.0), (10.0, 20.0)])], 1.0, "x".into(), "y".into(), String::new()).unwrap();
+        let c = Chart::scatter(
+            vec![(Ink::Unit(0), vec![(0.0, 0.0), (10.0, 20.0)])],
+            1.0,
+            "x".into(),
+            "y".into(),
+            String::new(),
+        )
+        .unwrap();
         assert!(c.x.0 < 0.0 && c.x.1 > 10.0 && c.y.1 > 20.0);
-        assert!(Chart::scatter(vec![(Ink::Unit(0), vec![])], 1.0, String::new(), String::new(), String::new()).is_none());
+        assert!(
+            Chart::scatter(vec![(Ink::Unit(0), vec![])], 1.0, String::new(), String::new(), String::new()).is_none()
+        );
     }
 }

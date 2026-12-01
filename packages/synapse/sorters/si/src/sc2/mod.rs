@@ -9,7 +9,7 @@
 
 pub mod runner;
 
-pub use runner::{run, Spykingcircus2Result, SPYKINGCIRCUS2_SORTER};
+pub use runner::{SPYKINGCIRCUS2_SORTER, Spykingcircus2Result, run};
 
 use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 

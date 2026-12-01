@@ -76,7 +76,6 @@ struct Build {
     features: Vec<String>,
 }
 
-
 fn config(root: &Path) -> Result<Config, String> {
     let path: PathBuf = root.join("kitchen.toml");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -183,7 +182,8 @@ fn home_of(layout: &Layout, root: &Path, package: &Package) -> Result<Home, Stri
     let dir = package.manifest_path.parent().unwrap_or(root);
     let rel = dir.strip_prefix(root).map_err(|_| format!("`{}` is outside the workspace", package.name))?;
     let parts: Vec<&str> = rel.iter().filter_map(|p| p.to_str()).collect();
-    let bad = || format!("`{}` sits in `{}`, which is no place of kitchen.toml's [layout]", package.name, rel.display());
+    let bad =
+        || format!("`{}` sits in `{}`, which is no place of kitchen.toml's [layout]", package.name, rel.display());
     match parts.as_slice() {
         ["packages", pkg, part, ..] => {
             let package = layout.packages.iter().position(|p| p == pkg).ok_or_else(bad)?;
@@ -247,7 +247,8 @@ fn check(root: &Path) -> Result<(), String> {
         let expected = config.project.licenses.get(&package.name).unwrap_or(&config.project.license);
         let declared = package.license.as_deref().unwrap_or("(none)");
         if declared != expected {
-            problems.push(format!("`{}` declares licence `{declared}`, kitchen.toml expects `{expected}`", package.name));
+            problems
+                .push(format!("`{}` declares licence `{declared}`, kitchen.toml expects `{expected}`", package.name));
         }
         let place = home.place(&config.layout);
         for dependency in &package.dependencies {
@@ -325,7 +326,10 @@ mod tests {
         assert!(!may_depend(&pkg(0, 0), &app("desktop", false, false)), "a package never knows an app");
         // apps
         assert!(may_depend(&app("desktop", false, false), &pkg(1, 0)));
-        assert!(may_depend(&app("desktop", false, false), &app("desktop", true, false)), "the app's main links its plugins");
+        assert!(
+            may_depend(&app("desktop", false, false), &app("desktop", true, false)),
+            "the app's main links its plugins"
+        );
         assert!(!may_depend(&app("desktop", false, false), &app("live", false, false)), "an app never sees another");
         assert!(may_depend(&app("desktop", true, false), &app("desktop", false, true)), "a plugin sees its app's api");
         assert!(!may_depend(&app("desktop", true, false), &app("desktop", false, false)), "and nothing else of it");

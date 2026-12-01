@@ -14,7 +14,6 @@ use dspk_view::{Envelope, LocalSignal, SignalBackend, View};
 
 use crate::plugin::ChannelLayout;
 
-
 /// A recording's backend plus the summary fields the UI reads every frame.
 pub struct Dataset {
     signal: Arc<dyn SignalBackend>,
@@ -73,23 +72,24 @@ impl Dataset {
     /// A recording computed on demand by a plugin (e.g. electrophysiology: noise, hum, drifting
     /// units); an error when no plugin makes one.
     pub fn procedural(channels: usize, sample_rate: f64, duration_sec: f64) -> Result<Self> {
-        let source = crate::plugin::synthetic(channels, sample_rate, duration_sec).ok_or_else(|| anyhow::anyhow!("no plugin makes synthetic recordings"))??;
+        let source = crate::plugin::synthetic(channels, sample_rate, duration_sec)
+            .ok_or_else(|| anyhow::anyhow!("no plugin makes synthetic recordings"))??;
         Ok(Self::local(source, None)?)
     }
 
     /// Wraps an in-memory channel-major buffer.
     #[cfg(test)]
     pub fn from_samples(name: &str, data: Vec<f32>, total_channels: usize, sample_rate: f64) -> Self {
-        Self::local(Arc::new(dspk_core::MemoryRecording::new(name, data, total_channels, sample_rate).expect("valid shape")), None).expect("memory pyramid")
+        Self::local(
+            Arc::new(dspk_core::MemoryRecording::new(name, data, total_channels, sample_rate).expect("valid shape")),
+            None,
+        )
+        .expect("memory pyramid")
     }
 
     #[cfg(test)]
     pub fn total_duration_sec(&self) -> f64 {
-        if self.sample_rate > 0.0 {
-            self.total_samples as f64 / self.sample_rate
-        } else {
-            0.0
-        }
+        if self.sample_rate > 0.0 { self.total_samples as f64 / self.sample_rate } else { 0.0 }
     }
 
     /// One sample in µV (0 when out of range or unreadable).
@@ -145,8 +145,13 @@ impl Dataset {
             }
         }
 
-        let rec = dspk_core::MemoryRecording::new(format!("synthetic_{total_channels}ch"), raw_data, total_channels.max(1), sample_rate)
-            .expect("valid synthetic shape");
+        let rec = dspk_core::MemoryRecording::new(
+            format!("synthetic_{total_channels}ch"),
+            raw_data,
+            total_channels.max(1),
+            sample_rate,
+        )
+        .expect("valid synthetic shape");
         Self::local(Arc::new(rec), None).expect("memory pyramid")
     }
 }
@@ -205,7 +210,6 @@ mod tests {
         assert_eq!(ds.total_channels, 8);
         assert_eq!(ds.total_samples, 10_000);
         assert!((ds.total_duration_sec() - 1.0).abs() < 1e-6);
-
     }
 
     /// Time to build a whole recording's pyramid in the background. Run with:
@@ -227,6 +231,11 @@ mod tests {
         rx.recv().unwrap();
         let mb = ds.total_samples as f64 * ds.total_channels as f64 * 2.0 / 1e6;
         let secs = t0.elapsed().as_secs_f64();
-        println!("{} ch × {} samples ({mb:.0} MB int16): {secs:.2} s ({:.0} MB/s)", ds.total_channels, ds.total_samples, mb / secs);
+        println!(
+            "{} ch × {} samples ({mb:.0} MB int16): {secs:.2} s ({:.0} MB/s)",
+            ds.total_channels,
+            ds.total_samples,
+            mb / secs
+        );
     }
 }

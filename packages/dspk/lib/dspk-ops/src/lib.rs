@@ -26,18 +26,18 @@
 mod test_support;
 
 pub mod autotune;
-pub mod error;
 pub mod core;
-pub mod filter;
-pub mod spatial;
-pub mod math;
-pub mod linalg;
 pub mod crossings;
+pub mod error;
+pub mod filter;
+pub mod linalg;
+pub mod math;
 pub mod peaks;
 pub mod pipeline;
 pub mod resampler;
+pub mod spatial;
 
 pub use error::{OpsError, OpsResult};
-pub use pipeline::{Pipeline, PipelineStage};
 pub use linalg::{FastIcaModel, IcaContrast, PcaModel, PpcaModel};
+pub use pipeline::{Pipeline, PipelineStage};
 pub use spatial::{SpatialWhitening, SurfaceLaplacian};

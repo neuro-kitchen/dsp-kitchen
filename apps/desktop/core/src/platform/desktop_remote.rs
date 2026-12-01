@@ -6,10 +6,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::Context as _;
-use dspk_stream::{client_config_with, ClientIdentity, RemoteSignal, ServerTrust, Session};
+use dspk_stream::{ClientIdentity, RemoteSignal, ServerTrust, Session, client_config_with};
 
 use crate::data::jobs::{Cancel, JobMessage};
-use crate::data::remote::{parse_uri, profile_named, remember, results_dir, wire, ServerProfile};
+use crate::data::remote::{ServerProfile, parse_uri, profile_named, remember, results_dir, wire};
 
 /// Threads of the network runtime (connections are I/O-bound).
 const NETWORK_THREADS: usize = 2;
@@ -24,7 +24,8 @@ pub fn open_uri(path: &Path) -> anyhow::Result<Arc<RemoteSignal>> {
 
 /// [`open_uri`] of source `source` of the file (`None`: its default), on a connection of its own.
 pub fn open_uri_source(path: &Path, source: Option<&str>) -> anyhow::Result<Arc<RemoteSignal>> {
-    let (server, remote) = parse_uri(path).with_context(|| format!("{} is not a dspk:// path", dspk_session::paths::short_path(&path)))?;
+    let (server, remote) =
+        parse_uri(path).with_context(|| format!("{} is not a dspk:// path", dspk_session::paths::short_path(&path)))?;
     let profile = profile_named(&server).with_context(|| format!("no server named {server:?} in Settings"))?;
     let signal = runtime().block_on(open_recording_source(profile, remote, source.map(str::to_string)))?;
     remember(&signal);
@@ -47,10 +48,13 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
 /// A new session with `profile`'s server (its identity presented, the server trusted through it).
 pub async fn connect(profile: &ServerProfile) -> anyhow::Result<Session> {
     profile.check().map_err(anyhow::Error::msg)?;
-    let identity = ClientIdentity::from_file(&profile.identity).with_context(|| format!("reading {}", dspk_session::paths::short_path(&profile.identity)))?;
+    let identity = ClientIdentity::from_file(&profile.identity)
+        .with_context(|| format!("reading {}", dspk_session::paths::short_path(&profile.identity)))?;
     let config = client_config_with(&ServerTrust::from_identity(&identity), Some(&identity))?;
     let addr: SocketAddr = profile.address.parse()?;
-    Session::connect(addr, &profile.server_name, config).await.with_context(|| format!("connecting to {} ({})", profile.name, profile.address))
+    Session::connect(addr, &profile.server_name, config)
+        .await
+        .with_context(|| format!("connecting to {} ({})", profile.name, profile.address))
 }
 
 /// Who the server is and who this app is to it (Settings: "Test").
@@ -75,7 +79,11 @@ pub async fn open_recording(profile: ServerProfile, path: String) -> anyhow::Res
 }
 
 /// [`open_recording`] of source `source` of the file (`None`: its default).
-pub async fn open_recording_source(profile: ServerProfile, path: String, source: Option<String>) -> anyhow::Result<Arc<RemoteSignal>> {
+pub async fn open_recording_source(
+    profile: ServerProfile,
+    path: String,
+    source: Option<String>,
+) -> anyhow::Result<Arc<RemoteSignal>> {
     let mut session = connect(&profile).await?;
     session.open(&path, source.as_deref()).await?;
     Ok(Arc::new(RemoteSignal::new(Arc::new(session), runtime().handle().clone())?))
@@ -102,7 +110,12 @@ pub async fn fetch(profile: ServerProfile, path: String, results: PathBuf) -> an
 /// A sort on the server: configured and started, followed until it ends (progress as
 /// [`JobMessage::Progress`]), its sorting fetched into `results` ([`JobMessage::Done`] with the
 /// local path). Cancelling stops the job on the server.
-pub fn remote_sort(profile: ServerProfile, job: wire::Configure, results: PathBuf, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
+pub fn remote_sort(
+    profile: ServerProfile,
+    job: wire::Configure,
+    results: PathBuf,
+    send: impl Fn(JobMessage) + Send + Sync + 'static,
+) -> Cancel {
     let cancel = Cancel::default();
     let c = cancel.clone();
     runtime().spawn(async move {
@@ -124,7 +137,13 @@ pub fn remote_sort(profile: ServerProfile, job: wire::Configure, results: PathBu
                 }
                 let fraction = (s.total > 0).then(|| s.done as f32 / s.total as f32);
                 let step = if s.steps > 0 { format!("[{}/{}] ", s.step, s.steps) } else { String::new() };
-                send(JobMessage::Progress(format!("{} on {}: {step}{} {}/{} {}", configured.job, profile.name, s.stage, s.done, s.total, s.unit), fraction));
+                send(JobMessage::Progress(
+                    format!(
+                        "{} on {}: {step}{} {}/{} {}",
+                        configured.job, profile.name, s.stage, s.done, s.total, s.unit
+                    ),
+                    fraction,
+                ));
             };
             if status.state == wire::DeviceState::Error as i32 {
                 anyhow::bail!("the sort failed on {}: {}", profile.name, status.message);
@@ -154,7 +173,6 @@ pub fn remote_sort(profile: ServerProfile, job: wire::Configure, results: PathBu
     });
     cancel
 }
-
 
 /// Where a page's processing happens; the desktop names its own device instead.
 pub fn processing_label() -> Option<String> {
@@ -199,5 +217,10 @@ pub async fn pick_folder_bytes() -> anyhow::Result<Option<(String, Vec<(String, 
 
 /// The server a page talks to; the desktop has none of its own.
 pub fn page_profile() -> ServerProfile {
-    ServerProfile { name: "this computer".into(), address: String::new(), server_name: crate::data::remote::DEFAULT_SERVER_NAME.into(), identity: PathBuf::new() }
+    ServerProfile {
+        name: "this computer".into(),
+        address: String::new(),
+        server_name: crate::data::remote::DEFAULT_SERVER_NAME.into(),
+        identity: PathBuf::new(),
+    }
 }

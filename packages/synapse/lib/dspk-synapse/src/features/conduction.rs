@@ -4,8 +4,8 @@
 //! muscle fiber columns of a 2D HD-EMG array using sub-sample parabolic cross-correlation between
 //! adjacent single-differential channels.
 
-use serde::{Deserialize, Serialize};
 use dspk_ops::math::{cross_correlation, peak_lag};
+use serde::{Deserialize, Serialize};
 
 /// Largest delay searched between adjacent channels, as a fraction of the snippet length.
 const MAX_LAG_FRACTION: usize = 3;

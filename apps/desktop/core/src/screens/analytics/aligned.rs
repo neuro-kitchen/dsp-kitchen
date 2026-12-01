@@ -90,7 +90,16 @@ pub fn aligned_average(
 /// One channel's average drawn into `width × height`: the band (mean ± SD) faint, the mean on top,
 /// a vertical line at the event (`event_frac` of the width) and a horizontal one at zero; y fits
 /// the band.
-pub fn draw(avg: &ChannelAverage, event_frac: f32, width: u32, height: u32, background: Pixel, grid: Pixel, colour: Pixel, scale: f32) -> Frame {
+pub fn draw(
+    avg: &ChannelAverage,
+    event_frac: f32,
+    width: u32,
+    height: u32,
+    background: Pixel,
+    grid: Pixel,
+    colour: Pixel,
+    scale: f32,
+) -> Frame {
     let mut frame = Frame::new(width, height);
     let mut c = frame.canvas();
     c.pixels.fill(background);
@@ -99,7 +108,8 @@ pub fn draw(avg: &ChannelAverage, event_frac: f32, width: u32, height: u32, back
         return frame;
     }
     let snip = avg.snippets.iter().flatten().copied();
-    let lo = avg.mean.iter().zip(&avg.sd).map(|(m, s)| m - s).chain(snip.clone()).fold(f32::INFINITY, f32::min).min(0.0);
+    let lo =
+        avg.mean.iter().zip(&avg.sd).map(|(m, s)| m - s).chain(snip.clone()).fold(f32::INFINITY, f32::min).min(0.0);
     let hi = avg.mean.iter().zip(&avg.sd).map(|(m, s)| m + s).chain(snip).fold(f32::NEG_INFINITY, f32::max).max(0.0);
     let span = (hi - lo).max(1e-12);
     let (w, h) = (width as f32, height as f32);
@@ -172,7 +182,16 @@ mod tests {
         assert_eq!(a.channels[1].trials, 1);
         let all = aligned_average(read, 1000, 1000.0, &[1], &events, AlignTo::AllEvents, 0.01, 0.02, 0).unwrap();
         assert_eq!((all.channels[0].trials, all.channels[0].mean[0], all.channels[0].sd[0]), (3, 5.0, 0.0));
-        let f = draw(&c0.clone(), 1.0 / 3.0, 120, 40, Pixel::rgb(0, 0, 0), Pixel::rgb(60, 60, 60), Pixel::rgb(250, 200, 50), 1.0);
+        let f = draw(
+            &c0.clone(),
+            1.0 / 3.0,
+            120,
+            40,
+            Pixel::rgb(0, 0, 0),
+            Pixel::rgb(60, 60, 60),
+            Pixel::rgb(250, 200, 50),
+            1.0,
+        );
         assert!(f.pixels().iter().any(|p| p.r > 200 && p.g > 150), "the mean is drawn");
     }
 }

@@ -35,11 +35,13 @@ fn demo() -> Result<Dataset, String> {
             state ^= state << 17;
             let noise = (state >> 40) as f32 / (1u64 << 23) as f32 - 1.0;
             let t = i as f32 / rate as f32;
-            let spike = if (i + c * 977) % 4201 < 30 { -180.0 * (1.0 - ((i + c * 977) % 4201) as f32 / 30.0) } else { 0.0 };
+            let spike =
+                if (i + c * 977) % 4201 < 30 { -180.0 * (1.0 - ((i + c * 977) % 4201) as f32 / 30.0) } else { 0.0 };
             data.push(40.0 * (t * 6.3 * 8.0 + c as f32).sin() + 12.0 * (t * 6.3 * 60.0).sin() + 18.0 * noise + spike);
         }
     }
-    let recording = dspk_core::MemoryRecording::new("demo (made up)", data, channels, rate).map_err(|e| e.to_string())?;
+    let recording =
+        dspk_core::MemoryRecording::new("demo (made up)", data, channels, rate).map_err(|e| e.to_string())?;
     Dataset::local(std::sync::Arc::new(recording), None).map_err(|e| e.to_string())
 }
 
@@ -55,7 +57,8 @@ unsafe extern "C" {
 /// The value of `name` in the page's address (`?name=value`), decoded.
 fn link_parameter(name: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
-    let value = search.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
+    let value =
+        search.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
     js_sys::decode_uri_component(value).ok().map(String::from).filter(|v| !v.is_empty())
 }
 
@@ -93,7 +96,8 @@ pub fn start() {
     }
     gpui_kit::platform::web_init();
     // The plugins of the desktop app, registered before anything opens a file
-    dspk_app_core::plugin::register(vec![std::sync::Arc::new(dspk_app_synapse::SynapsePlugin::new()) as std::sync::Arc<dyn dspk_app_core::plugin::AppPlugin>]);
+    dspk_app_core::plugin::register(vec![std::sync::Arc::new(dspk_app_synapse::SynapsePlugin::new())
+        as std::sync::Arc<dyn dspk_app_core::plugin::AppPlugin>]);
     // With threads in the build (shared memory, and a page served cross-origin isolated), GPUI's
     // background work and the app's render pool run on web workers; else everything runs here
     let threads = dspk_app_core::platform::THREADS;

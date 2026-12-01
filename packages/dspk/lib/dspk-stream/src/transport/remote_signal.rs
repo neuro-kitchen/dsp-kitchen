@@ -26,7 +26,11 @@ impl Link for SessionLink {
     }
 
     fn spawn(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> StreamResult<()> {
-        std::thread::Builder::new().name(name.into()).spawn(work).map(|_| ()).map_err(|e| StreamError::protocol(format!("no thread: {e}")))
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(work)
+            .map(|_| ())
+            .map_err(|e| StreamError::protocol(format!("no thread: {e}")))
     }
 }
 
@@ -34,7 +38,10 @@ impl RemoteSignal {
     /// The recording `session` has open; calls run on `handle` (the runtime that drives the
     /// session's connection).
     pub fn new(session: Arc<Session>, handle: tokio::runtime::Handle) -> StreamResult<Self> {
-        let info = session.recording().cloned().ok_or_else(|| StreamError::protocol("no recording is open in this session"))?;
+        let info = session
+            .recording()
+            .cloned()
+            .ok_or_else(|| StreamError::protocol("no recording is open in this session"))?;
         Ok(Self::over(Arc::new(SessionLink::new(session, handle)), info))
     }
 }

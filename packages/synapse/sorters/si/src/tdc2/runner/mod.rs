@@ -14,29 +14,30 @@
 //! 5. **Matching**: [`TdcPeeler`] per window (host; windows in parallel), with the fine detector.
 //! 6. **Final merges** ([`auto_merge`], thresholds 0.05 … 0.35, lag `merge_similarity_lag_ms`).
 
+use crate::shared::isosplit::{IsosplitOptions, isosplit_si};
 use cubecl::prelude::Client;
+use dspk_core::progress::Stages;
+use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
-use dspk_core::progress::Stages;
-use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::core::{SortingOutput, UnitTemplateAccumulator, WaveformTemplate};
 use dspk_synapse::features::{ChannelNeighbourhoods, LocalSvd};
+use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
-use crate::shared::isosplit::{isosplit_si, IsosplitOptions};
-use dspk_synapse::sorting::{subsample_peaks, SubsampleOptions};
+use dspk_synapse::sorting::{SubsampleOptions, subsample_peaks};
 
 use super::Tridesclous2Config;
-use dspk_synapse::sorter::components::{
-    auto_merge, clean_templates, fine_prototype, merge_by_similarity, remove_small_clusters, split_clusters, templates_from_svd, AutoMergeOptions, CleanOptions,
-    FineFilter, LocallyExclusiveDetector, PeakSign, SparseFeatures, SplitOptions, TdcPeeler, TdcPeelerOptions, Templates,
-};
-use dspk_synapse::sorter::DeviceWindows;
 use crate::shared::PeakWaveforms;
-use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
 use dspk_ops::math::execute_channel_mad;
+use dspk_synapse::sorter::DeviceWindows;
+use dspk_synapse::sorter::components::{
+    AutoMergeOptions, CleanOptions, FineFilter, LocallyExclusiveDetector, PeakSign, SparseFeatures, SplitOptions,
+    TdcPeeler, TdcPeelerOptions, Templates, auto_merge, clean_templates, fine_prototype, merge_by_similarity,
+    remove_small_clusters, split_clusters, templates_from_svd,
+};
+use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
 use dspk_synapse::sorter::{snippet_fits, spread_windows};
 
 /// Sorter name in [`SortingOutput`].
@@ -91,12 +92,15 @@ impl Tridesclous2Result {
         let main = self.main_channels();
         let mut counts = vec![0usize; self.n_units];
         self.spike_units.iter().for_each(|&u| counts[u as usize] += 1);
-        let trough: Vec<f32> = (0..self.n_units).map(|u| (0..w).map(|s| t.data[(u * w + s) * m + main[u]]).fold(f32::INFINITY, f32::min)).collect();
+        let trough: Vec<f32> = (0..self.n_units)
+            .map(|u| (0..w).map(|s| t.data[(u * w + s) * m + main[u]]).fold(f32::INFINITY, f32::min))
+            .collect();
         let templates = (0..self.n_units)
             .map(|u| {
                 let chans: Vec<usize> = (0..m).filter(|&c| t.sparsity[u * m + c]).collect();
                 (!chans.is_empty()).then(|| {
-                    let mean: Vec<f32> = chans.iter().flat_map(|&c| (0..w).map(move |s| t.data[(u * w + s) * m + c])).collect();
+                    let mean: Vec<f32> =
+                        chans.iter().flat_map(|&c| (0..w).map(move |s| t.data[(u * w + s) * m + c])).collect();
                     WaveformTemplate::with_count(chans.clone(), w, counts[u].max(1), mean, vec![0.0; chans.len() * w])
                 })
             })
@@ -108,8 +112,20 @@ impl Tridesclous2Result {
             n_units: self.n_units,
             spike_samples: self.spike_samples.clone(),
             spike_units: self.spike_units.clone(),
-            spike_amplitudes: self.spike_units.iter().zip(&self.spike_scalings).map(|(&u, &a)| a * trough[u as usize]).collect(),
-            spike_locations: self.spike_units.iter().map(|&u| { let p = self.positions[main[u as usize]]; [p[0], p[1], 0.0] }).collect(),
+            spike_amplitudes: self
+                .spike_units
+                .iter()
+                .zip(&self.spike_scalings)
+                .map(|(&u, &a)| a * trough[u as usize])
+                .collect(),
+            spike_locations: self
+                .spike_units
+                .iter()
+                .map(|&u| {
+                    let p = self.positions[main[u as usize]];
+                    [p[0], p[1], 0.0]
+                })
+                .collect(),
             templates,
             amplitude_scale: AmplitudeScale::Whitened,
             label_refractory: RefractoryOptions::default(),
@@ -144,11 +160,20 @@ fn filter_error(e: dspk_ops::filter::OpsError) -> DspError {
 }
 
 /// Runs Tridesclous 2 (module docs).
-pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, cfg: &Tridesclous2Config, progress: &dyn ProgressSink) -> DspResult<Tridesclous2Result> {
+pub fn run(
+    client: &Client,
+    source: &dyn RecordingSource,
+    probe: &SensorLayout,
+    cfg: &Tridesclous2Config,
+    progress: &dyn ProgressSink,
+) -> DspResult<Tridesclous2Result> {
     let info = source.info();
     let (channels, total, fs) = (info.channel_count(), info.samples, info.sample_rate_hz());
     if probe.total_channels() != channels {
-        return Err(DspError::InvalidConfig(format!("probe has {} sites, recording {channels} channels", probe.total_channels())));
+        return Err(DspError::InvalidConfig(format!(
+            "probe has {} sites, recording {channels} channels",
+            probe.total_channels()
+        )));
     }
     let positions: Vec<[f32; 2]> = probe.sites().iter().map(|s| [s.position.x_um, s.position.y_um]).collect();
     let ms = |v: f64| (v * fs / 1000.0) as usize;
@@ -180,9 +205,15 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     let max_read = (chunk + halos.0 + halos.1).min(total) as usize;
     dspk_core::compute::device_elements("a window of [channels, samples]", &[channels, max_read])?;
     if cfg.do_whiten {
-        let windows = spread_windows(total, cfg.whitening_chunks, ms(cfg.whitening_chunk_ms) as u64, (settle_l as u64, settle_r as u64));
+        let windows = spread_windows(
+            total,
+            cfg.whitening_chunks,
+            ms(cfg.whitening_chunk_ms) as u64,
+            (settle_l as u64, settle_r as u64),
+        );
         let read = windows.iter().map(HaloWindow::read_len).max().unwrap_or(1);
-        let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs).map_err(filter_error)?;
+        let workspace = PipelineWorkspace::<f32>::new(client.clone(), filtering.clone(), channels, read, fs)
+            .map_err(filter_error)?;
         let mut device = DeviceWindows::new(source, workspace, None);
         let mut moment = SecondMomentAccumulator::<f32>::new(client, channels);
         let mut done = 0u64;
@@ -194,13 +225,16 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         })?;
         let cov = moment.finish();
         let w = match cfg.whitening_radius_um {
-            Some(r) => SpatialWhitening::local_radius_from_covariance(&cov, channels, &positions, r, cfg.whitening_epsilon),
+            Some(r) => {
+                SpatialWhitening::local_radius_from_covariance(&cov, channels, &positions, r, cfg.whitening_epsilon)
+            }
             None => SpatialWhitening::zca_from_covariance::<f32>(client, &cov, channels, cfg.whitening_epsilon),
         };
         pipeline_stages.push(PipelineStage::SpatialWhitening(w));
     }
     let pipeline = Pipeline::with_stages(pipeline_stages);
-    let workspace = PipelineWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs).map_err(filter_error)?;
+    let workspace = PipelineWorkspace::<f32>::new(client.clone(), pipeline.clone(), channels, max_read, fs)
+        .map_err(filter_error)?;
     let mut device = DeviceWindows::new(source, workspace, None);
     let noise_windows = spread_windows(total, cfg.noise_chunks, ms(cfg.noise_chunk_ms) as u64, halos);
     let mut noise_sum = vec![0.0f64; channels];
@@ -218,7 +252,15 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     let n_windows = windows.len() as u64;
 
     // 2. Detection over the whole recording, uniform selection
-    let detector = LocallyExclusiveDetector::new(client, &positions, &noise_levels, cfg.detect_threshold, cfg.detection_radius_um, ms(cfg.detection_exclude_sweep_ms), PeakSign::Neg);
+    let detector = LocallyExclusiveDetector::new(
+        client,
+        &positions,
+        &noise_levels,
+        cfg.detect_threshold,
+        cfg.detection_radius_um,
+        ms(cfg.detection_exclude_sweep_ms),
+        PeakSign::Neg,
+    );
     let mut peaks = Vec::new();
     let mut done = 0u64;
     device.for_each_while(&windows, |w, prepared| {
@@ -234,14 +276,21 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     let all_samples: Vec<u64> = peaks.iter().map(|p| p.sample).collect();
     let all_channels: Vec<usize> = peaks.iter().map(|p| p.channel as usize).collect();
     let n_peaks = cfg.min_n_peaks.max(cfg.n_peaks_per_channel * channels);
-    let chosen = subsample_peaks(&all_samples, &all_channels, &SubsampleOptions { n_peaks, per_channel: false, seed: cfg.seed });
+    let chosen =
+        subsample_peaks(&all_samples, &all_channels, &SubsampleOptions { n_peaks, per_channel: false, seed: cfg.seed });
     let sel_samples: Vec<u64> = chosen.iter().map(|&i| all_samples[i]).collect();
     let sel_channels: Vec<u32> = chosen.iter().map(|&i| all_channels[i] as u32).collect();
     let selected = sel_samples.len();
-    let in_window = |w: &HaloWindow, list: &[u64]| -> std::ops::Range<usize> { list.partition_point(|&s| s < w.valid_global.start)..list.partition_point(|&s| s < w.valid_global.end) };
+    let in_window = |w: &HaloWindow, list: &[u64]| -> std::ops::Range<usize> {
+        list.partition_point(|&s| s < w.valid_global.start)..list.partition_point(|&s| s < w.valid_global.end)
+    };
 
     // 3. Clustering: SVD features, splits, templates, cleaning, merges, small clusters
-    let fit_idx = subsample_peaks(&sel_samples, &sel_channels.iter().map(|&c| c as usize).collect::<Vec<_>>(), &SubsampleOptions { n_peaks: cfg.svd_peaks_fit, per_channel: false, seed: cfg.seed });
+    let fit_idx = subsample_peaks(
+        &sel_samples,
+        &sel_channels.iter().map(|&c| c as usize).collect::<Vec<_>>(),
+        &SubsampleOptions { n_peaks: cfg.svd_peaks_fit, per_channel: false, seed: cfg.seed },
+    );
     let fit_samples: Vec<u64> = fit_idx.iter().map(|&i| sel_samples[i]).collect();
     let fit_channels: Vec<u32> = fit_idx.iter().map(|&i| sel_channels[i]).collect();
     let mut fit_waves = PeakWaveforms::new(&positions, 0.0, cb, ca);
@@ -266,7 +315,8 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         let r = in_window(w, &sel_samples);
         if !r.is_empty() {
             let s: Vec<u32> = r.clone().map(|i| (sel_samples[i] - w.read_global.start) as u32).collect();
-            let h = svd.transform(client, prepared, channels, w.read_len(), &s, &sel_channels[r.clone()], &neighbourhoods);
+            let h =
+                svd.transform(client, prepared, channels, w.read_len(), &s, &sel_channels[r.clone()], &neighbourhoods);
             let f = buffer::download_prefix::<f32>(client, h, s.len() * comps * nb);
             features[r.start * comps * nb..r.end * comps * nb].copy_from_slice(&f);
         }
@@ -303,21 +353,39 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     let start: Vec<i64> = sel_channels.iter().map(|&c| c as i64).collect();
     let labels = split_clusters(&start, &sel_channels, &sparse, &positions, &split, &mut clusterer);
     stages.report(STAGE_CLUSTERING, 1, 3);
-    let clean_opts = CleanOptions { sparsify_threshold: Some(cfg.clustering_sparsify_threshold), min_snr: Some(cfg.clustering_min_snr), max_jitter: Some(ms(cfg.template_max_jitter_ms)), remove_empty: true, mean_sd_ratio_threshold: f64::INFINITY };
-    let (t0, _) = templates_from_svd(&labels, &sel_channels, &features, &neighbourhoods, &svd.components, comps, cb + ca, channels, false);
+    let clean_opts = CleanOptions {
+        sparsify_threshold: Some(cfg.clustering_sparsify_threshold),
+        min_snr: Some(cfg.clustering_min_snr),
+        max_jitter: Some(ms(cfg.template_max_jitter_ms)),
+        remove_empty: true,
+        mean_sd_ratio_threshold: f64::INFINITY,
+    };
+    let (t0, _) = templates_from_svd(
+        &labels,
+        &sel_channels,
+        &features,
+        &neighbourhoods,
+        &svd.components,
+        comps,
+        cb + ca,
+        channels,
+        false,
+    );
     let (cleaned, kept) = clean_templates(&t0, &noise_levels, cb, None, &clean_opts);
     let kept_ids: Vec<i64> = kept.iter().map(|&u| t0.unit_ids[u]).collect();
     let labels: Vec<i64> = labels.iter().map(|&l| if l >= 0 && !kept_ids.contains(&l) { -1 } else { l }).collect();
     let merged = merge_by_similarity(&labels, &cleaned, cfg.merge_similarity, ms(cfg.merge_similarity_lag_ms), true);
     let duration = total as f64 / fs;
-    let (labels, keep_small) = remove_small_clusters(&merged.labels, duration, cfg.min_firing_rate, detected as f64 / selected as f64);
+    let (labels, keep_small) =
+        remove_small_clusters(&merged.labels, duration, cfg.min_firing_rate, detected as f64 / selected as f64);
     let unit_ids: Vec<i64> = merged.templates.unit_ids.iter().copied().filter(|id| keep_small.contains(id)).collect();
     stages.report(STAGE_CLUSTERING, 3, 3);
 
     // 4. Templates for matching: channels around each unit's peaks' barycentre, mean waveforms
     let k0 = unit_ids.len();
     let index_of = |l: i64| unit_ids.iter().position(|&u| u == l);
-    let unit_of: Vec<i32> = labels.iter().map(|&l| if l >= 0 { index_of(l).map_or(-1, |u| u as i32) } else { -1 }).collect();
+    let unit_of: Vec<i32> =
+        labels.iter().map(|&l| if l >= 0 { index_of(l).map_or(-1, |u| u as i32) } else { -1 }).collect();
     let mut sparsity = vec![false; k0 * channels];
     for u in 0..k0 {
         let mut counts: std::collections::BTreeMap<u32, f64> = std::collections::BTreeMap::new();
@@ -333,7 +401,8 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
             by += positions[c as usize][1] as f64 * n / total_w;
         }
         for c in 0..channels {
-            sparsity[u * channels + c] = ((positions[c][0] as f64 - bx).hypot(positions[c][1] as f64 - by)) <= cfg.template_radius_um as f64;
+            sparsity[u * channels + c] =
+                ((positions[c][0] as f64 - bx).hypot(positions[c][1] as f64 - by)) <= cfg.template_radius_um as f64;
         }
     }
     let mut acc = UnitTemplateAccumulator::new(client, k0.max(1), channels, nbefore, width);
@@ -361,7 +430,13 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         }
     }
     let t1 = Templates { unit_ids: unit_ids.clone(), width, channels, data, sparsity };
-    let peel_clean = CleanOptions { sparsify_threshold: Some(cfg.template_sparsify_threshold), min_snr: Some(cfg.template_min_snr_ptp), max_jitter: Some(ms(cfg.template_max_jitter_ms)), remove_empty: true, mean_sd_ratio_threshold: f64::INFINITY };
+    let peel_clean = CleanOptions {
+        sparsify_threshold: Some(cfg.template_sparsify_threshold),
+        min_snr: Some(cfg.template_min_snr_ptp),
+        max_jitter: Some(ms(cfg.template_max_jitter_ms)),
+        remove_empty: true,
+        mean_sd_ratio_threshold: f64::INFINITY,
+    };
     let (templates, _) = clean_templates(&t1, &noise_levels, nbefore, None, &peel_clean);
     let k = templates.len();
 
@@ -382,13 +457,24 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     let fine = match (cfg.peeler_fine_detector, fine_prototype(&templates, nbefore)) {
         (true, Some(proto)) => {
             let mut chunks = Vec::new();
-            device.for_each_while(&spread_windows(total, cfg.fine_detector_chunks, ms(500.0) as u64, halos), |w, prepared| {
-                let v = w.valid_len();
-                let part = buffer::empty::<f32>(client, channels * v);
-                dspk_ops::core::layout::crop_rows::<f32>(client, prepared, &part, channels, w.read_len(), w.valid_local.start, v);
-                chunks.push((buffer::download_prefix::<f32>(client, part, channels * v), v));
-                Ok(true)
-            })?;
+            device.for_each_while(
+                &spread_windows(total, cfg.fine_detector_chunks, ms(500.0) as u64, halos),
+                |w, prepared| {
+                    let v = w.valid_len();
+                    let part = buffer::empty::<f32>(client, channels * v);
+                    dspk_ops::core::layout::crop_rows::<f32>(
+                        client,
+                        prepared,
+                        &part,
+                        channels,
+                        w.read_len(),
+                        w.valid_local.start,
+                        v,
+                    );
+                    chunks.push((buffer::download_prefix::<f32>(client, part, channels * v), v));
+                    Ok(true)
+                },
+            )?;
             Some(FineFilter::fit(&proto, nbefore, &positions, &chunks, cfg.detect_threshold))
         }
         _ => None,
@@ -398,7 +484,10 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
     if k > 0 {
         let batch = rayon::current_num_threads().max(1);
         let mut pending: Vec<(HaloWindow, Vec<f32>)> = Vec::with_capacity(batch);
-        let flush = |pending: &mut Vec<(HaloWindow, Vec<f32>)>, samples: &mut Vec<u64>, units: &mut Vec<u32>, scalings: &mut Vec<f32>| {
+        let flush = |pending: &mut Vec<(HaloWindow, Vec<f32>)>,
+                     samples: &mut Vec<u64>,
+                     units: &mut Vec<u32>,
+                     scalings: &mut Vec<f32>| {
             use rayon::prelude::*;
             let found: Vec<Vec<(u64, u32, f32)>> = pending
                 .par_drain(..)
@@ -420,7 +509,8 @@ pub fn run(client: &Client, source: &dyn RecordingSource, probe: &SensorLayout, 
         };
         let mut done = 0u64;
         device.for_each_while(&windows, |w, prepared| {
-            pending.push((w.clone(), buffer::download_prefix::<f32>(client, prepared.clone(), channels * w.read_len())));
+            pending
+                .push((w.clone(), buffer::download_prefix::<f32>(client, prepared.clone(), channels * w.read_len())));
             if pending.len() == batch {
                 flush(&mut pending, &mut spike_samples, &mut spike_units, &mut spike_scalings);
             }
@@ -494,7 +584,14 @@ mod tests {
     fn sorts_synthetic_units() {
         let Ok(target) = ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
-        let params = SyntheticParams { channels: 32, duration_sec: 30.0, line_noise_uv: 0.0, units: 6, drift_channels: 0.0, ..Default::default() };
+        let params = SyntheticParams {
+            channels: 32,
+            duration_sec: 30.0,
+            line_noise_uv: 0.0,
+            units: 6,
+            drift_channels: 0.0,
+            ..Default::default()
+        };
         let rec = SyntheticRecording::new(params).expect("synthetic recording");
         let ids: Vec<usize> = (0..32).collect();
         let pos: Vec<[f32; 2]> = (0..32).map(|c| [0.0, 25.0 * c as f32]).collect();
@@ -512,7 +609,10 @@ mod tests {
                 let truth = rec.spike_times(g, 0..total);
                 (0..out.n_units)
                     .map(|u| {
-                        let mine: Vec<u64> = (0..out.spike_samples.len()).filter(|&i| out.spike_units[i] == u as u32).map(|i| out.spike_samples[i]).collect();
+                        let mine: Vec<u64> = (0..out.spike_samples.len())
+                            .filter(|&i| out.spike_units[i] == u as u32)
+                            .map(|i| out.spike_samples[i])
+                            .collect();
                         let (mut j, mut hits) = (0usize, 0usize);
                         for &t in &truth {
                             while j < mine.len() && mine[j] + 30 < t {
@@ -528,7 +628,13 @@ mod tests {
                     .fold(0.0, f64::max)
             })
             .collect();
-        eprintln!("TDC2: {} units, {} spikes, detected {}, merges {}, accuracies {acc:.3?}", out.n_units, out.spike_samples.len(), out.detected, out.final_merges);
+        eprintln!(
+            "TDC2: {} units, {} spikes, detected {}, merges {}, accuracies {acc:.3?}",
+            out.n_units,
+            out.spike_samples.len(),
+            out.detected,
+            out.final_merges
+        );
         assert!(acc.iter().filter(|&&a| a >= 0.8).count() >= 5, "{acc:?}");
     }
 }

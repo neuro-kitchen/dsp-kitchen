@@ -1,7 +1,7 @@
 //! Typed device buffers: sizes come from the element type, never from a literal byte count.
 
-use cubecl::prelude::*;
 use cubecl::bytes::Bytes;
+use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_core::compute::MAX_DEVICE_ELEMENTS;
 
@@ -12,7 +12,10 @@ use dspk_core::compute::MAX_DEVICE_ELEMENTS;
 /// users are checked earlier with [`dspk_core::compute::device_elements`], so this is a backstop
 /// against a silent wrap.
 pub fn bytes<E: CubeElement>(len: usize) -> usize {
-    assert!(len <= MAX_DEVICE_ELEMENTS, "device buffer of {len} elements exceeds the 32-bit index limit ({MAX_DEVICE_ELEMENTS})");
+    assert!(
+        len <= MAX_DEVICE_ELEMENTS,
+        "device buffer of {len} elements exceeds the 32-bit index limit ({MAX_DEVICE_ELEMENTS})"
+    );
     len.max(1) * size_of::<E>()
 }
 
@@ -114,8 +117,16 @@ pub fn copy<F: crate::core::DspFloat>(client: &Client, src: &Handle, dst: &Handl
     // SAFETY: both views cover `len` contiguous values of buffers that hold them
     let (src, dst) = unsafe {
         (
-            TensorBinding::from_raw_parts(src.clone(), cubecl::zspace::Strides::new(&[1]), cubecl::zspace::Shape::new([len])),
-            TensorBinding::from_raw_parts(dst.clone(), cubecl::zspace::Strides::new(&[1]), cubecl::zspace::Shape::new([len])),
+            TensorBinding::from_raw_parts(
+                src.clone(),
+                cubecl::zspace::Strides::new(&[1]),
+                cubecl::zspace::Shape::new([len]),
+            ),
+            TensorBinding::from_raw_parts(
+                dst.clone(),
+                cubecl::zspace::Strides::new(&[1]),
+                cubecl::zspace::Shape::new([len]),
+            ),
         )
     };
     cubecl::std::tensor::copy_into(client, src, dst, F::elem_type_native());
@@ -156,7 +167,11 @@ pub async fn download_async<E: CubeElement>(client: &Client, handle: Handle) -> 
 }
 
 /// [`download_prefix`] without blocking (see [`download_async`]).
-pub async fn download_prefix_async<E: CubeElement>(client: &Client, handle: Handle, len: usize) -> Result<Vec<E>, String> {
+pub async fn download_prefix_async<E: CubeElement>(
+    client: &Client,
+    handle: Handle,
+    len: usize,
+) -> Result<Vec<E>, String> {
     let used = handle.size_in_used();
     let want = (len * size_of::<E>()) as u64;
     if want > used {

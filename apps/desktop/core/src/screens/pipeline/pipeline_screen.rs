@@ -9,34 +9,35 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
-    div, px, AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity,
+    Window, div, px,
 };
 
 use crate::data::jobs::processed_path;
 use crate::data::store::{AppEvent, Store};
+use crate::ui::panel_edge::{PanelResize, RAIL_W, RailItem, Side, follow_panel_drag, panel_edge, rail, toggle_item};
+use crate::ui::param_editor::{Commit, EditNode as _, ParamEditor};
+use crate::ui::theme::{self, color};
+use crate::ui::widgets::{Section, pane, row};
 use dspk_session::command::SessionCommand;
 use dspk_session::graph::NodeKind;
 use dspk_session::session::{DisplayDoc, Show};
-use crate::ui::panel_edge::{follow_panel_drag, panel_edge, rail, toggle_item, PanelResize, RailItem, Side, RAIL_W};
-use crate::ui::param_editor::{Commit, EditNode as _, ParamEditor};
-use crate::ui::theme::{self, color};
-use crate::ui::widgets::{pane, row, Section};
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
 
 use super::canvas::{CanvasEvent, DragGhost, GraphCanvas, RecipeDrag};
-use super::catalog::{catalog, describe, presets, type_name, Template};
+use super::catalog::{Template, catalog, describe, presets, type_name};
 use crate::data::preferences::Session;
-use dspk_session::recipe::{builtin, library, RecipeDoc};
+use dspk_session::recipe::{RecipeDoc, builtin, library};
 
 /// Widths of the sides (logical px).
 const SIDE_W: f32 = 312.;
@@ -110,7 +111,18 @@ impl PipelineView {
             }),
             cx.subscribe(&canvas, |_, _, _: &CanvasEvent, cx| cx.notify()),
         ];
-        let mut this = Self { store, canvas, inspector, left: LeftTab::Layers, collapsed: HashSet::new(), library: Vec::new(), library_errors: Vec::new(), registry: None, dock: ToolbarDock::default(), _subs: subs };
+        let mut this = Self {
+            store,
+            canvas,
+            inspector,
+            left: LeftTab::Layers,
+            collapsed: HashSet::new(),
+            library: Vec::new(),
+            library_errors: Vec::new(),
+            registry: None,
+            dock: ToolbarDock::default(),
+            _subs: subs,
+        };
         this.read_library();
         this
     }
@@ -161,7 +173,14 @@ impl PipelineView {
         let g = self.store.read(cx).doc.graph.clone();
         let selected = self.canvas.read(cx).selected.clone();
         let mut rows: Vec<(String, usize, bool)> = Vec::new();
-        fn walk(g: &dspk_session::graph::GraphDoc, id: &str, depth: usize, collapsed: &HashSet<String>, rows: &mut Vec<(String, usize, bool)>, seen: &mut HashSet<String>) {
+        fn walk(
+            g: &dspk_session::graph::GraphDoc,
+            id: &str,
+            depth: usize,
+            collapsed: &HashSet<String>,
+            rows: &mut Vec<(String, usize, bool)>,
+            seen: &mut HashSet<String>,
+        ) {
             if !seen.insert(id.to_string()) {
                 return;
             }
@@ -178,7 +197,12 @@ impl PipelineView {
         for n in g.nodes.iter().filter(|n| matches!(n.kind, NodeKind::Source { .. })) {
             walk(&g, &n.id, 0, &self.collapsed, &mut rows, &mut seen);
         }
-        let loose: Vec<String> = g.nodes.iter().filter(|n| !seen.contains(&n.id) && g.input(&n.id).is_none()).map(|n| n.id.clone()).collect();
+        let loose: Vec<String> = g
+            .nodes
+            .iter()
+            .filter(|n| !seen.contains(&n.id) && g.input(&n.id).is_none())
+            .map(|n| n.id.clone())
+            .collect();
         let first_loose = rows.len();
         for id in &loose {
             walk(&g, id, 0, &self.collapsed, &mut rows, &mut seen);
@@ -210,7 +234,13 @@ impl PipelineView {
                         div()
                             .id(SharedString::from(format!("layer-fold-{id}")))
                             .w(px(14.))
-                            .when(has_kids, |d| d.child(Icon::new(if folded { IconName::ChevronRight } else { IconName::ChevronDown }).xsmall().text_color(muted)))
+                            .when(has_kids, |d| {
+                                d.child(
+                                    Icon::new(if folded { IconName::ChevronRight } else { IconName::ChevronDown })
+                                        .xsmall()
+                                        .text_color(muted),
+                                )
+                            })
                             .on_click(move |_, _, cx| {
                                 cx.stop_propagation();
                                 let _ = me.update(cx, |p, cx| {
@@ -259,8 +289,19 @@ impl PipelineView {
                         .child(div().flex_1().min_w_0().truncate().text_sm().child(r.name.clone()))
                         .child(div().text_xs().text_color(muted).child(format!("v{} · {from}", r.version))),
                 )
-                .when(!r.description.is_empty(), |d| d.child(div().text_xs().text_color(muted).line_clamp(2).child(r.description.clone())))
-                .child(h_flex().flex_wrap().gap_1().children(r.labels.iter().map(|l| div().px_1().rounded_sm().border_1().border_color(border).text_xs().text_color(muted).child(l.clone()))))
+                .when(!r.description.is_empty(), |d| {
+                    d.child(div().text_xs().text_color(muted).line_clamp(2).child(r.description.clone()))
+                })
+                .child(h_flex().flex_wrap().gap_1().children(r.labels.iter().map(|l| {
+                    div()
+                        .px_1()
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(border)
+                        .text_xs()
+                        .text_color(muted)
+                        .child(l.clone())
+                })))
                 .on_drag(drag, |d: &RecipeDrag, _, _, cx| cx.new(|_| DragGhost(d.recipe.name.clone().into())))
                 .on_click(move |_, _, cx| Self::canvas_do(&canvas, cx, |c, cx| c.add_recipe(recipe.clone(), None, cx)))
         });
@@ -272,9 +313,15 @@ impl PipelineView {
             .overflow_y_scroll()
             .p_2()
             .gap_1()
-            .child(div().px_1().text_xs().text_color(muted).child("Select a chain of ops, right side → Make recipe. Drag one here onto the canvas, or click to add it."))
+            .child(div().px_1().text_xs().text_color(muted).child(
+                "Select a chain of ops, right side → Make recipe. Drag one here onto the canvas, or click to add it.",
+            ))
             .children(rows)
-            .children(self.library_errors.iter().map(|e| div().px_1().text_xs().text_color(cx.theme().danger).child(e.clone())))
+            .children(
+                self.library_errors
+                    .iter()
+                    .map(|e| div().px_1().text_xs().text_color(cx.theme().danger).child(e.clone())),
+            )
             .child(div().px_1().pt_2().text_xs().text_color(muted).truncate().child(format!("Library: {dir}")))
     }
 
@@ -288,9 +335,18 @@ impl PipelineView {
         let dock = self.dock;
         let column = dock.column();
         let canvas = self.canvas.downgrade();
-        let tool = |id: &'static str, icon: IconName, tip: &'static str, on: bool, f: fn(&mut GraphCanvas, &mut Context<GraphCanvas>)| {
+        let tool = |id: &'static str,
+                    icon: IconName,
+                    tip: &'static str,
+                    on: bool,
+                    f: fn(&mut GraphCanvas, &mut Context<GraphCanvas>)| {
             let canvas = canvas.clone();
-            Button::new(id).ghost().icon(Icon::new(icon)).tooltip(tip).selected(on).on_click(move |_, _, cx| Self::canvas_do(&canvas, cx, f))
+            Button::new(id)
+                .ghost()
+                .icon(Icon::new(icon))
+                .tooltip(tip)
+                .selected(on)
+                .on_click(move |_, _, cx| Self::canvas_do(&canvas, cx, f))
         };
         // In a column the labels go to the tooltips
         let menu = |id: &'static str, icon: IconName, label: &'static str, families: Vec<&'static str>| {
@@ -303,13 +359,21 @@ impl PipelineView {
                     m = m.label(c.name);
                     for it in c.items {
                         let (canvas, template) = (canvas.clone(), it.template.clone());
-                        m = m.item(PopupMenuItem::new(it.label).on_click(move |_, window, cx| Self::canvas_do(&canvas, cx, |c, cx| c.add(&template, None, window, cx))));
+                        m = m.item(PopupMenuItem::new(it.label).on_click(move |_, window, cx| {
+                            Self::canvas_do(&canvas, cx, |c, cx| c.add(&template, None, window, cx))
+                        }));
                     }
                 }
                 m
             })
         };
-        let sep = || if column { div().h(px(1.)).w(px(20.)).my_1().bg(t.border) } else { div().w(px(1.)).h(px(20.)).mx_1().bg(t.border) };
+        let sep = || {
+            if column {
+                div().h(px(1.)).w(px(20.)).my_1().bg(t.border)
+            } else {
+                div().w(px(1.)).h(px(20.)).mx_1().bg(t.border)
+            }
+        };
         let recipe = {
             let canvas = canvas.clone();
             let button = Button::new("tool-recipe").ghost().icon(Icon::new(IconName::Package));
@@ -363,7 +427,12 @@ impl PipelineView {
             }))
             .child(sep())
             .child(menu("tool-input", IconName::AudioWaveform, "Input", vec!["Sources"]))
-            .child(menu("tool-op", IconName::SlidersHorizontal, "Operation", vec!["Filter", "Reference", "Smooth", "Transform", "Events"]))
+            .child(menu(
+                "tool-op",
+                IconName::SlidersHorizontal,
+                "Operation",
+                vec!["Filter", "Reference", "Smooth", "Transform", "Events"],
+            ))
             .child(menu("tool-output", IconName::Eye, "Output", vec!["Output"]))
             .child(sep())
             .child(recipe)
@@ -392,7 +461,11 @@ impl PipelineView {
         self.canvas.clone()
     }
 
-    fn canvas_do(canvas: &WeakEntity<GraphCanvas>, cx: &mut App, f: impl FnOnce(&mut GraphCanvas, &mut Context<GraphCanvas>)) {
+    fn canvas_do(
+        canvas: &WeakEntity<GraphCanvas>,
+        cx: &mut App,
+        f: impl FnOnce(&mut GraphCanvas, &mut Context<GraphCanvas>),
+    ) {
         let _ = canvas.update(cx, f);
     }
 
@@ -421,8 +494,22 @@ impl PipelineView {
         };
         let (w1, w2) = (this.clone(), store.clone());
         vec![
-            CommandSpec::new("pipeline.add_open_recording", "Add the open recording", IconName::AudioWaveform, canvas_do(|c, w, cx| c.add(&Template::OpenRecording, None, w, cx))).group("Pipeline").hint("The recording open in Explore, as a source node"),
-            CommandSpec::new("pipeline.add_recording_file", "Add a recording from file…", IconName::FolderOpen, canvas_do(|c, w, cx| c.add(&Template::RecordingFile, None, w, cx))).group("Pipeline").hint("SpikeGLX, raw .bin + .meta, NWB Zarr, as a source node"),
+            CommandSpec::new(
+                "pipeline.add_open_recording",
+                "Add the open recording",
+                IconName::AudioWaveform,
+                canvas_do(|c, w, cx| c.add(&Template::OpenRecording, None, w, cx)),
+            )
+            .group("Pipeline")
+            .hint("The recording open in Explore, as a source node"),
+            CommandSpec::new(
+                "pipeline.add_recording_file",
+                "Add a recording from file…",
+                IconName::FolderOpen,
+                canvas_do(|c, w, cx| c.add(&Template::RecordingFile, None, w, cx)),
+            )
+            .group("Pipeline")
+            .hint("SpikeGLX, raw .bin + .meta, NWB Zarr, as a source node"),
             CommandSpec::new("pipeline.write", "Write the selected chain", IconName::Download, move |_, cx| {
                 if let Some(c) = canvas_of(&w1, cx)
                     && let Some(id) = c.read(cx).single().cloned()
@@ -435,31 +522,112 @@ impl PipelineView {
             .enabled({
                 let (this, store) = (this.clone(), store.clone());
                 move |cx| {
-                    let writable = canvas_of(&this, cx).and_then(|c| c.read(cx).single().cloned()).and_then(|id| store.read(cx).doc.graph.node(&id).map(|n| matches!(n.kind, NodeKind::Write {} | NodeKind::View { .. }))).unwrap_or(false);
+                    let writable = canvas_of(&this, cx)
+                        .and_then(|c| c.read(cx).single().cloned())
+                        .and_then(|id| {
+                            store
+                                .read(cx)
+                                .doc
+                                .graph
+                                .node(&id)
+                                .map(|n| matches!(n.kind, NodeKind::Write {} | NodeKind::View { .. }))
+                        })
+                        .unwrap_or(false);
                     if writable { Ok(()) } else { Err("Select one write or view node".into()) }
                 }
             }),
-            CommandSpec::new("pipeline.duplicate", "Duplicate", IconName::Copy, canvas_do(|c, _, cx| c.duplicate_selected(cx))).group("Pipeline").hint("The selected nodes (Ctrl+D on the canvas)").enabled(selected()),
-            CommandSpec::new("pipeline.delete", "Delete", IconName::Trash, canvas_do(|c, _, cx| c.delete_selected(cx))).group("Pipeline").hint("The selected nodes (Del on the canvas)").enabled(selected()),
-            CommandSpec::new("pipeline.disconnect", "Disconnect input", IconName::Unlink, canvas_do(|c, _, cx| c.disconnect_selected(cx))).group("Pipeline").hint("The selected nodes' inputs").enabled(selected()),
-            CommandSpec::new("pipeline.select_all", "Select all", IconName::SquareDashed, canvas_do(|c, _, cx| c.select_all(cx))).group("Pipeline").hint("Every node (Ctrl+A on the canvas)"),
-            CommandSpec::new("pipeline.make_recipe", "Make recipe", IconName::Package, canvas_do(|c, _, cx| c.make_recipe(cx))).group("Pipeline").hint("The selected chain of ops becomes a recipe: one reusable node").enabled(selected()),
-            CommandSpec::new("pipeline.zoom_in", "Zoom in", IconName::ZoomIn, canvas_do(|c, _, cx| c.zoom_by(1.25, None, cx))).group("Pipeline").hint("Ctrl + on the canvas").read_only(),
-            CommandSpec::new("pipeline.zoom_out", "Zoom out", IconName::ZoomOut, canvas_do(|c, _, cx| c.zoom_by(0.8, None, cx))).group("Pipeline").hint("Ctrl − on the canvas").read_only(),
-            CommandSpec::new("pipeline.actual", "Actual size", IconName::Scan, canvas_do(|c, _, cx| c.zoom_to(1.0, cx))).group("Pipeline").hint("100 % (Ctrl+0 on the canvas)").read_only(),
-            CommandSpec::new("pipeline.fit", "Fit the graph", IconName::Maximize, canvas_do(|c, _, cx| c.fit(cx))).group("Pipeline").hint("Every node in view (F on the canvas)").read_only(),
-            CommandSpec::new("pipeline.grid", "Dot grid", IconName::Grip, canvas_do(|c, _, cx| {
-                c.show_grid = !c.show_grid;
-                cx.notify();
-            }))
+            CommandSpec::new(
+                "pipeline.duplicate",
+                "Duplicate",
+                IconName::Copy,
+                canvas_do(|c, _, cx| c.duplicate_selected(cx)),
+            )
+            .group("Pipeline")
+            .hint("The selected nodes (Ctrl+D on the canvas)")
+            .enabled(selected()),
+            CommandSpec::new("pipeline.delete", "Delete", IconName::Trash, canvas_do(|c, _, cx| c.delete_selected(cx)))
+                .group("Pipeline")
+                .hint("The selected nodes (Del on the canvas)")
+                .enabled(selected()),
+            CommandSpec::new(
+                "pipeline.disconnect",
+                "Disconnect input",
+                IconName::Unlink,
+                canvas_do(|c, _, cx| c.disconnect_selected(cx)),
+            )
+            .group("Pipeline")
+            .hint("The selected nodes' inputs")
+            .enabled(selected()),
+            CommandSpec::new(
+                "pipeline.select_all",
+                "Select all",
+                IconName::SquareDashed,
+                canvas_do(|c, _, cx| c.select_all(cx)),
+            )
+            .group("Pipeline")
+            .hint("Every node (Ctrl+A on the canvas)"),
+            CommandSpec::new(
+                "pipeline.make_recipe",
+                "Make recipe",
+                IconName::Package,
+                canvas_do(|c, _, cx| c.make_recipe(cx)),
+            )
+            .group("Pipeline")
+            .hint("The selected chain of ops becomes a recipe: one reusable node")
+            .enabled(selected()),
+            CommandSpec::new(
+                "pipeline.zoom_in",
+                "Zoom in",
+                IconName::ZoomIn,
+                canvas_do(|c, _, cx| c.zoom_by(1.25, None, cx)),
+            )
+            .group("Pipeline")
+            .hint("Ctrl + on the canvas")
+            .read_only(),
+            CommandSpec::new(
+                "pipeline.zoom_out",
+                "Zoom out",
+                IconName::ZoomOut,
+                canvas_do(|c, _, cx| c.zoom_by(0.8, None, cx)),
+            )
+            .group("Pipeline")
+            .hint("Ctrl − on the canvas")
+            .read_only(),
+            CommandSpec::new(
+                "pipeline.actual",
+                "Actual size",
+                IconName::Scan,
+                canvas_do(|c, _, cx| c.zoom_to(1.0, cx)),
+            )
+            .group("Pipeline")
+            .hint("100 % (Ctrl+0 on the canvas)")
+            .read_only(),
+            CommandSpec::new("pipeline.fit", "Fit the graph", IconName::Maximize, canvas_do(|c, _, cx| c.fit(cx)))
+                .group("Pipeline")
+                .hint("Every node in view (F on the canvas)")
+                .read_only(),
+            CommandSpec::new(
+                "pipeline.grid",
+                "Dot grid",
+                IconName::Grip,
+                canvas_do(|c, _, cx| {
+                    c.show_grid = !c.show_grid;
+                    cx.notify();
+                }),
+            )
             .group("Pipeline")
             .hint("Dots behind the nodes")
             .checked(flag(|c| c.show_grid))
             .read_only(),
-            CommandSpec::new("pipeline.minimap", "Minimap", IconName::Map, canvas_do(|c, _, cx| {
-                c.show_minimap = !c.show_minimap;
-                cx.notify();
-            }))
+            CommandSpec::new(
+                "pipeline.minimap",
+                "Minimap",
+                IconName::Map,
+                canvas_do(|c, _, cx| {
+                    c.show_minimap = !c.show_minimap;
+                    cx.notify();
+                }),
+            )
             .group("Pipeline")
             .hint("The whole graph in a corner")
             .checked(flag(|c| c.show_minimap))
@@ -472,13 +640,48 @@ impl PipelineView {
     pub fn menu_specs() -> Vec<MenuSpec> {
         let c = |id: &str| MenuItem::command(id.to_string());
         let mut menus = vec![
-            MenuSpec::new("File", vec![c("pipeline.add_open_recording"), c("pipeline.add_recording_file"), MenuItem::Separator, c("pipeline.write")]),
-            MenuSpec::new("Edit", vec![c("pipeline.duplicate"), c("pipeline.delete"), c("pipeline.disconnect"), MenuItem::Separator, c("pipeline.select_all"), c("pipeline.make_recipe"), MenuItem::Separator, c("edit.undo"), c("edit.redo")]),
+            MenuSpec::new(
+                "File",
+                vec![
+                    c("pipeline.add_open_recording"),
+                    c("pipeline.add_recording_file"),
+                    MenuItem::Separator,
+                    c("pipeline.write"),
+                ],
+            ),
+            MenuSpec::new(
+                "Edit",
+                vec![
+                    c("pipeline.duplicate"),
+                    c("pipeline.delete"),
+                    c("pipeline.disconnect"),
+                    MenuItem::Separator,
+                    c("pipeline.select_all"),
+                    c("pipeline.make_recipe"),
+                    MenuItem::Separator,
+                    c("edit.undo"),
+                    c("edit.redo"),
+                ],
+            ),
         ];
         for cat in catalog().into_iter().filter(|c| c.name != "Sources") {
-            menus.push(MenuSpec::new(cat.name, cat.items.iter().map(|i| MenuItem::command(crate::commands::op_id(i.label))).collect()));
+            menus.push(MenuSpec::new(
+                cat.name,
+                cat.items.iter().map(|i| MenuItem::command(crate::commands::op_id(i.label))).collect(),
+            ));
         }
-        menus.push(MenuSpec::new("View", vec![c("pipeline.zoom_in"), c("pipeline.zoom_out"), c("pipeline.actual"), c("pipeline.fit"), MenuItem::Separator, c("pipeline.grid"), c("pipeline.minimap")]));
+        menus.push(MenuSpec::new(
+            "View",
+            vec![
+                c("pipeline.zoom_in"),
+                c("pipeline.zoom_out"),
+                c("pipeline.actual"),
+                c("pipeline.fit"),
+                MenuItem::Separator,
+                c("pipeline.grid"),
+                c("pipeline.minimap"),
+            ],
+        ));
         menus
     }
 
@@ -491,15 +694,23 @@ impl PipelineView {
     /// sit in the frame's menu row).
     fn menu_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let muted = cx.theme().muted_foreground;
-        let buttons = self.registry.as_ref().map(|r| Self::menu_specs().iter().enumerate().map(|(i, m)| r.menu_button(format!("pipeline-menu-{i}"), m)).collect::<Vec<_>>()).unwrap_or_default();
-        h_flex()
-            .h(px(34.))
-            .flex_none()
-            .px_2()
-            .gap_0p5()
-            .children(buttons)
-            .child(div().flex_1())
-            .child(div().text_xs().text_color(muted).child("Wheel: pan · Ctrl+wheel: zoom · Space+drag: move · drag an output onto a node: connect"))
+        let buttons = self
+            .registry
+            .as_ref()
+            .map(|r| {
+                Self::menu_specs()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| r.menu_button(format!("pipeline-menu-{i}"), m))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        h_flex().h(px(34.)).flex_none().px_2().gap_0p5().children(buttons).child(div().flex_1()).child(
+            div()
+                .text_xs()
+                .text_color(muted)
+                .child("Wheel: pan · Ctrl+wheel: zoom · Space+drag: move · drag an output onto a node: connect"),
+        )
     }
 }
 
@@ -508,7 +719,12 @@ impl Render for PipelineView {
         let border = cx.theme().border;
         let (side_w, left_w, left_open, right_open) = {
             let s = self.store.read(cx);
-            (s.panel_width("pipeline.right", SIDE_W), s.panel_width("pipeline.left", LEFT_W), s.panel_open("pipeline.left"), s.panel_open("pipeline.right"))
+            (
+                s.panel_width("pipeline.right", SIDE_W),
+                s.panel_width("pipeline.left", LEFT_W),
+                s.panel_open("pipeline.left"),
+                s.panel_open("pipeline.right"),
+            )
         };
         let me = cx.entity().downgrade();
         let item = |which: LeftTab, id: &'static str, icon: IconName, tip: &'static str| {
@@ -523,8 +739,12 @@ impl Render for PipelineView {
                 }),
             }
         };
-        let left_rail = rail(vec![item(LeftTab::Layers, "rail-layers", IconName::Layers, "Layers: the graph as a tree"), item(LeftTab::Recipes, "rail-recipes", IconName::Package, "Recipes")]);
-        let right_rail = rail(vec![toggle_item(&self.store, "pipeline.right", Icon::new(IconName::Inspector), "Inspector", cx)]);
+        let left_rail = rail(vec![
+            item(LeftTab::Layers, "rail-layers", IconName::Layers, "Layers: the graph as a tree"),
+            item(LeftTab::Recipes, "rail-recipes", IconName::Package, "Recipes"),
+        ]);
+        let right_rail =
+            rail(vec![toggle_item(&self.store, "pipeline.right", Icon::new(IconName::Inspector), "Inspector", cx)]);
         let left_body: AnyElement = match self.left {
             LeftTab::Layers => self.layers(cx).into_any_element(),
             LeftTab::Recipes => self.recipes_panel(cx).into_any_element(),
@@ -550,7 +770,15 @@ impl Render for PipelineView {
                 .w(px(fit(left_w)))
                 .flex_none()
                 .h_full()
-                .child(h_flex().h(px(32.)).flex_none().px_3().border_b_1().border_color(border).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(title)))
+                .child(
+                    h_flex()
+                        .h(px(32.))
+                        .flex_none()
+                        .px_3()
+                        .border_b_1()
+                        .border_color(border)
+                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(title)),
+                )
                 .child(left_body)
                 .child(panel_edge("pipeline.left", Side::Left, theme::PANE_GAP + side_offset))
         });
@@ -571,7 +799,10 @@ impl Render for PipelineView {
             .id("pipeline-workspace")
             .size_full()
             .bg(color::chrome())
-            .children((self.store.read(cx).workspace != crate::navigation::route::Workspace::Pipeline).then(|| self.menu_bar(cx)))
+            .children(
+                (self.store.read(cx).workspace != crate::navigation::route::Workspace::Pipeline)
+                    .then(|| self.menu_bar(cx)),
+            )
             .child(
                 h_flex()
                     .flex_1()
@@ -592,8 +823,12 @@ impl Render for PipelineView {
                             .h_full()
                             .child(self.canvas.clone())
                             .child(self.toolbar(cx))
-                            .children(left_over.map(|p| div().absolute().top_0().bottom_0().left_0().shadow_lg().child(p)))
-                            .children(right_over.map(|p| div().absolute().top_0().bottom_0().right_0().shadow_lg().child(p))),
+                            .children(
+                                left_over.map(|p| div().absolute().top_0().bottom_0().left_0().shadow_lg().child(p)),
+                            )
+                            .children(
+                                right_over.map(|p| div().absolute().top_0().bottom_0().right_0().shadow_lg().child(p)),
+                            ),
                     )
                     .children(right_beside)
                     .child(right_rail),
@@ -636,12 +871,18 @@ impl Inspector {
                     let text = input.read(cx).value().trim().to_string();
                     if !text.is_empty() && !this.name_for.is_empty() {
                         let view = this.name_for.clone();
-                        let _ = this.store.update(cx, |s, cx| s.execute(SessionCommand::RenameView { view, name: text }, cx));
+                        let _ = this
+                            .store
+                            .update(cx, |s, cx| s.execute(SessionCommand::RenameView { view, name: text }, cx));
                     }
                 }
             }),
         ];
-        let (rname, rlabels, rdesc) = (cx.new(|cx| InputState::new(window, cx)), cx.new(|cx| InputState::new(window, cx).placeholder("filter, emg, sorter…")), cx.new(|cx| InputState::new(window, cx).placeholder("What it does")));
+        let (rname, rlabels, rdesc) = (
+            cx.new(|cx| InputState::new(window, cx)),
+            cx.new(|cx| InputState::new(window, cx).placeholder("filter, emg, sorter…")),
+            cx.new(|cx| InputState::new(window, cx).placeholder("What it does")),
+        );
         let mut subs = subs;
         for input in [&rname, &rlabels, &rdesc] {
             subs.push(cx.subscribe(input, |this, _, e: &InputEvent, cx| {
@@ -673,7 +914,14 @@ impl Inspector {
         }
         let Some(def) = self.store.read(cx).doc.recipes.get(&self.rinfo_for).cloned() else { return };
         let name = self.rname.read(cx).value().trim().to_string();
-        let labels: Vec<String> = self.rlabels.read(cx).value().split(',').map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
+        let labels: Vec<String> = self
+            .rlabels
+            .read(cx)
+            .value()
+            .split(',')
+            .map(|l| l.trim().to_lowercase())
+            .filter(|l| !l.is_empty())
+            .collect();
         let description = self.rdesc.read(cx).value().trim().to_string();
         if name == def.name && labels == def.labels && description == def.description {
             return;
@@ -701,7 +949,12 @@ impl Inspector {
             let (canvas, canvas2) = (self.canvas.downgrade(), self.canvas.downgrade());
             let all_ops = selected.iter().all(|id| matches!(g.node(id).map(|n| &n.kind), Some(NodeKind::Op { .. })));
             return Section::new(format!("{} nodes selected", selected.len()))
-                .child(div().text_xs().text_color(muted).child("Drag one of them to move them together; Ctrl+D duplicates them with their edges."))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Drag one of them to move them together; Ctrl+D duplicates them with their edges."),
+                )
                 .child(
                     Button::new("inspector-make-recipe")
                         .primary()
@@ -714,16 +967,30 @@ impl Inspector {
                             let _ = canvas2.update(cx, |c, cx| c.make_recipe(cx));
                         }),
                 )
-                .child(Button::new("inspector-delete").outline().small().label("Delete them").on_click(move |_, _, cx| {
-                    let _ = canvas.update(cx, |c, cx| c.delete_selected(cx));
-                }))
+                .child(Button::new("inspector-delete").outline().small().label("Delete them").on_click(
+                    move |_, _, cx| {
+                        let _ = canvas.update(cx, |c, cx| c.delete_selected(cx));
+                    },
+                ))
                 .into_any_element();
         }
         let Some(node) = selected.iter().next().and_then(|id| g.node(id)).cloned() else {
             return Section::new("Nothing selected")
-                .child(div().text_xs().text_color(muted).child("Click a node to see it here; its path through the graph lights up."))
-                .child(div().text_xs().text_color(muted).child("A view node is a stream in Explore: connect a chain to it, then double-click it to show it."))
-                .child(div().text_xs().text_color(muted).child("A node has one input; outputs fan out, so one recording can feed several branches."))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Click a node to see it here; its path through the graph lights up."),
+                )
+                .child(div().text_xs().text_color(muted).child(
+                    "A view node is a stream in Explore: connect a chain to it, then double-click it to show it.",
+                ))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("A node has one input; outputs fan out, so one recording can feed several branches."),
+                )
                 .into_any_element();
         };
         let (title, sub, _) = describe(&node.kind);
@@ -733,7 +1000,12 @@ impl Inspector {
             .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
             .child(div().text_xs().font_family("monospace").text_color(muted).truncate().child(sub))
             .child(div().text_xs().text_color(muted).child(match &path {
-                Some(p) => format!("{} · {} step{} from its recording", node.id, p.len() - 1, if p.len() == 2 { "" } else { "s" }),
+                Some(p) => format!(
+                    "{} · {} step{} from its recording",
+                    node.id,
+                    p.len() - 1,
+                    if p.len() == 2 { "" } else { "s" }
+                ),
                 None if node.kind.has_input() => format!("{} · not connected to a recording", node.id),
                 None => node.id.clone(),
             }));
@@ -746,63 +1018,120 @@ impl Inspector {
                 let path = recording.path.clone();
                 v_flex()
                     .gap_2()
-                    .child(row("File", div().text_xs().truncate().child(dspk_session::paths::short_path(&recording.path))))
+                    .child(row(
+                        "File",
+                        div().text_xs().truncate().child(dspk_session::paths::short_path(&recording.path)),
+                    ))
                     .child({
                         // The file's sources (when loaded): pick which one this node reads
-                        let loaded = s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| r.sources.clone());
+                        let loaded = s
+                            .recordings()
+                            .find(|r| r.path.as_ref() == Some(&recording.path))
+                            .map(|r| r.sources.clone());
                         match &loaded {
                             Some(ss) => {
-                                let names: Vec<SharedString> = ss.entries().iter().map(|e| SharedString::from(e.summary())).collect();
+                                let names: Vec<SharedString> =
+                                    ss.entries().iter().map(|e| SharedString::from(e.summary())).collect();
                                 let ids: Vec<String> = ss.entries().iter().map(|e| e.id.clone()).collect();
                                 let current = recording.source.clone().unwrap_or_else(|| ss.default_entry().id.clone());
                                 let at = ids.iter().position(|i| *i == current);
                                 let (store, id, rec) = (self.store.clone(), id.clone(), recording.clone());
                                 row(
                                     "Source",
-                                    crate::ui::widgets::MenuSelect::new("inspector-source", names, at, move |i, _, cx| {
-                                        // Another source: its channels differ, so the subset goes
-                                        let recording = dspk_session::session::RecordingRef { path: rec.path.clone(), source: Some(ids[i].clone()), channels: None };
-                                        let _ = store.update(cx, |s, cx| s.execute(SessionCommand::SetSource { id: id.clone(), recording }, cx));
-                                    }),
+                                    crate::ui::widgets::MenuSelect::new(
+                                        "inspector-source",
+                                        names,
+                                        at,
+                                        move |i, _, cx| {
+                                            // Another source: its channels differ, so the subset goes
+                                            let recording = dspk_session::session::RecordingRef {
+                                                path: rec.path.clone(),
+                                                source: Some(ids[i].clone()),
+                                                channels: None,
+                                            };
+                                            let _ = store.update(cx, |s, cx| {
+                                                s.execute(SessionCommand::SetSource { id: id.clone(), recording }, cx)
+                                            });
+                                        },
+                                    ),
                                 )
                                 .into_any_element()
                             }
-                            None => row("Source", div().text_xs().child(format!("{} (open the file to choose)", recording.source.clone().unwrap_or_else(|| "default".into())))).into_any_element(),
+                            None => row(
+                                "Source",
+                                div().text_xs().child(format!(
+                                    "{} (open the file to choose)",
+                                    recording.source.clone().unwrap_or_else(|| "default".into())
+                                )),
+                            )
+                            .into_any_element(),
                         }
                     })
                     .children(s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| {
-                        let e = r.sources.entry(recording.source.as_deref().unwrap_or(&r.sources.default_entry().id)).clone();
-                        Section::new("Metadata").child(crate::screens::explore::components::panels::source_facts(&e, muted))
+                        let e = r
+                            .sources
+                            .entry(recording.source.as_deref().unwrap_or(&r.sources.default_entry().id))
+                            .clone();
+                        Section::new("Metadata")
+                            .child(crate::screens::explore::components::panels::source_facts(&e, muted))
                     }))
                     .child(row(
                         "Channels",
-                        div().text_xs().child(recording.channels.as_ref().map_or_else(|| "all".to_string(), |c| format!("{} ({}…)", c.len(), c.iter().take(4).map(|c| c.to_string()).collect::<Vec<_>>().join(", ")))),
+                        div().text_xs().child(recording.channels.as_ref().map_or_else(
+                            || "all".to_string(),
+                            |c| {
+                                format!(
+                                    "{} ({}…)",
+                                    c.len(),
+                                    c.iter().take(4).map(|c| c.to_string()).collect::<Vec<_>>().join(", ")
+                                )
+                            },
+                        )),
                     ))
                     .child(div().text_xs().text_color(muted).child(format!("Feeds {} node(s).", g.outputs(&id).len())))
                     .when(s.writes_of(&id).len() >= 2, |d| {
                         let (store, id) = (self.store.clone(), id.clone());
                         let n = s.writes_of(&id).len();
-                        d.child(Button::new("inspector-write-all").primary().small().icon(Icon::new(IconName::Play)).label(format!("Write its {n} outputs (one read)")).on_click(move |_, _, cx| {
-                            store.update(cx, |s, cx| s.write_source(&id, cx));
-                        }))
+                        d.child(
+                            Button::new("inspector-write-all")
+                                .primary()
+                                .small()
+                                .icon(Icon::new(IconName::Play))
+                                .label(format!("Write its {n} outputs (one read)"))
+                                .on_click(move |_, _, cx| {
+                                    store.update(cx, |s, cx| s.write_source(&id, cx));
+                                }),
+                        )
                     })
                     .when(!is_open, |d| {
-                        d.child(Button::new("inspector-open-recording").outline().small().label("Open in Explore").on_click(move |_, _, cx| {
-                            store.update(cx, |s, cx| s.open(path.clone(), cx));
-                        }))
+                        d.child(
+                            Button::new("inspector-open-recording")
+                                .outline()
+                                .small()
+                                .label("Open in Explore")
+                                .on_click(move |_, _, cx| {
+                                    store.update(cx, |s, cx| s.open(path.clone(), cx));
+                                }),
+                        )
                     })
                     .into_any_element()
             }
             NodeKind::Op { enabled, node: op @ dspk_pipeline::Node::Remap { path: map_path, .. } } => {
                 // The input's channels: of the node's recording, when it is loaded
                 let input = path.as_ref().and_then(|p| match g.node(&p[0]).map(|n| &n.kind) {
-                    Some(NodeKind::Source { recording }) => s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| {
-                        let src = recording.source.clone().unwrap_or_else(|| r.sources.default_entry().id.clone());
-                        let ds = r.sources.get(&src);
-                        let read: Vec<usize> = recording.channels.clone().unwrap_or_else(|| (0..r.sources.entry(&src).channels).collect());
-                        let labels: Vec<Option<String>> = read.iter().map(|&c| ds.channel_label(c).map(str::to_string)).collect();
-                        (read.len(), labels)
-                    }),
+                    Some(NodeKind::Source { recording }) => {
+                        s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| {
+                            let src = recording.source.clone().unwrap_or_else(|| r.sources.default_entry().id.clone());
+                            let ds = r.sources.get(&src);
+                            let read: Vec<usize> = recording
+                                .channels
+                                .clone()
+                                .unwrap_or_else(|| (0..r.sources.entry(&src).channels).collect());
+                            let labels: Vec<Option<String>> =
+                                read.iter().map(|&c| ds.channel_label(c).map(str::to_string)).collect();
+                            (read.len(), labels)
+                        })
+                    }
                     _ => None,
                 });
                 let (channels, labels) = match input {
@@ -812,37 +1141,86 @@ impl Inspector {
                 let on = *enabled;
                 let this = cx.entity().downgrade();
                 let id2 = id.clone();
-                let enabled_box = Checkbox::new("inspector-enabled").checked(on).label("On").on_click(move |v: &bool, _, cx| {
-                    let v = *v;
-                    let _ = this.update(cx, |i, cx| i.exec(SessionCommand::EnableNode { id: id2.clone(), enabled: v }, cx));
-                });
+                let enabled_box =
+                    Checkbox::new("inspector-enabled").checked(on).label("On").on_click(move |v: &bool, _, cx| {
+                        let v = *v;
+                        let _ = this
+                            .update(cx, |i, cx| i.exec(SessionCommand::EnableNode { id: id2.clone(), enabled: v }, cx));
+                    });
                 let table: AnyElement = match map_path {
                     Some(file) => {
                         let (store, id, file) = (self.store.clone(), id.clone(), file.clone());
                         v_flex()
                             .gap_2()
-                            .child(div().text_xs().text_color(muted).child(format!("Reads the map file {}", dspk_session::paths::short_path(&file))))
-                            .child(Button::new("remap-edit-here").outline().small().label("Edit here (copy the file's map into the node)").on_click(move |_, _, cx| {
-                                match dspk_io::read_channel_map(&file).map_err(|e| e.to_string()).and_then(|m| super::channel_table::Rows::of(&m)) {
-                                    Ok(rows) => {
-                                        let _ = store.update(cx, |s, cx| s.execute(SessionCommand::SetNode { id: id.clone(), node: rows.node() }, cx));
-                                    }
-                                    Err(e) => store.update(cx, |s, cx| s.set_status(format!("{}: {e}", dspk_session::paths::short_path(&file)), cx)),
-                                }
-                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(format!("Reads the map file {}", dspk_session::paths::short_path(&file))),
+                            )
+                            .child(
+                                Button::new("remap-edit-here")
+                                    .outline()
+                                    .small()
+                                    .label("Edit here (copy the file's map into the node)")
+                                    .on_click(move |_, _, cx| {
+                                        match dspk_io::read_channel_map(&file)
+                                            .map_err(|e| e.to_string())
+                                            .and_then(|m| super::channel_table::Rows::of(&m))
+                                        {
+                                            Ok(rows) => {
+                                                let _ = store.update(cx, |s, cx| {
+                                                    s.execute(
+                                                        SessionCommand::SetNode { id: id.clone(), node: rows.node() },
+                                                        cx,
+                                                    )
+                                                });
+                                            }
+                                            Err(e) => store.update(cx, |s, cx| {
+                                                s.set_status(
+                                                    format!("{}: {e}", dspk_session::paths::short_path(&file)),
+                                                    cx,
+                                                )
+                                            }),
+                                        }
+                                    }),
+                            )
                             .into_any_element()
                     }
-                    None => match op.channel_map(None).map_err(|e| e.to_string()).and_then(|m| m.map(|m| super::channel_table::Rows::of(&m)).transpose()) {
-                        Ok(Some(rows)) => super::channel_table::editor(&self.store, &id, rows, channels, |c| labels.get(c).cloned().flatten(), muted),
+                    None => match op
+                        .channel_map(None)
+                        .map_err(|e| e.to_string())
+                        .and_then(|m| m.map(|m| super::channel_table::Rows::of(&m)).transpose())
+                    {
+                        Ok(Some(rows)) => super::channel_table::editor(
+                            &self.store,
+                            &id,
+                            rows,
+                            channels,
+                            |c| labels.get(c).cloned().flatten(),
+                            muted,
+                        ),
                         Ok(None) => div().into_any_element(),
                         Err(e) => v_flex()
                             .gap_1()
                             .child(div().text_xs().text_color(cx.theme().danger).child(e))
                             .children(channels.map(|c| {
                                 let (store, id) = (self.store.clone(), id.clone());
-                                Button::new("remap-fix").outline().small().label("Start over: every channel in order").on_click(move |_, _, cx| {
-                                    let _ = store.update(cx, |s, cx| s.execute(SessionCommand::SetNode { id: id.clone(), node: super::channel_table::Rows::identity(c).node() }, cx));
-                                })
+                                Button::new("remap-fix")
+                                    .outline()
+                                    .small()
+                                    .label("Start over: every channel in order")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = store.update(cx, |s, cx| {
+                                            s.execute(
+                                                SessionCommand::SetNode {
+                                                    id: id.clone(),
+                                                    node: super::channel_table::Rows::identity(c).node(),
+                                                },
+                                                cx,
+                                            )
+                                        });
+                                    })
                             }))
                             .into_any_element(),
                     },
@@ -857,23 +1235,36 @@ impl Inspector {
             NodeKind::Op { enabled, node: op } => {
                 let commit: Commit = {
                     let (store, id) = (self.store.clone(), id.clone());
-                    Rc::new(move |node, cx| store.update(cx, |s, cx| s.execute(SessionCommand::SetNode { id: id.clone(), node }, cx)).map(|_| ()).map_err(|e| e.to_string()))
+                    Rc::new(move |node, cx| {
+                        store
+                            .update(cx, |s, cx| s.execute(SessionCommand::SetNode { id: id.clone(), node }, cx))
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    })
                 };
                 self.params.update(cx, |p, cx| p.set_node(&id, op, commit, window, cx));
-                let views: Vec<String> = g.descendants(&id).into_iter().filter(|d| matches!(g.node(d).map(|n| &n.kind), Some(NodeKind::View { .. }))).collect();
+                let views: Vec<String> = g
+                    .descendants(&id)
+                    .into_iter()
+                    .filter(|d| matches!(g.node(d).map(|n| &n.kind), Some(NodeKind::View { .. })))
+                    .collect();
                 let this = cx.entity().downgrade();
                 let on = *enabled;
                 let id2 = id.clone();
                 let preset_list = presets(op);
                 let preset = (!preset_list.is_empty()).then(|| {
                     let names: Vec<SharedString> = preset_list.iter().map(|(l, _)| SharedString::from(*l)).collect();
-                    let current = preset_list.iter().position(|(_, v)| serde_json::from_value::<dspk_pipeline::Node>(v.clone()).ok().as_ref() == Some(op));
+                    let current = preset_list.iter().position(|(_, v)| {
+                        serde_json::from_value::<dspk_pipeline::Node>(v.clone()).ok().as_ref() == Some(op)
+                    });
                     let (store, id) = (self.store.clone(), id.clone());
                     row(
                         "Preset",
                         crate::ui::widgets::MenuSelect::new("inspector-preset", names, current, move |i, _, cx| {
                             if let Ok(node) = serde_json::from_value(preset_list[i].1.clone()) {
-                                let _ = store.update(cx, |s, cx| s.execute(SessionCommand::SetNode { id: id.clone(), node }, cx));
+                                let _ = store.update(cx, |s, cx| {
+                                    s.execute(SessionCommand::SetNode { id: id.clone(), node }, cx)
+                                });
                             }
                         }),
                     )
@@ -881,10 +1272,14 @@ impl Inspector {
                 v_flex()
                     .gap_2()
                     .children(preset)
-                    .child(Checkbox::new("inspector-enabled").checked(on).label("On").on_click(move |v: &bool, _, cx| {
-                        let v = *v;
-                        let _ = this.update(cx, |i, cx| i.exec(SessionCommand::EnableNode { id: id2.clone(), enabled: v }, cx));
-                    }))
+                    .child(Checkbox::new("inspector-enabled").checked(on).label("On").on_click(
+                        move |v: &bool, _, cx| {
+                            let v = *v;
+                            let _ = this.update(cx, |i, cx| {
+                                i.exec(SessionCommand::EnableNode { id: id2.clone(), enabled: v }, cx)
+                            });
+                        },
+                    ))
                     .child(Section::new("Parameters").child(self.params.clone()))
                     .child(div().text_xs().text_color(muted).child(if views.is_empty() {
                         "Feeds no view yet: connect it to one to see it in Explore.".to_string()
@@ -909,7 +1304,9 @@ impl Inspector {
                         .map(|b| if display.show == which { b.primary() } else { b.outline() })
                         .on_click(move |_, _, cx| {
                             let display = DisplayDoc { show: which, ..display.clone() };
-                            let _ = store.update(cx, |s, cx| s.execute(SessionCommand::SetDisplay { view: id.clone(), display }, cx));
+                            let _ = store.update(cx, |s, cx| {
+                                s.execute(SessionCommand::SetDisplay { view: id.clone(), display }, cx)
+                            });
                         })
                 };
                 let store = self.store.clone();
@@ -917,30 +1314,68 @@ impl Inspector {
                 v_flex()
                     .gap_2()
                     .child(row("Name", div().w_full().child(Input::new(&self.name).small())))
-                    .child(row("Shows", h_flex().gap_1().child(show(Show::Processed, "Processed")).child(show(Show::Raw, "Raw"))))
+                    .child(row(
+                        "Shows",
+                        h_flex().gap_1().child(show(Show::Processed, "Processed")).child(show(Show::Raw, "Raw")),
+                    ))
                     .child(div().text_xs().text_color(muted).child(match &path {
-                        Some(_) => format!("{ops} op(s) on its path.{}", if shown { " Shown in Explore now." } else { "" }),
+                        Some(_) => {
+                            format!("{ops} op(s) on its path.{}", if shown { " Shown in Explore now." } else { "" })
+                        }
                         None => "Connect a chain to it (drag from an output onto it).".to_string(),
                     }))
-                    .child(Button::new("inspector-show-view").primary().small().icon(Icon::new(IconName::ExternalLink)).label("Show in Explore").disabled(path.is_none()).on_click(move |_, _, cx| {
-                        store.update(cx, |s, cx| s.show_view(&id2, cx));
-                    }))
+                    .child(
+                        Button::new("inspector-show-view")
+                            .primary()
+                            .small()
+                            .icon(Icon::new(IconName::ExternalLink))
+                            .label("Show in Explore")
+                            .disabled(path.is_none())
+                            .on_click(move |_, _, cx| {
+                                store.update(cx, |s, cx| s.show_view(&id2, cx));
+                            }),
+                    )
                     .into_any_element()
             }
-            NodeKind::Recipe { recipe, enabled, overrides } => self.recipe_body(&id, recipe, *enabled, overrides, &g, &recipes, window, cx),
+            NodeKind::Recipe { recipe, enabled, overrides } => {
+                self.recipe_body(&id, recipe, *enabled, overrides, &g, &recipes, window, cx)
+            }
             NodeKind::Write {} => {
                 let out = g.chain(&id, &recipes).map(|(r, _)| processed_path(&r.path, &id));
                 let store = self.store.clone();
                 let id2 = id.clone();
                 v_flex()
                     .gap_2()
-                    .child(row("Output", div().text_xs().truncate().child(out.as_ref().map_or_else(|| "connect it first".into(), |p| dspk_session::paths::short_path(&p)))))
-                    .child(div().text_xs().text_color(muted).child("float32, Zarr, compressed; the whole recording through the enabled ops of its path."))
+                    .child(row(
+                        "Output",
+                        div().text_xs().truncate().child(
+                            out.as_ref()
+                                .map_or_else(|| "connect it first".into(), |p| dspk_session::paths::short_path(&p)),
+                        ),
+                    ))
+                    .child(
+                        div().text_xs().text_color(muted).child(
+                            "float32, Zarr, compressed; the whole recording through the enabled ops of its path.",
+                        ),
+                    )
                     .child(match &job {
-                        Some((label, fraction)) => div().text_xs().child(format!("{label}{}", fraction.map(|f| format!(" · {:.0} %", f * 100.0)).unwrap_or_default())).into_any_element(),
-                        None => Button::new("inspector-write").primary().small().icon(Icon::new(IconName::Play)).label("Write").disabled(out.is_none()).on_click(move |_, _, cx| {
-                            store.update(cx, |s, cx| s.write_node(&id2, cx));
-                        }).into_any_element(),
+                        Some((label, fraction)) => div()
+                            .text_xs()
+                            .child(format!(
+                                "{label}{}",
+                                fraction.map(|f| format!(" · {:.0} %", f * 100.0)).unwrap_or_default()
+                            ))
+                            .into_any_element(),
+                        None => Button::new("inspector-write")
+                            .primary()
+                            .small()
+                            .icon(Icon::new(IconName::Play))
+                            .label("Write")
+                            .disabled(out.is_none())
+                            .on_click(move |_, _, cx| {
+                                store.update(cx, |s, cx| s.write_node(&id2, cx));
+                            })
+                            .into_any_element(),
                     })
                     .into_any_element()
             }
@@ -966,7 +1401,11 @@ impl Inspector {
     ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let Some(def) = recipes.get(recipe).cloned() else {
-            return div().text_xs().text_color(cx.theme().danger).child(format!("The session has no recipe {recipe:?}.")).into_any_element();
+            return div()
+                .text_xs()
+                .text_color(cx.theme().danger)
+                .child(format!("The session has no recipe {recipe:?}."))
+                .into_any_element();
         };
         if self.rinfo_for != def.name {
             self.rinfo_for = def.name.clone();
@@ -975,7 +1414,8 @@ impl Inspector {
             self.rlabels.update(cx, |i, cx| i.set_value(l, window, cx));
             self.rdesc.update(cx, |i, cx| i.set_value(d, window, cx));
         }
-        let uses = g.nodes.iter().filter(|n| matches!(&n.kind, NodeKind::Recipe { recipe: r, .. } if *r == def.name)).count();
+        let uses =
+            g.nodes.iter().filter(|n| matches!(&n.kind, NodeKind::Recipe { recipe: r, .. } if *r == def.name)).count();
         while self.recipe_params.len() < def.ops.len() {
             self.recipe_params.push(cx.new(|_| ParamEditor::new()));
         }
@@ -984,15 +1424,38 @@ impl Inspector {
         for (k, op) in ops.iter().enumerate() {
             let commit: Commit = if self.edit_recipe {
                 let (store, recipe, op_id) = (self.store.clone(), def.name.clone(), op.id.clone());
-                Rc::new(move |node, cx| store.update(cx, |s, cx| s.execute(SessionCommand::SetRecipeOp { recipe: recipe.clone(), op: op_id.clone(), node }, cx)).map(|_| ()).map_err(|e| e.to_string()))
+                Rc::new(move |node, cx| {
+                    store
+                        .update(cx, |s, cx| {
+                            s.execute(
+                                SessionCommand::SetRecipeOp { recipe: recipe.clone(), op: op_id.clone(), node },
+                                cx,
+                            )
+                        })
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                })
             } else {
-                let (store, id, def, op_id, current) = (self.store.clone(), id.to_string(), def.clone(), op.id.clone(), overrides.clone());
+                let (store, id, def, op_id, current) =
+                    (self.store.clone(), id.to_string(), def.clone(), op.id.clone(), overrides.clone());
                 Rc::new(move |node, cx| {
                     // This use's values for the op: what differs from the recipe; the rest goes back
                     let want = def.overrides_for(&op_id, &node);
                     let prefix = format!("{op_id}.");
-                    let mut cmds: Vec<SessionCommand> = current.keys().filter(|k| k.starts_with(&prefix) && !want.contains_key(*k)).map(|k| SessionCommand::SetRecipeOverride { id: id.clone(), key: k.clone(), value: serde_json::Value::Null }).collect();
-                    cmds.extend(want.into_iter().map(|(key, value)| SessionCommand::SetRecipeOverride { id: id.clone(), key, value }));
+                    let mut cmds: Vec<SessionCommand> = current
+                        .keys()
+                        .filter(|k| k.starts_with(&prefix) && !want.contains_key(*k))
+                        .map(|k| SessionCommand::SetRecipeOverride {
+                            id: id.clone(),
+                            key: k.clone(),
+                            value: serde_json::Value::Null,
+                        })
+                        .collect();
+                    cmds.extend(want.into_iter().map(|(key, value)| SessionCommand::SetRecipeOverride {
+                        id: id.clone(),
+                        key,
+                        value,
+                    }));
                     for c in cmds {
                         store.update(cx, |s, cx| s.execute(c, cx)).map_err(|e| e.to_string())?;
                     }
@@ -1002,7 +1465,12 @@ impl Inspector {
             let key = format!("{id}/{}/{}", op.id, self.edit_recipe);
             self.recipe_params[k].update(cx, |p, cx| p.set_node(&key, &op.node, commit, window, cx));
             let own = overrides.keys().filter(|o| o.starts_with(&format!("{}.", op.id))).count();
-            let title = format!("{} · {}{}", op.id, type_name(&op.node), if own > 0 && !self.edit_recipe { format!(" · {own} own") } else { String::new() });
+            let title = format!(
+                "{} · {}{}",
+                op.id,
+                type_name(&op.node),
+                if own > 0 && !self.edit_recipe { format!(" · {own} own") } else { String::new() }
+            );
             sections.push(Section::new(title).child(self.recipe_params[k].clone()));
         }
         let me = cx.entity().downgrade();
@@ -1019,7 +1487,8 @@ impl Inspector {
                     });
                 })
         };
-        let (store, store2, id2, id3, save_def) = (self.store.clone(), self.store.clone(), id.to_string(), id.to_string(), def.clone());
+        let (store, store2, id2, id3, save_def) =
+            (self.store.clone(), self.store.clone(), id.to_string(), id.to_string(), def.clone());
         v_flex()
             .gap_2()
             .child(row("Name", div().w_full().child(Input::new(&self.rname).small())))
@@ -1035,26 +1504,46 @@ impl Inspector {
                 if def.is_sorter() { " · listed in Sorting" } else { "" }
             )))
             .child(Checkbox::new("recipe-enabled").checked(enabled).label("On").on_click(move |v: &bool, _, cx| {
-                let _ = store.update(cx, |s, cx| s.execute(SessionCommand::EnableNode { id: id2.clone(), enabled: *v }, cx));
+                let _ = store
+                    .update(cx, |s, cx| s.execute(SessionCommand::EnableNode { id: id2.clone(), enabled: *v }, cx));
             }))
-            .child(h_flex().gap_1().child(div().text_xs().text_color(muted).child("Edit")).child(mode("this use", false, !self.edit_recipe)).child(mode("the recipe (every use)", true, self.edit_recipe)))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(div().text_xs().text_color(muted).child("Edit"))
+                    .child(mode("this use", false, !self.edit_recipe))
+                    .child(mode("the recipe (every use)", true, self.edit_recipe)),
+            )
             .children(sections)
             .child(
                 h_flex()
                     .gap_1()
-                    .child(Button::new("recipe-ungroup").outline().small().icon(Icon::new(IconName::Layers)).label("Ungroup").on_click(move |_, _, cx| {
-                        let _ = store2.update(cx, |s, cx| s.execute(SessionCommand::Ungroup { id: id3.clone() }, cx));
-                    }))
+                    .child(
+                        Button::new("recipe-ungroup")
+                            .outline()
+                            .small()
+                            .icon(Icon::new(IconName::Layers))
+                            .label("Ungroup")
+                            .on_click(move |_, _, cx| {
+                                let _ = store2
+                                    .update(cx, |s, cx| s.execute(SessionCommand::Ungroup { id: id3.clone() }, cx));
+                            }),
+                    )
                     .child({
                         let store = self.store.clone();
-                        Button::new("recipe-save").outline().small().icon(Icon::new(IconName::Save)).label("Save to library").on_click(move |_, _, cx| {
-                            let status = match Session::recipes_dir().map(|d| save_def.save_in(&d)) {
-                                Some(Ok(p)) => format!("Recipe saved: {}", dspk_session::paths::short_path(&p)),
-                                Some(Err(e)) => format!("Recipe not saved: {e}"),
-                                None => "No configuration folder for the library".to_string(),
-                            };
-                            store.update(cx, |s, cx| s.set_status(status, cx));
-                        })
+                        Button::new("recipe-save")
+                            .outline()
+                            .small()
+                            .icon(Icon::new(IconName::Save))
+                            .label("Save to library")
+                            .on_click(move |_, _, cx| {
+                                let status = match Session::recipes_dir().map(|d| save_def.save_in(&d)) {
+                                    Some(Ok(p)) => format!("Recipe saved: {}", dspk_session::paths::short_path(&p)),
+                                    Some(Err(e)) => format!("Recipe not saved: {e}"),
+                                    None => "No configuration folder for the library".to_string(),
+                                };
+                                store.update(cx, |s, cx| s.set_status(status, cx));
+                            })
                     }),
             )
             .into_any_element()
@@ -1064,6 +1553,19 @@ impl Inspector {
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body(window, cx);
-        v_flex().id("pipeline-inspector").size_full().p_3().gap_2().overflow_y_scroll().child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(cx.theme().muted_foreground).child("INSPECTOR")).child(body)
+        v_flex()
+            .id("pipeline-inspector")
+            .size_full()
+            .p_3()
+            .gap_2()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(cx.theme().muted_foreground)
+                    .child("INSPECTOR"),
+            )
+            .child(body)
     }
 }

@@ -36,10 +36,13 @@ use cubecl::server::Handle;
 use dspk_core::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 
-use super::kernels::emeans::{batch_nearest_kernel, batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_rows_kernel, gather_shuffled_kernel};
+use super::kernels::emeans::{
+    batch_nearest_kernel, batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_rows_kernel,
+    gather_shuffled_kernel,
+};
 use super::kernels::points::nearest_centre_kernel;
-use super::kmeans::{kmeans_plus_plus, KMeansResult, Rng};
-use super::points::{device_sum, DevicePoints};
+use super::kmeans::{KMeansResult, Rng, kmeans_plus_plus};
+use super::points::{DevicePoints, device_sum};
 
 /// The reference's default epoch budget `T`.
 pub const DEFAULT_EPOCHS: f64 = 5.0;
@@ -104,7 +107,15 @@ pub struct EMeansOptions {
 
 impl Default for EMeansOptions {
     fn default() -> Self {
-        Self { epochs: DEFAULT_EPOCHS, batch_size: None, alpha0: None, batch_law: BatchLaw::Auto, revival: None, init: EMeansInit::Random, seed: 0 }
+        Self {
+            epochs: DEFAULT_EPOCHS,
+            batch_size: None,
+            alpha0: None,
+            batch_law: BatchLaw::Auto,
+            revival: None,
+            init: EMeansInit::Random,
+            seed: 0,
+        }
     }
 }
 
@@ -197,7 +208,10 @@ fn plan_splits(mass: &[f64], tau: f64, rng: &mut Rng) -> Vec<(usize, usize)> {
     let threshold = tau * mass.iter().sum::<f64>() / k as f64;
     let unused: Vec<usize> = (0..k).filter(|&c| mass[c] < threshold).collect();
     let uniform: Vec<f64> = (0..k).map(|_| rng.uniform().max(f64::MIN_POSITIVE)).collect();
-    let mut donors: Vec<(f64, usize)> = (0..k).filter(|&c| mass[c] >= threshold && mass[c] > 0.0).map(|c| (mass[c].ln() - (-uniform[c].ln()).ln(), c)).collect();
+    let mut donors: Vec<(f64, usize)> = (0..k)
+        .filter(|&c| mass[c] >= threshold && mass[c] > 0.0)
+        .map(|c| (mass[c].ln() - (-uniform[c].ln()).ln(), c))
+        .collect();
     donors.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
     donors.into_iter().map(|(_, c)| c).zip(unused).collect()
 }
@@ -309,7 +323,8 @@ impl DeviceRun {
             return 0;
         }
         let (k, d) = (self.k, self.d);
-        let mut centres: Vec<f64> = buffer::download_prefix::<f32>(client, self.centres.clone(), k * d).into_iter().map(f64::from).collect();
+        let mut centres: Vec<f64> =
+            buffer::download_prefix::<f32>(client, self.centres.clone(), k * d).into_iter().map(f64::from).collect();
         apply_splits(&mut centres, &mut mass, d, &pairs);
         self.centres = buffer::upload(client, &centres.iter().map(|&v| v as f32).collect::<Vec<_>>());
         self.mass = buffer::upload(client, &mass.iter().map(|&v| v as f32).collect::<Vec<_>>());
@@ -412,7 +427,14 @@ fn gather_shuffled(client: &Client, points: &DevicePoints, rows: usize, shuffle:
 }
 
 /// e-means of host points `x` (`[n, d]` row-major) into `k` clusters (`k ≤ n`), uploaded once.
-pub fn cluster_emeans(client: &Client, x: &[f32], n: usize, d: usize, k: usize, options: &EMeansOptions) -> EMeansResult {
+pub fn cluster_emeans(
+    client: &Client,
+    x: &[f32],
+    n: usize,
+    d: usize,
+    k: usize,
+    options: &EMeansOptions,
+) -> EMeansResult {
     execute_emeans(client, &DevicePoints::upload(client, x, n, d), k, options)
 }
 
@@ -422,7 +444,13 @@ pub fn execute_emeans(client: &Client, points: &DevicePoints, k: usize, options:
 }
 
 /// [`execute_emeans`], calling `progress(done, total)` after each epoch.
-pub fn execute_emeans_with_progress(client: &Client, points: &DevicePoints, k: usize, options: &EMeansOptions, progress: &mut dyn FnMut(u64, u64)) -> EMeansResult {
+pub fn execute_emeans_with_progress(
+    client: &Client,
+    points: &DevicePoints,
+    k: usize,
+    options: &EMeansOptions,
+    progress: &mut dyn FnMut(u64, u64),
+) -> EMeansResult {
     let (n, d) = (points.n, points.d);
     assert!(k >= 1 && k <= n, "emeans: need 1 ≤ k ≤ n");
     let recipe = emeans_recipe(n, d, k, options);
@@ -529,7 +557,7 @@ pub fn execute_emeans_with_progress(client: &Client, points: &DevicePoints, k: u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sorting::kmeans::{cluster_kmeans, KMeansOptions};
+    use crate::sorting::kmeans::{KMeansOptions, cluster_kmeans};
     use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     fn sq_dist(a: &[f32], b: &[f64]) -> f64 {
@@ -542,7 +570,10 @@ mod tests {
         assert!(matches!(options.init, EMeansInit::Random), "the host reference starts at random points");
         let recipe = emeans_recipe(n, d, k, options);
         let mut rng = Rng(options.seed);
-        let mut centres: Vec<f64> = sample_distinct(n, k, &mut rng).into_iter().flat_map(|i| x[i * d..(i + 1) * d].iter().map(|&v| v as f64).collect::<Vec<_>>()).collect();
+        let mut centres: Vec<f64> = sample_distinct(n, k, &mut rng)
+            .into_iter()
+            .flat_map(|i| x[i * d..(i + 1) * d].iter().map(|&v| v as f64).collect::<Vec<_>>())
+            .collect();
         let mut mass = vec![INIT_MASS; k];
         let tau = options.revival.unwrap_or(if d <= NO_REVIVAL_MAX_D { 0.0 } else { REVIVAL_THRESHOLD });
         let mut split_rng = Rng(options.seed ^ 0x5DEE_CE66_D1CE_4E5B);
@@ -562,7 +593,9 @@ mod tests {
                     let i = shuffle.index(j as u32, n as u32) as usize;
                     let xi = &x[i * d..(i + 1) * d];
                     let c = (0..k)
-                        .map(|c| (c, xi.iter().zip(&c32[c * d..(c + 1) * d]).map(|(a, b)| (a - b) * (a - b)).sum::<f32>()))
+                        .map(|c| {
+                            (c, xi.iter().zip(&c32[c * d..(c + 1) * d]).map(|(a, b)| (a - b) * (a - b)).sum::<f32>())
+                        })
                         .fold((0, f32::MAX), |b, c| if c.1 < b.1 { c } else { b })
                         .0;
                     counts[c] += 1;
@@ -606,7 +639,9 @@ mod tests {
         let mut inertia = 0.0;
         for i in 0..n {
             let xi = &x[i * d..(i + 1) * d];
-            let (c, dist) = (0..k).map(|c| (c, sq_dist(xi, &centres[c * d..(c + 1) * d]))).fold((0, f64::INFINITY), |b, c| if c.1 < b.1 { c } else { b });
+            let (c, dist) = (0..k)
+                .map(|c| (c, sq_dist(xi, &centres[c * d..(c + 1) * d])))
+                .fold((0, f64::INFINITY), |b, c| if c.1 < b.1 { c } else { b });
             labels[i] = c;
             inertia += dist;
         }
@@ -706,7 +741,12 @@ mod tests {
         let options = EMeansOptions { epochs: 3.0, batch_size: Some(512), seed: 5, ..Default::default() };
         let (_, want_labels, want_inertia) = emeans_host(&x, n, d, k, &options);
         let got = target.run(Fit(x, n, d, k, options)).expect("target run");
-        assert!((got.kmeans.inertia - want_inertia).abs() <= 1e-3 * want_inertia, "inertia {} vs {}", got.kmeans.inertia, want_inertia);
+        assert!(
+            (got.kmeans.inertia - want_inertia).abs() <= 1e-3 * want_inertia,
+            "inertia {} vs {}",
+            got.kmeans.inertia,
+            want_inertia
+        );
         let mut map = vec![usize::MAX; k];
         for (&g, &w) in got.kmeans.labels.iter().zip(&want_labels) {
             assert!(map[g] == usize::MAX || map[g] == w, "partitions differ");
@@ -728,7 +768,9 @@ mod tests {
                 (state >> 8) as f32 / (1u32 << 24) as f32 - 0.5
             })
             .collect();
-        let e = target.run(Fit(x.clone(), n, d, k, EMeansOptions { epochs: 3.0, seed: 1, ..Default::default() })).expect("target run");
+        let e = target
+            .run(Fit(x.clone(), n, d, k, EMeansOptions { epochs: 3.0, seed: 1, ..Default::default() }))
+            .expect("target run");
         let l = target.run(Lloyd(x, n, d, k)).expect("target run");
         assert!(e.kmeans.inertia <= 1.02 * l.inertia, "e-means {} vs Lloyd {}", e.kmeans.inertia, l.inertia);
     }
@@ -741,7 +783,15 @@ mod tests {
         let Ok(target) = ComputeTarget::from_env() else { return };
         let (n, d, k) = (8000usize, 8usize, 10usize);
         let x = blobs(n, d, k, 0x9e37_79b9);
-        let e = target.run(Fit(x.clone(), n, d, k, EMeansOptions { epochs: 3.0, init: EMeansInit::PlusPlus, seed: 2, ..Default::default() })).expect("target run");
+        let e = target
+            .run(Fit(
+                x.clone(),
+                n,
+                d,
+                k,
+                EMeansOptions { epochs: 3.0, init: EMeansInit::PlusPlus, seed: 2, ..Default::default() },
+            ))
+            .expect("target run");
         let l = target.run(Lloyd(x, n, d, k)).expect("target run");
         assert!(e.kmeans.inertia <= 1.02 * l.inertia, "e-means {} vs Lloyd {}", e.kmeans.inertia, l.inertia);
         for block in 0..k {
@@ -757,9 +807,22 @@ mod tests {
             let points = DevicePoints::upload(&client, &self.0, self.1, self.2);
             let t0 = std::time::Instant::now();
             let inertia = if self.4 {
-                execute_emeans(&client, &points, self.3, &EMeansOptions { epochs: 3.0, init: EMeansInit::PlusPlus, seed: 1, ..Default::default() }).kmeans.inertia
+                execute_emeans(
+                    &client,
+                    &points,
+                    self.3,
+                    &EMeansOptions { epochs: 3.0, init: EMeansInit::PlusPlus, seed: 1, ..Default::default() },
+                )
+                .kmeans
+                .inertia
             } else {
-                crate::sorting::kmeans::execute_kmeans(&client, &points, self.3, &KMeansOptions { seed: 1, ..Default::default() }).inertia
+                crate::sorting::kmeans::execute_kmeans(
+                    &client,
+                    &points,
+                    self.3,
+                    &KMeansOptions { seed: 1, ..Default::default() },
+                )
+                .inertia
             };
             (t0.elapsed().as_secs_f64(), inertia)
         }
@@ -785,7 +848,11 @@ mod tests {
             let _ = target.run(Time(x[..2000 * d].to_vec(), 2000, d, k.min(20), false));
             let (te, ie) = target.run(Time(x.clone(), n, d, k, true)).expect("target run");
             let (tk, ik) = target.run(Time(x, n, d, k, false)).expect("target run");
-            println!("n {n} d {d} k {k}: e-means {te:.3} s (inertia {ie:.1}) · k-means {tk:.3} s (inertia {ik:.1}) · {:.1}× faster, inertia {:+.2} %", tk / te, 100.0 * (ie - ik) / ik);
+            println!(
+                "n {n} d {d} k {k}: e-means {te:.3} s (inertia {ie:.1}) · k-means {tk:.3} s (inertia {ik:.1}) · {:.1}× faster, inertia {:+.2} %",
+                tk / te,
+                100.0 * (ie - ik) / ik
+            );
         }
     }
 }

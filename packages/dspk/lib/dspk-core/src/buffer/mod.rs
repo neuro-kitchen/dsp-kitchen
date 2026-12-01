@@ -1,5 +1,5 @@
-pub mod layout;
 pub mod chunk;
+pub mod layout;
 
-pub use layout::{BufferLayout, MemoryOrder};
 pub use chunk::SignalChunk;
+pub use layout::{BufferLayout, MemoryOrder};

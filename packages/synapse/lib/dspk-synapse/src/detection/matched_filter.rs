@@ -3,12 +3,12 @@
 //! Correlates continuous multi-channel signals against a zero-mean, unit-norm
 //! canonical biphasic action potential template to boost low-SNR spikes.
 
-use dspk_ops::peaks::{local_extrema, DistanceRule, Polarity};
+use dspk_ops::peaks::{DistanceRule, Polarity, local_extrema};
 
-use crate::core::SpikeDetector;
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
+use crate::core::SpikeDetector;
 
 /// Generates a zero-mean, unit-$L_2$-norm canonical extracellular biphasic spike prototype
 /// of length `kernel_samples` with negative trough at `kernel_samples / 3`.
@@ -43,7 +43,13 @@ pub fn canonical_biphasic_prototype(kernel_samples: usize) -> Vec<f32> {
 /// Detects multi-channel spikes with the matched-filter inner product against `prototype`: score
 /// peaks above `threshold_factor · σ(score)` where the voltage is negative, spaced by `spacing`
 /// (larger score wins).
-pub fn detect_spikes_matched_filter(data: &[f32], channels: usize, samples: usize, sample_rate_hz: f64, settings: &MatchedFilterSpikeDetector) -> Vec<SpikeEvent> {
+pub fn detect_spikes_matched_filter(
+    data: &[f32],
+    channels: usize,
+    samples: usize,
+    sample_rate_hz: f64,
+    settings: &MatchedFilterSpikeDetector,
+) -> Vec<SpikeEvent> {
     let (prototype, threshold_factor) = (settings.prototype.as_slice(), settings.threshold_factor);
     let spacing = SpikeSpacing::from_ms(settings.refractory_ms, sample_rate_hz, settings.distance_rule);
     assert_eq!(data.len(), channels * samples);
@@ -147,7 +153,18 @@ mod tests {
             sig[500 + k] += p * 180.0;
         }
 
-        let events = detect_spikes_matched_filter(&sig, 1, samples, 1000.0, &MatchedFilterSpikeDetector { prototype: proto.clone(), threshold_factor: 4.5, refractory_ms: 20.0, distance_rule: DistanceRule::LocallyExclusive });
+        let events = detect_spikes_matched_filter(
+            &sig,
+            1,
+            samples,
+            1000.0,
+            &MatchedFilterSpikeDetector {
+                prototype: proto.clone(),
+                threshold_factor: 4.5,
+                refractory_ms: 20.0,
+                distance_rule: DistanceRule::LocallyExclusive,
+            },
+        );
         assert_eq!(events.len(), 1);
         assert!((events[0].sample_index as i64 - 508).abs() <= 2);
     }

@@ -21,8 +21,8 @@ use std::ops::Range;
 use cubecl::prelude::*;
 use dspk_ops::linalg::{TopComponents, TopComponentsOptions};
 
+use self::subdivision::{SubdivisionOptions, isosplit6_subdivision_with_progress};
 use super::snippets::MaskedSnippets;
-use self::subdivision::{isosplit6_subdivision_with_progress, SubdivisionOptions};
 use super::templates::{align_templates, median_templates, offsets_to_peak, peak_channels};
 
 /// Clustering settings of scheme 1 (MountainSort 5 defaults in [`Default`]).
@@ -72,7 +72,12 @@ pub struct Scheme1Output {
 }
 
 /// Clusters `events` (module docs). `segments`: the global sample range of each segment.
-pub fn cluster_events(client: &Client, events: Events, segments: &[Range<u64>], params: &ClusteringParams) -> Scheme1Output {
+pub fn cluster_events(
+    client: &Client,
+    events: Events,
+    segments: &[Range<u64>],
+    params: &ClusteringParams,
+) -> Scheme1Output {
     cluster_events_with_progress(client, events, segments, params, &mut |_, _| {})
 }
 
@@ -151,7 +156,12 @@ pub fn cluster_events_with_progress(
 }
 
 /// PCA of the dense snippets, then the subdivision method: labels `1..=K`.
-fn cluster(client: &Client, snippets: &MaskedSnippets, params: &ClusteringParams, done: &mut dyn FnMut(usize)) -> Vec<u32> {
+fn cluster(
+    client: &Client,
+    snippets: &MaskedSnippets,
+    params: &ClusteringParams,
+    done: &mut dyn FnMut(usize),
+) -> Vec<u32> {
     let l = snippets.len();
     if l == 0 {
         return Vec::new();

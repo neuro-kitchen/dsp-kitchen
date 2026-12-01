@@ -28,20 +28,20 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{matmul, MatrixView};
-use dspk_ops::peaks::{find_peak_candidates_on_device, Polarity};
 use dspk_core::compute::LaunchGeometry;
 use dspk_core::{DspError, DspResult};
+use dspk_ops::core::buffer;
+use dspk_ops::linalg::{MatrixView, matmul};
+use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
 
-use super::detect::{TemplateCentres, UniversalSpike};
-use crate::detect::kernels::detect::correlate_templates_kernel;
 use self::kernels::matching::{
-    best_template_kernel, copy_kernel, gather_features_kernel, gather_spikes_kernel, mark_peaks_kernel, subtract_data_kernel,
-    subtract_scores_kernel, template_products_kernel,
+    best_template_kernel, copy_kernel, gather_features_kernel, gather_spikes_kernel, mark_peaks_kernel,
+    subtract_data_kernel, subtract_scores_kernel, template_products_kernel,
 };
+use super::detect::{TemplateCentres, UniversalSpike};
 use super::learned::LearnedTemplates;
 use super::templates::UniversalTemplates;
+use crate::detect::kernels::detect::correlate_templates_kernel;
 
 /// Matching pursuit rounds per window (the paper's).
 pub const MAX_PEELS: usize = 50;
@@ -134,7 +134,8 @@ impl TemplateMatcher {
             for ch in 0..channels {
                 let mut energy = 0.0f64;
                 for tau in 0..nt {
-                    let v: f64 = (0..np).map(|p| u[(j * channels + ch) * np + p] as f64 * wpca[p * nt + tau] as f64).sum();
+                    let v: f64 =
+                        (0..np).map(|p| u[(j * channels + ch) * np + p] as f64 * wpca[p * nt + tau] as f64).sum();
                     w[(j * channels + ch) * nt + tau] = v as f32;
                     energy += v * v;
                 }
@@ -148,7 +149,9 @@ impl TemplateMatcher {
             position[j] = pos;
             centre[j] = (0..n_centres)
                 .min_by(|&a, &b| {
-                    let d = |k: usize| (centres.positions[k][0] - pos[0]).powi(2) + (centres.positions[k][1] - pos[1]).powi(2);
+                    let d = |k: usize| {
+                        (centres.positions[k][0] - pos[0]).powi(2) + (centres.positions[k][1] - pos[1]).powi(2)
+                    };
                     d(a).total_cmp(&d(b))
                 })
                 .unwrap_or(0);
@@ -254,9 +257,17 @@ impl TemplateMatcher {
     /// Spikes of one preprocessed `[channels, samples]` window `x` (left unchanged) whose times fall
     /// in `scan` (local samples; kept `nt` away from the window's ends), as [`UniversalSpike`]s whose
     /// `template` is the learned template and `amplitude` its projection `c` (see the module docs).
-    pub fn match_window(&mut self, x: &Handle, samples: usize, scan: std::ops::Range<usize>) -> DspResult<Vec<UniversalSpike>> {
+    pub fn match_window(
+        &mut self,
+        x: &Handle,
+        samples: usize,
+        scan: std::ops::Range<usize>,
+    ) -> DspResult<Vec<UniversalSpike>> {
         if samples > self.max_samples {
-            return Err(DspError::InvalidConfig(format!("window of {samples} samples exceeds the matcher's {}", self.max_samples)));
+            return Err(DspError::InvalidConfig(format!(
+                "window of {samples} samples exceeds the matcher's {}",
+                self.max_samples
+            )));
         }
         let (client, n, nt) = (self.client.clone(), self.n, self.nt);
         let lags = 2 * nt - 1;
@@ -268,7 +279,14 @@ impl TemplateMatcher {
         let geom = LaunchGeometry::elementwise(&client, len);
         // SAFETY: `x` and `residual` hold at least `channels · samples` values
         unsafe {
-            copy_kernel::launch::<f32>(&client, geom.cube_count, geom.cube_dim, BufferArg::from_raw_parts(x.clone(), len), BufferArg::from_raw_parts(self.residual.clone(), len), len as u32);
+            copy_kernel::launch::<f32>(
+                &client,
+                geom.cube_count,
+                geom.cube_dim,
+                BufferArg::from_raw_parts(x.clone(), len),
+                BufferArg::from_raw_parts(self.residual.clone(), len),
+                len as u32,
+            );
         }
         self.scores(samples);
 
@@ -306,7 +324,15 @@ impl TemplateMatcher {
             }
             // Compacted on the device (marks are isolated, so each is a local maximum); the count
             // comes back to size the launches
-            let cand = find_peak_candidates_on_device::<f32>(&client, &self.peak, &self.heights, 1, samples, lo..hi, Polarity::Positive);
+            let cand = find_peak_candidates_on_device::<f32>(
+                &client,
+                &self.peak,
+                &self.heights,
+                1,
+                samples,
+                lo..hi,
+                Polarity::Positive,
+            );
             let k = cand.total;
             if k == 0 {
                 break;
@@ -377,7 +403,8 @@ impl TemplateMatcher {
         // Features: residual PCs at the spike + its own template's contribution
         self.project(samples);
         let (nc, np) = (self.n_chans, self.np);
-        let chans: Vec<u32> = best.iter().flat_map(|&j| self.chans[j as usize * nc..(j as usize + 1) * nc].iter().copied()).collect();
+        let chans: Vec<u32> =
+            best.iter().flat_map(|&j| self.chans[j as usize * nc..(j as usize + 1) * nc].iter().copied()).collect();
         let feat = buffer::empty::<f32>(&client, total * nc * np);
         let geom = LaunchGeometry::elementwise(&client, total * nc * np);
         // SAFETY: `b` holds `channels · np · samples`, `u` `n · channels · np`, the spike arrays `total`,
@@ -471,7 +498,11 @@ mod tests {
             features[(channels + ch + 4) * np] = -3.0;
         }
         let _ = client;
-        (centres, universal, LearnedTemplates { n: 2, channels, n_pcs: np, features, counts: vec![100, 100], merged: 0 })
+        (
+            centres,
+            universal,
+            LearnedTemplates { n: 2, channels, n_pcs: np, features, counts: vec![100, 100], merged: 0 },
+        )
     }
 
     /// Two overlapping spikes of different templates and one isolated spike are all found, with their
@@ -483,7 +514,8 @@ mod tests {
         let client = target.client().expect("client");
         let (centres, universal, learned) = setup(&client);
         let (channels, nt, samples) = (learned.channels, universal.nt, 600usize);
-        let mut matcher = TemplateMatcher::new(&client, &learned, &universal, &centres, samples, 5.0, 7, MAX_PEELS).expect("matcher");
+        let mut matcher =
+            TemplateMatcher::new(&client, &learned, &universal, &centres, samples, 5.0, 7, MAX_PEELS).expect("matcher");
         // Plant: template 0 at score time 200 (amp 40), template 1 at 205 (amp 25), template 0 at 400 (amp 30)
         let w = buffer::download_prefix::<f32>(&client, matcher.w.clone(), 2 * channels * nt);
         let mut x = vec![0.0f32; channels * samples];
@@ -496,7 +528,8 @@ mod tests {
         }
         let handle = buffer::upload(&client, &x);
         let spikes = matcher.match_window(&handle, samples, 0..samples).expect("match");
-        let got: Vec<(usize, usize, i32)> = spikes.iter().map(|s| (s.sample + nt / 2 - 7, s.template, s.amplitude.round() as i32)).collect();
+        let got: Vec<(usize, usize, i32)> =
+            spikes.iter().map(|s| (s.sample + nt / 2 - 7, s.template, s.amplitude.round() as i32)).collect();
         assert_eq!(got, vec![(200, 0, 40), (205, 1, 25), (400, 0, 30)], "{spikes:?}");
         // Incremental scores vs scores of the residual
         let updated = matcher.read_scores(samples);

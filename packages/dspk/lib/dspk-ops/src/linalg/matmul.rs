@@ -24,23 +24,23 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
 use cubecl::zspace::{Shape, Strides};
-use cubecl::tune::{local_tuner, LocalTuner, Tunable, TunableSet};
 use cubek_matmul::definition::MatmulElems;
 use cubek_matmul::launch::launch_ref;
+use cubek_matmul::multi_level::Strategy as LevelStrategy;
+use cubek_matmul::multi_level::routines::TileSizeSelection;
 use cubek_matmul::multi_level::routines::batch::double_unit::DoubleUnitSelectionArgs;
 use cubek_matmul::multi_level::routines::batch::simple_unit::SimpleUnitSelectionArgs;
-use cubek_matmul::multi_level::routines::TileSizeSelection;
-use cubek_matmul::multi_level::Strategy as LevelStrategy;
 use cubek_matmul::routine::BlueprintStrategy;
 use cubek_matmul::strategy::Strategy;
 use cubek_matmul::tiled::Strategy as TiledStrategy;
 use cubek_std::InputBinding;
-use dspk_core::compute::tune::{size_class, tune_id};
 use dspk_core::compute::LaunchGeometry;
+use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::{direct_matmul_kernel, gather_view_kernel};
-use crate::core::{buffer, DspFloat};
+use crate::core::{DspFloat, buffer};
 
 /// A `[batches, rows, cols]` matrix stack over a device buffer of `F`: element `(b, r, c)` is at
 /// `offset + b · batch_stride + r · row_stride + c · col_stride` (in elements).
@@ -57,7 +57,8 @@ pub struct MatrixView {
 impl MatrixView {
     /// A row-major `[rows, cols]` matrix filling the start of `handle` (`len` elements).
     pub fn row_major(handle: &Handle, len: usize, rows: usize, cols: usize) -> Self {
-        let view = Self { handle: handle.clone(), len, offset: 0, shape: [1, rows, cols], strides: [rows * cols, cols, 1] };
+        let view =
+            Self { handle: handle.clone(), len, offset: 0, shape: [1, rows, cols], strides: [rows * cols, cols, 1] };
         view.check();
         view
     }
@@ -65,8 +66,13 @@ impl MatrixView {
     /// `batches` contiguous row-major `[rows, cols]` matrices, one after the other, filling the
     /// start of `handle` (`len` elements).
     pub fn batched_row_major(handle: &Handle, len: usize, batches: usize, rows: usize, cols: usize) -> Self {
-        let view =
-            Self { handle: handle.clone(), len, offset: 0, shape: [batches, rows, cols], strides: [rows * cols, cols, 1] };
+        let view = Self {
+            handle: handle.clone(),
+            len,
+            offset: 0,
+            shape: [batches, rows, cols],
+            strides: [rows * cols, cols, 1],
+        };
         view.check();
         view
     }
@@ -140,8 +146,8 @@ impl MatrixView {
     /// The highest element index the view reaches must lie in the buffer, and every index must fit
     /// the 32-bit device indexing.
     fn check(&self) {
-        let last = self.offset
-            + self.shape.iter().zip(&self.strides).map(|(&n, &s)| n.saturating_sub(1) * s).sum::<usize>();
+        let last =
+            self.offset + self.shape.iter().zip(&self.strides).map(|(&n, &s)| n.saturating_sub(1) * s).sum::<usize>();
         let empty = self.shape.contains(&0);
         assert!(empty || last < self.len, "matrix view reaches element {last} of a {}-element buffer", self.len);
         assert!(u32::try_from(self.len).is_ok(), "{} elements exceed 32-bit device indexing", self.len);
@@ -151,7 +157,8 @@ impl MatrixView {
         self.check();
         let handle = self.handle.clone().offset_start((self.offset * size_of::<F>()) as u64);
         // SAFETY: `check` keeps every element the shape and strides reach inside the buffer
-        let tensor = unsafe { TensorBinding::from_raw_parts(handle, Strides::new(&self.strides), Shape::new(self.shape)) };
+        let tensor =
+            unsafe { TensorBinding::from_raw_parts(handle, Strides::new(&self.strides), Shape::new(self.shape)) };
         InputBinding::new(tensor, F::elem_type_native())
     }
 }
@@ -170,7 +177,9 @@ impl MatmulInputs {
         let [b, m, _] = self.lhs.shape;
         let n = self.rhs.cols();
         // SAFETY: `matmul` checked that `out` holds `b · m · n` elements of `F`
-        let out = unsafe { TensorBinding::from_raw_parts(self.out.clone(), Strides::new(&[m * n, n, 1]), Shape::new([b, m, n])) };
+        let out = unsafe {
+            TensorBinding::from_raw_parts(self.out.clone(), Strides::new(&[m * n, n, 1]), Shape::new([b, m, n]))
+        };
         let elem = F::elem_type_native();
         let mut dtypes = MatmulElems::from_single_dtype(elem);
         launch_ref(strategy, &self.client, self.lhs.binding::<F>(), self.rhs.binding::<F>(), out, &mut dtypes)
@@ -236,7 +245,10 @@ fn exact_strategies(cpu_lanes: bool) -> Vec<Strategy> {
 /// ([`dspk_core::compute::pin_tuned_choices`]): `SimpleUnit` with its largest tiles, exact and
 /// available on every runtime; [`fn@direct_matmul_kernel`] where a layout rules it out.
 fn pinned_strategy() -> Strategy {
-    LevelStrategy::SimpleUnit(BlueprintStrategy::Inferred(SimpleUnitSelectionArgs { tile_size: TileSizeSelection::MaxTileSize })).into()
+    LevelStrategy::SimpleUnit(BlueprintStrategy::Inferred(SimpleUnitSelectionArgs {
+        tile_size: TileSizeSelection::MaxTileSize,
+    }))
+    .into()
 }
 
 /// Whether a view's columns are its contiguous axis (row-major) or its rows are.
@@ -285,8 +297,8 @@ pub fn matmul<F: DspFloat>(client: &Client, lhs: &MatrixView, rhs: &MatrixView, 
                 layout(&i.rhs)
             )
         };
-        let set: TunableSet<String, MatmulInputs, ()> = TunableSet::new_cloning_inputs(key)
-            .with(Tunable::new("direct", |i: MatmulInputs| {
+        let set: TunableSet<String, MatmulInputs, ()> =
+            TunableSet::new_cloning_inputs(key).with(Tunable::new("direct", |i: MatmulInputs| {
                 i.run_direct::<F>();
                 Ok::<_, String>(())
             }));
@@ -317,11 +329,27 @@ mod tests {
             let (a, b) = (values(m * k, 1), values(k * n, 2));
             let (ha, hb) = (buffer::upload(client, &a), buffer::upload(client, &b));
             let out = buffer::empty::<f32>(client, m * n);
-            matmul::<f32>(client, &MatrixView::row_major(&ha, a.len(), m, k), &MatrixView::row_major(&hb, b.len(), k, n), &out, m * n);
+            matmul::<f32>(
+                client,
+                &MatrixView::row_major(&ha, a.len(), m, k),
+                &MatrixView::row_major(&hb, b.len(), k, n),
+                &out,
+                m * n,
+            );
             let got = buffer::download::<f32>(client, out);
-            let want = host(&a.iter().map(|v| *v as f64).collect::<Vec<_>>(), &b.iter().map(|v| *v as f64).collect::<Vec<_>>(), m, k, n);
+            let want = host(
+                &a.iter().map(|v| *v as f64).collect::<Vec<_>>(),
+                &b.iter().map(|v| *v as f64).collect::<Vec<_>>(),
+                m,
+                k,
+                n,
+            );
             for (e, (g, w)) in got.iter().zip(&want).enumerate() {
-                assert!((*g as f64 - w).abs() < 1e-4 * w.abs().max(k as f64), "{} {m}x{k}x{n} [{e}]: {g} vs {w}", client.name());
+                assert!(
+                    (*g as f64 - w).abs() < 1e-4 * w.abs().max(k as f64),
+                    "{} {m}x{k}x{n} [{e}]: {g} vs {w}",
+                    client.name()
+                );
             }
         }
     }
@@ -340,14 +368,21 @@ mod tests {
         let x = values(rows * row_len, 3);
         let hx = buffer::upload(client, &x);
         let view = MatrixView::row_major(&hx, x.len(), rows, row_len).columns(cols.clone());
-        let host_gram: Vec<f64> =
-            (0..rows * rows).map(|e| cols.clone().map(|t| x[(e / rows) * row_len + t] as f64 * x[(e % rows) * row_len + t] as f64).sum()).collect();
+        let host_gram: Vec<f64> = (0..rows * rows)
+            .map(|e| {
+                cols.clone().map(|t| x[(e / rows) * row_len + t] as f64 * x[(e % rows) * row_len + t] as f64).sum()
+            })
+            .collect();
 
         let out = buffer::empty::<f32>(client, rows * rows);
         matmul::<f32>(client, &view, &view.transposed(), &out, rows * rows);
         let got = buffer::download::<f32>(client, out);
         for (g, w) in got.iter().zip(&host_gram) {
-            assert!((*g as f64 - w).abs() < 1e-4 * w.abs().max(cols.len() as f64), "{} row_len {row_len} cols {cols:?} gram: {g} vs {w}", client.name());
+            assert!(
+                (*g as f64 - w).abs() < 1e-4 * w.abs().max(cols.len() as f64),
+                "{} row_len {row_len} cols {cols:?} gram: {g} vs {w}",
+                client.name()
+            );
         }
     }
     runtime_test!(test_matmul_views_match_host, views);
@@ -364,9 +399,14 @@ mod tests {
         for b in 0..count {
             let m = &x[b * rows * cols..(b + 1) * rows * cols];
             for e in 0..rows * rows {
-                let want: f64 = (0..cols).map(|t| m[(e / rows) * cols + t] as f64 * m[(e % rows) * cols + t] as f64).sum();
+                let want: f64 =
+                    (0..cols).map(|t| m[(e / rows) * cols + t] as f64 * m[(e % rows) * cols + t] as f64).sum();
                 let g = got[b * rows * rows + e] as f64;
-                assert!((g - want).abs() < 1e-4 * want.abs().max(cols as f64), "{} batch {b} [{e}]: {g} vs {want}", client.name());
+                assert!(
+                    (g - want).abs() < 1e-4 * want.abs().max(cols as f64),
+                    "{} batch {b} [{e}]: {g} vs {want}",
+                    client.name()
+                );
             }
         }
     }
@@ -383,7 +423,13 @@ mod tests {
         let b: Vec<f64> = (0..k * n).map(|i| ((i * 104_729) % 997) as f64 / 13.0).collect();
         let (ha, hb) = (buffer::upload(client, &a), buffer::upload(client, &b));
         let out = buffer::empty::<f64>(client, m * n);
-        matmul::<f64>(client, &MatrixView::row_major(&ha, a.len(), m, k), &MatrixView::row_major(&hb, b.len(), k, n), &out, m * n);
+        matmul::<f64>(
+            client,
+            &MatrixView::row_major(&ha, a.len(), m, k),
+            &MatrixView::row_major(&hb, b.len(), k, n),
+            &out,
+            m * n,
+        );
         let got = buffer::download::<f64>(client, out);
         for (e, (g, w)) in got.iter().zip(host(&a, &b, m, k, n)).enumerate() {
             assert!((g - w).abs() < 1e-12 * w.abs(), "{} f64 [{e}]: {g} vs {w}", client.name());

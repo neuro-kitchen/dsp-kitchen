@@ -20,10 +20,10 @@ use cubecl::ir::{ElemType, FloatKind};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::std::tensor::TensorHandle;
-use dspk_core::compute::{element_position, LaunchGeometry};
+use dspk_core::compute::{LaunchGeometry, element_position};
 
 use crate::core::kernels::edge::read_extended;
-use crate::core::{buffer, DspFloat, EdgeMode};
+use crate::core::{DspFloat, EdgeMode, buffer};
 
 /// Taps from which the FFT path is worth timing against the direct kernels.
 pub const MIN_TAPS: usize = 64;
@@ -41,7 +41,12 @@ pub fn supports<F: DspFloat>(num_taps: usize) -> bool {
 
 /// Precomputes the complex filter spectrum `(h_re, h_im)` for [`execute_with_spectrum`],
 /// returning `None` when [`supports`] is false or `num_taps < MIN_TAPS`.
-pub fn prepare_spectrum<F: DspFloat>(client: &Client, taps: &Handle, num_taps: usize, centered: bool) -> Option<(Handle, Handle)> {
+pub fn prepare_spectrum<F: DspFloat>(
+    client: &Client,
+    taps: &Handle,
+    num_taps: usize,
+    centered: bool,
+) -> Option<(Handle, Handle)> {
     if !supports::<F>(num_taps) || num_taps < MIN_TAPS {
         return None;
     }
@@ -70,7 +75,17 @@ pub fn prepare_spectrum<F: DspFloat>(client: &Client, taps: &Handle, num_taps: u
 /// `output = fir(input)` by overlap-save: `channels` rows of `samples`, `num_taps` taps (`taps` on
 /// the device), causal or centred (then `num_taps = 2 · radius + 1`), edges by `edge`.
 #[allow(clippy::too_many_arguments)]
-pub fn execute<F: DspFloat>(client: &Client, input: &Handle, output: &Handle, taps: &Handle, channels: usize, samples: usize, num_taps: usize, centered: bool, edge: EdgeMode) {
+pub fn execute<F: DspFloat>(
+    client: &Client,
+    input: &Handle,
+    output: &Handle,
+    taps: &Handle,
+    channels: usize,
+    samples: usize,
+    num_taps: usize,
+    centered: bool,
+    edge: EdgeMode,
+) {
     execute_with_spectrum::<F>(client, input, output, taps, None, channels, samples, num_taps, centered, edge);
 }
 
@@ -252,7 +267,16 @@ fn ols_multiply_kernel<F: Float>(re: &mut [F], im: &mut [F], h_re: &[F], h_im: &
 
 /// Output `t` of row `c` is sample `skip + t % step` of frame `t / step`.
 #[cube(launch)]
-fn ols_scatter_kernel<F: Float>(filtered: &[F], output: &mut [F], samples: u32, step: u32, n_fft: u32, frames_per_row: u32, skip: u32, total: u32) {
+fn ols_scatter_kernel<F: Float>(
+    filtered: &[F],
+    output: &mut [F],
+    samples: u32,
+    step: u32,
+    n_fft: u32,
+    frames_per_row: u32,
+    skip: u32,
+    total: u32,
+) {
     let i = element_position() as u32;
     if i < total {
         let c = i / samples;
@@ -265,7 +289,7 @@ fn ols_scatter_kernel<F: Float>(filtered: &[F], output: &mut [F], samples: u32, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::fir::{execute_fir_centered_with, execute_fir_with, FirKernel};
+    use crate::filter::fir::{FirKernel, execute_fir_centered_with, execute_fir_with};
     use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     struct MatchesDirect;
@@ -274,23 +298,58 @@ mod tests {
         type Output = ();
         fn run(self, client: Client) {
             let (channels, samples) = (3usize, 20_011usize);
-            let x: Vec<f32> = (0..channels * samples).map(|i| ((i % samples) as f32 * 0.013).sin() * 50.0 + ((i * 7919) % 1013) as f32 * 0.05 + (i / samples) as f32 * 10.0).collect();
+            let x: Vec<f32> = (0..channels * samples)
+                .map(|i| {
+                    ((i % samples) as f32 * 0.013).sin() * 50.0
+                        + ((i * 7919) % 1013) as f32 * 0.05
+                        + (i / samples) as f32 * 10.0
+                })
+                .collect();
             let input = buffer::upload(&client, &x);
             for &(num_taps, centered) in &[(65usize, false), (129, true), (300, false), (201, true)] {
-                let taps_host: Vec<f32> = (0..num_taps).map(|k| ((k as f32 * 0.37).cos() * 0.8) / num_taps as f32).collect();
+                let taps_host: Vec<f32> =
+                    (0..num_taps).map(|k| ((k as f32 * 0.37).cos() * 0.8) / num_taps as f32).collect();
                 let taps = buffer::upload(&client, &taps_host);
                 for edge in [EdgeMode::Zeros, EdgeMode::Odd, EdgeMode::Reflect, EdgeMode::Nearest] {
-                    let (direct, fft) = (buffer::empty::<f32>(&client, channels * samples), buffer::empty::<f32>(&client, channels * samples));
+                    let (direct, fft) = (
+                        buffer::empty::<f32>(&client, channels * samples),
+                        buffer::empty::<f32>(&client, channels * samples),
+                    );
                     if centered {
-                        execute_fir_centered_with::<f32>(&client, &input, &direct, &taps, channels, samples, num_taps / 2, edge, Some(FirKernel::Direct));
+                        execute_fir_centered_with::<f32>(
+                            &client,
+                            &input,
+                            &direct,
+                            &taps,
+                            channels,
+                            samples,
+                            num_taps / 2,
+                            edge,
+                            Some(FirKernel::Direct),
+                        );
                     } else {
-                        execute_fir_with::<f32>(&client, &input, &direct, &taps, channels, samples, num_taps, edge, Some(FirKernel::Direct));
+                        execute_fir_with::<f32>(
+                            &client,
+                            &input,
+                            &direct,
+                            &taps,
+                            channels,
+                            samples,
+                            num_taps,
+                            edge,
+                            Some(FirKernel::Direct),
+                        );
                     }
                     execute::<f32>(&client, &input, &fft, &taps, channels, samples, num_taps, centered, edge);
-                    let (a, b): (Vec<f32>, Vec<f32>) = (buffer::download(&client, direct), buffer::download(&client, fft));
+                    let (a, b): (Vec<f32>, Vec<f32>) =
+                        (buffer::download(&client, direct), buffer::download(&client, fft));
                     let scale = a.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-6);
                     let worst = a.iter().zip(&b).map(|(p, q)| (p - q).abs()).fold(0.0f32, f32::max);
-                    assert!(worst <= 2e-5 * scale, "{} taps {num_taps} centred {centered} {edge:?}: {worst} of {scale}", client.name());
+                    assert!(
+                        worst <= 2e-5 * scale,
+                        "{} taps {num_taps} centred {centered} {edge:?}: {worst} of {scale}",
+                        client.name()
+                    );
                 }
             }
         }

@@ -1,6 +1,6 @@
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 use dspk_core::compute::LaunchGeometry;
+use dspk_core::compute::element_position;
 
 /// CubeCL kernel reducing extracted `[num_spikes, k_neighbors, snippet_len]` snippets in VRAM into
 /// per-channel `[channels, k_neighbors, snippet_len]` mean and second central moment ($M_2$).
@@ -113,9 +113,5 @@ pub fn execute_reduce_templates_in_vram(
 
     let mean_bytes = client.read_one(out_mean_handle).expect("VRAM read mean");
     let m2_bytes = client.read_one(out_m2_handle).expect("VRAM read m2");
-    BatchTemplateStats {
-        counts,
-        mean: f32::from_bytes(&mean_bytes).to_vec(),
-        m2: f32::from_bytes(&m2_bytes).to_vec(),
-    }
+    BatchTemplateStats { counts, mean: f32::from_bytes(&mean_bytes).to_vec(), m2: f32::from_bytes(&m2_bytes).to_vec() }
 }

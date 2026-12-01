@@ -97,11 +97,9 @@ impl TimelineState {
     pub fn zoom_at(&mut self, factor: f64, anchor_ratio: f64) {
         let ratio = anchor_ratio.clamp(0.0, 1.0);
         let anchor_time = self.window_start_sec + ratio * self.visible_window_sec;
-        self.visible_window_sec =
-            (self.visible_window_sec * factor).clamp(0.005, self.total_duration_sec);
+        self.visible_window_sec = (self.visible_window_sec * factor).clamp(0.005, self.total_duration_sec);
         let max_start = (self.total_duration_sec - self.visible_window_sec).max(0.0);
-        self.window_start_sec =
-            (anchor_time - ratio * self.visible_window_sec).clamp(0.0, max_start);
+        self.window_start_sec = (anchor_time - ratio * self.visible_window_sec).clamp(0.0, max_start);
     }
 
     /// Sets the visible window to `[start, end]` seconds (min 5 ms), clamped to the recording.

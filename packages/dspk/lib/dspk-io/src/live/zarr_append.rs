@@ -14,14 +14,14 @@ use std::path::{Path, PathBuf};
 
 use dspk_core::{DspError, DspResult, SampleFormat};
 use serde_json::json;
-use zarrs::array::{data_type, Array, ArrayBuilder};
+use zarrs::array::{Array, ArrayBuilder, data_type};
 use zarrs::group::{Group, GroupBuilder};
 use zarrs::storage::{ReadableWritableListableStorage, ReadableWritableListableStorageTraits};
 
 use super::{LiveBlock, LiveLayout};
-use crate::container::zarr::open_store;
-use crate::generic::zarr_traces::{compression_codecs, CHANNEL_NAMES_ATTR};
 use crate::ZarrOptions;
+use crate::container::zarr::open_store;
+use crate::generic::zarr_traces::{CHANNEL_NAMES_ATTR, compression_codecs};
 
 /// The raw data's folder name in a recording's folder.
 pub const RAW_ZARR: &str = "raw.zarr";
@@ -60,7 +60,10 @@ impl LiveZarrWriter {
     pub fn create(path: &Path, layout: &LiveLayout, options: &ZarrOptions) -> DspResult<Self> {
         let channels = layout.channel_count() as u64;
         if !matches!(layout.format, SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32) {
-            return Err(DspError::UnsupportedFormat(format!("live recordings store int16, int32, float16 or float32, not {}", layout.format.name())));
+            return Err(DspError::UnsupportedFormat(format!(
+                "live recordings store int16, int32, float16 or float32, not {}",
+                layout.format.name()
+            )));
         }
         if path.exists() {
             return Err(DspError::Io(format!("{} exists already: a recording is never overwritten", path.display())));
@@ -68,23 +71,32 @@ impl LiveZarrWriter {
         std::fs::create_dir_all(path)?;
         let store = open_store(path)?;
 
-        let mut root = GroupBuilder::new().build(store.clone(), "/").map_err(|e| zerr(path, "root group")(e.to_string()))?;
+        let mut root =
+            GroupBuilder::new().build(store.clone(), "/").map_err(|e| zerr(path, "root group")(e.to_string()))?;
         let attrs = root.attributes_mut();
         attrs.insert("sample_rate_hz".into(), json!(layout.sample_rate.rate_hz()));
         attrs.insert("channels".into(), json!(channels));
         attrs.insert("samples".into(), json!(0));
         attrs.insert("live".into(), json!(true));
         attrs.insert("source".into(), json!(layout.name));
-        attrs.insert(CHANNEL_NAMES_ATTR.into(), json!(layout.channels.iter().map(|c| c.name.clone()).collect::<Vec<_>>()));
+        attrs.insert(
+            CHANNEL_NAMES_ATTR.into(),
+            json!(layout.channels.iter().map(|c| c.name.clone()).collect::<Vec<_>>()),
+        );
         attrs.insert("created_by".into(), json!("dspk (dspk-io live, zarrs)"));
         root.store_metadata().map_err(|e| zerr(path, "root metadata")(e.to_string()))?;
-        GroupBuilder::new().build(store.clone(), "/blocks").and_then(|g| g.store_metadata().map_err(Into::into)).map_err(|e| zerr(path, "/blocks")(e.to_string()))?;
+        GroupBuilder::new()
+            .build(store.clone(), "/blocks")
+            .and_then(|g| g.store_metadata().map_err(Into::into))
+            .map_err(|e| zerr(path, "/blocks")(e.to_string()))?;
 
         let chunk = options.chunk_samples.max(1) as u64;
         let mut builder = match layout.format {
             SampleFormat::I16 => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::int16(), 0i16),
             SampleFormat::I32 => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::int32(), 0i32),
-            SampleFormat::F16 => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float16(), half::f16::ZERO),
+            SampleFormat::F16 => {
+                ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float16(), half::f16::ZERO)
+            }
             _ => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float32(), 0.0f32),
         };
         builder.dimension_names(["channels", "samples"].into());
@@ -92,7 +104,10 @@ impl LiveZarrWriter {
         let mut traces = builder.build(store.clone(), "/traces").map_err(|e| zerr(path, "/traces")(e.to_string()))?;
         let first = layout.channels.first();
         traces.attributes_mut().insert("gain".into(), json!(first.map_or(1.0, |c| c.gain)));
-        traces.attributes_mut().insert("unit".into(), serde_json::to_value(first.map(|c| c.unit.clone()).unwrap_or_default()).unwrap_or_default());
+        traces.attributes_mut().insert(
+            "unit".into(),
+            serde_json::to_value(first.map(|c| c.unit.clone()).unwrap_or_default()).unwrap_or_default(),
+        );
         traces.store_metadata().map_err(|e| zerr(path, "/traces metadata")(e.to_string()))?;
 
         let blocks = BLOCK_COLUMNS
@@ -142,7 +157,10 @@ impl LiveZarrWriter {
         block.check(&self.layout)?;
         let head = self.stored + self.filled;
         if block.first_sample < head {
-            return Err(DspError::InvalidConfig(format!("block at sample {} after sample {head}: blocks arrive in order", block.first_sample)));
+            return Err(DspError::InvalidConfig(format!(
+                "block at sample {} after sample {head}: blocks arrive in order",
+                block.first_sample
+            )));
         }
         let gap = block.first_sample - head;
         self.rows.push([block.first_sample, block.source_time_ns, block.received_unix_ns, block.lost_before.max(gap)]);
@@ -197,7 +215,10 @@ impl LiveZarrWriter {
         match self.layout.format {
             SampleFormat::I16 => self.traces.store_array_subset(&subset, decode::<2, i16>(&values, i16::from_le_bytes)),
             SampleFormat::I32 => self.traces.store_array_subset(&subset, decode::<4, i32>(&values, i32::from_le_bytes)),
-            SampleFormat::F16 => self.traces.store_array_subset(&subset, decode::<2, half::f16>(&values, |b| half::f16::from_bits(u16::from_le_bytes(b)))),
+            SampleFormat::F16 => self.traces.store_array_subset(
+                &subset,
+                decode::<2, half::f16>(&values, |b| half::f16::from_bits(u16::from_le_bytes(b))),
+            ),
             _ => self.traces.store_array_subset(&subset, decode::<4, f32>(&values, f32::from_le_bytes)),
         }
         .map_err(|e| write(e.to_string()))?;
@@ -217,7 +238,9 @@ impl LiveZarrWriter {
         for (k, array) in self.blocks.iter_mut().enumerate() {
             let column: Vec<u64> = self.rows.iter().map(|r| r[k]).collect();
             array.set_shape(vec![end]).map_err(|e| zerr(&self.path, "grow /blocks")(e.to_string()))?;
-            array.store_array_subset(&[start..end], column).map_err(|e| zerr(&self.path, "write /blocks")(e.to_string()))?;
+            array
+                .store_array_subset(&[start..end], column)
+                .map_err(|e| zerr(&self.path, "write /blocks")(e.to_string()))?;
             array.store_metadata().map_err(|e| zerr(&self.path, "/blocks metadata")(e.to_string()))?;
         }
         self.rows_stored = end;
@@ -226,7 +249,8 @@ impl LiveZarrWriter {
     }
 
     fn update_root(&self) -> DspResult<()> {
-        let mut root = Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
+        let mut root =
+            Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
         root.attributes_mut().insert("samples".into(), json!(self.stored));
         root.store_metadata().map_err(|e| zerr(&self.path, "root metadata")(e.to_string()))
     }
@@ -235,7 +259,8 @@ impl LiveZarrWriter {
     pub fn finish(mut self) -> DspResult<u64> {
         self.store_pending(self.filled)?;
         self.store_rows()?;
-        let mut root = Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
+        let mut root =
+            Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
         root.attributes_mut().insert("samples".into(), json!(self.stored));
         root.attributes_mut().insert("live".into(), json!(false));
         root.store_metadata().map_err(|e| zerr(&self.path, "root metadata")(e.to_string()))?;
@@ -251,8 +276,8 @@ fn decode<const B: usize, T>(bytes: &[u8], from: fn([u8; B]) -> T) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::live::{Generator, GeneratorParams, LiveSource};
     use crate::ZarrRecording;
+    use crate::live::{Generator, GeneratorParams, LiveSource};
     use dspk_core::RecordingSource;
 
     #[test]
@@ -263,7 +288,8 @@ mod tests {
         let generator = Generator::new("gen", &params).unwrap();
         let layout = generator.layout().clone();
         let path = dir.join(RAW_ZARR);
-        let mut writer = LiveZarrWriter::create(&path, &layout, &ZarrOptions { chunk_samples: 20, ..Default::default() }).unwrap();
+        let mut writer =
+            LiveZarrWriter::create(&path, &layout, &ZarrOptions { chunk_samples: 20, ..Default::default() }).unwrap();
         let mut blocks = Vec::new();
         for first in [0u64, 7, 14, 21, 35, 42] {
             // 28..35 lost
@@ -299,19 +325,22 @@ mod tests {
 #[cfg(test)]
 mod float16_tests {
     use super::*;
-    use crate::live::{Generator, GeneratorParams, LiveSource};
     use crate::ZarrRecording;
+    use crate::live::{Generator, GeneratorParams, LiveSource};
     use dspk_core::RecordingSource;
 
     #[test]
     fn float16_recordings_store_and_read_back() {
         let dir = std::env::temp_dir().join(format!("dspk_live_zarr_f16_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let params = GeneratorParams { channels: 2, sample_rate_hz: 1000.0, format: SampleFormat::F16, ..Default::default() };
+        let params =
+            GeneratorParams { channels: 2, sample_rate_hz: 1000.0, format: SampleFormat::F16, ..Default::default() };
         let generator = Generator::new("gen", &params).unwrap();
         let block = generator.block_at(0, 50).unwrap();
         let path = dir.join(RAW_ZARR);
-        let mut writer = LiveZarrWriter::create(&path, generator.layout(), &ZarrOptions { chunk_samples: 20, ..Default::default() }).unwrap();
+        let mut writer =
+            LiveZarrWriter::create(&path, generator.layout(), &ZarrOptions { chunk_samples: 20, ..Default::default() })
+                .unwrap();
         writer.push(&block).unwrap();
         assert_eq!(writer.finish().unwrap(), 50);
         let rec = ZarrRecording::open(&path).unwrap();

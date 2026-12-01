@@ -15,7 +15,7 @@ use dspk_core::{DspError, DspResult, RecordingInfo, RecordingSource};
 use dspk_view::{Envelope, OnProgress, Progress, SignalBackend, View};
 
 use crate::error::{StreamError, StreamResult};
-use crate::protocol::{convert, wire, MAX_VIEW_COLUMNS, MAX_VIEW_VALUES};
+use crate::protocol::{MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, convert, wire};
 
 /// How often an incomplete remote pyramid is asked about again.
 const PYRAMID_POLL: Duration = Duration::from_secs(1);
@@ -61,7 +61,12 @@ pub struct Target {
 
 /// The server's answer to `view` of `target` (opened before), processed there when
 /// `processing` says.
-pub fn view_over(link: &dyn Link, target: &Target, view: &View, processing: Option<&wire::Processing>) -> StreamResult<Envelope> {
+pub fn view_over(
+    link: &dyn Link,
+    target: &Target,
+    view: &View,
+    processing: Option<&wire::Processing>,
+) -> StreamResult<Envelope> {
     let mut request = convert::request_from_view(view)?;
     request.processing = processing.cloned();
     request.path = target.path.clone();
@@ -157,7 +162,9 @@ impl RecordingSource for RemoteSource {
             let view = View { channels: channels.to_vec(), start, end, width: piece };
             let values = match view_over(self.link.as_ref(), &self.target, &view, None).map_err(dsp)? {
                 Envelope::Samples(values) => values,
-                Envelope::Columns { .. } => return Err(DspError::Io("remote: the server answered columns for a sample read".into())),
+                Envelope::Columns { .. } => {
+                    return Err(DspError::Io("remote: the server answered columns for a sample read".into()));
+                }
             };
             let offset = (start - samples.start) as usize;
             for (c, row) in values.chunks_exact(piece).enumerate() {
@@ -195,7 +202,16 @@ impl RemoteSignal {
     /// Recording `target` of `link`'s server (opened before), described by `info`.
     pub fn over_target(link: Arc<dyn Link>, info: RecordingInfo, target: Target) -> Self {
         let source = Arc::new(RemoteSource::of(link.clone(), info, target));
-        Self { link, source, processing: None, complete: Arc::default(), built: Arc::default(), built_map: Arc::default(), listeners: Arc::default(), polling: Arc::default() }
+        Self {
+            link,
+            source,
+            processing: None,
+            complete: Arc::default(),
+            built: Arc::default(),
+            built_map: Arc::default(),
+            listeners: Arc::default(),
+            polling: Arc::default(),
+        }
     }
 
     /// Opens `path` on `link`'s server (blocking) and returns it as a signal.
@@ -207,7 +223,11 @@ impl RemoteSignal {
     /// its views name it, so several sources of one file are open on one connection at a time.
     pub fn open_source(link: Arc<dyn Link>, path: &str, source: Option<&str>) -> StreamResult<Self> {
         let info = open_over(link.as_ref(), path, source)?;
-        Ok(Self::over_target(link, info, Target { path: path.to_string(), source: source.unwrap_or_default().to_string() }))
+        Ok(Self::over_target(
+            link,
+            info,
+            Target { path: path.to_string(), source: source.unwrap_or_default().to_string() },
+        ))
     }
 
     /// The same recording as a [`RecordingSource`] (sample reads), sharing the connection.
@@ -227,7 +247,16 @@ impl RemoteSignal {
         let processing = wire::Processing { channels: channels.into_iter().map(|c| c as u32).collect(), ops };
         // Its own completeness and progress: the processed overview builds apart from the raw one
         // (listeners shared: the viewers of either are told)
-        Self { link: self.link.clone(), source: self.source.clone(), processing: Some(processing), complete: Arc::default(), built: Arc::default(), built_map: Arc::default(), listeners: self.listeners.clone(), polling: Arc::default() }
+        Self {
+            link: self.link.clone(),
+            source: self.source.clone(),
+            processing: Some(processing),
+            complete: Arc::default(),
+            built: Arc::default(),
+            built_map: Arc::default(),
+            listeners: self.listeners.clone(),
+            polling: Arc::default(),
+        }
     }
 
     fn tell(listeners: &Mutex<Vec<OnProgress>>, done: u64, total: u64) {
@@ -242,7 +271,14 @@ impl RemoteSignal {
         if self.polling.swap(true, Ordering::Relaxed) {
             return;
         }
-        let (link, complete, built, built_map, listeners, polling) = (self.link.clone(), self.complete.clone(), self.built.clone(), self.built_map.clone(), self.listeners.clone(), self.polling.clone());
+        let (link, complete, built, built_map, listeners, polling) = (
+            self.link.clone(),
+            self.complete.clone(),
+            self.built.clone(),
+            self.built_map.clone(),
+            self.listeners.clone(),
+            self.polling.clone(),
+        );
         let total = self.source.info.samples;
         let target = self.source.target.clone();
         // Asked as this signal is: processed, the chain's overview being built on the server
@@ -286,7 +322,8 @@ impl SignalBackend for RemoteSignal {
     }
 
     fn view(&self, view: &View, out: &mut Envelope) -> DspResult<()> {
-        let envelope = view_over(self.link.as_ref(), self.source.target(), view, self.processing.as_ref()).map_err(dsp)?;
+        let envelope =
+            view_over(self.link.as_ref(), self.source.target(), view, self.processing.as_ref()).map_err(dsp)?;
         match &envelope {
             Envelope::Columns { complete: false, .. } => {
                 self.complete.store(false, Ordering::Relaxed);
@@ -320,7 +357,11 @@ impl SignalBackend for RemoteSignal {
 
     fn progress(&self) -> Progress {
         let total = self.source.info.samples;
-        Progress { filled: 0..0, done: if self.complete.load(Ordering::Relaxed) { total } else { self.built.load(Ordering::Relaxed) }, total }
+        Progress {
+            filled: 0..0,
+            done: if self.complete.load(Ordering::Relaxed) { total } else { self.built.load(Ordering::Relaxed) },
+            total,
+        }
     }
 
     fn watch(&self, on_progress: OnProgress) {
@@ -338,7 +379,8 @@ impl SignalBackend for RemoteSignal {
         // Each column takes the probe columns it spans: built when all of them are
         (0..columns)
             .map(|x| {
-                let (a, b) = (x * map.len() / columns, ((x + 1) * map.len()).div_ceil(columns).max(x * map.len() / columns + 1));
+                let (a, b) =
+                    (x * map.len() / columns, ((x + 1) * map.len()).div_ceil(columns).max(x * map.len() / columns + 1));
                 map[a.min(map.len() - 1)..b.min(map.len())].iter().all(|&v| v)
             })
             .collect()

@@ -11,7 +11,7 @@ use dspk_core::{RecordingInfo, RecordingSource, SampleFormat};
 use dspk_view::{Envelope, Pyramid, SignalBackend, View};
 
 use crate::error::{StreamError, StreamResult};
-use crate::protocol::{view_from_request, wire, MAX_VIEW_COLUMNS, MAX_VIEW_VALUES};
+use crate::protocol::{MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, view_from_request, wire};
 
 /// What the signal stream carries: stored words when the source can read them, else scaled
 /// `f32` (and the header then says `f32`, gain 1, offset 0).
@@ -79,7 +79,13 @@ const PROCESSED_KEPT: usize = 2;
 pub trait ViewProcessor: Send + Sync {
     /// The signal of `source` with `ops` (pipeline nodes in JSON, in order) applied over
     /// `channels` (none = all). May take seconds (a whitening is fitted): called off the runtime.
-    fn processed(&self, source: Arc<dyn RecordingSource>, pyramid: Option<Arc<Pyramid>>, channels: &[usize], ops: &[String]) -> StreamResult<Arc<dyn SignalBackend>>;
+    fn processed(
+        &self,
+        source: Arc<dyn RecordingSource>,
+        pyramid: Option<Arc<Pyramid>>,
+        channels: &[usize],
+        ops: &[String],
+    ) -> StreamResult<Arc<dyn SignalBackend>>;
 
     /// Makes `view` of the chain made by [`Self::processed`] ready without blocking on the
     /// device, so the answer that follows ([`answer_view`]) is served from what this computed.
@@ -95,13 +101,23 @@ pub trait ViewProcessor: Send + Sync {
 /// run (the stored signal and its pyramid answer what a chain does not process).
 #[cfg(feature = "pipeline")]
 impl ViewProcessor for dspk_pipeline::view::ProcessedChains {
-    fn processed(&self, source: Arc<dyn RecordingSource>, pyramid: Option<Arc<Pyramid>>, channels: &[usize], ops: &[String]) -> StreamResult<Arc<dyn SignalBackend>> {
+    fn processed(
+        &self,
+        source: Arc<dyn RecordingSource>,
+        pyramid: Option<Arc<Pyramid>>,
+        channels: &[usize],
+        ops: &[String],
+    ) -> StreamResult<Arc<dyn SignalBackend>> {
         let raw: Arc<dyn SignalBackend> = Arc::new(dspk_view::StoredSignal::new(source.clone(), pyramid));
         Ok(self.make(raw, source, channels, ops).map_err(StreamError::Server)?)
     }
 
     fn warm<'a>(&'a self, channels: &'a [usize], ops: &'a [String], view: &'a View) -> WarmFuture<'a> {
-        Box::pin(async move { dspk_pipeline::view::ProcessedChains::warm(self, channels, ops, view).await.map_err(|e| StreamError::Server(e.to_string())) })
+        Box::pin(async move {
+            dspk_pipeline::view::ProcessedChains::warm(self, channels, ops, view)
+                .await
+                .map_err(|e| StreamError::Server(e.to_string()))
+        })
     }
 }
 
@@ -134,7 +150,10 @@ impl OpenRecording {
     /// Views of most of the recording (a client asking how far the build is) move nothing.
     pub fn look_at(&self, start: u64, end: u64) {
         let total = self.info.samples;
-        let Some(refocus) = self.refocus.as_ref().filter(|_| self.pyramid.as_ref().is_some_and(|p| !p.is_complete())) else { return };
+        let Some(refocus) = self.refocus.as_ref().filter(|_| self.pyramid.as_ref().is_some_and(|p| !p.is_complete()))
+        else {
+            return;
+        };
         if end > start && (end - start) * 2 < total {
             refocus(start + (end - start) / 2);
         }
@@ -155,7 +174,8 @@ impl OpenRecording {
 
     /// [`Self::processed`] on the CPU (`on_cpu`: a batch job holds the GPU) or the default device.
     pub fn processed_on(&self, processing: &wire::Processing, on_cpu: bool) -> StreamResult<Arc<dyn SignalBackend>> {
-        let processor = self.processor.as_ref().ok_or_else(|| StreamError::protocol("this server does not process views"))?;
+        let processor =
+            self.processor.as_ref().ok_or_else(|| StreamError::protocol("this server does not process views"))?;
         let channels: Vec<usize> = processing.channels.iter().map(|&c| c as usize).collect();
         if channels.iter().any(|&c| c >= self.info.channel_count()) {
             return Err(StreamError::protocol("processing asks for a channel the recording does not have"));
@@ -180,8 +200,14 @@ impl OpenRecording {
                 }
             }
         };
-        let make = || processor.processed(self.source.clone(), self.pyramid.clone(), &channels, &processing.ops).map_err(|e| e.reason());
-        let made = slot.get_or_init(|| if on_cpu { dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, make) } else { make() });
+        let make = || {
+            processor
+                .processed(self.source.clone(), self.pyramid.clone(), &channels, &processing.ops)
+                .map_err(|e| e.reason())
+        };
+        let made = slot.get_or_init(|| {
+            if on_cpu { dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, make) } else { make() }
+        });
         match made {
             Ok(signal) => Ok(signal.clone()),
             Err(e) => {
@@ -228,7 +254,9 @@ pub fn checked_view(request: &wire::ViewRequest, info: &RecordingInfo) -> Stream
     }
     let values = view.channels.len() as u64 * (view.end - view.start).min(u64::from(request.width));
     if values > MAX_VIEW_VALUES {
-        return Err(StreamError::protocol(format!("a view of {values} values: at most {MAX_VIEW_VALUES} (fewer channels or columns)")));
+        return Err(StreamError::protocol(format!(
+            "a view of {values} values: at most {MAX_VIEW_VALUES} (fewer channels or columns)"
+        )));
     }
     Ok(view)
 }
@@ -300,7 +328,13 @@ mod tests {
     }
 
     impl ViewProcessor for Maker {
-        fn processed(&self, source: Arc<dyn RecordingSource>, pyramid: Option<Arc<Pyramid>>, _channels: &[usize], ops: &[String]) -> StreamResult<Arc<dyn SignalBackend>> {
+        fn processed(
+            &self,
+            source: Arc<dyn RecordingSource>,
+            pyramid: Option<Arc<Pyramid>>,
+            _channels: &[usize],
+            ops: &[String],
+        ) -> StreamResult<Arc<dyn SignalBackend>> {
             let op = ops.first().cloned().unwrap_or_default();
             self.made.lock().unwrap().push(op.clone());
             match op.as_str() {
@@ -342,10 +376,13 @@ mod tests {
 
         assert!(matches!(open.processed(&chain("bad")), Err(StreamError::Server(_))));
         assert!(open.processed(&chain("bad")).is_err());
-        assert_eq!(maker.made.lock().unwrap().iter().filter(|op| *op == "bad").count(), 2, "a failed chain is tried again");
+        assert_eq!(
+            maker.made.lock().unwrap().iter().filter(|op| *op == "bad").count(),
+            2,
+            "a failed chain is tried again"
+        );
         let kept = open.processed.lock().unwrap();
         assert!(!kept.iter().any(|(p, _, _)| p == &chain("bad")), "failed chains are not kept");
         assert_eq!(kept.len(), 1, "LRU eviction leaves only the surviving chain");
     }
 }
-

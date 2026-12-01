@@ -4,15 +4,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 use clap::{Args, ValueEnum};
-use dspk_core::recording::{RemappedSource, SlicedRecording};
 use dspk_core::RecordingSource;
-use dspk_synapse::io::SortingFormat;
-use dspk_synapse::io::SensorLayout;
+use dspk_core::recording::{RemappedSource, SlicedRecording};
 use dspk_synapse::SortingOutput;
+use dspk_synapse::io::SensorLayout;
+use dspk_synapse::io::SortingFormat;
 
-use super::probe::{Preset, DEFAULT_HDEMG_PITCH_UM};
+use super::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
 
 /// A recording, the source in it, its probe and the part to process.
 #[derive(Args, Debug)]
@@ -75,21 +75,28 @@ impl RecordingArgs {
             None => total,
         };
         if start >= end {
-            bail!("the window starts at {} s, past the end of the recording ({:.1} s)", self.start_sec, info.duration_sec());
+            bail!(
+                "the window starts at {} s, past the end of the recording ({:.1} s)",
+                self.start_sec,
+                info.duration_sec()
+            );
         }
         let channels = info.channel_count();
         if let Some(file) = &self.probe_file {
             // The wiring picks and orders the channels itself
             let wiring = dspk_synapse::io::probe::read_probe_wiring(file)?;
-            let timed: Arc<dyn RecordingSource> = if start == 0 && end == total { full } else { Arc::new(SlicedRecording::new(full, start..end, None)?) };
-            let source: Arc<dyn RecordingSource> = Arc::new(RemappedSource::new(timed, &wiring.map).with_context(|| format!("{} on {}", file.display(), path.display()))?);
+            let timed: Arc<dyn RecordingSource> =
+                if start == 0 && end == total { full } else { Arc::new(SlicedRecording::new(full, start..end, None)?) };
+            let source: Arc<dyn RecordingSource> = Arc::new(
+                RemappedSource::new(timed, &wiring.map)
+                    .with_context(|| format!("{} on {}", file.display(), path.display()))?,
+            );
             return self.with_channel_map(Opened { source, probe: wiring.layout });
         }
         let probe = match self.probe {
             Some(preset) => preset.layout(self.pitch_um),
-            None => dspk_synapse::io::probe_of(path, &id)?.with_context(|| {
-                format!("{} carries no probe geometry: choose one with --probe", path.display())
-            })?,
+            None => dspk_synapse::io::probe_of(path, &id)?
+                .with_context(|| format!("{} carries no probe geometry: choose one with --probe", path.display()))?,
         };
         // Extra channels after the probe's sites (SpikeGLX's sync channel, the 385th): read only the
         // probe's, the first `sites` channels in order
@@ -98,7 +105,9 @@ impl RecordingArgs {
         let pick = match (sites.cmp(&channels), in_order) {
             (std::cmp::Ordering::Equal, _) => None,
             (std::cmp::Ordering::Less, true) => {
-                eprintln!("note: the probe has {sites} sites, the recording {channels} channels: channels {sites}.. are left out");
+                eprintln!(
+                    "note: the probe has {sites} sites, the recording {channels} channels: channels {sites}.. are left out"
+                );
                 Some((0..sites).collect())
             }
             _ => bail!("the probe has {sites} sites but the recording {channels} channels"),
@@ -119,7 +128,10 @@ impl RecordingArgs {
             Some(file) => {
                 let map = dspk_io::read_channel_map(file)?;
                 let probe = opened.probe.remap(&map).with_context(|| format!("{}: the probe", file.display()))?;
-                let source: Arc<dyn RecordingSource> = Arc::new(RemappedSource::new(opened.source, &map).with_context(|| format!("{}: the recording", file.display()))?);
+                let source: Arc<dyn RecordingSource> = Arc::new(
+                    RemappedSource::new(opened.source, &map)
+                        .with_context(|| format!("{}: the recording", file.display()))?,
+                );
                 Opened { source, probe }
             }
         };
@@ -141,7 +153,8 @@ impl RecordingArgs {
         }
         let map = dspk_core::recording::ChannelMap::from_order(&kept);
         let probe = opened.probe.remap(&map).context("--bad-channels: the probe")?;
-        let source: Arc<dyn RecordingSource> = Arc::new(RemappedSource::new(opened.source, &map).context("--bad-channels: the recording")?);
+        let source: Arc<dyn RecordingSource> =
+            Arc::new(RemappedSource::new(opened.source, &map).context("--bad-channels: the recording")?);
         Ok(Opened { source, probe })
     }
 }
@@ -221,8 +234,23 @@ mod tests {
         path
     }
 
-    fn args(recording: PathBuf, probe_file: Option<PathBuf>, channel_map: Option<PathBuf>, probe: Option<Preset>) -> RecordingArgs {
-        RecordingArgs { recording, source: None, probe, probe_file, channel_map, pitch_um: DEFAULT_HDEMG_PITCH_UM, start_sec: 0.0, duration_sec: None, bad_channels: Vec::new() }
+    fn args(
+        recording: PathBuf,
+        probe_file: Option<PathBuf>,
+        channel_map: Option<PathBuf>,
+        probe: Option<Preset>,
+    ) -> RecordingArgs {
+        RecordingArgs {
+            recording,
+            source: None,
+            probe,
+            probe_file,
+            channel_map,
+            pitch_um: DEFAULT_HDEMG_PITCH_UM,
+            start_sec: 0.0,
+            duration_sec: None,
+            bad_channels: Vec::new(),
+        }
     }
 
     fn first_values(opened: &Opened) -> Vec<f32> {
@@ -279,7 +307,10 @@ mod tests {
         // A map on a preset's geometry
         let opened = args(rec.clone(), None, Some(map), Some(Preset::Tetrode)).open().unwrap();
         assert_eq!(first_values(&opened), vec![2000.0, 1000.0]);
-        assert_eq!(opened.probe.sites()[0].position, crate::commands::probe::Preset::Tetrode.layout(0.0).get_site(2).unwrap().position);
+        assert_eq!(
+            opened.probe.sites()[0].position,
+            crate::commands::probe::Preset::Tetrode.layout(0.0).get_site(2).unwrap().position
+        );
         // .mat probe files are refused
         let mat = dir.join("chanMap.mat");
         std::fs::write(&mat, b"MATLAB").unwrap();

@@ -92,7 +92,9 @@ impl SortingData {
         if self.amplitudes.is_empty() {
             return Vec::new();
         }
-        self.by_unit.get(unit).map_or_else(Vec::new, |ks| ks.iter().filter_map(|&k| self.amplitudes.get(k as usize).copied()).collect())
+        self.by_unit
+            .get(unit)
+            .map_or_else(Vec::new, |ks| ks.iter().filter_map(|&k| self.amplitudes.get(k as usize).copied()).collect())
     }
 
     /// `unit`'s mean template on recording channel `channel`, when that channel is in its extent.

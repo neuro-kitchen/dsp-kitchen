@@ -25,7 +25,7 @@ use super::kernels::eigen::{
     jacobi_cols_kernel, jacobi_offdiag_ratio_kernel, jacobi_rotations_kernel, jacobi_rows_kernel, jacobi_shared_kernel,
 };
 
-use crate::core::{buffer, cast, to_f64, DspFloat};
+use crate::core::{DspFloat, buffer, cast, to_f64};
 use crate::math::execute_scaling;
 
 /// Default cap on sweeps (cyclic Jacobi converges quadratically; well-conditioned matrices need
@@ -75,7 +75,9 @@ pub struct SymmetricEigen {
 fn fits_shared<F: DspFloat>(client: &Client, n: usize) -> bool {
     let hw = &client.properties().hardware;
     // A, V, scratch, plus per-index rotation data and the reduction buffers
-    let bytes = SHARED_MATRICES * n * n * size_of::<F>() + n * (2 * size_of::<F>() + size_of::<u32>()) + 2 * hw.max_units_per_cube as usize * size_of::<F>();
+    let bytes = SHARED_MATRICES * n * n * size_of::<F>()
+        + n * (2 * size_of::<F>() + size_of::<u32>())
+        + 2 * hw.max_units_per_cube as usize * size_of::<F>();
     bytes <= hw.max_shared_memory_size
 }
 
@@ -127,18 +129,36 @@ pub fn symmetric_eigen_batched<F: DspFloat>(
 }
 
 /// Eigendecomposition of one symmetric `n × n` device matrix of `F`.
-pub fn symmetric_eigen<F: DspFloat>(client: &Client, matrix: &Handle, n: usize, options: EigenOptions) -> SymmetricEigen {
+pub fn symmetric_eigen<F: DspFloat>(
+    client: &Client,
+    matrix: &Handle,
+    n: usize,
+    options: EigenOptions,
+) -> SymmetricEigen {
     symmetric_eigen_batched::<F>(client, matrix, 1, n, options).remove(0)
 }
 
 /// Eigendecomposition of a host matrix (row-major, `n × n`, symmetric) on the device in `F`.
-pub fn symmetric_eigen_host<F: DspFloat>(client: &Client, matrix: &[f64], n: usize, options: EigenOptions) -> SymmetricEigen {
+pub fn symmetric_eigen_host<F: DspFloat>(
+    client: &Client,
+    matrix: &[f64],
+    n: usize,
+    options: EigenOptions,
+) -> SymmetricEigen {
     assert_eq!(matrix.len(), n * n, "matrix size mismatch");
     let handle = buffer::upload(client, &matrix.iter().map(|&x| cast::<F>(x)).collect::<Vec<F>>());
     symmetric_eigen::<F>(client, &handle, n, options)
 }
 
-fn run_shared<F: DspFloat>(client: &Client, a: Handle, v: Handle, batch: usize, n: usize, tolerance: f64, max_sweeps: usize) -> (Handle, Handle) {
+fn run_shared<F: DspFloat>(
+    client: &Client,
+    a: Handle,
+    v: Handle,
+    batch: usize,
+    n: usize,
+    tolerance: f64,
+    max_sweeps: usize,
+) -> (Handle, Handle) {
     let geom = LaunchGeometry::per_row(client, batch, n * n);
     unsafe {
         jacobi_shared_kernel::launch::<F>(
@@ -157,7 +177,15 @@ fn run_shared<F: DspFloat>(client: &Client, a: Handle, v: Handle, batch: usize, 
     (a, v)
 }
 
-fn run_global<F: DspFloat>(client: &Client, a: Handle, v: Handle, batch: usize, n: usize, tolerance: f64, max_sweeps: usize) -> (Handle, Handle) {
+fn run_global<F: DspFloat>(
+    client: &Client,
+    a: Handle,
+    v: Handle,
+    batch: usize,
+    n: usize,
+    tolerance: f64,
+    max_sweeps: usize,
+) -> (Handle, Handle) {
     let len = batch * n * n;
     let m = n + n % 2;
     let identity: Vec<F> = (0..len).map(|e| cast::<F>(if (e % (n * n)) / n == e % n { 1.0 } else { 0.0 })).collect();
@@ -249,7 +277,10 @@ mod tests {
         for k in 0..n {
             for i in 0..n {
                 let av: f64 = (0..n).map(|j| a[i * n + j] * e.vectors[j * n + k]).sum();
-                assert!((av - e.values[k] * e.vectors[i * n + k]).abs() < tol * scale, "{name}: A v_{k} ≠ λ v_{k} at row {i}");
+                assert!(
+                    (av - e.values[k] * e.vectors[i * n + k]).abs() < tol * scale,
+                    "{name}: A v_{k} ≠ λ v_{k} at row {i}"
+                );
             }
             for l in 0..n {
                 let dot: f64 = (0..n).map(|i| e.vectors[i * n + k] * e.vectors[i * n + l]).sum();

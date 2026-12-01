@@ -6,11 +6,11 @@ pub mod burn_engine;
 pub mod onnx_engine;
 
 #[cfg(feature = "hub")]
-use std::path::PathBuf;
-use dspk_core::{DspError, DspResult};
-#[cfg(feature = "hub")]
 use crate::manifest::ModelManifest;
 use crate::manifest::TensorPortSpec;
+use dspk_core::{DspError, DspResult};
+#[cfg(feature = "hub")]
+use std::path::PathBuf;
 
 pub use burn_engine::{burn_conv1d, burn_linear_2d};
 pub use onnx_engine::{OnnxRuntimeSession, RuntimeTensor};
@@ -20,10 +20,9 @@ pub use onnx_engine::{OnnxRuntimeSession, RuntimeTensor};
 #[cfg(feature = "hub")]
 pub fn pull_model(model_id: &str) -> DspResult<(ModelManifest, PathBuf)> {
     let catalog = crate::manifest::ModelCatalog::load_default()?;
-    let manifest = catalog
-        .get(model_id)
-        .cloned()
-        .ok_or_else(|| DspError::InvalidConfig(format!("unknown model id '{model_id}' in the dspk-synapse-ml catalog")))?;
+    let manifest = catalog.get(model_id).cloned().ok_or_else(|| {
+        DspError::InvalidConfig(format!("unknown model id '{model_id}' in the dspk-synapse-ml catalog"))
+    })?;
     let path = dspk_hub::pull(model_id).map_err(|e| DspError::Io(e.to_string()))?;
     Ok((manifest, path))
 }

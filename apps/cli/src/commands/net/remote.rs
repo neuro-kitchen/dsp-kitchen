@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::{Args, Subcommand};
 use dspk_stream::protocol::wire;
-use dspk_stream::{client_config_with, ClientIdentity, ServerTrust, Session};
+use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
 
 /// How often `sort --wait` and `status --follow` ask for the status.
 const FOLLOW_EVERY: Duration = Duration::from_secs(2);
@@ -107,8 +107,17 @@ fn state_name(state: i32) -> &'static str {
 }
 
 fn print_status(s: &wire::Status) {
-    let progress = if s.total > 0 { format!("  [{}/{}] {} {}/{} {}", s.step, s.steps, s.stage, s.done, s.total, s.unit) } else { String::new() };
-    println!("{}{}{}", state_name(s.state), if s.job.is_empty() { String::new() } else { format!(": {}", s.job) }, progress);
+    let progress = if s.total > 0 {
+        format!("  [{}/{}] {} {}/{} {}", s.step, s.steps, s.stage, s.done, s.total, s.unit)
+    } else {
+        String::new()
+    };
+    println!(
+        "{}{}{}",
+        state_name(s.state),
+        if s.job.is_empty() { String::new() } else { format!(": {}", s.job) },
+        progress
+    );
     if !s.message.is_empty() {
         println!("  {}", s.message);
     }
@@ -137,9 +146,12 @@ async fn follow(session: &Session) -> anyhow::Result<wire::Status> {
 }
 
 pub async fn run(args: &RemoteArgs) -> anyhow::Result<()> {
-    let identity = ClientIdentity::from_file(&args.identity).with_context(|| format!("reading {}", args.identity.display()))?;
+    let identity =
+        ClientIdentity::from_file(&args.identity).with_context(|| format!("reading {}", args.identity.display()))?;
     let config = client_config_with(&ServerTrust::from_identity(&identity), Some(&identity))?;
-    let session = Session::connect(args.addr, &args.server_name, config).await.with_context(|| format!("connecting to {}", args.addr))?;
+    let session = Session::connect(args.addr, &args.server_name, config)
+        .await
+        .with_context(|| format!("connecting to {}", args.addr))?;
     let server = session.server().clone();
     match &args.action {
         Action::Info => {
@@ -202,8 +214,16 @@ pub async fn run(args: &RemoteArgs) -> anyhow::Result<()> {
             let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or(path);
             let dest = dest.clone().unwrap_or_else(|| PathBuf::from(name));
             let started = std::time::Instant::now();
-            let (files, bytes) = session.fetch(path.trim_end_matches('/'), &dest).await.with_context(|| format!("fetching {path} into {}", dest.display()))?;
-            println!("Fetched {files} file(s), {:.1} MB, into {} in {:.1} s", bytes as f64 / 1e6, dest.display(), started.elapsed().as_secs_f64());
+            let (files, bytes) = session
+                .fetch(path.trim_end_matches('/'), &dest)
+                .await
+                .with_context(|| format!("fetching {path} into {}", dest.display()))?;
+            println!(
+                "Fetched {files} file(s), {:.1} MB, into {} in {:.1} s",
+                bytes as f64 / 1e6,
+                dest.display(),
+                started.elapsed().as_secs_f64()
+            );
         }
     }
     session.close().await;

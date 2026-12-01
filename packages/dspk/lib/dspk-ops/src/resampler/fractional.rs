@@ -8,7 +8,7 @@ use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::fractional_delay_taps_kernel;
 pub use super::kernels::windowed_sinc_weight;
-use crate::core::{buffer, DspFloat};
+use crate::core::{DspFloat, buffer};
 use crate::math::windows::{blackman_window, sinc};
 
 /// Weights `w[k + radius]` for source offsets `k = −radius..=radius` of the value at `+shift`
@@ -37,7 +37,12 @@ pub fn fractional_delay(row: &[f32], start: usize, shift: f32, radius: usize, ou
 }
 
 /// Device weights (`[count, 2·radius + 1]` of `F`) of the `count` shifts in `shifts`.
-pub fn fractional_delay_taps_device<F: DspFloat>(client: &Client, shifts: &Handle, count: usize, radius: usize) -> Handle {
+pub fn fractional_delay_taps_device<F: DspFloat>(
+    client: &Client,
+    shifts: &Handle,
+    count: usize,
+    radius: usize,
+) -> Handle {
     let n = 2 * radius + 1;
     let taps = buffer::empty::<F>(client, count * n);
     if count > 0 {
@@ -77,7 +82,10 @@ mod tests {
 
     fn device_taps_match_host(client: &Client) {
         let shifts = [-0.5f32, -0.2, 0.0, 0.37];
-        let taps = buffer::download::<f32>(client, fractional_delay_taps_device::<f32>(client, &buffer::upload(client, &shifts), 4, 5));
+        let taps = buffer::download::<f32>(
+            client,
+            fractional_delay_taps_device::<f32>(client, &buffer::upload(client, &shifts), 4, 5),
+        );
         for (i, &s) in shifts.iter().enumerate() {
             for (d, h) in taps[i * 11..(i + 1) * 11].iter().zip(fractional_delay_taps(s, 5)) {
                 assert!((d - h).abs() < 1e-5, "shift {s}: {d} vs {h}");

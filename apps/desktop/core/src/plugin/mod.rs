@@ -26,9 +26,9 @@ use dspk_io::SourceEntry;
 use gpui_kit::{AnyElement, AnyView, App, Entity, Window};
 
 use crate::data::store::Store;
-use dspk_session::session::ViewDoc;
 use crate::navigation::route::Workspace;
 use crate::ui::plot::canvas::Pixel;
+use dspk_session::session::ViewDoc;
 
 /// What a view's data holds beyond its continuous signal (traces and heatmaps need only the
 /// signal): spike times (the Spikes layer) and units (the Raster layer).
@@ -136,7 +136,12 @@ pub trait AppPlugin: Send + Sync + 'static {
 
     /// A section of Explore's Timeline panel, under its own (title in capitals, as theirs): what
     /// the plugin adds to the session's time (a sorting, for electrophysiology).
-    fn timeline_section(&self, _store: &Entity<Store>, _window: &mut Window, _cx: &mut App) -> Option<(&'static str, AnyElement)> {
+    fn timeline_section(
+        &self,
+        _store: &Entity<Store>,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Option<(&'static str, AnyElement)> {
         None
     }
 
@@ -157,7 +162,12 @@ pub trait AppPlugin: Send + Sync + 'static {
     }
 
     /// A recording computed on demand (`channels` × `duration_sec` at `sample_rate`).
-    fn synthetic(&self, _channels: usize, _sample_rate: f64, _duration_sec: f64) -> Option<anyhow::Result<Arc<dyn RecordingSource>>> {
+    fn synthetic(
+        &self,
+        _channels: usize,
+        _sample_rate: f64,
+        _duration_sec: f64,
+    ) -> Option<anyhow::Result<Arc<dyn RecordingSource>>> {
         None
     }
 
@@ -165,7 +175,13 @@ pub trait AppPlugin: Send + Sync + 'static {
     fn install(&self, _store: &Entity<Store>, _cx: &mut App) {}
 
     /// Marks over the traces of session view `view` for the session-time window `window_sec`.
-    fn trace_overlay(&self, _store: &Store, _view: &ViewDoc, _window_sec: Range<f64>, _cx: &App) -> Option<TraceOverlay> {
+    fn trace_overlay(
+        &self,
+        _store: &Store,
+        _view: &ViewDoc,
+        _window_sec: Range<f64>,
+        _cx: &App,
+    ) -> Option<TraceOverlay> {
         None
     }
 
@@ -187,12 +203,26 @@ pub trait AppPlugin: Send + Sync + 'static {
 
     /// What it shows in Analysis aligned to events `events_s` (seconds of the open recording),
     /// `pre_ms` before to `post_ms` after each (electrophysiology: each unit's raster and PETH).
-    fn aligned(&self, _store: &Entity<Store>, _events_s: &[f64], _pre_ms: f64, _post_ms: f64, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
+    fn aligned(
+        &self,
+        _store: &Entity<Store>,
+        _events_s: &[f64],
+        _pre_ms: f64,
+        _post_ms: f64,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Option<AnyElement> {
         None
     }
 
     /// The body of workspace `ws` when this plugin provides it.
-    fn workspace(&self, _ws: Workspace, _store: &Entity<Store>, _window: &mut Window, _cx: &mut App) -> Option<AnyView> {
+    fn workspace(
+        &self,
+        _ws: Workspace,
+        _store: &Entity<Store>,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Option<AnyView> {
         None
     }
 
@@ -207,7 +237,13 @@ pub trait AppPlugin: Send + Sync + 'static {
     }
 
     /// The body of its panel for `view`.
-    fn view_section(&self, _store: &Entity<Store>, _view: &ViewDoc, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
+    fn view_section(
+        &self,
+        _store: &Entity<Store>,
+        _view: &ViewDoc,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Option<AnyElement> {
         None
     }
 }
@@ -292,6 +328,10 @@ pub fn makes_synthetic() -> bool {
 }
 
 /// A synthetic recording from the first plugin that makes one.
-pub fn synthetic(channels: usize, sample_rate: f64, duration_sec: f64) -> Option<anyhow::Result<Arc<dyn RecordingSource>>> {
+pub fn synthetic(
+    channels: usize,
+    sample_rate: f64,
+    duration_sec: f64,
+) -> Option<anyhow::Result<Arc<dyn RecordingSource>>> {
     plugins().iter().find_map(|p| p.synthetic(channels, sample_rate, duration_sec))
 }

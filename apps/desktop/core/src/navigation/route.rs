@@ -21,7 +21,8 @@ pub enum Workspace {
 
 impl Workspace {
     /// The views in the switcher's order, then Pipeline (the shared corner at the right).
-    pub const ALL: [Workspace; 5] = [Workspace::Explore, Workspace::Sorting, Workspace::Curation, Workspace::Analysis, Workspace::Pipeline];
+    pub const ALL: [Workspace; 5] =
+        [Workspace::Explore, Workspace::Sorting, Workspace::Curation, Workspace::Analysis, Workspace::Pipeline];
 
     pub fn title(self) -> &'static str {
         match self {

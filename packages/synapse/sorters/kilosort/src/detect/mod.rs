@@ -23,10 +23,10 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::peaks::{find_peak_candidates_on_device, Polarity};
-use dspk_core::compute::{device_elements, LaunchGeometry};
+use dspk_core::compute::{LaunchGeometry, device_elements};
 use dspk_core::{DspError, DspResult};
+use dspk_ops::core::buffer;
+use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
 use dspk_synapse::io::probe::SensorLayout;
 
 use self::kernels::{
@@ -152,7 +152,8 @@ impl TemplateCentres {
             d.truncate(n_chans);
             if d.len() < n_chans {
                 // A shank with fewer contacts than `nearest_chans`: the nearest of the others fill in
-                let mut rest: Vec<(usize, f32)> = sites.iter().filter(|s| s.3 != shank).map(|s| (s.0, dist(s))).collect();
+                let mut rest: Vec<(usize, f32)> =
+                    sites.iter().filter(|s| s.3 != shank).map(|s| (s.0, dist(s))).collect();
                 rest.sort_by(|a, b| a.1.total_cmp(&b.1));
                 d.extend(rest.into_iter().take(n_chans - d.len()));
             }
@@ -180,8 +181,9 @@ impl TemplateCentres {
         let n_neighbours = opts.nearest_templates.min(n_centres);
         let mut ic2 = vec![0u32; n_neighbours * n_centres];
         for k in 0..n_centres {
-            let mut d: Vec<(usize, f32)> =
-                (0..n_centres).map(|j| (j, (positions[j][0] - positions[k][0]).powi(2) + (positions[j][1] - positions[k][1]).powi(2))).collect();
+            let mut d: Vec<(usize, f32)> = (0..n_centres)
+                .map(|j| (j, (positions[j][0] - positions[k][0]).powi(2) + (positions[j][1] - positions[k][1]).powi(2)))
+                .collect();
             d.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
             for (j, &(other, _)) in d.iter().take(n_neighbours).enumerate() {
                 ic2[j * n_centres + k] = other as u32;
@@ -193,7 +195,17 @@ impl TemplateCentres {
             channel_x[s.0] = s.1;
             channel_y[s.0] = s.2;
         }
-        Ok(Self { positions, ic, weights, ic2, n_chans, n_sizes: opts.template_sizes, n_neighbours, channel_x, channel_y })
+        Ok(Self {
+            positions,
+            ic,
+            weights,
+            ic2,
+            n_chans,
+            n_sizes: opts.template_sizes,
+            n_neighbours,
+            channel_x,
+            channel_y,
+        })
     }
 }
 
@@ -220,7 +232,9 @@ impl NeighbourTiles {
         let hw = &client.properties().hardware;
         let tile_x = LaunchGeometry::plane_lanes(client).max(1) as usize;
         if max_samples.div_ceil(tile_x) > hw.max_cube_count.0 as usize {
-            return Err(DspError::InvalidConfig(format!("windows of {max_samples} samples exceed the device's cube grid")));
+            return Err(DspError::InvalidConfig(format!(
+                "windows of {max_samples} samples exceed the device's cube grid"
+            )));
         }
         let shared = hw.max_shared_memory_size;
         let max_tile_y = {
@@ -268,13 +282,15 @@ impl NeighbourTiles {
         let mut local_nb = vec![0u32; n_nb * n_centres];
         for block in 0..blocks {
             let members = block * tile_y..((block + 1) * tile_y).min(n_centres);
-            let mut union: Vec<u32> = members.clone().flat_map(|c| (0..n_nb).map(move |j| centres.ic2[j * n_centres + c])).collect();
+            let mut union: Vec<u32> =
+                members.clone().flat_map(|c| (0..n_nb).map(move |j| centres.ic2[j * n_centres + c])).collect();
             union.sort_unstable();
             union.dedup();
             for c in members {
                 for j in 0..n_nb {
                     let other = centres.ic2[j * n_centres + c];
-                    local_nb[j * n_centres + c] = union.binary_search(&other).expect("neighbour in its block's union") as u32;
+                    local_nb[j * n_centres + c] =
+                        union.binary_search(&other).expect("neighbour in its block's union") as u32;
                 }
             }
             unions.push(union);
@@ -398,18 +414,17 @@ impl UniversalDetector {
         nt0min: usize,
     ) -> DspResult<Self> {
         if centres.ic.iter().any(|&c| c as usize >= channels) {
-            return Err(DspError::InvalidConfig(format!("template centres use a channel outside the {channels}-channel batch")));
+            return Err(DspError::InvalidConfig(format!(
+                "template centres use a channel outside the {channels}-channel batch"
+            )));
         }
         let (k, n_centres) = (templates.n_templates, centres.n_centres());
         // The correlation buffer is the largest: channels × templates × samples
         device_elements("detector correlations [channels, templates, samples]", &[channels, k, max_samples])?;
         let per_centre = device_elements("centre responses [centres, samples]", &[n_centres, max_samples])?;
         let tiles = NeighbourTiles::new(client, centres, max_samples, nt0min)?;
-        let a_max = if tiles.fused {
-            buffer::empty::<f32>(client, 1)
-        } else {
-            buffer::empty::<f32>(client, per_centre)
-        };
+        let a_max =
+            if tiles.fused { buffer::empty::<f32>(client, 1) } else { buffer::empty::<f32>(client, per_centre) };
         Ok(Self {
             client: client.clone(),
             channels,
@@ -467,7 +482,10 @@ impl UniversalDetector {
 
     fn detect_inner(&mut self, x: &Handle, samples: usize, need_features: bool) -> DspResult<Vec<UniversalSpike>> {
         if samples > self.max_samples {
-            return Err(DspError::InvalidConfig(format!("batch of {samples} samples exceeds the detector's {}", self.max_samples)));
+            return Err(DspError::InvalidConfig(format!(
+                "batch of {samples} samples exceeds the detector's {}",
+                self.max_samples
+            )));
         }
         let (client, channels) = (&self.client, self.channels);
         let (nt, k, n_pcs) = (self.nt, self.n_templates, self.n_pcs);
@@ -568,7 +586,15 @@ impl UniversalDetector {
 
         // Local maxima of the score above Th_universal, compacted and kept on the device (read 1:
         // the counts per centre)
-        let cand = find_peak_candidates_on_device::<f32>(client, &self.score, &self.heights, n_centres, samples, 0..samples, Polarity::Positive);
+        let cand = find_peak_candidates_on_device::<f32>(
+            client,
+            &self.score,
+            &self.heights,
+            n_centres,
+            samples,
+            0..samples,
+            Polarity::Positive,
+        );
         let n = cand.total;
         if n == 0 {
             return Ok(Vec::new());
@@ -628,7 +654,8 @@ impl UniversalDetector {
         let times = buffer::download::<u32>(client, cand.indices);
         let values = buffer::download::<f32>(client, cand.values);
         let picked = buffer::download_prefix::<i32>(client, self.picked_buf.clone(), n);
-        let feat = need_features.then(|| buffer::download_prefix::<f32>(client, self.feat_buf.clone(), n * n_chans * n_pcs));
+        let feat =
+            need_features.then(|| buffer::download_prefix::<f32>(client, self.feat_buf.clone(), n * n_chans * n_pcs));
         let amp = buffer::download_prefix::<f32>(client, self.amp_buf.clone(), n * n_chans);
 
         // Correlation centre → trough (module docs)
@@ -645,12 +672,16 @@ impl UniversalDetector {
                 let total: f32 = w.iter().sum();
                 let com = |pos: &[f32], fallback: f32| {
                     if total > 0.0 {
-                        (0..n_chans).map(|c| w[c] * pos[centres.ic[c * n_centres + centre] as usize]).sum::<f32>() / total
+                        (0..n_chans).map(|c| w[c] * pos[centres.ic[c * n_centres + centre] as usize]).sum::<f32>()
+                            / total
                     } else {
                         fallback
                     }
                 };
-                let (x_um, y_um) = (com(&centres.channel_x, centres.positions[centre][0]), com(&centres.channel_y, centres.positions[centre][1]));
+                let (x_um, y_um) = (
+                    com(&centres.channel_x, centres.positions[centre][0]),
+                    com(&centres.channel_y, centres.positions[centre][1]),
+                );
                 UniversalSpike {
                     sample,
                     centre,
@@ -659,7 +690,9 @@ impl UniversalDetector {
                     size,
                     x_um,
                     y_um,
-                    features: feat.as_deref().map_or_else(Vec::new, |f| f[i * n_chans * n_pcs..(i + 1) * n_chans * n_pcs].to_vec()),
+                    features: feat
+                        .as_deref()
+                        .map_or_else(Vec::new, |f| f[i * n_chans * n_pcs..(i + 1) * n_chans * n_pcs].to_vec()),
                 }
             })
             .collect();
@@ -676,7 +709,8 @@ impl UniversalDetector {
 /// equal amplitudes, the earliest. Returns the spikes ordered by centre, then sample.
 pub fn drop_tied_peaks(mut spikes: Vec<UniversalSpike>, centres: &TemplateCentres, pool: usize) -> Vec<UniversalSpike> {
     let n_centres = centres.n_centres();
-    let neighbours = |a: usize, b: usize| (0..centres.n_neighbours).any(|j| centres.ic2[j * n_centres + a] as usize == b);
+    let neighbours =
+        |a: usize, b: usize| (0..centres.n_neighbours).any(|j| centres.ic2[j * n_centres + a] as usize == b);
     // Same sample, neighbouring centres
     spikes.sort_unstable_by_key(|s| (s.sample, s.centre));
     let mut keep = vec![true; spikes.len()];
@@ -684,7 +718,9 @@ pub fn drop_tied_peaks(mut spikes: Vec<UniversalSpike>, centres: &TemplateCentre
     while start < spikes.len() {
         let end = start + spikes[start..].iter().take_while(|s| s.sample == spikes[start].sample).count();
         for i in start + 1..end {
-            let tied = (start..i).any(|j| keep[j] && spikes[j].amplitude == spikes[i].amplitude && neighbours(spikes[i].centre, spikes[j].centre));
+            let tied = (start..i).any(|j| {
+                keep[j] && spikes[j].amplitude == spikes[i].amplitude && neighbours(spikes[i].centre, spikes[j].centre)
+            });
             keep[i] = !tied;
         }
         start = end;
@@ -694,7 +730,9 @@ pub fn drop_tied_peaks(mut spikes: Vec<UniversalSpike>, centres: &TemplateCentre
     kept.sort_unstable_by_key(|s| (s.centre, s.sample));
     let mut out: Vec<UniversalSpike> = Vec::with_capacity(kept.len());
     for s in kept {
-        let tied = out.last().is_some_and(|p| p.centre == s.centre && s.sample - p.sample <= pool && p.amplitude == s.amplitude);
+        let tied = out
+            .last()
+            .is_some_and(|p| p.centre == s.centre && s.sample - p.sample <= pool && p.amplitude == s.amplitude);
         if !tied {
             out.push(s);
         }
@@ -747,7 +785,17 @@ mod tests {
                 x[c * samples + trough - nt0min + j] = 60.0 * wtemp[j];
             }
         }
-        let spikes = detect_universal(&client, &buffer::upload(&client, &x), channels, samples, &centres, &templates, 9.0, nt0min).expect("detect");
+        let spikes = detect_universal(
+            &client,
+            &buffer::upload(&client, &x),
+            channels,
+            samples,
+            &centres,
+            &templates,
+            9.0,
+            nt0min,
+        )
+        .expect("detect");
         assert!(!spikes.is_empty(), "the planted spike is detected");
         for s in &spikes {
             assert_eq!(s.sample, trough, "{s:?}");
@@ -765,13 +813,25 @@ mod tests {
         let opts = CentreOptions { nearest_templates: 3, ..CentreOptions::default() };
         let centres = TemplateCentres::new(&probe, &opts).expect("centres");
         let far = centres.n_centres() - 1;
-        let spike = |sample: usize, centre: usize, amplitude: f32| UniversalSpike { sample, centre, amplitude, template: 0, size: 0, x_um: 0.0, y_um: 0.0, features: Vec::new() };
+        let spike = |sample: usize, centre: usize, amplitude: f32| UniversalSpike {
+            sample,
+            centre,
+            amplitude,
+            template: 0,
+            size: 0,
+            x_um: 0.0,
+            y_um: 0.0,
+            features: Vec::new(),
+        };
         let out = drop_tied_peaks(
             vec![
-                spike(100, 1, 20.0), spike(100, 0, 20.0), // tie at neighbours: centre 0 stays
-                spike(100, far, 20.0),                     // same value far away: a separate spike
-                spike(200, 1, 20.0), spike(200, 2, 19.0), // unequal: both stay
-                spike(300, 3, 15.0), spike(305, 3, 15.0), // tie in time at one centre: the earliest
+                spike(100, 1, 20.0),
+                spike(100, 0, 20.0),   // tie at neighbours: centre 0 stays
+                spike(100, far, 20.0), // same value far away: a separate spike
+                spike(200, 1, 20.0),
+                spike(200, 2, 19.0), // unequal: both stay
+                spike(300, 3, 15.0),
+                spike(305, 3, 15.0), // tie in time at one centre: the earliest
             ],
             &centres,
             20,
@@ -826,7 +886,9 @@ mod tests {
         for c in 0..n_centres {
             for t in 0..samples {
                 let want = if t >= nt && t + nt < samples {
-                    (0..centres.n_neighbours).map(|j| a_s[centres.ic2[j * n_centres + c] as usize * samples + t]).fold(0.0f32, f32::max)
+                    (0..centres.n_neighbours)
+                        .map(|j| a_s[centres.ic2[j * n_centres + c] as usize * samples + t])
+                        .fold(0.0f32, f32::max)
                 } else {
                     0.0
                 };
@@ -930,7 +992,11 @@ mod tests {
         let mut wtemp = vec![0.0f32; n_templates * nt];
         for k in 0..n_templates {
             let width = 3.0 + k as f32 * 1.5;
-            let norm = (0..nt).map(|j| (-(((j as f32 - nt0min as f32) / width).powi(2))).exp()).map(|v| v * v).sum::<f32>().sqrt();
+            let norm = (0..nt)
+                .map(|j| (-(((j as f32 - nt0min as f32) / width).powi(2))).exp())
+                .map(|v| v * v)
+                .sum::<f32>()
+                .sqrt();
             for j in 0..nt {
                 wtemp[k * nt + j] = -(-(((j as f32 - nt0min as f32) / width).powi(2))).exp() / norm;
             }
@@ -954,7 +1020,8 @@ mod tests {
             }
         }
         let x_h = buffer::upload(&client, &x);
-        let mut detector = UniversalDetector::new(&client, channels, samples, &centres, &templates, 9.0, nt0min).expect("detector");
+        let mut detector =
+            UniversalDetector::new(&client, channels, samples, &centres, &templates, 9.0, nt0min).expect("detector");
         let full = detector.detect(&x_h, samples).expect("detect");
         let drift = detector.detect_for_drift(&x_h, samples).expect("detect_for_drift");
         assert!(!full.is_empty());
