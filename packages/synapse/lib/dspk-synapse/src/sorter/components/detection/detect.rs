@@ -12,7 +12,7 @@ use cubecl::server::Handle;
 use dspk_ops::core::buffer;
 use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
-use super::exclusive::{Candidate, locally_exclusive};
+use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
 
 /// Peak sign (upstream `peak_sign`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -1,5 +1,6 @@
 pub use crate::core::{DeduplicatedSpike, SpikeEvent};
 use crate::probe::{Position3D, SensorLayout};
+use dspk_ops::peaks::exclusive::Candidate;
 
 /// Deduplicates multi-channel spike events across space and time ("locally exclusive" rule, as
 /// SpikeInterface's `locally_exclusive` peak detection).
@@ -101,16 +102,10 @@ impl SitePositions {
     }
 }
 
-/// `true` when crossing `a` beats `b`: larger magnitude, then earlier, then lower channel.
-fn stronger(a: &SpikeEvent, b: &SpikeEvent) -> bool {
-    b.peak_amplitude_uv
-        .abs()
-        .total_cmp(&a.peak_amplitude_uv.abs())
-        .then((a.sample_index, a.channel_id).cmp(&(b.sample_index, b.channel_id)))
-        .is_lt()
-}
-
-/// Survivors among `sorted` crossings with `sample_index` in `emit`, judged against all of `sorted`.
+/// Survivors among `sorted` crossings with `sample_index` in `emit`, judged against all of
+/// `sorted`: dspk-ops' locally exclusive rule ([`dspk_ops::peaks::exclusive`]) with the magnitude as
+/// the score and the channel as the tie-break (larger magnitude, then earlier, then lower channel),
+/// rows competing within `radius_um`. Crossings on channels without a site take no part.
 fn locally_exclusive(
     sorted: &[SpikeEvent],
     positions: &SitePositions,
@@ -118,42 +113,45 @@ fn locally_exclusive(
     window: u64,
     emit: std::ops::Range<u64>,
 ) -> Vec<DeduplicatedSpike> {
+    let placed: Vec<&SpikeEvent> = sorted.iter().filter(|e| positions.get(e.channel_id).is_some()).collect();
+    let candidates: Vec<Candidate> = placed
+        .iter()
+        .map(|e| Candidate {
+            sample: e.sample_index,
+            row: e.channel_id as u32,
+            score: f64::from(e.peak_amplitude_uv.abs()),
+            tiebreak: e.channel_id as u32,
+        })
+        .collect();
+    let near = |a: u32, b: u32| match (positions.get(a as usize), positions.get(b as usize)) {
+        (Some(p), Some(q)) => p.distance_to(q) <= radius_um,
+        _ => false,
+    };
+    let keep = dspk_ops::peaks::exclusive::locally_exclusive(&candidates, window, near, true);
     let mut out = Vec::new();
     let mut lo = 0usize;
-    for (i, cand) in sorted.iter().enumerate() {
-        if !emit.contains(&cand.sample_index) {
-            continue;
-        }
-        let Some(pos) = positions.get(cand.channel_id) else { continue };
-        while sorted[lo].sample_index + window < cand.sample_index {
+    for (i, cand) in placed.iter().enumerate() {
+        while placed[lo].sample_index + window < cand.sample_index {
             lo += 1;
         }
-        let mut survives = true;
-        let mut participating = Vec::new();
-        for (j, other) in sorted[lo..].iter().enumerate() {
-            if other.sample_index > cand.sample_index + window {
-                break;
-            }
-            let Some(other_pos) = positions.get(other.channel_id) else { continue };
-            if pos.distance_to(other_pos) > radius_um {
-                continue;
-            }
-            if lo + j != i && stronger(other, cand) {
-                survives = false;
-                break;
-            }
-            participating.push(other.channel_id);
+        if !keep[i] || !emit.contains(&cand.sample_index) {
+            continue;
         }
-        if survives {
-            participating.sort_unstable();
-            participating.dedup();
-            out.push(DeduplicatedSpike {
-                primary_channel: cand.channel_id,
-                sample_index: cand.sample_index,
-                peak_amplitude_uv: cand.peak_amplitude_uv,
-                participating_channels: participating,
-            });
-        }
+        // Every crossing within the radius and the window takes part in the survivor
+        let mut participating: Vec<usize> = placed[lo..]
+            .iter()
+            .take_while(|o| o.sample_index <= cand.sample_index + window)
+            .filter(|o| near(cand.channel_id as u32, o.channel_id as u32))
+            .map(|o| o.channel_id)
+            .collect();
+        participating.sort_unstable();
+        participating.dedup();
+        out.push(DeduplicatedSpike {
+            primary_channel: cand.channel_id,
+            sample_index: cand.sample_index,
+            peak_amplitude_uv: cand.peak_amplitude_uv,
+            participating_channels: participating,
+        });
     }
     out
 }

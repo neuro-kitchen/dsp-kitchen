@@ -8,10 +8,12 @@
 //! - [`DistanceRule`]: `distance` as scipy (default) or locally exclusive (chunk-exact).
 
 mod device;
+pub mod exclusive;
 mod host;
 pub mod kernels;
 
 pub use device::{DevicePeakCandidates, PeakCandidates, find_peak_candidates, find_peak_candidates_on_device};
+pub use exclusive::{Candidate, locally_exclusive};
 pub use host::{
     DEFAULT_REL_HEIGHT, DistanceRule, Interval, PeakOptions, Peaks, Polarity, find_peaks, local_extrema,
     select_by_distance,

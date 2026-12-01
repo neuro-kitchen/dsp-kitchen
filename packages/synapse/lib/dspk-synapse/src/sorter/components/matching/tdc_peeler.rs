@@ -23,9 +23,9 @@
 
 use dspk_ops::linalg::symmetric_eigen_cpu;
 
-use crate::sorter::components::detection::exclusive::{Candidate, locally_exclusive};
 use crate::sorter::components::detection::matched::convolution_weights;
 use crate::sorter::components::templates::Templates;
+use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
 
 /// Settings of [`TdcPeeler`] (upstream defaults in [`Default`]).
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -2,8 +2,9 @@
 //! filtering with a prototype waveform (`matched_filtering`).
 
 pub mod detect;
-pub mod exclusive;
 pub(crate) mod kernels;
+/// The locally exclusive rule: dspk-ops' ([`dspk_ops::peaks::exclusive`]).
+pub use dspk_ops::peaks::exclusive;
 pub mod matched;
 
 pub use detect::{LocallyExclusiveDetector, Peak, PeakSign};

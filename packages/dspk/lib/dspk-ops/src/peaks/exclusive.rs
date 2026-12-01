@@ -1,5 +1,8 @@
-//! SpikeInterface's locally exclusive peak selection (`sortingcomponents/peak_detection`, MIT),
-//! shared by its detectors: among candidate peaks sorted by sample, a peak is dropped when a
+//! Locally exclusive selection of events among neighbouring rows (SpikeInterface's
+//! `locally_exclusive`, `sortingcomponents/peak_detection`, MIT; the reference implementation of
+//! dspk): one event per neighbourhood in time and space. Rows are channels, or a detector's
+//! template rows; which rows compete is the caller's predicate (contacts within a radius on a
+//! probe, for spike detection): among candidate peaks sorted by sample, a peak is dropped when a
 //! candidate on a neighbouring row within `±sweep` samples has a larger score (`|value| /
 //! threshold`), or an equal score and an earlier sample (or, with `tiebreak`, an equal score, the
 //! same sample and a smaller tie-break value: matched filtering's depth index).
