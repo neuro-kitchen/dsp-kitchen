@@ -25,8 +25,8 @@ dspk [OPTIONS] <COMMAND>
 | [`open`](/dsp-kitchen/reference/cli/open/) | Open a recording (any format dspk-io reads) and report its layout and read speed |
 | [`probe`](/dsp-kitchen/reference/cli/probe/) | Show a probe layout preset |
 | [`detect`](/dsp-kitchen/reference/cli/detect/) | Detect spikes in a whole recording and write them as a sorting (one unit per channel) |
-| [`sort`](/dsp-kitchen/reference/cli/sort/) | Spike-sort a recording (Kilosort4, EMUsort, MountainSort 5, SpyKING CIRCUS 2, Tridesclous 2) with the separate dspk-cli-sorter program (GPL-3.0; `dspk sorters install`) |
-| [`sorters`](/dsp-kitchen/reference/cli/sorters/) | The dspk-cli-sorter program `sort` runs: install it, or show which one is used |
+| [`sort`](/dsp-kitchen/reference/cli/sort/) | Spike-sort a recording (Kilosort4, EMUsort, MountainSort 5, SpyKING CIRCUS 2, Tridesclous 2) with the sorter's separate program (one per family; `dspk sorters install`) |
+| [`sorters`](/dsp-kitchen/reference/cli/sorters/) | The sorter programs `sort` runs: install them, or show which ones are used |
 | [`convert`](/dsp-kitchen/reference/cli/convert/) | Convert a sorting between formats (Phy, .sorting.zarr, NWB units) |
 | [`generate`](/dsp-kitchen/reference/cli/generate/) | Write a synthetic recording (noise, line noise, drifting units) |
 | [`benchmark`](/dsp-kitchen/reference/cli/benchmark/) | Time processing on the selected runtime |
@@ -39,7 +39,7 @@ dspk [OPTIONS] <COMMAND>
 
 ## Options of every command
 
-- **`--runtime <RUNTIME>`**: env `DSPK_RUNTIME`  
+- **`--runtime <RUNTIME>`**: env `DSPK_BACKEND`  
   Compute runtime: wgpu, cpu, cuda or hip, among those compiled in (default: the first compiled in, GPUs first; `doctor` shows which work on this machine)
 - **`-v, --verbose`**  
   Show debug logs (runtimes, transport)

@@ -34,7 +34,7 @@ The input recording(s): `path` (one file, or a glob such as `sessions/*.bin`, wh
 |---|---|---|---|
 | `path` | `string` |  |  |
 | `inputs` | list of [`Input`](#input) |  |  |
-| `source` | `string` |  | Source id within the file (`dspk_io::sources`; with `path` only); default: the file's default source. |
+| `source` | `string` |  | Source id within the file (`dspk::io::sources`; with `path` only); default: the file's default source. |
 | `channels` | list of `integer` |  | Channels to read, in this order; default: all. |
 | `start` | `integer` |  | First sample to process (samples, not seconds, so a range is exact); default: 0. |
 | `stop` | `integer` |  | Sample after the last one to process; default: the end of the recording. Halos of window mode may read real data outside `start..stop`. |
@@ -46,9 +46,9 @@ The output file, float32 whatever the input's stored type (every recording proce
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `path` | `string` | yes |  |
-| `format` | `"raw"` \| `"zarr"` |  |  Default: `"raw"`. |
-| `compression` | [`Compression`](#compression) |  | Zarr only: chunk compression; default zstd level 3 (`dspk_io::DEFAULT_ZARR_COMPRESSION`). Chunks are compressed and stored in parallel. |
-| `chunk_samples` | `integer` |  | Zarr only: samples per chunk along time (every chunk spans all channels); default `dspk_io::generic::zarr_traces::DEFAULT_CHUNK_SAMPLES` (5000). |
+| `format` | `"raw"` \| `"zarr"` \| `"events"` |  |  Default: `"raw"`. |
+| `compression` | [`Compression`](#compression) |  | Zarr only: chunk compression; default zstd level 3 (`dspk::io::DEFAULT_ZARR_COMPRESSION`). Chunks are compressed and stored in parallel. |
+| `chunk_samples` | `integer` |  | Zarr only: samples per chunk along time (every chunk spans all channels); default `dspk::io::generic::zarr_traces::DEFAULT_CHUNK_SAMPLES` (5000). |
 | `parallel` | `boolean` |  | Write in parallel (Zarr: chunks compressed and stored on several threads; raw: frames built on several threads); default `true`. `false` writes on one thread (e.g. a machine busy with other work, or to compare). |
 
 ### `scale`
@@ -210,6 +210,27 @@ Teager–Kaiser energy.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `edge` | `"zeros"` \| `"odd"` \| `"reflect"` \| `"nearest"` |  |  Default: `"reflect"`. |
+
+### `crossings`
+
+Threshold crossings as events (`dspk_ops::crossings`): an event starts where a channel crosses `level` and ends where it crosses back past `release` (default: `level`, a plain threshold crossing; between the baseline and the level it keeps noise around the level from splitting events). Events shorter than `min_duration_ms` are dropped; onsets within `refractory_ms` after an event's end are ignored. The last processing node: the `write` after it (remaps may come between) has `format = "events"`. E.g. EMG contractions: band-pass → rectify → low-pass → crossings.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `level` | `number` | yes | In the signal's unit (after the nodes before). |
+| `release` | `number` |  |  |
+| `direction` | `"rising"` \| `"falling"` \| `"both"` |  |  Default: `"rising"`. |
+| `min_duration_ms` | `number` |  |  Default: `0.0`. |
+| `refractory_ms` | `number` |  |  Default: `0.0`. |
+
+### `script`
+
+Your Python or Rust function (`@dspk.op`, or `kitchen:` header lines; kitchen-scripts) run on the host after the device stages, window by window with the halo it declares: the last processing node of a batch run (no remap after it). It takes the signal `(channels, samples)` and returns the same shape. `path` is relative to the spec file; `params` are its parameters away from their defaults. A view shows the signal before it; a live chain refuses it.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | `string` | yes |  |
+| `params` | `object` |  |  |
 
 ## Input
 

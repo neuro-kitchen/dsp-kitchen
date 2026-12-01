@@ -22,6 +22,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs" / "src" / "content" / "docs"
 DSPK = ROOT / "target" / "validate" / "dspk"
+#: Commands the one build has that the published program does not: `device` is behind the `device`
+#: feature until dspk-live (apps/live) takes it (decision 0018).
+UNPUBLISHED = ("device",)
 #: The program of each sorter (one per sorter family).
 SORTER_PROGRAM = {
     "kilosort4": "dspk-sort-kilosort",
@@ -160,7 +163,11 @@ def write(path: Path, lines: list[str]) -> None:
 
 def cli() -> None:
     desc, usage, found = sections(help_text(DSPK))
-    commands = [(m.group(1), m.group(2)) for line in found["Commands"] if (m := re.match(r"^  ([\w-]+)\s+(.*)$", line)) and m.group(1) != "help"]
+    commands = [
+        (m.group(1), m.group(2))
+        for line in found["Commands"]
+        if (m := re.match(r"^  ([\w-]+)\s+(.*)$", line)) and m.group(1) not in ("help", *UNPUBLISHED)
+    ]
     folder = DOCS / "reference" / "cli"
     old = DOCS / "reference" / "cli.md"
     if old.exists():
