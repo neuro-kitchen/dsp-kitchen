@@ -1,7 +1,5 @@
-# dsp-kitchen's layers, as data: `cargo xtask check-layers` checks them in CI (kitchen's decision
-# 0018, amended: a layer may be a folder). Lowest first: a crate may depend on crates in its own
-# layer or below, never above. Every workspace crate is in exactly one layer. The format is
-# lucem's (lucem.toml): `forbid` / `allow` per layer, licences per crate, exceptions with why.
+# dsp-kitchen's layout, as data: `cargo xtask check-layers` checks it in CI. The format is lucem's
+# (lucem.toml): licences per crate, the one build, the places and their rules, exceptions with why.
 
 [project]
 name = "dsp-kitchen"
@@ -24,86 +22,49 @@ profile = "validate"
 exclude = ["dspk-py"]
 # The desktop binary has no tests of its own (its UI tests are dspk-app-core's)
 exclude_tests = ["dspk-app"]
-# The live code stays behind its features until dspk-live takes it (app/dspk-live)
+# The live code stays behind its features until dspk-live takes it (apps/live)
 features = ["dspk-cli/device", "dspk-app-core/device"]
 
-[[layers]]
-name = "libraries"
-# lib/: algorithms on device buffers (compute only), usable from a notebook
-crates = ["dspk-core", "dspk-io", "dspk-ops", "dspk-table", "dspk-pipeline", "dspk-view", "dspk-hub"]
-forbid = ["kitchen-", "gpui", "dspk-app"]
-allow = ["kitchen-compute", "kitchen-downloads"]
+# Where each crate sits, and what it may depend on, follow from its folder (plan 52):
+#
+#   packages/<package>/<part>/   libraries, never a screen or a main()
+#   apps/<app>/                  how people use the packages; apps/<app>/plugins/ and apps/<app>/api/
+#   tools/                       programs the apps run (own licence, own release)
+#   benches/, xtask/             never published: no rule
+#
+# 1. packages → packages: a package sees itself and the packages before it in `packages`; inside
+#    one, a part sees itself and the parts before it in `parts`. A package never knows an app.
+# 2. apps → packages and their own crates; never another app.
+# 3. An app's plugin → the packages and its own app's api/ only.
+# 4. tools → packages only.
+# Outside crates each part may not reach are refused by name prefix (`forbid`, unless `allow`).
+[layout]
+packages = ["dspk", "synapse"]
+parts = ["lib", "sorters", "domain", "python"]
 
-[[layers]]
-name = "families"
-# synapse/: electrophysiology, on the libraries only (one plugin package from Wednesday)
-crates = ["dspk-synapse", "dspk-synapse-ml"]
+# packages/*/lib: published crates only (kitchen-compute, kitchen-contract, kitchen-table, neuro-io)
+[places.lib]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute", "kitchen-contract", "kitchen-table", "kitchen-downloads"]
+
+[places.sorters]
 forbid = ["kitchen-", "gpui"]
 allow = ["kitchen-compute"]
 
-[[layers]]
-name = "sorters"
-# synapse/sorters/: one crate per upstream sorter, under its licence
-crates = ["dspk-sorter-kilosort", "dspk-sorter-ms5", "dspk-sorter-si"]
-forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute"]
-
-[[layers]]
-name = "facade"
-# lib/dspk: `dspk::ops::…`, the libraries and the family under one name
-crates = ["dspk"]
-forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute"]
-
-[[layers]]
-name = "domain"
-# domain/: dspk on kitchen's contract and runtime; no GPUI
-crates = ["dspk-session"]
+[places.domain]
 forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
 
-[[layers]]
-name = "runtime"
-# serve/, engine/: dspk's own back end, until kitchen-server and kitchen-web take it (batch 5)
-crates = ["dspk-stream", "dspk-engine-web"]
-forbid = ["gpui", "kitchen-ui", "kitchen-shell"]
-
-[[layers]]
-name = "live"
-# devices/: the device program, until dspk-live takes it (Wednesday)
-crates = ["dspk-device"]
-forbid = ["gpui", "kitchen-ui", "kitchen-shell"]
-
-[[layers]]
-name = "app"
-# app/: the app's core (view-models and views together until batch 3 splits them), the command
-# line, and the live app
-crates = ["dspk-app-core", "dspk-cli", "dspk-live"]
-
-[[layers]]
-name = "plugins"
-# plugins/: the app's domain plugin (compiled in) and the sorter program (a separate process)
-crates = ["dspk-app-synapse", "dspk-cli-sorter"]
-
-[[layers]]
-name = "programs"
-# The app's binaries: the core with the plugins it is built with
-crates = ["dspk-app", "dspk-app-web"]
-
-[[layers]]
-name = "bindings"
-# bindings/python/: the Python packages
-crates = ["dspk-py-core", "dspk-py-synapse", "dspk-py"]
+[places.python]
 forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 
-[[layers]]
-name = "tools"
-# Never published
-crates = ["xtask", "dspk-benchmarks", "dspk-benchmarks-sorters"]
+[places.tools]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 
 [rules]
-# Upward dependencies that exist, each with why and the batch that drops it; the check fails if
-# one is added without being listed here, or if one listed no longer happens.
+# Dependencies against the rules that exist today, each with why and the step that drops it; the
+# check fails if one is added without being listed here, or if one listed no longer happens.
 exceptions = [
-  { crate = "dspk", depends_on = "dspk-stream", why = "the facade's `stream` feature: dspk's own runtime until batch 5 (kitchen-server)" },
-  { crate = "dspk", depends_on = "dspk-device", why = "the facade's `device` feature: devices leave for dspk-live (Wednesday)" },
+  { crate = "dspk", depends_on = "dspk-synapse", why = "the facade re-exports synapse: B3 folds dspk into one crate and the Python app composes the two" },
+  { crate = "dspk-app-synapse", depends_on = "dspk-app-core", why = "the plugin reaches the app's core: B2 cuts apps/desktop/api for it" },
+  { crate = "dspk-cli-sorter", depends_on = "dspk-cli", why = "the sorter program reuses the command line: one program per sorter on the sorter protocol (phase D)" },
 ]
