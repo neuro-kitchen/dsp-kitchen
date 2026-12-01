@@ -31,7 +31,9 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 
 | Folder | Package | What it is | Published |
 |---|---|---|---|
-| `packages/dspk/lib/` | `dspk` | Signal processing, one crate with a feature per part: `io` (raw binary, Zarr, format detection, chunk cache), `view` (min/max envelopes and pyramids), `pipeline` (pipelines as data: plan, many inputs, merges, provenance), `stream` (network sessions: QUIC + TLS, WebTransport), `live` (a device next to a sensor), `hub` (verified downloads), `table` | crates.io |
+| `packages/dspk/lib/` | `dspk` | The stable parts, a feature each: `io` (raw binary, Zarr, format detection, chunk cache), `view` (min/max envelopes and pyramids), `hub` (verified downloads), `table` | crates.io |
+| | `dspk-pipeline` | Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance | crates.io |
+| | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf); with `live`, a device next to a sensor | crates.io |
 | | `dspk-ops` | The base types (recordings, buffers, exact time and sample rates, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
 | `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | crates.io |
 | `packages/dspk/python/` | `dspk-py-core` | dspk's Python bindings | |

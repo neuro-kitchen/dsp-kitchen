@@ -20,7 +20,8 @@ device = ["dspk-app-viewmodels/device"]
 
 [dependencies]
 dspk-app-viewmodels.workspace = true
-dspk = { workspace = true, features = ["pipeline"] }
+dspk.workspace = true
+dspk-pipeline.workspace = true
 dspk-session.workspace = true
 image.workspace = true
 gpui-kit.workspace = true

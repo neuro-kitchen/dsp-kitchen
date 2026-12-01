@@ -1,17 +1,17 @@
 //! Servers in a browser tab: one, named by a profile only. A page `dspk serve` served talks to
-//! that server through its WebSocket (`dspk::stream::web_client`), keeping its token in the
+//! that server through its WebSocket (`dspk_stream::web_client`), keeping its token in the
 //! browser's storage and asking for a pairing code when it has none. A page that runs alone
-//! (GitHub Pages) starts the engine in a worker of its own (`dspk::stream::worker_client`) and
+//! (GitHub Pages) starts the engine in a worker of its own (`dspk_stream::worker_client`) and
 //! talks to it the same way: the files the user picks are its "server's" files. Downloads and
 //! jobs are not offered to a page yet.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use dspk::stream::pair::{WS_PATH, WebWelcome};
-use dspk::stream::web_client::{self, Hello, WebLink};
-use dspk::stream::worker_client::{self, WorkerLink};
-use dspk::stream::{Link, RemoteSignal};
+use dspk_stream::pair::{WS_PATH, WebWelcome};
+use dspk_stream::web_client::{self, Hello, WebLink};
+use dspk_stream::worker_client::{self, WorkerLink};
+use dspk_stream::{Link, RemoteSignal};
 
 use crate::data::jobs::{Cancel, JobMessage};
 use crate::data::remote::{DEFAULT_SERVER_NAME, ServerProfile, parse_uri, remember, wire};
@@ -425,7 +425,7 @@ pub async fn connect_page() -> anyhow::Result<Option<WebWelcome>> {
     }
     // Nothing answers the socket: a plain file server, not an error
     let probe = web_client::connect(&url, Hello::Token(String::new())).await;
-    if matches!(&probe, Err(dspk::stream::StreamError::Protocol(m)) if m.starts_with(web_client::UNREACHED)) {
+    if matches!(&probe, Err(dspk_stream::StreamError::Protocol(m)) if m.starts_with(web_client::UNREACHED)) {
         return Ok(None);
     }
     let prompt = "Pairing code (shown by `dspk serve --pair`, or `dspk clients pair`)";
@@ -600,7 +600,7 @@ async fn sleep_ms(ms: i32) {
 }
 
 /// What `dspk serve` says about itself (`dspk-serve.json` next to the page), if anything.
-async fn fetch_serve_info() -> Option<dspk::stream::pair::ServeInfo> {
+async fn fetch_serve_info() -> Option<dspk_stream::pair::ServeInfo> {
     let window = web_sys::window()?;
     let response = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str("./dspk-serve.json")).await.ok()?;
     let response: web_sys::Response = wasm_bindgen::JsCast::dyn_into(response).ok()?;

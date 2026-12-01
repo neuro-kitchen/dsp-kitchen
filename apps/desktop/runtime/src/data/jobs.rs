@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dspk::pipeline::{OutputFormat, PipelineSpec};
+use dspk_pipeline::{OutputFormat, PipelineSpec};
 
 use dspk_session::session::ViewDoc;
 
@@ -60,7 +60,7 @@ pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + S
     std::thread::spawn(move || {
         let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
-        let result = dspk::pipeline::run_with(&spec, &base, open, |p| {
+        let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
             send(JobMessage::Progress(format!("Writing {} · {:.0} %", file_name(&output), f * 100.0), Some(f)));
             !c.cancelled()
@@ -82,7 +82,7 @@ pub fn write_events(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) +
     std::thread::spawn(move || {
         let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
-        let result = dspk::pipeline::run_with(&spec, &base, open, |p| {
+        let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
             send(JobMessage::Progress(format!("Finding events · {:.0} %", f * 100.0), Some(f)));
             !c.cancelled()
@@ -97,7 +97,7 @@ pub fn write_events(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) +
 
 /// Whether `view`'s chain gives events (its last enabled op is `crossings`).
 pub fn gives_events(view: &ViewDoc) -> bool {
-    view.ops.iter().rev().find(|o| o.enabled).is_some_and(|o| matches!(o.node, dspk::pipeline::Node::Crossings { .. }))
+    view.ops.iter().rev().find(|o| o.enabled).is_some_and(|o| matches!(o.node, dspk_pipeline::Node::Crossings { .. }))
 }
 
 /// Writes several chains of one recording in one read of it (a branched spec: chains that start
@@ -116,7 +116,7 @@ pub fn write_branches(
     let mut edges = Vec::new();
     nodes.insert(
         "read".to_string(),
-        dspk::pipeline::Node::Read {
+        dspk_pipeline::Node::Read {
             path: Some(first.recording.path.clone()),
             inputs: None,
             source: first.recording.source.clone(),
@@ -147,7 +147,7 @@ pub fn write_branches(
         let w = format!("write{}", i + 1);
         nodes.insert(
             w.clone(),
-            dspk::pipeline::Node::Write {
+            dspk_pipeline::Node::Write {
                 path: out.clone(),
                 format: OutputFormat::Zarr,
                 compression: None,
@@ -158,7 +158,7 @@ pub fn write_branches(
         edges.push((last, w));
     }
     let spec = PipelineSpec {
-        dspk_pipeline: dspk::pipeline::SPEC_VERSION,
+        dspk_pipeline: dspk_pipeline::SPEC_VERSION,
         name: Some(format!("{} branches", chains.len())),
         nodes,
         edges,
@@ -170,7 +170,7 @@ pub fn write_branches(
         let base = done.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
         let n = outputs.len();
-        let result = dspk::pipeline::run_with(&spec, &base, open, |p| {
+        let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
             send(JobMessage::Progress(format!("Writing {n} outputs in one read · {:.0} %", f * 100.0), Some(f)));
             !c.cancelled()

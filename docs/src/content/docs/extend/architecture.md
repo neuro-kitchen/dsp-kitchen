@@ -8,9 +8,10 @@ sidebar:
 ```text
 dspk-ops         the base types (recordings, buffers, time, windows, compute targets: `base`) and the
                  CubeCL operations (filters, resampling, spatial, linalg, statistics, peaks)
-   └─ dspk       one crate, a feature per part: io (raw binary, Zarr), view (envelopes, pyramids),
-                 pipeline (pipelines as data), stream (QUIC + TLS sessions), live (devices), hub
-                 (verified downloads), table
+   └─ dspk       the stable parts, a feature each: io (raw binary, Zarr), view (envelopes,
+         │       pyramids), hub (verified downloads), table
+         └─ dspk-pipeline      pipelines as data: specs, plans, many inputs, provenance
+               └─ dspk-stream  QUIC + TLS sessions, the server's protocol; `live`: devices
 
 dspk-synapse     electrophysiology on dspk: formats, probes, detection, clustering, metrics
    ├─ dspk-synapse-ml         pretrained models
@@ -24,7 +25,7 @@ the Python package; tools: the sorter program
 
 | Folder | Holds |
 |---|---|
-| `packages/dspk/` | `lib/` (dspk-ops, dspk), `domain/` (dspk-session), `python/` (dspk's bindings) |
+| `packages/dspk/` | `lib/` (dspk-ops, dspk, dspk-pipeline, dspk-stream), `domain/` (dspk-session), `python/` (dspk's bindings) |
 | `packages/synapse/` | `lib/` (dspk-synapse, -ml), `sorters/`, `python/` (synapse's bindings) |
 | `apps/desktop/` | The workbench: runtime, view-models, the plugin API, views, the binaries, the browser build, `plugins/synapse` |
 | `apps/live/`, `apps/cli/`, `apps/python/` | The live app (and the `dspk-device` program), the command line, the Python package |

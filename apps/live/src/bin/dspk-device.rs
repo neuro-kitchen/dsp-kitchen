@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use dspk::io::live::GeneratorParams;
-use dspk::live::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
+use dspk_stream::device::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
 
 #[derive(Parser)]
 #[command(name = "dspk-device", version, about = "A dspk device: live source, causal chain, taps, recording")]

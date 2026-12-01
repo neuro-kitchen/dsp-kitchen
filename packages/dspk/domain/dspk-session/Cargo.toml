@@ -12,14 +12,15 @@ categories.workspace = true
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk/wgpu", "dspk-ops/wgpu"]
-cpu = ["dspk/cpu", "dspk-ops/cpu"]
-cuda = ["dspk/cuda", "dspk-ops/cuda"]
-hip = ["dspk/hip", "dspk-ops/hip"]
+wgpu = ["dspk/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk/hip", "dspk-ops/hip", "dspk-pipeline/hip"]
 
 [dependencies]
 # A view's processing is a chain of dspk-pipeline nodes; the graph compiles to pipeline specs
-dspk = { workspace = true, features = ["pipeline"] }
+dspk.workspace = true
+dspk-pipeline.workspace = true
 # The event rows a `crossings` chain writes (the layout of an event set)
 dspk-ops.workspace = true
 schemars.workspace = true

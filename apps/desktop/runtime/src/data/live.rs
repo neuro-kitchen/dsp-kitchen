@@ -7,10 +7,10 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use dspk::pipeline::Node;
 use dspk::view::SignalBackend;
 use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::crossings::{CrossingOptions, CrossingTracker};
+use dspk_pipeline::Node;
 
 use crate::data::events::Event;
 use dspk_session::session::ViewDoc;

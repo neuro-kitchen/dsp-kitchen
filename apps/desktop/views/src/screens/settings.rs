@@ -205,8 +205,7 @@ impl SettingsScreen {
                 s.testing = false;
                 s.message = Some(match result {
                     Ok(Ok(info)) => {
-                        let permission = if info.permission == dspk::stream::protocol::wire::Permission::Control as i32
-                        {
+                        let permission = if info.permission == dspk_stream::protocol::wire::Permission::Control as i32 {
                             "control"
                         } else {
                             "read"

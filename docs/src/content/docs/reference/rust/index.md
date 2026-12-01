@@ -6,12 +6,14 @@ sidebar:
   order: 0
 ---
 
-The full Rust API is on docs.rs. This page says where to start. Everything but electrophysiology is
-[`dspk`](https://docs.rs/dspk), one crate with a feature per part, on `dspk-ops`.
+The full Rust API is on docs.rs. This page says where to start. The stable parts are [`dspk`](https://docs.rs/dspk), one crate with a feature per part, on
+`dspk-ops`; pipelines and network sessions change often and are crates of their own.
 
 | Crate | What it is |
 |---|---|
-| [`dspk`](https://docs.rs/dspk) | `core` and `ops` (always), `io` (raw binary, Zarr), `view` (envelopes, pyramids), `pipeline` (pipelines as data), `stream` (QUIC + TLS sessions), `live` (devices), `hub` (verified downloads), `table`: a feature each |
+| [`dspk`](https://docs.rs/dspk) | `core` and `ops` (always), `io` (raw binary, Zarr), `view` (envelopes, pyramids), `hub` (verified downloads), `table`: a feature each |
+| [`dspk-pipeline`](https://docs.rs/dspk-pipeline) | Pipelines as data: plan, many inputs, merges, provenance |
+| [`dspk-stream`](https://docs.rs/dspk-stream) | Network sessions for continuous signals (QUIC + TLS, protobuf); with `live`, the device library |
 | [`dspk-ops`](https://docs.rs/dspk-ops) | The base types (`base`: recordings, buffers, time, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines |
 | [`dspk-synapse`](https://docs.rs/dspk-synapse) | Electrophysiology: formats, probes, detection, clustering, matching, metrics |
 | [`dspk-synapse-ml`](https://docs.rs/dspk-synapse-ml) | Pretrained models and their runtime |

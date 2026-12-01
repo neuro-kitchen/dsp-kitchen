@@ -1,6 +1,6 @@
 //! Event sets of a recording: the groups `events/<name>` of `<recording>.dspk.zarr`
 //! ([`super`]), in the layout a `crossings` pipeline writes to a `.zarr` path
-//! (`dspk::pipeline::write_events_zarr`: arrays `channel`, `onset_sample`, `offset_sample`,
+//! (`dspk_pipeline::write_events_zarr`: arrays `channel`, `onset_sample`, `offset_sample`,
 //! `peak_sample`, `peak_value`; the sample rate and channel names as attributes). The app reads
 //! the events in seconds, to draw them and align to them.
 
@@ -20,7 +20,7 @@ pub struct Event {
 
 /// The events of the group at `dir`, by onset.
 pub fn read(dir: &Path) -> DspResult<Vec<Event>> {
-    let (events, rate, _) = dspk::pipeline::read_events_zarr(dir).map_err(|e| DspError::Io(e.to_string()))?;
+    let (events, rate, _) = dspk_pipeline::read_events_zarr(dir).map_err(|e| DspError::Io(e.to_string()))?;
     let secs = |s: u64| s as f64 / rate;
     let mut out: Vec<Event> = events
         .iter()
@@ -57,7 +57,7 @@ pub fn write(
             peak_value: e.peak_value,
         })
         .collect();
-    dspk::pipeline::write_events_zarr(&group, &rows, names, sample_rate).map_err(|e| DspError::Io(e.to_string()))?;
+    dspk_pipeline::write_events_zarr(&group, &rows, names, sample_rate).map_err(|e| DspError::Io(e.to_string()))?;
     Ok(group)
 }
 

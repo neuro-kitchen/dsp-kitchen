@@ -12,17 +12,18 @@ categories = ["science", "gui", "visualization"]
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-app-runtime/wgpu", "dspk-ops/wgpu", "dspk/wgpu", "dspk-session/wgpu"]
-cpu = ["dspk-app-runtime/cpu", "dspk-ops/cpu", "dspk/cpu", "dspk-session/cpu"]
-cuda = ["dspk-app-runtime/cuda", "dspk-ops/cuda", "dspk/cuda", "dspk-session/cuda"]
-hip = ["dspk-app-runtime/hip", "dspk-ops/hip", "dspk/hip", "dspk-session/hip"]
+wgpu = ["dspk-app-runtime/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk/wgpu", "dspk-session/wgpu"]
+cpu = ["dspk-app-runtime/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu", "dspk-session/cpu"]
+cuda = ["dspk-app-runtime/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda", "dspk-session/cuda"]
+hip = ["dspk-app-runtime/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-session/hip"]
 device = ["dspk-app-runtime/device"]
 
 [dependencies]
 dspk-app-runtime.workspace = true
 web-time.workspace = true
 dspk-ops.workspace = true
-dspk = { workspace = true, features = ["view", "pipeline"] }
+dspk = { workspace = true, features = ["view"] }
+dspk-pipeline.workspace = true
 # Views' op chains are dspk-pipeline nodes; writing a view runs its pipeline
 # The session document, its commands and graph
 dspk-session.workspace = true

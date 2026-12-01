@@ -1,6 +1,6 @@
 [package]
 name = "dspk"
-description = "Multi-channel signal processing on any GPU or the CPU, written once in CubeCL: recordings and formats, pipelines as data, viewing, streaming, live devices"
+description = "Multi-channel signal processing on any GPU or the CPU, written once in CubeCL: recordings and formats, viewing, verified downloads, tables"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -10,7 +10,8 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
-# One crate, a feature per part (plan 52); the GPU kernels are dspk-ops'.
+# The stable parts, a feature each (plan 52); the GPU kernels are dspk-ops', pipelines
+# dspk-pipeline's, sessions and devices dspk-stream's (they change often: their own crates build alone).
 [features]
 default = ["wgpu", "cuda", "cpu", "zarr"]
 wgpu = ["dspk-ops/wgpu"]
@@ -22,25 +23,11 @@ zarr-read = ["dep:zarrs", "dep:half"]
 zarr = ["zarr-read", "dep:rayon"]
 # In-memory recordings for other crates' tests
 test-support = []
+# Live sources and the minimal sensor format (dspk-pipeline's and dspk-stream's `live`)
+live-source = []
 # Viewing: min/max envelopes and pyramids on the host; `view-gpu` builds them on the device
 view = ["dep:rayon", "dep:getrandom", "dep:wasm_thread"]
 view-gpu = ["view"]
-# Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance; their tables (with
-# `zarr`, off the browser: events and outputs written as Zarr)
-pipeline = ["view-gpu", "dep:glob", "dep:schemars", "dep:sha2", "dep:rayon", "dspk-ops/schema", "table"]
-# Pipelines on a live source (the live rule and the block runner)
-live-source = []
-# Network sessions for continuous signals (QUIC + TLS, WebTransport, WebSocket, protobuf)
-stream = [
-    "view", "dep:prost", "dep:prost-build", "dep:protox", "dep:sha2", "dep:spake2", "dep:hmac", "dep:getrandom",
-    "dep:rustls", "dep:quinn", "dep:rcgen", "dep:rustls-pki-types", "dep:hyper", "dep:hyper-util",
-    "dep:http-body-util", "dep:tokio-rustls", "dep:tokio-tungstenite", "dep:wtransport", "dep:futures-util",
-    "dep:tokio", "dep:getrandom02", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures",
-    "dep:futures-channel", "dep:wasm_thread",
-]
-# Real time: a device next to a sensor (live sources, a causal chain, taps, recording) and what
-# directs one; the program is apps/live's `dspk-device`
-live = ["stream", "pipeline", "live-source", "zarr", "dep:tokio", "dep:anyhow"]
 # Verified downloads of published artifacts; `hub-synapse`: electrophysiology's data catalog
 hub = ["dep:kitchen-downloads", "dep:anyhow", "dep:dirs", "dep:hex", "dep:reqwest", "dep:rustls", "dep:sha2"]
 hub-synapse = ["hub"]
@@ -62,13 +49,8 @@ zarrs = { workspace = true, optional = true }
 half = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
-glob = { workspace = true, optional = true }
-schemars = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
-prost = { workspace = true, optional = true }
-spake2 = { workspace = true, optional = true }
-hmac = { workspace = true, optional = true }
 kitchen-downloads = { workspace = true, optional = true }
 dirs = { workspace = true, optional = true }
 hex = { workspace = true, optional = true }
@@ -79,59 +61,14 @@ reqwest = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
 zarrs = { workspace = true, optional = true, features = ["filesystem"] }
 polars = { workspace = true, optional = true }
-quinn = { workspace = true, optional = true }
-rcgen = { workspace = true, optional = true, features = ["x509-parser"] }
-rustls-pki-types = { workspace = true, optional = true, features = ["std"] }
-hyper = { version = "1.12.0", optional = true, features = ["http1", "server"] }
-hyper-util = { version = "0.1.21", optional = true, features = ["tokio"] }
-http-body-util = { version = "0.1.5", optional = true }
-tokio-rustls = { version = "0.26.6", optional = true, default-features = false, features = ["ring"] }
-tokio-tungstenite = { version = "0.30.0", optional = true, default-features = false, features = ["handshake"] }
-wtransport = { version = "0.7.2", optional = true }
-futures-util = { version = "0.3.34", optional = true, default-features = false, features = ["sink", "std"] }
-tokio = { workspace = true, optional = true }
 
-# A browser tab: web workers, the page's WebSocket and its worker
+# A browser tab: web workers
 [target.'cfg(target_family = "wasm")'.dependencies]
 wasm_thread = { version = "0.3.3", optional = true, features = ["es_modules"] }
-getrandom02 = { package = "getrandom", version = "0.2", optional = true, features = ["js"] }
-web-sys = { version = "0.3", optional = true, features = ["WebSocket", "BinaryType", "MessageEvent", "Worker", "WorkerOptions", "WorkerType", "ErrorEvent", "Window", "Location"] }
-js-sys = { version = "0.3", optional = true }
-wasm-bindgen = { version = "0.2", optional = true }
-wasm-bindgen-futures = { version = "0.4", optional = true }
-futures-channel = { version = "0.3", optional = true }
-futures-util = { version = "0.3.34", optional = true, default-features = false, features = ["std"] }
-
-# The protocol types (`stream`): generated from proto/ when the feature is on
-[build-dependencies]
-prost-build = { workspace = true, optional = true }
-protox = { workspace = true, optional = true }
 
 [dev-dependencies]
-# A page's WebSocket to a device in the live tests
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
-futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-
-[[test]]
-name = "pipeline_run"
-required-features = ["pipeline", "zarr"]
+serde_json.workspace = true
 
 [[test]]
 name = "view_overview_fold"
 required-features = ["view"]
-
-[[test]]
-name = "live_compression"
-required-features = ["live"]
-
-[[test]]
-name = "live_features_end_to_end"
-required-features = ["live"]
-
-[[test]]
-name = "live_generator_end_to_end"
-required-features = ["live"]
-
-[[test]]
-name = "live_reconnect"
-required-features = ["live"]

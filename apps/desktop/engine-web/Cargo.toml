@@ -15,7 +15,9 @@ crate-type = ["cdylib", "rlib"]
 # targets the crate is empty, so the workspace builds
 [target.'cfg(target_family = "wasm")'.dependencies]
 dspk-ops = { workspace = true, features = ["wgpu"] }
-dspk = { workspace = true, features = ["pipeline", "wgpu", "zarr-read", "view", "stream"] }
+dspk = { workspace = true, features = ["wgpu", "zarr-read", "view"] }
+dspk-pipeline = { workspace = true, features = ["wgpu"] }
+dspk-stream = { workspace = true, features = ["pipeline"] }
 # Raw files and Zarr recordings read from the files picked (no file system in a browser)
 zarrs.workspace = true
 # NWB-Zarr recordings (the electrophysiology formats' reader, over the picked files)

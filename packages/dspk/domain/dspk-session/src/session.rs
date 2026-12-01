@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use dspk::pipeline::{Node, OutputFormat, PipelineSpec, SPEC_VERSION};
+use dspk_pipeline::{Node, OutputFormat, PipelineSpec, SPEC_VERSION};
 
 use crate::epoch::{EpochDoc, EventSetDoc, Placement};
 use crate::graph::{GraphDoc, Recipes};
@@ -451,7 +451,7 @@ fn fresh_id(prefix: &str, taken: impl Fn(&str) -> bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk::pipeline::{Band, Design, Mode, Start};
+    use dspk_pipeline::{Band, Design, Mode, Start};
 
     fn bandpass(lo: f64, hi: f64) -> Node {
         Node::Iir {

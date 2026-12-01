@@ -2,7 +2,7 @@
 //! an operation is explained (its docs) and written (its code and GPU kernel). Plain functions
 //! of a [`Node`]: the canvas draws them.
 
-use dspk::pipeline::Node;
+use dspk_pipeline::Node;
 use kitchen_ui::Params as _;
 use serde_json::Value;
 

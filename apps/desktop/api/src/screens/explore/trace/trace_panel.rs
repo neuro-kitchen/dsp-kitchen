@@ -71,7 +71,7 @@ struct Ruler {
     /// Session view and op the values belong to.
     view: String,
     op: String,
-    node: dspk::pipeline::Node,
+    node: dspk_pipeline::Node,
     level: f32,
     release: f32,
     /// Lines on both sides of the baseline (`direction = both`).
@@ -141,8 +141,8 @@ impl TracePanel {
         let id = if vm.view.doc_view.is_empty() { s.doc.active()?.id.clone() } else { vm.view.doc_view.clone() };
         let v = s.doc.view(&id)?;
         let op = v.ops.iter().rev().find(|o| o.enabled)?;
-        let dspk::pipeline::Node::Crossings { level, release, direction, .. } = &op.node else { return None };
-        let both = *direction == dspk::pipeline::Direction::Both;
+        let dspk_pipeline::Node::Crossings { level, release, direction, .. } = &op.node else { return None };
+        let both = *direction == dspk_pipeline::Direction::Both;
         let (level, release) =
             if both { (level.abs(), release.unwrap_or(*level).abs()) } else { (*level, release.unwrap_or(*level)) };
         Some(Ruler { view: id, op: op.id.clone(), node: op.node.clone(), level, release, both })
@@ -260,8 +260,8 @@ impl TracePanel {
             // One change on release (one undo step), the level and release kept in order
             if let Some(r) = self.ruler(cx) {
                 let mut node = r.node.clone();
-                if let dspk::pipeline::Node::Crossings { level, release, direction, .. } = &mut node {
-                    let falling = *direction == dspk::pipeline::Direction::Falling;
+                if let dspk_pipeline::Node::Crossings { level, release, direction, .. } = &mut node {
+                    let falling = *direction == dspk_pipeline::Direction::Falling;
                     let v = nice_value(d.value);
                     if d.release {
                         let below = if falling { v.max(*level) } else { v.min(level.abs()) };

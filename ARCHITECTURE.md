@@ -8,7 +8,7 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 
 | Place | Folder | Crates | May use |
 |---|---|---|---|
-| dspk | `packages/dspk/{lib,domain,python}/` | dspk-ops (base types + kernels), dspk (io, view, pipeline, stream, live, hub, table: features) · dspk-session · dspk-py-core | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
+| dspk | `packages/dspk/{lib,domain,python}/` | dspk-ops (base types + kernels), dspk (io, view, hub, table: features), dspk-pipeline, dspk-stream (+ the device library) · dspk-session · dspk-py-core | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
 | synapse | `packages/synapse/{lib,sorters,domain,python}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-py-synapse | dspk, its own earlier parts |
 | desktop | `apps/desktop/{runtime,viewmodels,api,views}` | dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views; dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
 | desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |

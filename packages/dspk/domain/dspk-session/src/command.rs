@@ -9,7 +9,7 @@
 //! Running work (preview, write, sort) is not a document change: the data layer does it and
 //! records its result with a command (e.g. a sort: [`SessionCommand::SetPluginData`]).
 
-use dspk::pipeline::Node;
+use dspk_pipeline::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -814,7 +814,7 @@ mod tests {
     use super::*;
     use crate::graph::NodeKind;
     use crate::session::Show;
-    use dspk::pipeline::{Band, Design, Mode, Start};
+    use dspk_pipeline::{Band, Design, Mode, Start};
 
     fn bandpass(lo: f64, hi: f64) -> Node {
         Node::Iir {

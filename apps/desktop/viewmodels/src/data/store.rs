@@ -154,7 +154,7 @@ impl Recording {
     }
 }
 
-pub use dspk::pipeline::view::ViewPlan;
+pub use dspk_pipeline::view::ViewPlan;
 
 pub struct Store {
     /// The active recording (what Explore draws and Processing edits).
@@ -812,7 +812,7 @@ impl Store {
                 .channels
                 .as_ref()
                 .map_or_else(|| self.sources().map_or(0, |s| s.entry(source).channels), Vec::len);
-            use dspk::pipeline::view::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES_BROWSER, PREVIEW_MAX_VALUES_DEVICE};
+            use dspk_pipeline::view::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES_BROWSER, PREVIEW_MAX_VALUES_DEVICE};
             let max = if crate::platform::remote::runs_alone() {
                 PREVIEW_MAX_VALUES_BROWSER
             } else {
@@ -922,8 +922,8 @@ impl Store {
     pub fn view_plan(&self, v: &ViewDoc, total: usize) -> Result<ViewPlan, String> {
         let group: Vec<usize> = v.recording.channels.clone().unwrap_or_else(|| (0..total).collect());
         let base_dir = self.doc_path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-        let ops: Vec<&dspk::pipeline::Node> = v.ops.iter().filter(|o| o.enabled).map(|o| &o.node).collect();
-        dspk::pipeline::view::view_plan(&ops, group, &base_dir)
+        let ops: Vec<&dspk_pipeline::Node> = v.ops.iter().filter(|o| o.enabled).map(|o| &o.node).collect();
+        dspk_pipeline::view::view_plan(&ops, group, &base_dir)
     }
 
     /// The channels view `v` shows, in order (see [`Self::view_plan`]).

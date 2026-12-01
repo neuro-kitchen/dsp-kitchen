@@ -10,7 +10,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use dspk::stream::live::wire;
+use dspk_stream::live::wire;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
@@ -140,7 +140,7 @@ impl DevicesPanel {
         // A view's ops sent as the device's chain (configured while its run is stopped)
         let inst = instrument.clone();
         let send: crate::data::store::LiveSend = Arc::new(move |ops: Vec<String>| {
-            let spec = dspk::pipeline::live::spec_of_ops(&ops, 10.0)?;
+            let spec = dspk_pipeline::live::spec_of_ops(&ops, 10.0)?;
             let r = inst.configure_full(&spec, false).map_err(|e| format!("{e:#}"))?;
             if !r.refusals.is_empty() {
                 return Err(r

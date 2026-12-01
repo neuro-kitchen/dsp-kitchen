@@ -20,13 +20,15 @@ path = "src/bin/dspk-device.rs"
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk/wgpu"]
-cpu = ["dspk/cpu"]
-cuda = ["dspk/cuda"]
-hip = ["dspk/hip"]
+wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk/hip", "dspk-pipeline/hip"]
 
 [dependencies]
-dspk = { workspace = true, features = ["live"] }
+dspk = { workspace = true, features = ["live-source"] }
+dspk-stream = { workspace = true, features = ["live"] }
+dspk-pipeline.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

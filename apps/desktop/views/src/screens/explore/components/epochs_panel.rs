@@ -145,7 +145,7 @@ impl EpochsPanel {
             return;
         }
         // The events: live ones are found with the averaging, in the background
-        let (hue, live, saved): (f32, Option<dspk::pipeline::Node>, Option<Arc<Vec<Event>>>) = match &source {
+        let (hue, live, saved): (f32, Option<dspk_pipeline::Node>, Option<Arc<Vec<Event>>>) = match &source {
             Source::Live => match crate::data::live::crossings_of(&view) {
                 Some(n) => (LIVE_HUE, Some(n.clone()), None),
                 None => {

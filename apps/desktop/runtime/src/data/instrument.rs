@@ -13,10 +13,10 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use anyhow::Context as _;
-use dspk::stream::live::quic::DeviceClient;
-use dspk::stream::live::wire;
-use dspk::stream::transport::live_client_config;
-use dspk::stream::{ClientIdentity, ServerTrust};
+use dspk_stream::live::quic::DeviceClient;
+use dspk_stream::live::wire;
+use dspk_stream::transport::live_client_config;
+use dspk_stream::{ClientIdentity, ServerTrust};
 
 use crate::data::remote::ServerProfile;
 use crate::platform::lock;
@@ -265,8 +265,8 @@ impl LiveTapSignal {
         let taps = instrument.block_on(client.list_taps())?;
         let t = taps.into_iter().find(|t| t.name == tap).with_context(|| format!("the device has no tap {tap}"))?;
         let head = instrument.status().run.map_or(0, |r| r.head_sample);
-        let header = dspk::stream::protocol::wire::Header {
-            protocol_version: dspk::stream::protocol::PROTOCOL_VERSION,
+        let header = dspk_stream::protocol::wire::Header {
+            protocol_version: dspk_stream::protocol::PROTOCOL_VERSION,
             name: format!("{} · {tap}", instrument.profile.name),
             channels: t.channels.clone(),
             samples: head,
@@ -274,7 +274,7 @@ impl LiveTapSignal {
             format: t.format,
             ..Default::default()
         };
-        let info = dspk::stream::protocol::info_from_header(&header)?;
+        let info = dspk_stream::protocol::info_from_header(&header)?;
         Ok(Self { instrument, tap: tap.to_string(), info })
     }
 
@@ -295,12 +295,12 @@ impl dspk::view::SignalBackend for LiveTapSignal {
     }
 
     fn view(&self, view: &dspk::view::View, out: &mut dspk::view::Envelope) -> dspk_ops::base::DspResult<()> {
-        let err = |e: dspk::stream::StreamError| dspk_ops::base::DspError::Io(e.to_string());
-        let request = dspk::stream::protocol::request_from_view(view).map_err(err)?;
+        let err = |e: dspk_stream::StreamError| dspk_ops::base::DspError::Io(e.to_string());
+        let request = dspk_stream::protocol::request_from_view(view).map_err(err)?;
         // Plot key 0: views of one plot are not superseded by each other (traces and heatmap
         // ask together)
         let frame = self.instrument.block_on(self.instrument.client().view(&self.tap, 0, request)).map_err(err)?;
-        *out = dspk::stream::protocol::envelope_from_frame(frame).map_err(err)?;
+        *out = dspk_stream::protocol::envelope_from_frame(frame).map_err(err)?;
         Ok(())
     }
 
@@ -345,7 +345,7 @@ impl dspk::view::SignalBackend for LiveTapSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk::stream::protocol::wire::Columns;
+    use dspk_stream::protocol::wire::Columns;
 
     #[test]
     fn columns_accumulate_and_count_drops() {

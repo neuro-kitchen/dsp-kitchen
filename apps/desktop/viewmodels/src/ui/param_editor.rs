@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use dspk::pipeline::Node;
+use dspk_pipeline::Node;
 use gpui_kit::{App, Context, Window};
 use kitchen_ui::Params;
 use serde::{Deserialize, Serialize};

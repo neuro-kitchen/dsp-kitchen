@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use clap::{Args, ValueEnum};
-use dspk::pipeline::{ExecMode, ExecutedMode, Input, MergePart, PipelineError, PipelineSpec, Plan, RunReport};
 use dspk_ops::base::{ComputeTarget, DspResult, ProgressEvent, ProgressSink, RecordingSource};
+use dspk_pipeline::{ExecMode, ExecutedMode, Input, MergePart, PipelineError, PipelineSpec, Plan, RunReport};
 
 use crate::progress::TerminalProgress;
 use crate::style::{DIM, HEADING, OK, VALUE, WARN, bytes, count, hz, paint};
@@ -111,7 +111,7 @@ struct Bars {
 pub async fn run(runtime: Option<&str>, args: &RunArgs) -> anyhow::Result<()> {
     let spec = args.spec(runtime)?;
     let base_dir = std::path::absolute(&args.spec)?.parent().map(Path::to_path_buf).unwrap_or_default();
-    let plans = dspk::pipeline::plan_with(&spec, &base_dir, open)?;
+    let plans = dspk_pipeline::plan_with(&spec, &base_dir, open)?;
     let runtime_name = match &spec.execution.runtime {
         Some(name) => name.clone(),
         None => ComputeTarget::from_env()?.name().to_string(),
@@ -139,7 +139,7 @@ pub async fn run(runtime: Option<&str>, args: &RunArgs) -> anyhow::Result<()> {
     let bars = (!args.json && std::io::stderr().is_terminal())
         .then(|| Bars { sink: TerminalProgress::default(), labels: plans.iter().map(|p| short(&p.input)).collect() });
     let reports = tokio::task::spawn_blocking(move || {
-        dspk::pipeline::run_with(&spec, &base_dir, open, |p| {
+        dspk_pipeline::run_with(&spec, &base_dir, open, |p| {
             if let Some(bars) = &bars {
                 bars.sink.report(&ProgressEvent {
                     stage: &bars.labels[p.input],

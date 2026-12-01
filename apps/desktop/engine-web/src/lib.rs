@@ -8,7 +8,7 @@
 //!   whole into memory.
 //! - **Requests.** The page sends the same protobuf `Request`s it sends a server (views, list,
 //!   open) and gets the same `Response`s: [`Engine::answer`]. The page's side is
-//!   `dspk::stream::worker_client`.
+//!   `dspk_stream::worker_client`.
 //! - **Processing.** A view that carries ops is processed on WebGPU with the code of the app's
 //!   preview (dspk-pipeline); the device's result is read back asynchronously
 //!   (`ProcessedSignal::warm_view_async`), which is the only way a browser gives it.
@@ -19,12 +19,12 @@ mod overview;
 use std::sync::Arc;
 
 use dspk::io::{ByteSource, ByteSourceStore, RawParams, RawRecording, ZarrRecording};
-use dspk::pipeline::view::ProcessedChains;
-use dspk::stream::engine::{OpenRecording, answer_view};
-use dspk::stream::protocol::{convert, wire};
-use dspk::stream::{StreamError, StreamResult};
 use dspk::view::{MEMORY_BASE, Pyramid, RAW_BLOCK_VALUES};
 use dspk_ops::base::RecordingSource;
+use dspk_pipeline::view::ProcessedChains;
+use dspk_stream::engine::{OpenRecording, answer_view};
+use dspk_stream::protocol::{convert, wire};
+use dspk_stream::{StreamError, StreamResult};
 use prost::Message as _;
 use wasm_bindgen::prelude::*;
 
@@ -307,7 +307,7 @@ impl Inner {
                             "the browser took its GPU back ({why}): reload the page to process again; the recording itself still shows"
                         )));
                     }
-                    dspk::stream::engine::warm_view(&recording, &view).await?;
+                    dspk_stream::engine::warm_view(&recording, &view).await?;
                 }
                 Ok(Resp::Envelope(convert::frame_from_envelope(answer_view(&recording, &view))))
             }

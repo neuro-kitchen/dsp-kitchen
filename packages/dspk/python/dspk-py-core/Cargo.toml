@@ -8,13 +8,15 @@ license.workspace = true
 publish = false
 
 [features]
-wgpu = ["dspk-ops/wgpu", "dspk/wgpu"]
-cpu = ["dspk-ops/cpu", "dspk/cpu"]
-cuda = ["dspk-ops/cuda", "dspk/cuda"]
-hip = ["dspk-ops/hip", "dspk/hip"]
+wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk/wgpu"]
+cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu"]
+cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda"]
+hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip"]
 
 [dependencies]
-dspk = { workspace = true, features = ["zarr", "pipeline", "stream"] }
+dspk = { workspace = true, features = ["zarr"] }
+dspk-pipeline.workspace = true
+dspk-stream.workspace = true
 dspk-ops.workspace = true
 # dspk.remote: a client of `dspk serve`
 tokio.workspace = true
