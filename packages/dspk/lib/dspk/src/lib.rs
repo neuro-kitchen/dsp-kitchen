@@ -11,7 +11,6 @@
 //! | [`io`] | always (`zarr`, `zarr-read`) | file formats (raw binary, Zarr), detection, chunk cache |
 //! | `view` | `view` (`view-gpu`: pyramids on the device) | min/max envelopes and pyramids |
 //! | `io::live` | `live-source` | the minimal sensor format and live sources |
-//! | `hub` | `hub` (`hub-synapse`: its data catalogs) | verified downloads of published artifacts |
 //!
 //! What changes often has its own crate, so an edit rebuilds less: `dspk-pipeline` (pipelines as
 //! data: plan, many inputs, merges, provenance) and `dspk-stream` (network sessions for continuous
@@ -29,8 +28,6 @@
 pub use dspk_ops as ops;
 pub use dspk_ops::base as core;
 
-#[cfg(feature = "hub")]
-pub mod hub;
 pub mod io;
 #[cfg(feature = "view")]
 pub mod view;

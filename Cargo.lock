@@ -3361,23 +3361,16 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 name = "dspk"
 version = "0.0.14"
 dependencies = [
- "anyhow",
  "cubecl",
- "dirs 7.0.0",
  "dspk-ops",
  "flate2",
  "getrandom 0.4.3",
  "half",
- "hex",
- "kitchen-downloads",
  "memmap2",
  "neuro-io",
  "rayon",
- "reqwest",
- "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
@@ -3450,6 +3443,7 @@ dependencies = [
  "dspk",
  "dspk-app-api",
  "dspk-electrophysiology",
+ "dspk-hub",
  "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
@@ -3561,6 +3555,7 @@ dependencies = [
  "dirs 7.0.0",
  "dspk",
  "dspk-electrophysiology",
+ "dspk-hub",
  "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
@@ -3619,6 +3614,21 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "zarrs",
+]
+
+[[package]]
+name = "dspk-hub"
+version = "0.0.14"
+dependencies = [
+ "anyhow",
+ "dirs 7.0.0",
+ "hex",
+ "kitchen-downloads",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -3809,8 +3819,10 @@ dependencies = [
 name = "dspk-synapse"
 version = "0.0.14"
 dependencies = [
+ "anyhow",
  "cubecl",
  "dspk",
+ "dspk-hub",
  "dspk-ops",
  "flate2",
  "memmap2",

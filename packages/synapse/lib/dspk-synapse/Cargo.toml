@@ -16,8 +16,12 @@ wgpu = ["dspk-ops/wgpu"]
 cpu = ["dspk-ops/cpu"]
 cuda = ["dspk-ops/cuda"]
 hip = ["dspk-ops/hip"]
+# Its dspk-hub catalog and sorter program (network access)
+hub = ["dep:dspk-hub", "dep:anyhow"]
 
 [dependencies]
+dspk-hub = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
 dspk-ops.workspace = true
 # Every recording and sorting file is read by neuro-io (plan 52, rule 5); these formats also in a browser
 neuro-io = { workspace = true, features = ["zarr", "nwb-read", "phy", "spikeglx"] }

@@ -27,11 +27,13 @@ device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source"]
 
 [dependencies]
 dspk-ops.workspace = true
-dspk = { workspace = true, features = ["zarr", "hub", "hub-synapse", "view"] }
+dspk = { workspace = true, features = ["zarr", "view"] }
+# Verified downloads: the artifact catalog, the sorter program
+dspk-hub.workspace = true
 dspk-pipeline.workspace = true
 dspk-stream = { workspace = true, features = ["pipeline"] }
 dspk-session.workspace = true
-dspk-synapse.workspace = true
+dspk-synapse = { workspace = true, features = ["hub"] }
 dspk-electrophysiology.workspace = true
 # Never the sorter crates: Kilosort4 / EMUsort are GPL-3.0; `sort` runs the separate dspk-cli-sorter
 # program instead (installed by `sorters_program`, downloads through dspk-hub)

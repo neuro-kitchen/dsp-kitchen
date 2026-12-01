@@ -1,0 +1,23 @@
+[package]
+name = "dspk-hub"
+description = "Verified downloads and a local cache of published artifacts (data files, model weights) and of released programs, for dspk: catalogs as data, SHA-256 and size checked before a file is committed"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["download", "cache", "artifacts", "dspk"]
+categories = ["science"]
+
+[dependencies]
+anyhow.workspace = true
+dirs.workspace = true
+hex.workspace = true
+kitchen-downloads.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# TLS for the downloads (native only: the crate is not built for a browser)
+rustls.workspace = true

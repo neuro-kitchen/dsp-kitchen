@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 
-use crate::hub::Artifact;
+use crate::Artifact;
 
 /// Environment variable overriding the cache root.
 pub const HUB_DIR_ENV: &str = "DSPK_HUB_DIR";

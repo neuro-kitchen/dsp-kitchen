@@ -7,18 +7,21 @@
 //!   verifies hash and size before the file is committed (an artifact without a hash is refused);
 //!   [`Hub::status`] reads the cache index; [`Hub::verify`] re-hashes.
 //! - [`catalog`]: which artifacts exist, where they come from and whom to credit, as data only.
-//!   Each domain is a feature (`synapse`: electrophysiology artifacts such as Kilosort4's
-//!   universal templates); [`pull`] fetches a catalog entry by id.
+//!   The documents are the domains' (dspk-synapse's `catalog`: Kilosort4's universal templates,
+//!   model weights); [`Catalog::load_with`] merges those a caller passes with the user's file,
+//!   [`pull`] fetches an entry by id.
+//! - [`programs`]: programs released as files of a release (a manifest per release: file, SHA-256
+//!   and size per platform), installed, verified and found; which programs exist is the caller's.
 //!
-//! The crate depends on no other dspk crate: the catalogs describe files, the crates that read
-//! them (sorters, models) live elsewhere. All network access of the workspace's libraries is here.
+//! The crate depends on no other dspk crate and knows no domain: the catalogs and programs are
+//! described by the packages that use them. All network access of the workspace's libraries is
+//! here.
 
 pub mod cache;
 pub mod catalog;
 pub mod download;
+pub mod programs;
 pub mod providers;
-/// The `dspk-cli-sorter` program: installed from the release, found (the CLI and the app run it).
-pub mod sorters;
 
 use std::path::PathBuf;
 
@@ -133,10 +136,9 @@ impl Hub {
     }
 }
 
-/// Downloads (unless installed) and verifies catalog entry `id` of [`Catalog::load_default`]
-/// into the default cache ([`Hub::from_env_or_default`]), returning its local path.
-pub fn pull(id: &str) -> Result<PathBuf> {
-    let catalog = Catalog::load_default()?;
+/// Downloads (unless installed) and verifies entry `id` of `catalog` into the default cache
+/// ([`Hub::from_env_or_default`]), returning its local path.
+pub fn pull(catalog: &Catalog, id: &str) -> Result<PathBuf> {
     let entry = catalog
         .get(id)
         .ok_or_else(|| anyhow::anyhow!("unknown artifact id '{id}' (`dspk hub list` shows the catalog)"))?;

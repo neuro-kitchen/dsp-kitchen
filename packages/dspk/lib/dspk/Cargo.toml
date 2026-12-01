@@ -28,9 +28,6 @@ live-source = []
 # Viewing: min/max envelopes and pyramids on the host; `view-gpu` builds them on the device
 view = ["dep:rayon", "dep:getrandom", "dep:wasm_thread"]
 view-gpu = ["view"]
-# Verified downloads of published artifacts; `hub-synapse`: electrophysiology's data catalog
-hub = ["dep:kitchen-downloads", "dep:anyhow", "dep:dirs", "dep:hex", "dep:reqwest", "dep:rustls", "dep:sha2"]
-hub-synapse = ["hub"]
 
 [dependencies]
 dspk-ops.workspace = true
@@ -49,16 +46,9 @@ zarrs = { workspace = true, optional = true }
 half = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
-sha2 = { workspace = true, optional = true }
-anyhow = { workspace = true, optional = true }
-kitchen-downloads = { workspace = true, optional = true }
-dirs = { workspace = true, optional = true }
-hex = { workspace = true, optional = true }
-reqwest = { workspace = true, optional = true }
 
 # Files on disk, the network: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-rustls = { workspace = true, optional = true }
 zarrs = { workspace = true, optional = true, features = ["filesystem"] }
 
 # A browser tab: web workers

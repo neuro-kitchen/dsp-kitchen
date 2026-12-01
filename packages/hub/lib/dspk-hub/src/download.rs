@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use std::path::Path;
 use std::time::Duration;
 
-use crate::hub::providers::{ProviderKind, resolve_weights_uri};
+use crate::providers::{ProviderKind, resolve_weights_uri};
 
 /// Summary returned when inspecting a remote or local weight URL via `HEAD` (or range probe).
 #[derive(Debug, Clone, PartialEq, Eq)]

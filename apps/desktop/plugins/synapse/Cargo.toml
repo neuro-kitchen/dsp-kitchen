@@ -41,7 +41,8 @@ async-channel = "2.5.0"
 
 # Installing and finding the sorters program (downloads: not in a browser)
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-dspk = { workspace = true, features = ["hub"] }
+dspk-hub.workspace = true
+dspk-synapse = { workspace = true, features = ["hub"] }
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

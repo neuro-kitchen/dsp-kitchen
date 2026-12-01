@@ -3,6 +3,8 @@ resolver = "2"
 members = [
     # packages/: what things do. Libraries only, never a screen or a main(). A package sees the
     # packages before it (synapse sees dspk, python sees both); inside one, lib → domain, pointing down.
+    # hub: verified downloads of artifacts and released programs (knows no domain)
+    "packages/hub/lib/dspk-hub",
     # dspk: signal processing on the GPU
     "packages/dspk/lib/dspk",
     # What changes often builds alone: pipelines; network sessions and devices
@@ -67,6 +69,7 @@ dspk-synapse-ml = { path = "packages/synapse/lib/dspk-synapse-ml", version = "0.
 dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.14", default-features = false }
 dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.14", default-features = false }
 dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.14", default-features = false }
+dspk-hub = { path = "packages/hub/lib/dspk-hub", version = "0.0.14" }
 dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.14", default-features = false }
 dspk-electrophysiology = { path = "packages/synapse/domain/dspk-electrophysiology", version = "0.0.14" }
 dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.14", default-features = false }

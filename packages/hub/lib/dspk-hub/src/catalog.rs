@@ -1,8 +1,8 @@
 //! Catalogs of published artifacts, as data: what each file is, where it is downloaded from, how it
 //! is verified (SHA-256, size) and whom to credit.
 //!
-//! One JSON document per domain, compiled in by its feature (`synapse`: [`synapse`]).
-//! [`Catalog::load_default`] merges the compiled-in documents with an optional user file named by
+//! One JSON document per domain, compiled into the crate that owns it (dspk-synapse's `catalog`).
+//! [`Catalog::load_with`] merges the documents a caller passes with an optional user file named by
 //! [`CATALOG_ENV`] (entries with the same id replace the built-in ones, others are added).
 
 use std::path::Path;
@@ -10,10 +10,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::hub::Artifact;
-
-#[cfg(feature = "hub-synapse")]
-pub mod synapse;
+use crate::Artifact;
 
 /// Environment variable naming a JSON catalog merged over the built-in ones.
 pub const CATALOG_ENV: &str = "DSPK_HUB_CATALOG";
@@ -100,7 +97,7 @@ pub struct CatalogEntry {
 }
 
 impl CatalogEntry {
-    /// What [`crate::hub::Hub`] downloads and verifies for this entry.
+    /// What [`crate::Hub`] downloads and verifies for this entry.
     pub fn artifact(&self) -> Artifact {
         Artifact {
             id: self.id.clone(),
@@ -127,11 +124,12 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// The compiled-in catalogs (one per enabled feature), plus the file named by [`CATALOG_ENV`].
-    pub fn load_default() -> Result<Self> {
+    /// The documents `builtins` (JSON, in order), plus the file named by [`CATALOG_ENV`].
+    pub fn load_with(builtins: &[&str]) -> Result<Self> {
         let mut catalog = Self::default();
-        #[cfg(feature = "hub-synapse")]
-        catalog.merge(Self::from_json_str(synapse::SYNAPSE_CATALOG_JSON).context("built-in synapse catalog")?);
+        for (i, json) in builtins.iter().enumerate() {
+            catalog.merge(Self::from_json_str(json).with_context(|| format!("built-in catalog {i}"))?);
+        }
         if let Some(path) = std::env::var_os(CATALOG_ENV).filter(|p| !p.is_empty()) {
             catalog.merge_file(Path::new(&path))?;
         }

@@ -66,7 +66,7 @@ pub const LINE_NOISE_HZ: f64 = 60.0;
 /// Default quality factor of the line-noise notch (−3 dB bandwidth `f / 30`: 2 Hz at 60 Hz).
 pub const NOTCH_Q: f64 = 30.0;
 
-/// `dspk-hub` catalog id of Kilosort4's predefined `wTEMP.npz` (`dspk::hub::catalog::synapse`).
+/// `dspk-hub` catalog id of Kilosort4's predefined `wTEMP.npz` (`dspk_synapse::catalog`).
 pub const KILOSORT4_WTEMP_ID: &str = "kilosort4/wtemp-v1";
 
 /// Kilosort4 settings this crate uses, with upstream defaults (`kilosort/parameters.py`).

@@ -56,6 +56,8 @@
 //! assert_eq!(spikes[0].participating_channels, vec![1, 2]);
 //! ```
 
+#[cfg(feature = "hub")]
+pub mod catalog;
 pub mod core;
 pub mod curation;
 pub mod detection;

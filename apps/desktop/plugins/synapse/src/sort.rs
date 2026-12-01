@@ -43,7 +43,7 @@ pub fn locate() -> Option<PathBuf> {
     {
         // `beside` is this program itself: the sorter is looked for in its folder
         let exe = std::env::current_exe().ok();
-        dspk::hub::sorters::locate(env!("CARGO_PKG_VERSION"), exe.as_deref())
+        dspk_hub::programs::locate(&dspk_synapse::catalog::SORTER_PROGRAM, env!("CARGO_PKG_VERSION"), exe.as_deref())
     }
     #[cfg(target_family = "wasm")]
     None
@@ -54,7 +54,8 @@ pub fn locate() -> Option<PathBuf> {
 pub fn install() -> Result<PathBuf, String> {
     #[cfg(not(target_family = "wasm"))]
     {
-        dspk::hub::sorters::install(env!("CARGO_PKG_VERSION")).map_err(|e| format!("{e:#}"))
+        dspk_hub::programs::install(&dspk_synapse::catalog::SORTER_PROGRAM, env!("CARGO_PKG_VERSION"))
+            .map_err(|e| format!("{e:#}"))
     }
     #[cfg(target_family = "wasm")]
     Err("sorters run in the desktop app or on a server".into())

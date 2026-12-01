@@ -12,7 +12,7 @@ default = ["wgpu", "cuda", "cpu", "flex"]
 wgpu = ["burn-tensor/wgpu", "cubecl/wgpu", "dspk-ops/wgpu", "dspk-synapse/wgpu"]
 flex = ["burn-tensor/flex"]
 # Model files by catalog id, verified (network access through dspk-hub)
-hub = ["dspk/hub", "dspk/hub-synapse"]
+hub = ["dspk-synapse/hub"]
 cpu = ["cubecl/cpu", "dspk-ops/cpu", "dspk-synapse/cpu"]
 cuda = ["cubecl/cuda", "dspk-ops/cuda", "dspk-synapse/cuda"]
 hip = ["cubecl/hip", "dspk-ops/hip", "dspk-synapse/hip"]

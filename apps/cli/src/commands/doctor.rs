@@ -80,7 +80,7 @@ pub fn run() -> anyhow::Result<()> {
     anstream::println!(
         "{}  {}",
         paint(DIM, "Hub cache:"),
-        paint(VALUE, dspk::hub::Hub::from_env_or_default().cache().root_dir().display())
+        paint(VALUE, dspk_hub::Hub::from_env_or_default().cache().root_dir().display())
     );
     Ok(())
 }

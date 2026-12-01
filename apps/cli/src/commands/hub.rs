@@ -3,7 +3,7 @@
 
 use anyhow::anyhow;
 use clap::{Args, Subcommand};
-use dspk::hub::{ArtifactStatus, Catalog, CatalogEntry, Hub};
+use dspk_hub::{ArtifactStatus, Catalog, CatalogEntry, Hub};
 
 const BYTES_PER_KIB: f64 = 1024.0;
 const SIZE_UNITS: [&str; 4] = ["B", "KiB", "MiB", "GiB"];
@@ -62,7 +62,7 @@ fn entry<'a>(catalog: &'a Catalog, id: &str) -> anyhow::Result<&'a CatalogEntry>
 }
 
 pub fn run(args: &HubArgs) -> anyhow::Result<()> {
-    let catalog = Catalog::load_default()?;
+    let catalog = dspk_synapse::catalog::load()?;
     let hub = Hub::from_env_or_default();
     match &args.action {
         Action::List { family, installed } => {
@@ -92,7 +92,7 @@ pub fn run(args: &HubArgs) -> anyhow::Result<()> {
                 println!("  Description:    {}", e.description);
             }
             println!("  Source:         {}", e.url);
-            let download = dspk::hub::resolve_weights_uri(&e.url).map(|(_, u)| u).unwrap_or_else(|_| e.url.clone());
+            let download = dspk_hub::resolve_weights_uri(&e.url).map(|(_, u)| u).unwrap_or_else(|_| e.url.clone());
             println!("  Download:       {download}");
             println!("  Size, SHA-256:  {} ({} bytes), {}", size(e.size_bytes), e.size_bytes, e.sha256);
             println!("  Local path:     {}", hub.path(&artifact).display());
