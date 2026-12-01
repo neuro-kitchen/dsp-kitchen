@@ -132,13 +132,13 @@ gpui-kit = "=0.11.0"
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.11" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.11" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.11" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU. Its `versions/v0.0.2` branch until v0.0.2 is tagged.
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", branch = "versions/v0.0.2", default-features = false }
+kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"

@@ -6929,7 +6929,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kitchen-compute"
 version = "0.0.2"
-source = "git+https://github.com/neuro-kitchen/kitchen-compute?branch=versions%2Fv0.0.2#8ff339224ea9450dc9dae453e028dc19765f34a6"
+source = "git+https://github.com/neuro-kitchen/kitchen-compute?tag=v0.0.2#f034720d1a457c068dce81cb22e7a82351c17816"
 dependencies = [
  "cubecl",
  "cudarc",
@@ -6941,8 +6941,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-contract"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "schemars",
  "serde",
@@ -6953,8 +6953,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-downloads"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "flate2",
  "serde",
@@ -6966,8 +6966,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-services"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "serde",
  "serde_json",
@@ -6976,8 +6976,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-shell"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -6995,8 +6995,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-tools"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7006,8 +7006,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-ui"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7018,8 +7018,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-views"
-version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#dd5f72c00ff00305e79926463c71ed2377ee5972"
+version = "0.0.11"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.11#a4649bf406ad9a5fa33f1944ebe195831e463151"
 dependencies = [
  "gpui-kit",
  "image",
@@ -9101,7 +9101,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.17.1",
+ "hashbrown 0.13.2",
  "hi_sparse_bitset 0.10.0",
  "indexmap",
  "inventory",
