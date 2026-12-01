@@ -11,19 +11,18 @@
 //!   reversed.
 //!
 //! The extended row is cut into frames of `N` (a power of two ≥ 4 · taps) that overlap by
-//! `L − 1`; each frame is transformed (`cubek-fft` `rfft`), multiplied by the filter's spectrum,
-//! transformed back (`irfft`, normalized), and its last `N − L + 1` samples are outputs.
+//! `L − 1`; each frame is transformed ([`crate::transform::fft`]), multiplied by the filter's
+//! spectrum, transformed back (normalized), and its last `N − L + 1` samples are outputs.
 //!
 //! Float32 only (`cubek-fft`); equal to the direct kernels within FFT rounding, not bit for bit.
 
 use crate::base::compute::{LaunchGeometry, element_position};
-use cubecl::ir::{ElemType, FloatKind};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use cubecl::std::tensor::TensorHandle;
 
 use crate::core::kernels::edge::read_extended;
 use crate::core::{DspFloat, EdgeMode, buffer};
+use crate::transform::fft::{irfft_rows, rfft_rows};
 
 /// Taps from which the FFT path is worth timing against the direct kernels.
 pub const MIN_TAPS: usize = 64;
@@ -50,7 +49,6 @@ pub fn prepare_spectrum<F: DspFloat>(
     if !supports::<F>(num_taps) || num_taps < MIN_TAPS {
         return None;
     }
-    let dtype = ElemType::Float(FloatKind::F32);
     let n_fft = fft_len(num_taps);
     let padded_taps = buffer::empty::<F>(client, n_fft);
     let geom = LaunchGeometry::elementwise(client, n_fft);
@@ -67,9 +65,8 @@ pub fn prepare_spectrum<F: DspFloat>(
             centered,
         );
     }
-    let tensor = TensorHandle::new_contiguous(vec![1, n_fft], padded_taps, dtype);
-    let (h_re, h_im) = cubek_fft::rfft(client, tensor, 1, dtype);
-    Some((h_re.handle, h_im.handle))
+    let h = rfft_rows(client, padded_taps, 1, n_fft);
+    Some((h.re, h.im))
 }
 
 /// `output = fir(input)` by overlap-save: `channels` rows of `samples`, `num_taps` taps (`taps` on
@@ -108,13 +105,11 @@ pub fn execute_with_spectrum<F: DspFloat>(
     if channels == 0 || samples == 0 {
         return;
     }
-    let dtype = ElemType::Float(FloatKind::F32);
     let n_fft = fft_len(num_taps);
     let step = n_fft - (num_taps - 1);
     let (pad, right) = if centered { ((num_taps - 1) / 2, (num_taps - 1) / 2) } else { (num_taps - 1, 0) };
     let frames_per_row = samples.div_ceil(step);
     let rows = channels * frames_per_row;
-    let tensor = |handle: Handle, shape: Vec<usize>| TensorHandle::new_contiguous(shape, handle, dtype);
 
     let computed;
     let (h_re_handle, h_im_handle) = match spectrum {
@@ -136,8 +131,8 @@ pub fn execute_with_spectrum<F: DspFloat>(
                     centered,
                 );
             }
-            let (h_re, h_im) = cubek_fft::rfft(client, tensor(padded_taps, vec![1, n_fft]), 1, dtype);
-            computed = (h_re.handle, h_im.handle);
+            let h = rfft_rows(client, padded_taps, 1, n_fft);
+            computed = (h.re, h.im);
             (&computed.0, &computed.1)
         }
     };
@@ -164,8 +159,8 @@ pub fn execute_with_spectrum<F: DspFloat>(
             edge.id(),
         );
     }
-    let (re, im) = cubek_fft::rfft(client, tensor(frames, vec![rows, n_fft]), 1, dtype);
-    let bins = n_fft / 2 + 1;
+    let spectrum = rfft_rows(client, frames, rows, n_fft);
+    let bins = spectrum.bins;
     let spectrum_len = rows * bins;
     let geom = LaunchGeometry::elementwise(client, spectrum_len);
     // SAFETY: the frames' spectra hold `rows · bins` values each, the filter's `bins`
@@ -174,15 +169,15 @@ pub fn execute_with_spectrum<F: DspFloat>(
             client,
             geom.cube_count,
             geom.cube_dim,
-            BufferArg::from_raw_parts(re.handle.clone(), spectrum_len),
-            BufferArg::from_raw_parts(im.handle.clone(), spectrum_len),
+            BufferArg::from_raw_parts(spectrum.re.clone(), spectrum_len),
+            BufferArg::from_raw_parts(spectrum.im.clone(), spectrum_len),
             BufferArg::from_raw_parts(h_re_handle.clone(), bins),
             BufferArg::from_raw_parts(h_im_handle.clone(), bins),
             bins as u32,
             spectrum_len as u32,
         );
     }
-    let filtered = cubek_fft::irfft(client, re, im, 1, dtype);
+    let filtered = irfft_rows(client, spectrum, n_fft);
 
     // Each frame's last `step` samples are outputs
     let out_total = channels * samples;
@@ -193,7 +188,7 @@ pub fn execute_with_spectrum<F: DspFloat>(
             client,
             geom.cube_count,
             geom.cube_dim,
-            BufferArg::from_raw_parts(filtered.handle.clone(), total),
+            BufferArg::from_raw_parts(filtered.clone(), total),
             BufferArg::from_raw_parts(output.clone(), out_total),
             samples as u32,
             step as u32,

@@ -1,6 +1,4 @@
-//! The discrete wavelet transform (Haar): a multi-level decomposition of a signal into
-//! approximation and detail coefficients, energy-preserving (orthonormal). Feature extraction of
-//! spike waveforms (Wave_Clus) uses it, as can any transient detector.
+//! The Haar transform on the host, one signal at a time.
 
 /// Computes a multi-level 1D Haar Discrete Wavelet Transform (DWT) of `signal`.
 pub fn haar_dwt(signal: &[f32], levels: usize) -> Vec<f32> {

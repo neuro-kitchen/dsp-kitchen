@@ -15,7 +15,6 @@ pub mod fir;
 pub mod iir;
 pub mod non_linear;
 pub mod template;
-pub mod wavelet;
 
 // Convenient flat re-exports for common workflows
 pub use design::{FilterBand, FilterDesign, FilterMode, FilterSpec, FilterStart, OpsError, Section, Sos};

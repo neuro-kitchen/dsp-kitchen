@@ -7,7 +7,7 @@
 use crate::core::{FeatureEmbedder, SnippetBatch};
 use dspk_ops::math::interquartile_range;
 
-pub use dspk_ops::filter::wavelet::haar_dwt as compute_haar_dwt;
+pub use dspk_ops::transform::wavelet::haar_dwt as compute_haar_dwt;
 
 /// Wavelet feature embedder (*Wave_Clus* / Quiroga et al., 2004) implementing [`FeatureEmbedder`].
 #[derive(Debug, Clone, Copy)]

@@ -9,6 +9,7 @@
 //! | Chain preprocessing steps | [`stages`] | [`StageChain`], [`Stage`] |
 //! | Filters (IIR, FIR, median, templates) | [`filter`] | [`filter::FilterSpec`], [`filter::DeviceFilter`] |
 //! | Mix channels (CAR, whitening, Laplacian) | [`spatial`] | [`SpatialWhitening`], [`SurfaceLaplacian`] |
+//! | FFT, wavelets | [`transform`] | [`transform::rfft_rows`], [`transform::execute_haar_dwt`] |
 //! | Noise, percentiles, element-wise math | [`math`] | [`math::estimate_noise_std`] |
 //! | Matrix products, PCA, ICA | [`linalg`] | [`PcaModel`], [`linalg::matmul`](fn@linalg::matmul) |
 //! | Peaks (`find_peaks`) | [`peaks`] | [`peaks::find_peak_candidates`] |
@@ -39,6 +40,7 @@ pub mod peaks;
 pub mod resampler;
 pub mod spatial;
 pub mod stages;
+pub mod transform;
 
 pub use error::{OpsError, OpsResult};
 pub use linalg::{FastIcaModel, IcaContrast, PcaModel, PpcaModel};
