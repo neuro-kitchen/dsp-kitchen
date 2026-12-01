@@ -21,6 +21,7 @@ pub use car::{
 };
 pub use laplacian::SurfaceLaplacian;
 pub use sparse::{
-    DeviceSpatialMatrix, SPARSE_MAX_ROW_FILL, SparseRows, execute_sparse_rows_multiply, execute_spatial_matrix_multiply,
+    DeviceSpatialMatrix, SPARSE_MAX_ROW_FILL, SparseRows, execute_sparse_rows_multiply, execute_sparse_rows_project,
+    execute_spatial_matrix_multiply,
 };
 pub use whitening::{DEFAULT_WHITENING_EPSILON, MIN_WHITENING_EPSILON, SpatialWhitening};

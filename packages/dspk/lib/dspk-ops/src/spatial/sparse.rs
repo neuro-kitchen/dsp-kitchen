@@ -45,6 +45,21 @@ impl SparseRows {
         Self { channels, width, values, indices }
     }
 
+    /// `rows` given as their nonzero `(input channel, weight)` entries, in order (any number of
+    /// rows, not only square: a projection onto other rows).
+    pub fn from_rows(rows: &[Vec<(u32, f32)>]) -> Self {
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0).max(1);
+        let mut values = vec![0.0f32; rows.len() * width];
+        let mut indices = vec![0u32; rows.len() * width];
+        for (o, row) in rows.iter().enumerate() {
+            for (k, &(i, w)) in row.iter().enumerate() {
+                values[o * width + k] = w;
+                indices[o * width + k] = i;
+            }
+        }
+        Self { channels: rows.len(), width, values, indices }
+    }
+
     /// Fraction of the columns the widest row holds.
     pub fn fill(&self) -> f64 {
         self.width as f64 / self.channels.max(1) as f64
@@ -63,18 +78,37 @@ pub fn execute_sparse_rows_multiply<F: DspFloat>(
     samples: usize,
     width: usize,
 ) {
-    let geom = LaunchGeometry::channels_samples(client, channels, samples);
-    let total = channels * samples;
+    execute_sparse_rows_project::<F>(client, input, channels, values, indices, output, channels, samples, width);
+}
+
+/// `output = W · input` for sparse rows `W` of `rows` outputs over `input_channels` inputs
+/// (`input` `[input_channels, samples]`, `output` `[rows, samples]`): the rectangular form of
+/// [`execute_sparse_rows_multiply`] (a projection onto other rows, as matched filtering's sources).
+#[allow(clippy::too_many_arguments)]
+pub fn execute_sparse_rows_project<F: DspFloat>(
+    client: &Client,
+    input: &Handle,
+    input_channels: usize,
+    values: &Handle,
+    indices: &Handle,
+    output: &Handle,
+    rows: usize,
+    samples: usize,
+    width: usize,
+) {
+    let geom = LaunchGeometry::channels_samples(client, rows, samples);
+    // SAFETY: `input` holds `input_channels · samples`, `values` / `indices` `rows · width` (every
+    // index below `input_channels`), `output` `rows · samples`
     unsafe {
         sparse_rows_multiply_kernel::launch::<F>(
             client,
             geom.cube_count,
             geom.cube_dim,
-            BufferArg::from_raw_parts(input.clone(), total),
-            BufferArg::from_raw_parts(values.clone(), channels * width),
-            BufferArg::from_raw_parts(indices.clone(), channels * width),
-            BufferArg::from_raw_parts(output.clone(), total),
-            channels as u32,
+            BufferArg::from_raw_parts(input.clone(), input_channels * samples),
+            BufferArg::from_raw_parts(values.clone(), rows * width),
+            BufferArg::from_raw_parts(indices.clone(), rows * width),
+            BufferArg::from_raw_parts(output.clone(), rows * samples),
+            rows as u32,
             samples as u32,
             width as u32,
         );

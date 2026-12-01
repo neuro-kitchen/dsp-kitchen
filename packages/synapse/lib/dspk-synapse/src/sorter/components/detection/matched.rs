@@ -27,8 +27,10 @@ use dspk_ops::core::buffer;
 use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
 use super::detect::PeakSign;
-use super::exclusive::{Candidate, locally_exclusive};
-use super::kernels::{correlate_prototype_kernel, gather_points_kernel, spatial_sum_kernel};
+use dspk_ops::core::kernels::gather_points_kernel;
+use dspk_ops::filter::fir::execute_correlate_valid;
+use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
+use dspk_ops::spatial::{SparseRows, execute_sparse_rows_project};
 
 /// `0.6744897501960817`: the MAD of a standard normal.
 const MAD_TO_SIGMA: f64 = 0.674_489_750_196_081_7;
@@ -125,10 +127,10 @@ pub struct MatchedFilter {
     nbefore: usize,
     len: usize,
     prototype: Handle,
-    offsets: Handle,
-    cols: Handle,
-    weights: Handle,
-    nnz: usize,
+    /// Sparse rows (ELLPACK) of the spatial sum: `[rows, width]` weights and input channels.
+    values: Handle,
+    indices: Handle,
+    width: usize,
     neighbours: Vec<bool>,
     thresholds: Vec<f64>,
     heights: Option<Handle>,
@@ -163,28 +165,29 @@ impl MatchedFilter {
         let both = opts.peak_sign == PeakSign::Both;
         let templates = if both { 2 * n } else { n };
         let rows = nz * templates;
-        // CSR rows (z, t): t's weights over channels j; the doubled templates negated
-        let (mut offsets, mut cols, mut weights) = (vec![0u32], Vec::new(), Vec::new());
+        // Sparse rows (z, t): t's weights over channels j, in channel order; the doubled templates
+        // negated (padding weights are 0, which add nothing)
+        let mut sparse_rows: Vec<Vec<(u32, f32)>> = Vec::with_capacity(rows);
         for z in 0..nz {
             for t in 0..templates {
                 let (i, sign) = if t < n { (t, 1.0) } else { (t - n, -1.0) };
-                for j in 0..n {
-                    let v = w[z * n * n + i * n + j];
-                    if v != 0.0 {
-                        cols.push(j as u32);
-                        weights.push((sign * v) as f32);
-                    }
-                }
-                offsets.push(cols.len() as u32);
+                sparse_rows.push(
+                    (0..n)
+                        .filter_map(|j| {
+                            let v = w[z * n * n + i * n + j];
+                            (v != 0.0).then(|| (j as u32, (sign * v) as f32))
+                        })
+                        .collect(),
+                );
             }
         }
+        let sparse = SparseRows::from_rows(&sparse_rows);
         let neighbours = (0..n * n)
             .map(|e| {
                 let (a, b) = (positions[e / n], positions[e % n]);
                 (a[0] - b[0]).hypot(a[1] - b[1]) <= opts.radius_um
             })
             .collect();
-        let nnz = cols.len();
         Self {
             channels: n,
             templates,
@@ -192,10 +195,9 @@ impl MatchedFilter {
             nbefore,
             len,
             prototype: buffer::upload(client, &proto),
-            offsets: buffer::upload(client, &offsets),
-            cols: buffer::upload(client, if cols.is_empty() { &[0u32][..] } else { &cols }),
-            weights: buffer::upload(client, if weights.is_empty() { &[0.0f32][..] } else { &weights }),
-            nnz: nnz.max(1),
+            values: buffer::upload(client, &sparse.values),
+            indices: buffer::upload(client, &sparse.indices),
+            width: sparse.width,
             neighbours,
             thresholds: Vec::new(),
             heights: None,
@@ -217,41 +219,22 @@ impl MatchedFilter {
     /// the correlation starting at sample `i` (0 where the prototype runs past the end).
     pub fn filter(&self, client: &Client, trace: &Handle, samples: usize) -> Handle {
         let n = self.channels;
-        let corr = buffer::empty::<f32>(client, (n * samples).max(1));
-        let total = n * samples;
-        let geom = LaunchGeometry::elementwise(client, total);
-        // SAFETY: every array is passed with the length it was created with
-        unsafe {
-            correlate_prototype_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(trace.clone(), total),
-                BufferArg::from_raw_parts(self.prototype.clone(), self.len),
-                BufferArg::from_raw_parts(corr.clone(), total),
-                samples as u32,
-                self.len as u32,
-                total as u32,
-            );
-        }
+        // dspk-ops: the valid correlation with the prototype, then the sparse projection onto the
+        // sources (rows), the same kernels as every other correlation and spatial projection
+        let corr = execute_correlate_valid::<f32>(client, trace, n, samples, &self.prototype, self.len);
         let total = self.rows * samples;
         let out = buffer::empty::<f32>(client, total.max(1));
-        let geom = LaunchGeometry::elementwise(client, total);
-        // SAFETY: as above
-        unsafe {
-            spatial_sum_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(corr, n * samples),
-                BufferArg::from_raw_parts(self.offsets.clone(), self.rows + 1),
-                BufferArg::from_raw_parts(self.cols.clone(), self.nnz),
-                BufferArg::from_raw_parts(self.weights.clone(), self.nnz),
-                BufferArg::from_raw_parts(out.clone(), total),
-                samples as u32,
-                total as u32,
-            );
-        }
+        execute_sparse_rows_project::<f32>(
+            client,
+            &corr,
+            n,
+            &self.values,
+            &self.indices,
+            &out,
+            self.rows,
+            samples,
+            self.width,
+        );
         out
     }
 
