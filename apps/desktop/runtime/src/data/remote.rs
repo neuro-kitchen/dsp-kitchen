@@ -86,9 +86,15 @@ pub fn set_profiles(servers: &[ServerProfile]) {
     *profiles().write().unwrap_or_else(|e| e.into_inner()) = servers.to_vec();
 }
 
-/// The saved server called `name`.
+/// The saved server called `name`; on a page `dspk serve` sent, also the page's own server (its
+/// recordings are `dspk://server/…`, and it is never among the saved ones), so a sort from the
+/// page runs there.
 pub fn profile_named(name: &str) -> Option<ServerProfile> {
-    profiles().read().unwrap_or_else(|e| e.into_inner()).iter().find(|p| p.name == name).cloned()
+    let saved = profiles().read().unwrap_or_else(|e| e.into_inner()).iter().find(|p| p.name == name).cloned();
+    saved.or_else(|| {
+        let page = crate::platform::remote::page_profile();
+        (crate::platform::remote::served() && page.name == name).then_some(page)
+    })
 }
 
 /// Where a server's results are fetched to: `<results>/<server name>/`.
