@@ -256,12 +256,12 @@ impl Format for SpikeGlx {
     }
 
     fn open(&self, path: &Path, id: &str) -> DspResult<Box<dyn RecordingSource>> {
-        super::open(&stream(path, id)?)
+        self::open(&stream(path, id)?)
     }
 
     /// The stream `path` names.
     fn open_default(&self, path: &Path) -> DspResult<Box<dyn RecordingSource>> {
-        super::open(path)
+        self::open(path)
     }
 }
 
