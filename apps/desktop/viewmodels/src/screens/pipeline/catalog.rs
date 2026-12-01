@@ -133,6 +133,11 @@ pub fn catalog() -> Vec<Category> {
                 op("Square", "x² (instantaneous power)", json!({"op": "square"})),
                 op("Square root", "√x (after a squared, smoothed signal: RMS)", json!({"op": "sqrt"})),
                 op("Log₁₀", "log₁₀ |x| (energies over decades)", json!({"op": "log10"})),
+                op(
+                    "Script",
+                    "Your Python or Rust function (@dspk.op, the Code workspace), window by window after the device ops; batch runs",
+                    json!({"op": "script", "path": "script.py"}),
+                ),
             ],
         },
         Category {
