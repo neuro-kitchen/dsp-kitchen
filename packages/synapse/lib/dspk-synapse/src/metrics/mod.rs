@@ -7,7 +7,7 @@ pub mod isolation;
 pub use dspk_ops::events::rate;
 pub mod refractory;
 
-pub use crate::core::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
+pub use crate::types::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
 pub use comparison::{PairwiseTrainMatch, SortingComparison, UnitMatchSummary, compare_sortings, compare_spike_trains};
 pub use composite::{
     CompositeScore, CompositeScoreOptions, compute_composite_score, compute_firing_range, compute_sort_composite_score,

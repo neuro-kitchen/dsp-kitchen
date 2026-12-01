@@ -1,5 +1,9 @@
+//! Clustering spikes into units: dspk-ops' clusterers (k-means, e-means, GMM, HDBSCAN, density
+//! peaks, KDE merge, bipartite modularity; re-exported), and the cluster steps that need a probe or
+//! templates, ported from SpikeInterface (MIT, see `NOTICE.md`): the iterative split on local
+//! features ([`split`]) and the final auto-merge ([`automerge`]).
+
 pub use dspk_ops::cluster::bipartite;
-pub mod cbss;
 pub use dspk_ops::cluster::density_peaks;
 pub use dspk_ops::cluster::emeans;
 pub use dspk_ops::cluster::gmm;
@@ -9,13 +13,14 @@ pub use dspk_ops::cluster::kde_merge;
 #[doc(hidden)]
 pub mod kernels;
 pub use dspk_ops::cluster::kmeans;
-pub mod matching_pursuit;
 pub use dspk_ops::cluster::points;
-pub mod similarity;
 pub use dspk_ops::cluster::subsample;
 
+pub mod automerge;
+pub mod split;
+
+pub use automerge::{AutoMergeOptions, AutoMerged, auto_merge};
 pub use bipartite::{BipartiteClustering, BipartiteOptions, execute_bipartite_clustering, execute_nearest_neighbours};
-pub use cbss::{ConvolutiveBssDecomposer, MotorUnitPulseTrain};
 pub use density_peaks::{DensityPeaksOptions, DensityPeaksResult, cluster_density_peaks};
 pub use emeans::{
     BatchLaw, EMeansInit, EMeansOptions, EMeansRecipe, EMeansResult, cluster_emeans, emeans_recipe, execute_emeans,
@@ -32,7 +37,6 @@ pub use kde_merge::{
 pub use kmeans::{
     KMeansOptions, KMeansResult, cluster_kmeans, execute_cluster_sums, execute_kmeans, execute_kmeans_with_progress,
 };
-pub use matching_pursuit::{MatchingPursuitMatcher, match_spikes_matching_pursuit};
 pub use points::DevicePoints;
-pub use similarity::{compute_template_similarity_matrix, suggest_template_merges, template_similarity};
+pub use split::{SparseFeatures, SplitOptions, split_clusters};
 pub use subsample::{SubsampleOptions, subsample_peaks};

@@ -39,8 +39,8 @@ use dspk_app_api::plugin::{
     AppPlugin, Layers, OverlayMark, OverlayUnit, Raster, RasterRow, SourceOpener, Sources, TraceOverlay,
 };
 use dspk_ops::base::RecordingSource;
+use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 use dspk_session::session::ViewDoc;
-use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
 use gpui_kit::{
     AnyElement, AnyView, App, AppContext as _, Context, Entity, EventEmitter, Global, Subscription, Window,
 };
@@ -550,7 +550,7 @@ impl Sources for SynapsePlugin {
         if !dspk_synapse::io::nwb::is_nwb_zarr(path) {
             return Vec::new();
         }
-        let intervals = dspk_synapse::io::nwb::read_intervals(path).unwrap_or_else(|e| {
+        let intervals = neuro_io::nwb::read::intervals::read_intervals(path).unwrap_or_else(|e| {
             tracing::warn!("NWB intervals of {}: {e}", path.display());
             Vec::new()
         });

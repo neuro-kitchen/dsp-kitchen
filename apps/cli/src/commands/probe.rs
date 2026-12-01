@@ -2,8 +2,8 @@
 //! written for `remap` nodes and `--channel-map`.
 
 use clap::Args;
-use dspk_synapse::io::probe;
-use dspk_synapse::io::probe::Rewire as _;
+use dspk_synapse::probe;
+use dspk_synapse::probe::Rewire as _;
 
 pub use dspk_sorter_cli::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
 

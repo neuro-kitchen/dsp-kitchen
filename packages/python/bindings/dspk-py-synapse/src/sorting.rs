@@ -3,11 +3,13 @@
 //! density peaks, KDE valley merging, peak subsampling), templates (similarity, merge
 //! suggestions, matching pursuit) and space (spike localisation, probe drift).
 
-use dspk_synapse::sorting::{
+use dspk_synapse::clustering::{
     self as srt, DensityPeaksOptions, GmmClusterer, GmmCovarianceKind, HdbscanOptions, KMeansOptions, KdeMergeOptions,
-    MatchingPursuitMatcher, SubsampleOptions,
+    SubsampleOptions,
 };
+use dspk_synapse::matching::{self, MatchingPursuitMatcher};
 use dspk_synapse::spatial::drift::DriftOptions;
+use dspk_synapse::templates;
 use dspk_synapse::{self as syn, GridConvolutionLocalizer, WaveformTemplate};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3};
@@ -286,7 +288,7 @@ pub fn template_similarity<'py>(
 ) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
     let t = self::templates(&templates, channels.as_ref())?;
     let u = t.len();
-    let m = py.detach(|| srt::compute_template_similarity_matrix(&t, max_lag_samples));
+    let m = py.detach(|| templates::compute_template_similarity_matrix(&t, max_lag_samples));
     matrix(py, u, u, m)
 }
 
@@ -302,7 +304,7 @@ pub fn suggest_merges(
     channels: Option<PyReadonlyArray2<'_, i64>>,
 ) -> PyResult<Vec<(usize, usize, f32)>> {
     let t = self::templates(&templates, channels.as_ref())?;
-    Ok(py.detach(|| srt::suggest_template_merges(&t, max_lag_samples, threshold)))
+    Ok(py.detach(|| templates::suggest_template_merges(&t, max_lag_samples, threshold)))
 }
 
 /// Matching pursuit of `data` `(channels, samples)` against `templates` `(units, rows, samples)`
@@ -330,7 +332,7 @@ pub fn matching_pursuit<'py>(
     let settings =
         MatchingPursuitMatcher { min_amplitude_scale, max_amplitude_scale, min_explained_energy, max_passes };
     let client = client(runtime)?;
-    let m = py.detach(|| srt::match_spikes_matching_pursuit(&client, &x, c, n, &t, &settings));
+    let m = py.detach(|| matching::match_spikes_matching_pursuit(&client, &x, c, n, &t, &settings));
     let out = PyDict::new(py);
     out.set_item("samples", m.iter().map(|s| s.sample_index).collect::<Vec<_>>().into_pyarray(py))?;
     out.set_item("units", m.iter().map(|s| s.unit_id as i64).collect::<Vec<_>>().into_pyarray(py))?;

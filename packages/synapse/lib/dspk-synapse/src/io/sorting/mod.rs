@@ -1,5 +1,5 @@
 //! Sortings on disk ↔ [`SortingOutput`]. The files are read and written by neuro-io
-//! (`crate::io::{phy, nwb, sorting_zarr}`); this module converts them:
+//! (`neuro_io::{phy, nwb, zarr::sorting_zarr}`); this module converts them:
 //! - **Phy / Kilosort** folder (directory with `spike_times.npy`)
 //! - **`.sorting.zarr`**: dspk's own store
 //! - **NWB `/units`** table in a `.nwb.zarr` store
@@ -12,10 +12,10 @@ pub mod sorting_zarr;
 
 use std::path::Path;
 
-use crate::io::{SortingFormat, detect_sorting};
 use dspk_ops::base::{DspError, DspResult};
+pub use neuro_io::sorting::{SortingFormat, detect_sorting};
 
-use crate::core::SortingOutput;
+use crate::types::SortingOutput;
 
 pub use nwb_units::{load_nwb_units, save_nwb_units};
 pub use phy::{fill_similarity, load_phy_folder, load_spikes, save_phy_folder};

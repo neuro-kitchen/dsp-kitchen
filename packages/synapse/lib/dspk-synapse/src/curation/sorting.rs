@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use dspk_ops::base::DspResult;
 
-use crate::io::sorting_zarr::{SortingZarr, SortingZarrUnit};
+use neuro_io::zarr::sorting_zarr::{SortingZarr, SortingZarrUnit};
 
 /// A channel is in a unit's extent when its template's peak-to-peak is at least this fraction of
 /// the unit's largest.

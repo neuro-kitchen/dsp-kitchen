@@ -8,8 +8,8 @@
 //! ± step along each axis, keeping improvements, halving the step when none helps.
 
 use super::center_of_mass::localize_spike_center_of_mass;
-use crate::core::{PeakLocalizer, SnippetBatch};
 use crate::probe::SensorLayout;
+use crate::types::{PeakLocalizer, SnippetBatch};
 use dspk_ops::math::peak_to_peak;
 use serde::{Deserialize, Serialize};
 

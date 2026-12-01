@@ -89,7 +89,7 @@ impl ArtifactBlanker {
     }
 }
 
-impl dspk_synapse::sorter::WindowAligner for ArtifactBlanker {
+impl dspk_ops::stages::windows::WindowAligner for ArtifactBlanker {
     fn align(&mut self, window: &Handle, _at: &HaloWindow, samples: usize) -> Handle {
         self.blank(window, samples)
     }

@@ -3,9 +3,8 @@ use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::linalg::{PcaModel, PpcaModel};
 
-use crate::core::{FeatureEmbedder, SnippetBatch, WaveformSnippet};
+use crate::types::{FeatureEmbedder, SnippetBatch, WaveformSnippet};
 
-pub mod conduction;
 /// A neighbourhood slot without a channel (`ChannelNeighbourhoods` tables).
 pub use dspk_ops::linalg::NO_CHANNEL;
 /// Local SVD of every peak on its neighbouring channels: dspk-ops' ([`dspk_ops::linalg::local_svd`]).
@@ -13,7 +12,6 @@ pub use dspk_ops::linalg::local_svd;
 pub mod morphology;
 pub mod wavelet;
 
-pub use conduction::{ConductionVelocityEstimate, estimate_hdemg_conduction_velocity};
 pub use local_svd::{ChannelNeighbourhoods, LocalSvd, LocalSvdOptions};
 pub use morphology::{SpikeMorphology, compute_morphology};
 pub use wavelet::{WaveletFeatureEmbedder, compute_haar_dwt};

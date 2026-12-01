@@ -10,7 +10,7 @@
 //!   drop empty templates, templates whose trough on their main channel is more than `max_jitter`
 //!   samples from `nbefore`, templates with no channel of peak-to-peak / noise ≥ `min_snr`, and
 //!   templates whose mean of max-std / noise over their channels exceeds `mean_sd_ratio_threshold`.
-//! - [`template_similarity`]: `1 − Σ|a − b| / (Σ|a| + Σ|b|)` over the union of two templates'
+//! - [`lagged_similarity`]: `1 − Σ|a − b| / (Σ|a| + Σ|b|)` over the union of two templates'
 //!   channels (pairs sharing none: similarity 0), the best of `±num_shifts` lags.
 //! - [`merge_by_similarity`]: pairs above `similarity_thresh` joined into connected components;
 //!   each component keeps its first unit's id, its template the count-weighted average of the
@@ -18,15 +18,11 @@
 //!
 //! Upstream quirks kept as they are (we validate against upstream): a template array compared with
 //! itself fills both orientations of a pair, and both shift signs, with the value at the negative
-//! shift ([`template_similarity`]), so only a later unit shifted earlier is aligned and every lag is
+//! shift ([`lagged_similarity`]), so only a later unit shifted earlier is aligned and every lag is
 //! ≤ 0; the merge then shifts a member by `lags[member, first]` as if lags were antisymmetric,
 //! which moves it the wrong way (by twice the lag) when it is not 0.
 //! - [`remove_small_clusters`]: units with fewer than `int(duration · min_firing_rate /
 //!   subsampling_factor)` peaks dropped.
-
-pub mod prototype;
-
-pub use prototype::prototype;
 
 use dspk_ops::linalg::l1_distance;
 use std::collections::BTreeMap;
@@ -255,7 +251,7 @@ pub fn clean_templates(
 /// `−num_shifts..=0` are computed (`D(i, j, s)`: unit `i` on `[n, w − n)` against unit `j` shifted by
 /// `s`); every orientation and sign takes that pair's value (`d(i, j, ±s) = d(j, i, ±s) = D(min,
 /// max, −s)`), so the lag (the first smallest distance) is never positive.
-pub fn template_similarity(t: &Templates, num_shifts: usize) -> (Vec<f64>, Vec<i32>) {
+pub fn lagged_similarity(t: &Templates, num_shifts: usize) -> (Vec<f64>, Vec<i32>) {
     let (k, w, m) = (t.len(), t.width, t.channels);
     let ns = num_shifts as i64;
     // D(i, j, s) for i ≤ j, s = −ns..=0 (index s + ns); 1 when the pair shares no channel
@@ -316,7 +312,7 @@ pub fn merge_by_similarity(
     use_lags: bool,
 ) -> Merged {
     let (k, w, m) = (t.len(), t.width, t.channels);
-    let (sim, lags) = template_similarity(t, num_shifts);
+    let (sim, lags) = lagged_similarity(t, num_shifts);
     // Connected components, numbered in order of their lowest unit (scipy's labelling)
     let mut comp = vec![usize::MAX; k];
     let mut n_comp = 0;
@@ -432,9 +428,9 @@ mod tests {
         // Unit 1 is unit 0 one sample earlier (the direction upstream's fill can align); unit 2 is
         // on another channel
         let t = templates(&[(wave(0.0, 10.0, w), 0), (wave(-1.0, 10.0, w), 0), (wave(0.0, 10.0, w), 1)], w, m);
-        let (later, _) = template_similarity(&templates(&[(wave(0.0, 10.0, w), 0), (wave(1.0, 10.0, w), 0)], w, m), 3);
+        let (later, _) = lagged_similarity(&templates(&[(wave(0.0, 10.0, w), 0), (wave(1.0, 10.0, w), 0)], w, m), 3);
         assert!(later[1] < 0.8, "one sample later is not aligned (upstream): {}", later[1]);
-        let (sim, lag) = template_similarity(&t, 3);
+        let (sim, lag) = lagged_similarity(&t, 3);
         assert!(sim[0 * 3 + 1] > 0.95, "{}", sim[1]);
         // Upstream's symmetric fill: both orientations take the pair's value at −1
         assert_eq!(lag[0 * 3 + 1], -1);

@@ -10,7 +10,7 @@
 //! 3. **Thresholds**: `detect_threshold` × each row's noise, the median absolute deviation (around
 //!    the median, `/ 0.6745`) of the rows on random chunks of the recording ([`MatchedFilter::fit_thresholds`]).
 //! 4. **Peaks**: local maxima of each row reaching its threshold (the device peak finder), then
-//!    [`super::locally_exclusive`] over templates whose channels are within `radius_um`, scored by
+//!    [`dspk_ops::peaks::exclusive::locally_exclusive`] over templates whose channels are within `radius_um`, scored by
 //!    value / threshold, ties to the earlier sample then the smaller depth index.
 //!
 //! The prototype's peak is negative for `peak_sign` neg (the correlation of a spike with it is
@@ -22,12 +22,11 @@ use std::ops::Range;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
+use dspk_ops::events::detect::SpikePolarity;
 use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
-use super::detect::PeakSign;
-use dspk_ops::core::kernels::gather_points_kernel;
+use dspk_ops::core::layout::gather_points;
 use dspk_ops::filter::fir::execute_correlate_valid;
 use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
 use dspk_ops::spatial::{SparseRows, execute_sparse_rows_project};
@@ -42,7 +41,7 @@ pub struct MatchedFilterOptions {
     /// Samples.
     pub exclude_sweep: usize,
     pub radius_um: f32,
-    pub peak_sign: PeakSign,
+    pub peak_sign: SpikePolarity,
     /// `get_convolution_weights`: source depths (µm) and decay (µm).
     pub z_list_um: Vec<f64>,
     pub sigma_3d: f64,
@@ -56,7 +55,7 @@ impl Default for MatchedFilterOptions {
             detect_threshold: 5.0,
             exclude_sweep: 30,
             radius_um: 50.0,
-            peak_sign: PeakSign::Neg,
+            peak_sign: SpikePolarity::Negative,
             z_list_um: (0..5).map(|i| 30.0 * i as f64).collect(),
             sigma_3d: 2.5,
             sparsity_threshold: None,
@@ -152,9 +151,9 @@ impl MatchedFilter {
         let n = positions.len();
         let len = prototype.len();
         match opts.peak_sign {
-            PeakSign::Neg => assert!(prototype[nbefore] < 0.0, "Prototype should have a negative peak"),
-            PeakSign::Pos => assert!(prototype[nbefore] > 0.0, "Prototype should have a positive peak"),
-            PeakSign::Both => {}
+            SpikePolarity::Negative => assert!(prototype[nbefore] < 0.0, "Prototype should have a negative peak"),
+            SpikePolarity::Positive => assert!(prototype[nbefore] > 0.0, "Prototype should have a positive peak"),
+            SpikePolarity::Both => {}
         }
         // Upstream correlates with the flipped prototype by convolution: a correlation with it
         let norm = prototype.iter().map(|v| (*v as f64).powi(2)).sum::<f64>().sqrt();
@@ -162,7 +161,7 @@ impl MatchedFilter {
         let proto: Vec<f32> = prototype.iter().map(|&v| (v as f64 / norm) as f32).collect();
         let w = convolution_weights(positions, &opts.z_list_um, opts.sigma_3d, opts.sparsity_threshold);
         let nz = opts.z_list_um.len();
-        let both = opts.peak_sign == PeakSign::Both;
+        let both = opts.peak_sign == SpikePolarity::Both;
         let templates = if both { 2 * n } else { n };
         let rows = nz * templates;
         // Sparse rows (z, t): t's weights over channels j, in channel order; the doubled templates
@@ -340,38 +339,6 @@ impl MatchedFilter {
             })
             .collect()
     }
-}
-
-/// Values of a `[_, samples]` device buffer at `(channels[i], at[i])`.
-pub fn gather_points(
-    client: &Client,
-    x: &Handle,
-    channels: &[u32],
-    at: &[u32],
-    len: usize,
-    samples: usize,
-) -> Vec<f32> {
-    let k = channels.len();
-    if k == 0 {
-        return Vec::new();
-    }
-    let out = buffer::empty::<f32>(client, k);
-    let geom = LaunchGeometry::elementwise(client, k);
-    // SAFETY: `x` holds `len` values; the points lie inside it
-    unsafe {
-        gather_points_kernel::launch::<f32>(
-            client,
-            geom.cube_count,
-            geom.cube_dim,
-            BufferArg::from_raw_parts(x.clone(), len),
-            BufferArg::from_raw_parts(buffer::upload(client, channels), k),
-            BufferArg::from_raw_parts(buffer::upload(client, at), k),
-            BufferArg::from_raw_parts(out.clone(), k),
-            samples as u32,
-            k as u32,
-        );
-    }
-    buffer::download::<f32>(client, out)
 }
 
 /// NumPy's median (`v` reordered).

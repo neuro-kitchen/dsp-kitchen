@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use dspk_ops::base::error::{DspError, DspResult};
 
 use super::sorting::{SortingData, start_sec};
-use crate::io::phy::{ClusterId, PhyFolder};
+use neuro_io::phy::{ClusterId, PhyFolder};
 
 /// In a store imported from a Phy folder: where it came from (`{"phy_folder": "<path>"}`).
 pub const PHY_ORIGIN_FILE: &str = "dspk-phy.json";

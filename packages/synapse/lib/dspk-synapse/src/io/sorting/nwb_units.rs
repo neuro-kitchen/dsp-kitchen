@@ -1,18 +1,18 @@
 //! NWB `/units` tables ↔ [`SortingOutput`]. The table itself is read and written by
-//! [`crate::io::nwb::NwbUnitsTable`]; this module converts and computes the unit metrics the
+//! [`neuro_io::nwb::read::units::NwbUnitsTable`]; this module converts and computes the unit metrics the
 //! table lacks.
 
 use std::path::Path;
 
-use crate::io::nwb::NwbUnitsTable;
-use crate::io::templates::TemplateAxisOrder;
 use dspk_ops::base::DspResult;
 use neuro_io::npy::NpyArray;
+use neuro_io::nwb::read::units::NwbUnitsTable;
+use neuro_io::templates::TemplateAxisOrder;
 
-use crate::core::{
+use crate::metrics::QualityCriteria;
+use crate::types::{
     RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, pack_templates, unpack_template,
 };
-use crate::metrics::QualityCriteria;
 
 /// Sorter name of a table that does not record one.
 const UNNAMED_SORTER: &str = "nwb_units";

@@ -462,7 +462,7 @@ impl TemplateMatcher {
 mod tests {
     use super::*;
     use dspk_ops::base::compute::ComputeTarget;
-    use dspk_synapse::io::probe::SensorLayout;
+    use dspk_synapse::probe::SensorLayout;
 
     /// A small probe, PCs (smooth bumps, orthonormalized) and two learned templates.
     fn setup(client: &Client) -> (TemplateCentres, UniversalTemplates, LearnedTemplates) {

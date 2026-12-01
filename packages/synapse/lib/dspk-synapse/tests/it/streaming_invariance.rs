@@ -3,9 +3,9 @@
 
 use dspk_ops::base::{MemoryRecording, RecordingSource};
 use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
+use dspk_synapse::detection::recording::{StreamingDetectionConfig, StreamingDetector, calibrate_noise};
 use dspk_synapse::detection::{DeduplicatedSpike, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma};
-use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite};
-use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector, calibrate_noise};
+use dspk_synapse::probe::{Position3D, SensorLayout, SensorSite};
 
 const FS: f64 = 30_000.0;
 const CHANNELS: usize = 16;

@@ -38,7 +38,7 @@ pub fn similar(sorting: &SortingData, lead: usize, max: usize) -> Vec<(usize, f3
         .filter(|&u| u != lead && sorting.units[u].merged_into.is_none())
         .filter_map(|u| {
             let b = waveform_template(sorting, u)?;
-            let (sim, _) = crate::sorting::similarity::template_similarity(&a, &b, SIMILARITY_LAG);
+            let (sim, _) = crate::templates::similarity::template_similarity(&a, &b, SIMILARITY_LAG);
             (sim != 0.0).then_some((u, sim))
         })
         .collect();

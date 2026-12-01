@@ -7,7 +7,7 @@
 //!    features, 0 on channels a spike's centre does not cover. Built on the device from the compact
 //!    `[n, nearest_chans, n_pcs]` features, so only those cross the bus.
 //! 2. **Graph clustering** of each section of at least `min_section_spikes` spikes
-//!    ([`dspk_synapse::sorting::execute_bipartite_clustering`]): oversplit on purpose.
+//!    ([`dspk_synapse::clustering::execute_bipartite_clustering`]): oversplit on purpose.
 //! 3. **Merging tree** (host: at most `init_clusters` leaves). From the edge counts `K` between
 //!    clusters and their degree sums `k`, the pair with the highest `γ̂ = 2m·K_ij / (k_i·k_j)` (the
 //!    resolution at which merging them stops lowering modularity) is merged, repeatedly: a tree
@@ -47,10 +47,10 @@ use cubecl::server::Handle;
 use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul};
-use dspk_synapse::io::probe::SensorLayout;
+use dspk_synapse::clustering::kernels::bipartite::{NO_LABEL, relabel_kernel};
+use dspk_synapse::clustering::{BipartiteOptions, DevicePoints, execute_bipartite_clustering, execute_cluster_sums};
 use dspk_synapse::metrics::{RefractoryOptions, compute_ccg_refractory};
-use dspk_synapse::sorting::kernels::bipartite::{NO_LABEL, relabel_kernel};
-use dspk_synapse::sorting::{BipartiteOptions, DevicePoints, execute_bipartite_clustering, execute_cluster_sums};
+use dspk_synapse::probe::SensorLayout;
 
 use self::kernels::cluster::{embed_section_kernel, projection_histogram_active_kernel, weigh_active_node_kernel};
 use super::detect::{TemplateCentres, UniversalSpike};

@@ -17,7 +17,7 @@ use dspk_ops::base::{
     SignalUnit,
 };
 
-use crate::io::mtscomp::MtscompRecording;
+use crate::io::recordings::mtscomp::MtscompRecording;
 use dspk::io::generic::raw::{RawParams, RawRecording};
 use neuro_io::spikeglx::meta::Meta;
 use neuro_io::spikeglx::probe::{Gains, sites};

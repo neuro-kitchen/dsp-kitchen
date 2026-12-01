@@ -53,7 +53,7 @@ pub fn run(args: &OpenArgs) -> anyhow::Result<()> {
     println!("Channels:      {} ... {}", first.join(", "), info.channels.last().map_or("", |c| c.name.as_str()));
     let source = dspk_synapse::io::sources(path)?;
     let probe = match dspk::io::default_source(&source) {
-        Some(entry) => dspk_synapse::io::probe_of(path, &entry.id)?,
+        Some(entry) => dspk_synapse::probe::probe_of(path, &entry.id)?,
         None => None,
     };
     if let Some(layout) = &probe {

@@ -14,10 +14,10 @@ use serde::{Deserialize, Serialize};
 use super::events::DeduplicatedSpike;
 use super::snippets::WaveformSnippet;
 use super::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
+use crate::emg::MotorUnitPulseTrain;
 use crate::metrics::{
     QualityCriteria, compute_amplitude_cutoff, compute_isi_violations, compute_presence_ratio, compute_snr,
 };
-use crate::sorting::MotorUnitPulseTrain;
 use crate::spatial::DriftEstimate;
 
 /// Optional source recording provenance associated with a [`SortingOutput`] (e.g., from `params.py`

@@ -141,7 +141,7 @@ pub fn conduction_velocity<'py>(
         return Err(invalid(format!("{} channels for a {rows} × {cols} grid", a.nrows())));
     }
     let x: Vec<f32> = a.iter().copied().collect();
-    let e = syn::features::estimate_hdemg_conduction_velocity(&x, rows, cols, a.ncols(), sample_rate, pitch_um);
+    let e = syn::emg::estimate_hdemg_conduction_velocity(&x, rows, cols, a.ncols(), sample_rate, pitch_um);
     let out = PyDict::new(py);
     out.set_item("velocity_m_per_s", e.velocity_m_per_s)?;
     out.set_item("mean_delay_ms", e.mean_delay_ms)?;

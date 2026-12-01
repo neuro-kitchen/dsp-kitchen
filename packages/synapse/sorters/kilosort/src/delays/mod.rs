@@ -195,8 +195,8 @@ pub struct ChannelAligner {
     shifts: Option<(usize, Handle)>,
 }
 
-/// EMUsort's alignment as [`DeviceWindows`](dspk_synapse::sorter::DeviceWindows)' per-window step.
-impl dspk_synapse::sorter::WindowAligner for ChannelAligner {
+/// EMUsort's alignment as [`DeviceWindows`](dspk_ops::stages::windows::DeviceWindows)' per-window step.
+impl dspk_ops::stages::windows::WindowAligner for ChannelAligner {
     fn align(&mut self, window: &Handle, _at: &dspk_ops::base::HaloWindow, samples: usize) -> Handle {
         ChannelAligner::align(self, window, samples)
     }

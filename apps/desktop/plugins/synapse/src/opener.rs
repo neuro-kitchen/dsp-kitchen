@@ -7,8 +7,8 @@ use std::path::Path;
 use dspk::io::SourceEntry;
 use dspk_app_api::plugin::{ChannelGroup, ChannelLayout, SourceOpener};
 use dspk_ops::base::{DspResult, RecordingSource};
-use dspk_synapse::io::probe::SensorLayout;
-use dspk_synapse::io::probe::ShankLayout as _;
+use dspk_synapse::probe::SensorLayout;
+use dspk_synapse::probe::ShankLayout as _;
 
 pub struct SynapseOpener;
 
@@ -26,7 +26,7 @@ impl SourceOpener for SynapseOpener {
     }
 
     fn layout(&self, path: &Path, id: &str) -> Option<ChannelLayout> {
-        match dspk_synapse::io::probe::probe_of(path, id) {
+        match dspk_synapse::probe::probe_of(path, id) {
             Ok(Some(probe)) => Some(layout_of(&probe)),
             Ok(None) => None,
             Err(e) => {
@@ -37,7 +37,7 @@ impl SourceOpener for SynapseOpener {
     }
 }
 
-/// The probe's shanks as groups and its sites as labels (`dspk_synapse::io::probe`:
+/// The probe's shanks as groups and its sites as labels (`dspk_synapse::probe`:
 /// `shank_groups`, `site_labels`), in the app's layout type.
 pub fn layout_of(probe: &SensorLayout) -> ChannelLayout {
     let groups = probe

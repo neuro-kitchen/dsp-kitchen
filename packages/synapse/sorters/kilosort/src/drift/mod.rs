@@ -499,9 +499,9 @@ impl DriftCorrector {
     }
 }
 
-/// Drift correction as [`DeviceWindows`](dspk_synapse::sorter::DeviceWindows)' per-window step:
+/// Drift correction as [`DeviceWindows`](dspk_ops::stages::windows::DeviceWindows)' per-window step:
 /// the window's index in the schedule is its batch.
-impl dspk_synapse::sorter::WindowAligner for DriftCorrector {
+impl dspk_ops::stages::windows::WindowAligner for DriftCorrector {
     fn align(&mut self, window: &Handle, at: &HaloWindow, samples: usize) -> Handle {
         self.correct(window, at.index, samples)
     }

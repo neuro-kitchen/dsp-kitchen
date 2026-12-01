@@ -1,16 +1,16 @@
 //! `.sorting.zarr` stores ↔ [`SortingOutput`]. The store itself is read and written by
-//! [`crate::io::sorting_zarr::SortingZarr`]; it keeps every unit metric, so nothing is
+//! [`neuro_io::zarr::sorting_zarr::SortingZarr`]; it keeps every unit metric, so nothing is
 //! recomputed on load.
 
 use std::path::Path;
 
-use crate::io::sorting_zarr::{SORTING_ZARR_FORMAT, SortingZarr, SortingZarrManifest, SortingZarrUnit};
-use crate::io::templates::TemplateAxisOrder;
 use dspk_ops::base::DspResult;
 use neuro_io::npy::NpyArray;
+use neuro_io::templates::TemplateAxisOrder;
+use neuro_io::zarr::sorting_zarr::{SORTING_ZARR_FORMAT, SortingZarr, SortingZarrManifest, SortingZarrUnit};
 use serde_json::Value;
 
-use crate::core::{SortedUnit, SortingOutput, UnitQualityLabel, pack_templates, unpack_template};
+use crate::types::{SortedUnit, SortingOutput, UnitQualityLabel, pack_templates, unpack_template};
 
 /// A label as the store writes it (its serde name, e.g. `SingleUnit`).
 fn label_text(label: UnitQualityLabel) -> String {
@@ -151,8 +151,8 @@ pub fn load_sorting_zarr(dir: &Path) -> DspResult<SortingOutput> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::WaveformTemplate;
     use crate::probe::{Position3D, SensorLayout, SensorSite};
+    use crate::types::WaveformTemplate;
 
     #[test]
     fn test_sorting_zarr_roundtrip() {

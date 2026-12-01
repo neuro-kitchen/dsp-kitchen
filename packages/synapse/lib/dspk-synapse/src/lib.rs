@@ -9,17 +9,21 @@
 //!
 //! | Step | Module | Start with |
 //! |---|---|---|
+//! | Spikes, snippets, templates, sortings (the types) | [`types`] | [`SpikeEvent`], [`WaveformTemplate`], [`SortingOutput`] |
 //! | Find spikes | [`detection`] | [`detect_spikes_threshold`], [`deduplicate_spikes_spatial`] |
-//! | Whole recordings, bounded memory | [`detection::recording`] | [`streaming::StreamingDetector`] |
+//! | Whole recordings, bounded memory | [`detection::recording`] | [`StreamingDetector`] |
 //! | Cut waveforms | [`extraction`] | [`extract_snippets`] |
 //! | Features | [`features`] | [`PcaFeatureEmbedder`] |
 //! | Positions and drift | [`spatial`] | [`PeakLocalizer`] implementations |
-//! | Cluster into units | [`sorting`] | k-means, GMM, HDBSCAN, bipartite modularity |
+//! | Cluster into units | [`clustering`] | k-means, GMM, HDBSCAN, bipartite modularity; split, auto-merge |
+//! | Match templates | [`matching`] | matching pursuit, circus-omp, tdc peeler |
+//! | Templates: similarity, cleaning, merging | [`templates`] | [`template_similarity`] |
 //! | Quality and comparison | [`metrics`] | ISI violations, presence, amplitude cutoff; sorter agreement |
 //! | Curate a sorting | [`curation`] | [`curation::SortingData`], [`curation::Curation`], [`curation::apply`] |
-//! | Results on disk | [`io::sorting`] | [`SortingOutput`] (Phy, Zarr, NWB) |
-//! | Recordings, sorting files | [`io`] | [`io::open`] |
+//! | Recordings, sortings on disk | [`io`] | [`io::open`], [`io::sorting`] (Phy, Zarr, NWB) |
 //! | Probes: presets, wiring, neighbours | [`probe`] | [`probe::SensorLayout`], [`probe::precompute_knn_table`] |
+//! | HD-EMG: decomposition, conduction velocity | [`emg`] | [`ConvolutiveBssDecomposer`] |
+//! | The sorter crates' contract | [`sorter`] | [`sorter::Sorter`] |
 //!
 //! Complete sorters are separate crates, one per upstream project, each under its upstream's
 //! licence: `dspk-sorter-kilosort` (Kilosort4, EMUsort), `dspk-sorter-ms5` (MountainSort 5),
@@ -58,33 +62,28 @@
 
 #[cfg(feature = "hub")]
 pub mod catalog;
-pub mod core;
+pub mod clustering;
 pub mod curation;
 pub mod detection;
+pub mod emg;
 pub mod extraction;
 pub mod features;
 pub mod io;
+pub mod matching;
 pub mod metrics;
 pub mod probe;
 pub mod provenance;
 pub mod sorter;
-pub mod sorting;
 pub mod spatial;
-/// Sortings on disk: [`io::sorting`] (the paths of earlier releases).
-pub mod storage {
-    pub use crate::io::sorting::*;
-}
-/// Spike detection over a whole recording: [`detection::recording`] (the paths of earlier releases).
-pub mod streaming {
-    pub use crate::core::TemplateAccumulator;
-    pub use crate::detection::recording::*;
-    pub use dspk_ops::events::average::{BatchTemplateStats, execute_reduce_templates_in_vram};
-}
+pub mod templates;
+pub mod types;
 
-pub use core::{
-    DeduplicatedSpike, FeatureEmbedder, MatchedSpike, NeuralBand, PeakLocalizer, RecordingMeta, SnippetBatch,
-    SortedUnit, SortingOutput, SpikeDetector, SpikeEvent, SpikeMatcher, UnitQualityLabel, WaveformDenoiser,
-    WaveformSnippet, WaveformTemplate, compute_mean_template, dense_waveform, pack_templates, unpack_template,
+pub use clustering::{
+    DensityPeaksOptions, DensityPeaksResult, GmmClusterer, GmmCovarianceKind, GmmResult, KdeMergeOptions,
+    KdeMergeResult, cluster_density_peaks, cluster_gmm_bic, cluster_kde_merge,
+};
+pub use detection::recording::{
+    SINC_RESAMPLE_MARGIN, StreamingDetectionConfig, StreamingDetectionResult, StreamingDetector,
 };
 pub use detection::{
     AdaptiveThresholdDetector, DedupNeighbours, DistanceRule, MatchedFilterSpikeDetector, NeoSpikeDetector,
@@ -93,18 +92,23 @@ pub use detection::{
     detect_spikes_threshold, detect_spikes_threshold_with_sigma, detection_heights, estimate_noise_std,
     execute_detect_spikes_in_vram,
 };
+pub use dspk_ops::events::average::{BatchTemplateStats, execute_reduce_templates_in_vram};
+pub use emg::{
+    ConductionVelocityEstimate, ConvolutiveBssDecomposer, MotorUnitPulseTrain, estimate_hdemg_conduction_velocity,
+};
 pub use extraction::{
     execute_extract_sinc_in_vram, extract_snippet_batch, extract_snippets, extract_snippets_single_channel,
     read_snippets,
 };
 pub use features::{
-    ConductionVelocityEstimate, PcaFeatureEmbedder, PpcaFeatureEmbedder, SpikeMorphology, WaveletFeatureEmbedder,
-    compute_haar_dwt, compute_morphology, estimate_hdemg_conduction_velocity, extract_waveform_pca,
+    PcaFeatureEmbedder, PpcaFeatureEmbedder, SpikeMorphology, WaveletFeatureEmbedder, compute_haar_dwt,
+    compute_morphology, extract_waveform_pca,
 };
 pub use io::sorting::{
     fill_similarity, load_nwb_units, load_phy_folder, load_sorting, load_sorting_zarr, load_spikes, save_nwb_units,
     save_phy_folder, save_sorting, save_sorting_zarr,
 };
+pub use matching::{MatchingPursuitMatcher, match_spikes_matching_pursuit};
 pub use metrics::{
     AmplitudeCutoffOptions, BurstEpoch, Correlogram, FiringRateCurve, IsiMetrics, MepMetrics, PairwiseTrainMatch,
     PsthResult, QualityCriteria, SortingComparison, StimulusTriggeredAverage, UnitMatchSummary, compare_sortings,
@@ -114,19 +118,16 @@ pub use metrics::{
     compute_stimulus_triggered_average, count_refractory_violations, detect_burst_epochs, quantify_mep,
 };
 pub use provenance::{ArtifactSource, Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
-pub use sorting::{
-    ConvolutiveBssDecomposer, DensityPeaksOptions, DensityPeaksResult, GmmClusterer, GmmCovarianceKind, GmmResult,
-    KdeMergeOptions, KdeMergeResult, MatchingPursuitMatcher, MotorUnitPulseTrain, cluster_density_peaks,
-    cluster_gmm_bic, cluster_kde_merge, compute_template_similarity_matrix, match_spikes_matching_pursuit,
-    suggest_template_merges, template_similarity,
-};
 pub use spatial::{
     CenterOfMassLocalizer, DipoleEstimate, DipoleLocalizer, DriftEstimate, GridConvolutionLocalizer,
     KRIGING_REGULARIZATION, MonopolarTriangulator, NonRigidDriftEstimate, TraceKriging, compute_kriging_weight_matrix,
     correct_snippet_batch_drift_kriging, correct_traces_drift_kriging, estimate_nonrigid_drift, estimate_rigid_drift,
     localize_spike_center_of_mass, localize_spike_dipole, localize_spike_grid_convolution, localize_spike_monopolar,
 };
-pub use streaming::{
-    BatchTemplateStats, SINC_RESAMPLE_MARGIN, StreamingDetectionConfig, StreamingDetectionResult, StreamingDetector,
-    TemplateAccumulator, execute_reduce_templates_in_vram,
+pub use templates::{compute_template_similarity_matrix, suggest_template_merges, template_similarity};
+pub use types::TemplateAccumulator;
+pub use types::{
+    DeduplicatedSpike, FeatureEmbedder, MatchedSpike, NeuralBand, PeakLocalizer, RecordingMeta, SnippetBatch,
+    SortedUnit, SortingOutput, SpikeDetector, SpikeEvent, SpikeMatcher, UnitQualityLabel, WaveformDenoiser,
+    WaveformSnippet, WaveformTemplate, compute_mean_template, dense_waveform, pack_templates, unpack_template,
 };

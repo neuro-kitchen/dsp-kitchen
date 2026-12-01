@@ -4,7 +4,7 @@
 //! coefficients with the largest spread across the spike population, ranked by a normalized
 //! interquartile range (Wave_Clus uses a Lilliefors test; this is a simpler proxy).
 
-use crate::core::{FeatureEmbedder, SnippetBatch};
+use crate::types::{FeatureEmbedder, SnippetBatch};
 use dspk_ops::math::interquartile_range;
 
 pub use dspk_ops::transform::wavelet::haar_dwt as compute_haar_dwt;

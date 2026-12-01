@@ -22,23 +22,24 @@ use dspk_ops::core::buffer;
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::spatial::SpatialWhitening;
 use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
-use dspk_synapse::core::{SortingOutput, UnitTemplateAccumulator, WaveformTemplate};
+use dspk_synapse::clustering::{SubsampleOptions, subsample_peaks};
 use dspk_synapse::features::{ChannelNeighbourhoods, LocalSvd};
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
-use dspk_synapse::sorting::{SubsampleOptions, subsample_peaks};
+use dspk_synapse::probe::SensorLayout;
+use dspk_synapse::types::{SortingOutput, UnitTemplateAccumulator, WaveformTemplate};
 
 use super::Tridesclous2Config;
 use crate::shared::PeakWaveforms;
 use dspk_ops::math::execute_channel_mad;
-use dspk_synapse::sorter::DeviceWindows;
-use dspk_synapse::sorter::components::{
-    AutoMergeOptions, CleanOptions, FineFilter, LocallyExclusiveDetector, PeakSign, SparseFeatures, SplitOptions,
-    TdcPeeler, TdcPeelerOptions, Templates, auto_merge, clean_templates, fine_prototype, merge_by_similarity,
-    remove_small_clusters, split_clusters, templates_from_svd,
-};
+use dspk_ops::stages::windows::DeviceWindows;
+use dspk_ops::stages::windows::{snippet_fits, spread_windows};
+use dspk_synapse::clustering::{AutoMergeOptions, SparseFeatures, SplitOptions, auto_merge, split_clusters};
+use dspk_synapse::detection::{LocallyExclusiveDetector, SpikePolarity};
+use dspk_synapse::matching::{FineFilter, TdcPeeler, TdcPeelerOptions, fine_prototype};
 use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
-use dspk_synapse::sorter::{snippet_fits, spread_windows};
+use dspk_synapse::templates::{
+    CleanOptions, Templates, clean_templates, merge_by_similarity, remove_small_clusters, templates_from_svd,
+};
 
 /// Sorter name in [`SortingOutput`].
 pub const TRIDESCLOUS2_SORTER: &str = "tridesclous2";
@@ -259,7 +260,7 @@ pub fn run(
         cfg.detect_threshold,
         cfg.detection_radius_um,
         ms(cfg.detection_exclude_sweep_ms),
-        PeakSign::Neg,
+        SpikePolarity::Negative,
     );
     let mut peaks = Vec::new();
     let mut done = 0u64;
@@ -273,8 +274,8 @@ pub fn run(
     if detected == 0 {
         return Err(DspError::InvalidConfig("no peak reached the detection threshold".into()));
     }
-    let all_samples: Vec<u64> = peaks.iter().map(|p| p.sample).collect();
-    let all_channels: Vec<usize> = peaks.iter().map(|p| p.channel as usize).collect();
+    let all_samples: Vec<u64> = peaks.iter().map(|p| p.sample_index).collect();
+    let all_channels: Vec<usize> = peaks.iter().map(|p| p.channel_id).collect();
     let n_peaks = cfg.min_n_peaks.max(cfg.n_peaks_per_channel * channels);
     let chosen =
         subsample_peaks(&all_samples, &all_channels, &SubsampleOptions { n_peaks, per_channel: false, seed: cfg.seed });
@@ -577,7 +578,7 @@ pub fn run(
 mod tests {
     use super::*;
     use dspk_ops::base::compute::ComputeTarget;
-    use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
+    use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 
     /// Recovers well-separated synthetic units.
     #[test]

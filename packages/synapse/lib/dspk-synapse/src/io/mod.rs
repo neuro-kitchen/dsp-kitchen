@@ -1,6 +1,6 @@
-//! Neural-recording formats (NWB, SpikeGLX, mtscomp), spike-sorting files (Phy / Kilosort, NWB
-//! units, `.sorting.zarr`), probe geometry, and synthetic recordings, on top of `dspk-io`
-//! (host-side: no device needed).
+//! Neural recordings ([`recordings`]: NWB, SpikeGLX, mtscomp) and sortings on disk ([`sorting`]:
+//! Phy / Kilosort, NWB units, `.sorting.zarr`), on top of `dspk-io` and neuro-io (host-side: no
+//! device needed).
 //!
 //! [`open`], [`detect`], [`sources`] and [`open_source`] know every format of `dspk-io` plus the
 //! neural ones ([`formats`]); `dspk::io::open` knows only the generic ones.
@@ -10,25 +10,10 @@ use std::path::Path;
 use dspk::io::{Format, SourceEntry};
 use dspk_ops::base::{DspResult, RecordingSource};
 
-pub mod mtscomp;
-pub mod nwb;
-pub mod phy;
-/// Probe geometry: dspk-synapse's [`crate::probe`] (kept here for the paths of earlier releases).
-pub use crate::probe;
+pub mod recordings;
 pub mod sorting;
-mod sorting_format;
-pub mod sorting_zarr;
-pub mod spikeglx;
-// Moved to dspk-core (2026-11-17); kept here so existing paths work
-pub use dspk_ops::base::recording::synthetic;
-pub mod templates;
 
-pub use mtscomp::MtscompRecording;
-pub use nwb::NwbZarrRecording;
-pub use probe::{Position3D, SensorLayout, SensorSite, probe_of};
-pub use sorting_format::{SortingFormat, detect_sorting};
-pub use spikeglx::SpikeGlxMeta;
-pub use synthetic::{SyntheticParams, SyntheticRecording};
+pub use recordings::{MtscompRecording, NwbZarrRecording, SpikeGlxMeta, mtscomp, nwb, spikeglx};
 
 static FORMATS: &[&dyn Format] = &[
     // NWB before generic Zarr: an NWB store is also a Zarr store

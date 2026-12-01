@@ -9,7 +9,7 @@
 //!    two [`SortingOutput`]s, plus greedy best-match assignment (not Hungarian: a unit can lose a better global pairing) and per-unit
 //!    Accuracy, Precision, Recall, False Positive Rate, and False Negative Rate.
 
-use crate::core::SortingOutput;
+use crate::types::SortingOutput;
 use serde::{Deserialize, Serialize};
 
 /// Pairwise comparison metrics between a reference spike train $A$ and a tested spike train $B$.
@@ -230,7 +230,7 @@ pub fn compare_sortings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::SortedUnit;
+    use crate::types::SortedUnit;
 
     #[test]
     fn test_compare_spike_trains_and_sortings() {

@@ -1,7 +1,7 @@
 use super::snippets::WaveformSnippet;
-use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
 use dspk_ops::math::RunningMoments;
 use dspk_ops::math::peak_to_peak;
+use neuro_io::templates::{DenseTemplates, TemplateAxisOrder};
 use serde::{Deserialize, Serialize};
 
 /// Automated or curated unit quality classification (Allen / IBL / Phy standard).

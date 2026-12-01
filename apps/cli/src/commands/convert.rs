@@ -35,7 +35,7 @@ pub fn run(args: &ConvertArgs) -> anyhow::Result<()> {
         println!("Wrote {} ({clusters} clusters, {} curation edits applied)", args.output.display(), log.ops.len());
         return Ok(());
     }
-    let sorting = dspk_synapse::storage::load_sorting(&args.input)?;
+    let sorting = dspk_synapse::io::sorting::load_sorting(&args.input)?;
     println!("Read {} ({}, {:.0} Hz)", args.input.display(), sorting.sorter_name, sorting.sample_rate_hz);
     save(&sorting, &args.output, args.to)?;
     if let Some(recording) = &args.session {

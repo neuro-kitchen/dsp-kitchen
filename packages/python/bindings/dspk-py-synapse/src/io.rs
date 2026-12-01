@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use dspk_ops::base::{ChannelMap, ChannelMapFile};
 use dspk_py_core::error::to_py;
 use dspk_synapse::SortingOutput;
-use dspk_synapse::io::SortingFormat;
-use dspk_synapse::io::probe::Rewire as _;
-use dspk_synapse::io::probe::{self, Position3D, SensorLayout, SensorSite};
+use dspk_synapse::io::sorting::SortingFormat;
+use dspk_synapse::probe::Rewire as _;
+use dspk_synapse::probe::{self, Position3D, SensorLayout, SensorSite};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
@@ -225,7 +225,7 @@ impl Sorting {
     /// (its `/units`), detected from the contents.
     #[staticmethod]
     fn load(py: Python<'_>, path: PathBuf) -> PyResult<Self> {
-        let inner = py.detach(|| dspk_synapse::storage::load_sorting(&path)).map_err(to_py)?;
+        let inner = py.detach(|| dspk_synapse::io::sorting::load_sorting(&path)).map_err(to_py)?;
         Ok(Self { inner })
     }
 
@@ -282,7 +282,7 @@ impl Sorting {
     #[pyo3(signature = (path, format=None))]
     fn save(&self, py: Python<'_>, path: PathBuf, format: Option<&str>) -> PyResult<()> {
         let format = format_of(format)?;
-        py.detach(|| dspk_synapse::storage::save_sorting(&self.inner, &path, format)).map_err(to_py)
+        py.detach(|| dspk_synapse::io::sorting::save_sorting(&self.inner, &path, format)).map_err(to_py)
     }
 
     #[getter]

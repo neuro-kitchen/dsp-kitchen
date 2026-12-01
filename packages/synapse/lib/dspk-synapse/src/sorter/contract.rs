@@ -10,8 +10,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::core::SortingOutput;
 use crate::probe::SensorLayout;
+use crate::types::SortingOutput;
 
 /// What a sorter says about itself (the protocol's `describe`).
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -1,5 +1,5 @@
-pub use crate::core::{DeduplicatedSpike, SpikeEvent};
 use crate::probe::{Position3D, SensorLayout};
+pub use crate::types::{DeduplicatedSpike, SpikeEvent};
 use dspk_ops::peaks::exclusive::Candidate;
 
 /// Deduplicates multi-channel spike events across space and time ("locally exclusive" rule, as

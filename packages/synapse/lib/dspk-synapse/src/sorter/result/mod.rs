@@ -7,9 +7,9 @@
 //! refractory ([`crate::metrics::compute_acg_refractory`]), else *mua* (Phy's `cluster_KSLabel`); it
 //! carries EMUsort's composite score, whose SNR follows [`AmplitudeScale`].
 
-use crate::core::{SortedUnit, SortingOutput, WaveformTemplate};
 use crate::metrics::{CompositeScoreOptions, RefractoryOptions, compute_acg_refractory, compute_composite_score};
 use crate::probe::SensorLayout;
+use crate::types::{SortedUnit, SortingOutput, WaveformTemplate};
 use crate::{QualityCriteria, UnitQualityLabel};
 
 /// What the spike amplitudes (and templates) are measured in, which sets each unit's SNR.

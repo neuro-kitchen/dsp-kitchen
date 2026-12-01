@@ -18,6 +18,7 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_ops::base::compute::bench::{sync, time_device};
 use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 use dspk_ops::base::{MemoryOrder, MemoryRecording, RecordingSource, SampleFormat};
 use dspk_ops::filter::non_linear::{MEDIAN_DEFAULT_EDGE, MEDIAN9_RADIUS, TEAGER_KAISER_DEFAULT_EDGE};
 use dspk_ops::filter::{
@@ -26,8 +27,7 @@ use dspk_ops::filter::{
 use dspk_ops::math::{execute_channel_noise_std, execute_clamp, execute_scaling, execute_unpack_stored, stored_words};
 use dspk_ops::spatial::execute_direct_car;
 use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
-use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
-use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
+use dspk_synapse::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
 use dspk_synapse::{
     MatchingPursuitMatcher, SpikeSpacing, StreamingDetectionConfig, StreamingDetector, deduplicate_spikes_spatial,
     execute_detect_spikes_in_vram, execute_extract_sinc_in_vram, execute_reduce_templates_in_vram,

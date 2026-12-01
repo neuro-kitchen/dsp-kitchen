@@ -23,9 +23,9 @@ use dspk_ops::filter::FilterSpec;
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::spatial::SpatialWhitening;
 use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
-use dspk_synapse::core::{SortingOutput, WaveformTemplate};
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
+use dspk_synapse::probe::SensorLayout;
+use dspk_synapse::types::{SortingOutput, WaveformTemplate};
 
 use super::detect::{DetectOptions, Detector};
 use super::scheme1::{Events, Scheme1Output, cluster_events_with_progress};
@@ -33,7 +33,7 @@ use super::scheme2::{Classifiers, noise_times, remove_duplicate_events, subsampl
 use super::snippets::MaskedSnippets;
 use super::templates::median_templates;
 use super::{Mountainsort5Config, Scheme, TrainingSampling};
-use dspk_synapse::sorter::DeviceWindows;
+use dspk_ops::stages::windows::DeviceWindows;
 use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
 
 /// Sorter name in [`SortingOutput`].
@@ -496,7 +496,7 @@ pub fn run(
 mod tests {
     use super::*;
     use dspk_ops::base::compute::ComputeTarget;
-    use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
+    use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 
     /// Best accuracy of each ground-truth unit against the sorted units (spikes within `tol`
     /// samples match): `matches / (n_true + n_sorted − matches)`.

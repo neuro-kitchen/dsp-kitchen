@@ -1,21 +1,21 @@
 //! Phy / Kilosort folders ↔ [`SortingOutput`]. The folder itself (files, tables, `params.py`) is
-//! read and written by [`crate::io::phy::PhyFolder`]; this module converts and fills what the
+//! read and written by [`neuro_io::phy::PhyFolder`]; this module converts and fills what the
 //! files may lack (template similarity).
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::io::phy::{ClusterId, ClusterTables, PhyFolder, PhyParams};
-use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
 use crate::probe::SensorLayout;
 use dspk_ops::base::{DspError, DspResult};
+use neuro_io::phy::{ClusterId, ClusterTables, PhyFolder, PhyParams};
+use neuro_io::templates::{DenseTemplates, TemplateAxisOrder};
 
-use crate::core::{
+use crate::metrics::QualityCriteria;
+use crate::templates::similarity::compute_template_similarity_matrix;
+use crate::types::{
     RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, dense_waveform, pack_templates,
     unpack_template,
 };
-use crate::metrics::QualityCriteria;
-use crate::sorting::similarity::compute_template_similarity_matrix;
 
 /// Lag window (± samples) of the template similarity, as Kilosort's own.
 const SIMILARITY_MAX_LAG: usize = 5;

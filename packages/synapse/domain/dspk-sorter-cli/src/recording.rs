@@ -9,11 +9,11 @@ use clap::{Args, ValueEnum};
 use dspk_ops::base::RecordingSource;
 use dspk_ops::base::recording::{RemappedSource, SlicedRecording};
 use dspk_synapse::SortingOutput;
-use dspk_synapse::io::SensorLayout;
-use dspk_synapse::io::SortingFormat;
+use dspk_synapse::io::sorting::SortingFormat;
+use dspk_synapse::probe::SensorLayout;
 
 use crate::probe::{DEFAULT_HDEMG_PITCH_UM, Preset};
-use dspk_synapse::io::probe::Rewire as _;
+use dspk_synapse::probe::Rewire as _;
 
 /// A recording, the source in it, its probe and the part to process.
 #[derive(Args, Debug)]
@@ -88,7 +88,7 @@ impl RecordingArgs {
         let channels = info.channel_count();
         if let Some(file) = &self.probe_file {
             // The wiring picks and orders the channels itself
-            let wiring = dspk_synapse::io::probe::read_probe_wiring(file)?;
+            let wiring = dspk_synapse::probe::read_probe_wiring(file)?;
             let timed: Arc<dyn RecordingSource> =
                 if start == 0 && end == total { full } else { Arc::new(SlicedRecording::new(full, start..end, None)?) };
             let source: Arc<dyn RecordingSource> = Arc::new(
@@ -99,7 +99,7 @@ impl RecordingArgs {
         }
         let probe = match self.probe {
             Some(preset) => preset.layout(self.pitch_um),
-            None => dspk_synapse::io::probe_of(path, &id)?
+            None => dspk_synapse::probe::probe_of(path, &id)?
                 .with_context(|| format!("{} carries no probe geometry: choose one with --probe", path.display()))?,
         };
         // Extra channels after the probe's sites (SpikeGLX's sync channel, the 385th): read only the
@@ -207,7 +207,7 @@ impl OutputArgs {
     pub fn save(&self, sorting: &SortingOutput) -> anyhow::Result<()> {
         if self.keep_good_only {
             let mut good = sorting.clone();
-            good.units.retain(|u| u.quality_label == dspk_synapse::core::UnitQualityLabel::SingleUnit);
+            good.units.retain(|u| u.quality_label == dspk_synapse::types::UnitQualityLabel::SingleUnit);
             return save(&good, &self.output, self.format);
         }
         save(sorting, &self.output, self.format)
@@ -217,7 +217,7 @@ impl OutputArgs {
 /// Writes `sorting` at `path` as `format` (default: from the name) and prints a summary.
 pub fn save(sorting: &SortingOutput, path: &Path, format: Option<Format>) -> anyhow::Result<()> {
     let format = format.map(SortingFormat::from).unwrap_or_else(|| SortingFormat::from_path_name(path));
-    dspk_synapse::storage::save_sorting(sorting, path, Some(format))?;
+    dspk_synapse::io::sorting::save_sorting(sorting, path, Some(format))?;
     let spikes: usize = sorting.units.iter().map(|u| u.spike_samples.len()).sum();
     println!("Wrote {} units, {spikes} spikes to {} ({format:?})", sorting.units.len(), path.display());
     Ok(())

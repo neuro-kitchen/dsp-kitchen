@@ -6,7 +6,7 @@ use dspk_ops::math::parabolic_vertex_offset;
 use dspk_synapse::detection::DeduplicatedSpike;
 use dspk_synapse::extraction::execute_extract_sinc_in_vram;
 use dspk_synapse::extraction::{SnippetOptions, extract_snippet_batch, extract_snippets, snippet_fits};
-use dspk_synapse::io::probe::{precompute_knn_table, tetrode};
+use dspk_synapse::probe::{precompute_knn_table, tetrode};
 
 const CHANNELS: usize = 4;
 const SAMPLES: usize = 4_000;

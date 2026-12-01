@@ -5,9 +5,9 @@
 //! using damped Gauss-Newton (Levenberg-Marquardt) iterations initialized at the Center-of-Mass.
 
 use super::center_of_mass::localize_spike_center_of_mass;
-use crate::core::PeakLocalizer;
 use crate::extraction::SnippetBatch;
 use crate::probe::SensorLayout;
+use crate::types::PeakLocalizer;
 use dspk_ops::math::peak_to_peak;
 
 /// Solves a $4 \times 4$ linear system $A \mathbf{x} = \mathbf{b}$ via Gaussian elimination with partial pivoting.

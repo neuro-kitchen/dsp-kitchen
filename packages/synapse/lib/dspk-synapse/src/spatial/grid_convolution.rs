@@ -5,9 +5,9 @@
 //! peak-to-peak amplitudes. Inspired by SpikeInterface's `GridConvolution`, which convolves
 //! prototype waveforms instead; results differ.
 
-use crate::core::PeakLocalizer;
 use crate::extraction::SnippetBatch;
 use crate::probe::SensorLayout;
+use crate::types::PeakLocalizer;
 use dspk_ops::math::peak_to_peak;
 
 /// Localizes a single spike via Grid Convolution soft-argmax over a local 3D grid.

@@ -7,7 +7,7 @@ use crate::extraction::SnippetBatch;
 use crate::probe::SensorLayout;
 use dspk_ops::math::peak_to_peak;
 
-use crate::core::PeakLocalizer;
+use crate::types::PeakLocalizer;
 
 /// Localizes a single spike's `[x_um, y_um, z_um]` coordinate via Center-of-Mass.
 pub fn localize_spike_center_of_mass(

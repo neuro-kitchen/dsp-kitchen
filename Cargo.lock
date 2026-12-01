@@ -3453,6 +3453,7 @@ dependencies = [
  "image",
  "kitchen-shell",
  "kitchen-ui",
+ "neuro-io",
  "serde",
  "serde_json",
  "tracing",
@@ -3577,6 +3578,7 @@ dependencies = [
  "dspk-ops",
  "dspk-synapse",
  "kitchen-table",
+ "neuro-io",
  "serde",
  "serde_json",
 ]

@@ -1,8 +1,8 @@
 //! SpikeInterface's `locally_exclusive` peak detection on a device trace: per channel, samples
 //! beyond `detect_threshold · noise` that are local extrema (strictly beyond the previous sample, at
 //! least the next: [`dspk_ops::peaks::find_peak_candidates`] on the device), then
-//! [`super::locally_exclusive`] among channels within `radius_um` and `±exclude_sweep` samples.
-//! `peak_sign` both: extrema of `|x|` (upstream tests the negative and positive conditions
+//! [`dspk_ops::peaks::exclusive::locally_exclusive`] among channels within `radius_um` and `±exclude_sweep` samples.
+//! Polarity both: extrema of `|x|` (upstream tests the negative and positive conditions
 //! separately; they differ only where a sample is a negative and a positive extremum at once).
 
 use std::ops::Range;
@@ -10,38 +10,10 @@ use std::ops::Range;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use dspk_ops::core::buffer;
+use dspk_ops::events::detect::{SpikeEvent, SpikePolarity};
 use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
 use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
-
-/// Peak sign (upstream `peak_sign`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PeakSign {
-    #[default]
-    Neg,
-    Pos,
-    Both,
-}
-
-impl PeakSign {
-    fn polarity(self) -> Polarity {
-        match self {
-            PeakSign::Neg => Polarity::Negative,
-            PeakSign::Pos => Polarity::Positive,
-            PeakSign::Both => Polarity::Both,
-        }
-    }
-}
-
-/// A detected peak.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Peak {
-    /// Global sample.
-    pub sample: u64,
-    pub channel: u32,
-    /// The trace's value there.
-    pub amplitude: f32,
-}
 
 /// The detector of one probe and noise estimate.
 pub struct LocallyExclusiveDetector {
@@ -51,7 +23,7 @@ pub struct LocallyExclusiveDetector {
     neighbours: Vec<bool>,
     channels: usize,
     sweep: u64,
-    sign: PeakSign,
+    sign: SpikePolarity,
 }
 
 impl LocallyExclusiveDetector {
@@ -64,7 +36,7 @@ impl LocallyExclusiveDetector {
         detect_threshold: f64,
         radius_um: f32,
         exclude_sweep: usize,
-        sign: PeakSign,
+        sign: SpikePolarity,
     ) -> Self {
         let channels = positions.len();
         assert_eq!(noise_levels.len(), channels, "one noise level per channel");
@@ -93,7 +65,8 @@ impl LocallyExclusiveDetector {
 
     /// Peaks of the `[channels, samples]` device trace whose local sample lies in `emit`
     /// (`global_offset`: global sample of local sample 0), in sample order. Candidates within
-    /// [`Self::margin`] of `emit` compete too.
+    /// [`Self::margin`] of `emit` compete too. An event's amplitude is the trace's value there, in the
+    /// trace's unit.
     pub fn detect(
         &self,
         client: &Client,
@@ -101,13 +74,14 @@ impl LocallyExclusiveDetector {
         samples: usize,
         emit: Range<usize>,
         global_offset: u64,
-    ) -> Vec<Peak> {
+    ) -> Vec<SpikeEvent> {
         let m = self.channels;
         if m == 0 || emit.is_empty() {
             return Vec::new();
         }
         let scan = emit.start.saturating_sub(self.margin())..(emit.end + self.margin()).min(samples);
-        let found = find_peak_candidates::<f32>(client, trace, &self.heights, m, samples, scan, self.sign.polarity());
+        let found =
+            find_peak_candidates::<f32>(client, trace, &self.heights, m, samples, scan, Polarity::from(self.sign));
         let mut cands: Vec<(Candidate, f32)> = Vec::new();
         for ch in 0..m {
             let (idx, vals) = found.channel(ch);
@@ -129,7 +103,11 @@ impl LocallyExclusiveDetector {
             .into_iter()
             .zip(keep)
             .filter(|((c, _), k)| *k && emit.contains(&(c.sample as usize)))
-            .map(|((c, v), _)| Peak { sample: global_offset + c.sample, channel: c.row, amplitude: v })
+            .map(|((c, v), _)| SpikeEvent {
+                sample_index: global_offset + c.sample,
+                channel_id: c.row as usize,
+                peak_amplitude_uv: v,
+            })
             .collect()
     }
 }
@@ -154,17 +132,17 @@ mod tests {
             })
             .collect();
         let trace = buffer::upload(&client, &x);
-        let det = LocallyExclusiveDetector::new(&client, &pos, &[1.0; 4], 3.0, 40.0, 15, PeakSign::Neg);
+        let det = LocallyExclusiveDetector::new(&client, &pos, &[1.0; 4], 3.0, 40.0, 15, SpikePolarity::Negative);
         let all = det.detect(&client, &trace, n, 100..n - 100, 0);
         let mut split = det.detect(&client, &trace, n, 100..2000, 0);
         split.extend(det.detect(&client, &trace, n, 2000..n - 100, 0));
         assert!(all.len() > 20);
         assert_eq!(all, split);
         for (i, a) in all.iter().enumerate() {
-            assert!(a.amplitude <= -3.0);
+            assert!(a.peak_amplitude_uv <= -3.0);
             for b in &all[i + 1..] {
-                let near = (a.channel as i32 - b.channel as i32).abs() <= 1;
-                assert!(!(near && b.sample - a.sample <= 15), "{a:?} and {b:?} compete");
+                let near = (a.channel_id as i32 - b.channel_id as i32).abs() <= 1;
+                assert!(!(near && b.sample_index - a.sample_index <= 15), "{a:?} and {b:?} compete");
             }
         }
     }

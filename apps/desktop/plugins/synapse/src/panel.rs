@@ -206,7 +206,7 @@ pub fn pick_and_attach(store: &Entity<Store>, view: String, cx: &mut App) {
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(paths))) = rx.await else { return };
         let Some(path) = paths.into_iter().next() else { return };
-        let path = if dspk_synapse::io::phy::PhyFolder::is_phy_folder(&path) {
+        let path = if neuro_io::phy::PhyFolder::is_phy_folder(&path) {
             let folder = path.clone();
             match cx.background_executor().spawn(async move { dspk_synapse::curation::phy::import_phy(&folder) }).await
             {
@@ -337,7 +337,7 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(paths))) = rx.await else { return };
         let Some(path) = paths.into_iter().next() else { return };
-        let path = if dspk_synapse::io::phy::PhyFolder::is_phy_folder(&path) {
+        let path = if neuro_io::phy::PhyFolder::is_phy_folder(&path) {
             let folder = path.clone();
             match cx.background_executor().spawn(async move { dspk_synapse::curation::phy::import_phy(&folder) }).await
             {

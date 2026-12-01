@@ -14,7 +14,7 @@
 
 use cubecl::prelude::Client;
 use dspk_ops::base::{DspResult, RecordingSource};
-use dspk_synapse::io::probe::SensorLayout;
+use dspk_synapse::probe::SensorLayout;
 
 use dspk_synapse::NeuralBand;
 
@@ -25,7 +25,7 @@ use crate::{
 };
 use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 
-/// Sorter name of an EMUsort run in [`dspk_synapse::core::SortingOutput`].
+/// Sorter name of an EMUsort run in [`dspk_synapse::types::SortingOutput`].
 pub const EMUSORT_SORTER: &str = "emusort";
 
 /// Largest channel delay searched: `fs / MAX_DELAY_DIVISOR` samples (2 ms).
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn emusort_runs_on_synthetic_recording() {
         use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
-        use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
+        use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 
         let rec = SyntheticRecording::new(SyntheticParams {
             channels: 4,

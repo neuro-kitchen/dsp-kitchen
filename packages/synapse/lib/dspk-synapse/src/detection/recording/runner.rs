@@ -1,5 +1,5 @@
 //! Spike detection over a whole recording (out of core, not real time), as a sink of dspk-ops'
-//! window runner ([`dspk_ops::stages::walk`]): `RecordingSource` → `ChainWorkspace` filtering in
+//! window runner ([`dspk_ops::stages::walk`](mod@dspk_ops::stages::walk)): `RecordingSource` → `ChainWorkspace` filtering in
 //! halo windows → device threshold detection → exact streaming deduplication → device snippet
 //! extraction → per-channel templates (`TemplateAccumulator`). No clustering: templates and
 //! spike lists are per primary channel.
@@ -15,11 +15,11 @@ use dspk_ops::stages::walk::{schedule, walk, walk_scaled};
 use dspk_ops::stages::{ChainWorkspace, StageChain};
 
 use super::config::StreamingDetectionConfig;
-use crate::core::TemplateAccumulator;
-use crate::core::{DeduplicatedSpike, SortedUnit, SortingOutput, WaveformTemplate};
 use crate::detection::{SpikeSpacing, StreamingDedup, detection_heights, execute_detect_spikes_in_vram};
 use crate::extraction::{execute_extract_sinc_in_vram, extraction_margin};
 use crate::spatial::localize_spike_center_of_mass;
+use crate::types::TemplateAccumulator;
+use crate::types::{DeduplicatedSpike, SortedUnit, SortingOutput, WaveformTemplate};
 use dspk_ops::events::average::{execute_reduce_templates_in_vram, execute_snippet_peak_to_peak};
 
 /// Exponent of the peak-to-peak heights in the centre of mass that locates each spike (1: the

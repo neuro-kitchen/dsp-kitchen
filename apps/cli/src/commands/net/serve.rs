@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 use anyhow::Context;
 use clap::Args;
 use dspk::view::{MEMORY_BASE, Pyramid, PyramidBuilder};
+use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 use dspk_ops::base::{ProgressEvent, ProgressSink, RecordingSource};
 use dspk_pipeline::view::ProcessedChains;
 use dspk_stream::files::DataRoot;
@@ -18,7 +19,6 @@ use dspk_stream::{
     Authority, Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, ServerIdentity, StreamError,
     StreamResult, serve_session,
 };
-use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
 
 use crate::progress::TerminalProgress;
 

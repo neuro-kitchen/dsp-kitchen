@@ -24,7 +24,7 @@
 //! (whitened units); locations that channel's position.
 
 use dspk_ops::math::execute_channel_mad;
-use dspk_synapse::sorter::{snippet_fits, spread_windows};
+use dspk_ops::stages::windows::{snippet_fits, spread_windows};
 use std::ops::Range;
 
 use cubecl::prelude::Client;
@@ -36,21 +36,23 @@ use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::spatial::SpatialWhitening;
 use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
-use dspk_synapse::core::{SortingOutput, WaveformTemplate};
+use dspk_synapse::clustering::{HdbscanOptions, SubsampleOptions, cluster_hdbscan, subsample_peaks};
 use dspk_synapse::features::{ChannelNeighbourhoods, LocalSvd};
-use dspk_synapse::io::probe::SensorLayout;
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
-use dspk_synapse::sorting::{HdbscanOptions, SubsampleOptions, cluster_hdbscan, subsample_peaks};
+use dspk_synapse::probe::SensorLayout;
+use dspk_synapse::types::{SortingOutput, WaveformTemplate};
 
 use super::Spykingcircus2Config;
 use crate::shared::PeakWaveforms;
-use dspk_synapse::sorter::DeviceWindows;
-use dspk_synapse::sorter::components::{
-    AutoMergeOptions, CircusOmp, CleanOptions, LocallyExclusiveDetector, MatchedFilter, MatchedFilterOptions,
-    OmpOptions, PeakSign, SparseFeatures, SplitOptions, Templates, auto_merge, clean_templates, merge_by_similarity,
-    prototype, remove_small_clusters, split_clusters, templates_from_svd,
-};
+use dspk_ops::stages::windows::DeviceWindows;
+use dspk_synapse::clustering::{AutoMergeOptions, SparseFeatures, SplitOptions, auto_merge, split_clusters};
+use dspk_synapse::detection::{LocallyExclusiveDetector, MatchedFilter, MatchedFilterOptions, SpikePolarity};
+use dspk_synapse::extraction::prototype;
+use dspk_synapse::matching::{CircusOmp, OmpOptions};
 use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
+use dspk_synapse::templates::{
+    CleanOptions, Templates, clean_templates, merge_by_similarity, remove_small_clusters, templates_from_svd,
+};
 
 /// Sorter name in [`SortingOutput`].
 pub const SPYKINGCIRCUS2_SORTER: &str = "spykingcircus2";
@@ -293,7 +295,7 @@ pub fn run(
         cfg.detect_threshold,
         cfg.radius_um / 2.0,
         sweep,
-        PeakSign::Neg,
+        SpikePolarity::Negative,
     );
     let mut waves = PeakWaveforms::new(&positions, 0.0, nbefore, nafter);
     let mut scanned = 0u64;
@@ -301,7 +303,7 @@ pub fn run(
         let peaks = detector.detect(client, prepared, w.read_len(), w.valid_local.clone(), w.read_global.start);
         let (s, c): (Vec<u32>, Vec<u32>) = peaks
             .iter()
-            .map(|p| ((p.sample - w.read_global.start) as u32, p.channel))
+            .map(|p| ((p.sample_index - w.read_global.start) as u32, p.channel_id as u32))
             .filter(|&(s, _)| snippet_fits(s as usize, nbefore, nafter, w.read_len()))
             .unzip();
         waves.extract(client, prepared, w.read_len(), &s, &c);
@@ -593,7 +595,7 @@ pub fn run(
 mod tests {
     use super::*;
     use dspk_ops::base::compute::ComputeTarget;
-    use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
+    use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 
     #[test]
     fn shuffle_is_a_seeded_permutation() {

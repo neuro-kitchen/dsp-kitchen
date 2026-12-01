@@ -113,7 +113,7 @@ impl UnitTable {
 mod tests {
     use super::*;
     use dspk_synapse::curation::sorting::{Extent, Unit};
-    use dspk_synapse::io::sorting_zarr::SortingZarrUnit;
+    use neuro_io::zarr::sorting_zarr::SortingZarrUnit;
 
     fn unit(id: usize, label: &str, spikes: usize) -> Unit {
         let info = SortingZarrUnit {

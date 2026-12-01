@@ -14,7 +14,7 @@ use cubecl::Device;
 use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use dspk_ops::core::buffer;
 use dspk_sorter_kilosort::{CentreOptions, TemplateCentres, UniversalDetector, UniversalTemplates};
-use dspk_synapse::io::probe::SensorLayout;
+use dspk_synapse::probe::SensorLayout;
 
 /// Channels (two columns of a Neuropixels-like probe), their spacing, and the window length.
 const CHANNELS: usize = 384;

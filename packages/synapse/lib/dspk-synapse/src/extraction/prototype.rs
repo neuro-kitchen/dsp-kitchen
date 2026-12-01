@@ -1,7 +1,7 @@
 //! SpikeInterface's detection prototype (`sortingcomponents/tools.py`
 //! `get_prototype_and_waveforms_*`, MIT): the per-sample median (NaNs ignored) of peak waveforms on
 //! their own channel, each divided by `|w[nbefore]|`. The waveforms come from `locally_exclusive`
-//! detection ([`super::LocallyExclusiveDetector`]), at most `n_peaks` of them drawn at random.
+//! detection ([`crate::detection::LocallyExclusiveDetector`]), at most `n_peaks` of them drawn at random.
 
 /// The prototype of `waveforms` (row-major `[count, len]`, peak at `nbefore`). A waveform whose
 /// peak sample is 0 gives NaN (`0 / 0`, ignored as by `np.nanmedian`) or ±∞ (kept, as NumPy keeps

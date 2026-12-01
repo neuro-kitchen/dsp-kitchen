@@ -26,12 +26,12 @@ use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::spatial::SpatialWhitening;
 use dspk_ops::stages::{ChainWorkspace, Stage, StageChain};
-use dspk_synapse::core::{SortingOutput, WaveformTemplate};
-use dspk_synapse::io::probe::SensorLayout;
+use dspk_synapse::probe::SensorLayout;
+use dspk_synapse::types::{SortingOutput, WaveformTemplate};
 
+use dspk_ops::stages::windows::{DeviceWindows, WindowAligner};
 use dspk_synapse::metrics::{CompositeScoreOptions, RefractoryOptions};
 use dspk_synapse::sorter::result::{AmplitudeScale, SorterResult};
-use dspk_synapse::sorter::windows::{DeviceWindows, WindowAligner};
 
 use super::Kilosort4Config;
 use super::clustering::{SpikeClusters, cluster_spikes};
@@ -827,7 +827,7 @@ mod tests {
         assert_eq!(duplicate_mask(&spikes, &labels, 10), vec![false, true, true, true, false]);
         assert_eq!(duplicate_mask(&spikes, &labels, 0), vec![true; 5]);
     }
-    use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
+    use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 
     /// µV per stored step of the int16 test recording.
     const I16_GAIN: f32 = 0.25;

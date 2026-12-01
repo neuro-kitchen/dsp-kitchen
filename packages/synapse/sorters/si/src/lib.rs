@@ -1,6 +1,6 @@
 //! SpikeInterface's internal spike sorters, ported to GPU kernels (CubeCL): **SpyKING CIRCUS 2**
 //! (feature `sc2`, [`sc2`]) and **Tridesclous 2** (feature `tdc2`, [`tdc2`]). Both are built from
-//! SpikeInterface's `sortingcomponents`, ported in `dspk_synapse::sorter::components`; what they
+//! SpikeInterface's `sortingcomponents`, ported in dspk-synapse's stages (`detection`, `clustering`, `matching`, `templates`); what they
 //! share beyond those is in [`shared`]. MIT (SpikeInterface), distributed as MIT OR Apache-2.0.
 
 pub mod contract;

@@ -1,12 +1,12 @@
 //! Template matching by greedy matching pursuit with bounded amplitudes: dspk-ops' matching
-//! pursuit ([`dspk_ops::linalg::matching_pursuit`]) on a dictionary of unit templates, a match
-//! reported at its template's trough. Implements `crate::core::SpikeMatcher`.
+//! pursuit ([`dspk_ops::linalg::matching_pursuit`](mod@dspk_ops::linalg::matching_pursuit)) on a dictionary of unit templates, a match
+//! reported at its template's trough. Implements `crate::types::SpikeMatcher`.
 
 use cubecl::prelude::*;
 use dspk_ops::base::DspResult;
 use dspk_ops::linalg::{Atom, MatchingPursuitOptions, matching_pursuit};
 
-use crate::core::{MatchedSpike, SpikeMatcher, WaveformTemplate};
+use crate::types::{MatchedSpike, SpikeMatcher, WaveformTemplate};
 
 /// Deconvolves multi-channel continuous data against a dictionary of `WaveformTemplate`s on
 /// `client`'s runtime.

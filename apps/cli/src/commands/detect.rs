@@ -7,7 +7,7 @@ use std::time::Instant;
 use clap::{Args, ValueEnum};
 use dspk_ops::base::ComputeTarget;
 use dspk_ops::{Stage, StageChain};
-use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector};
+use dspk_synapse::detection::recording::{StreamingDetectionConfig, StreamingDetector};
 use dspk_synapse::{DistanceRule, SpikePolarity};
 
 use super::recording::{OutputArgs, RecordingArgs};

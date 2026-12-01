@@ -14,7 +14,7 @@ use cubecl::prelude::*;
 use dspk::io::container::npy::read_npz;
 use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::linalg::{EigenOptions, SecondMomentAccumulator, symmetric_eigen};
-use dspk_synapse::sorting::{
+use dspk_synapse::clustering::{
     DevicePoints, EMeansInit, EMeansOptions, HdbscanOptions, KMeansOptions, cluster_hdbscan_progress_total,
     execute_emeans_with_progress, execute_hdbscan_with_progress, execute_kmeans_with_progress,
 };

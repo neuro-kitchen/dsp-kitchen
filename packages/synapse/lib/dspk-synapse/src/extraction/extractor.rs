@@ -1,5 +1,5 @@
-use crate::core::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
 use crate::probe::{SensorLayout, find_k_nearest_neighbors};
+use crate::types::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
 use dspk_ops::base::RecordingSource;
 use dspk_ops::events::snippets::{cut_row, trough_offset, window_fits};
 

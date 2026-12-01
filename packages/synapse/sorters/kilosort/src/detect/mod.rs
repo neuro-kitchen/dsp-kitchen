@@ -27,7 +27,7 @@ use dspk_ops::base::compute::{LaunchGeometry, device_elements};
 use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::core::buffer;
 use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
-use dspk_synapse::io::probe::SensorLayout;
+use dspk_synapse::probe::SensorLayout;
 
 use self::kernels::{
     centre_response_kernel, correlate_templates_kernel, local_peak_score_kernel, neighbour_max_kernel,
