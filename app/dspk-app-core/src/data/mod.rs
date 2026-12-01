@@ -18,6 +18,8 @@ pub mod services;
 pub mod settings;
 pub mod store;
 pub mod work_pool;
+/// Files the app keeps, written off the UI thread once they stop changing.
+pub mod writer;
 
 // The files saved next to a recording are the session crate's
 pub use dspk_session::derived;

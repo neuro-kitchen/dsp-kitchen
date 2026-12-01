@@ -122,6 +122,8 @@ fn main() -> Result<()> {
         di::install(cx);
         // One main window: closing it ends the app (Linux / Windows convention)
         cx.on_window_closed(|cx, _| cx.quit()).detach();
+        // The preferences and the session written in the background: what waits is written now
+        cx.on_app_quit(|_| async { dspk_app_core::data::writer::flush() }).detach();
 
         // Who works: the people (what is saved names them)
         dspk_app_core::data::history::install();

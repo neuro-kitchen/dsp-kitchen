@@ -308,28 +308,49 @@ impl Store {
 
     /// Loads the session document at `path` (an unreadable one is reported and replaced by an
     /// empty one when first saved) and follows the file: edits made outside the app (an agent)
-    /// are applied as they land.
+    /// are applied as they land. The file is read off the UI thread, first when attached, then
+    /// every [`DOCUMENT_POLL`] while it changes; only its text crosses to the UI thread.
     pub fn attach_document(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        match std::fs::read_to_string(&path) {
-            Ok(text) => match SessionDoc::from_json(&text) {
-                Ok(doc) => {
-                    self.doc = doc;
-                    self.doc_text = text;
-                }
-                Err(e) => tracing::warn!("{}: {e}", path.display()),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => tracing::warn!("{}: {e}", path.display()),
-        }
         self.doc_path = Some(path.clone());
-        self._doc_watch = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(DOCUMENT_POLL).await;
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            if this.update(cx, |s, cx| s.document_file_changed(text, cx)).is_err() {
-                break;
+        self._doc_watch = Some(cx.spawn(async move |this, cx| {
+            let first = read_in_background(&path, cx).await;
+            let attached = this.update(cx, |s, cx| {
+                match first {
+                    Ok(text) => match SessionDoc::from_json(&text) {
+                        Ok(doc) => {
+                            s.doc = doc;
+                            s.doc_text = text;
+                        }
+                        Err(e) => tracing::warn!("{}: {e}", path.display()),
+                    },
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => tracing::warn!("{}: {e}", path.display()),
+                }
+                cx.emit(AppEvent::Document(Changed::Views));
+                cx.notify();
+            });
+            if attached.is_err() {
+                return;
+            }
+            let mut seen = modified(&path);
+            loop {
+                cx.background_executor().timer(DOCUMENT_POLL).await;
+                // Its time asked off the UI thread; the file read only when it changed
+                let now = cx.background_spawn({
+                    let path = path.clone();
+                    async move { modified(&path) }
+                });
+                let now = now.await;
+                if now == seen {
+                    continue;
+                }
+                seen = now;
+                let text = read_in_background(&path, cx).await.unwrap_or_default();
+                if this.update(cx, |s, cx| s.document_file_changed(text, cx)).is_err() {
+                    break;
+                }
             }
         }));
-        cx.emit(AppEvent::Document(Changed::Views));
     }
 
     /// Applies an edit of the document file made outside the app.
@@ -495,22 +516,54 @@ impl Store {
         Some(t)
     }
 
-    /// Reads the tables of the session's event sets not read yet (a session opened from a file).
-    pub fn read_event_tables(&mut self) {
-        for set in &self.doc.event_sets {
-            if !self.event_tables.contains_key(&set.table) {
-                if let Ok(events) = crate::data::events::read(&set.table) {
-                    self.event_tables.insert(set.table.clone(), Arc::new(events));
-                }
-            }
-        }
+    /// Reads what recording `path` brings along off the UI thread: its saved epochs (and those the
+    /// file holds itself), the event tables of its derived store and those the session lists. Only
+    /// what was read crosses to the UI thread, where the session takes what it lacks.
+    fn load_extras(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let start = self.sources().map_or(0.0, |s| s.get(&s.default_entry().id.clone()).start_time_sec);
+        let known: Vec<PathBuf> = self.doc.event_sets.iter().map(|s| s.table.clone()).filter(|t| !self.event_tables.contains_key(t)).collect();
+        let read = cx.background_spawn({
+            let path = path.to_path_buf();
+            async move { RecordingExtras::read(&path, start, known) }
+        });
+        let path = path.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            let extras = read.await;
+            let _ = this.update(cx, |s, cx| s.apply_extras(&path, extras, cx));
+        })
+        .detach();
     }
 
-    /// The event sets in `path`'s derived store that the session does not list yet.
-    fn load_event_sets(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let Ok(dir) = std::fs::read_dir(crate::data::derived::events_dir(path)) else { return };
-        let mut tables: Vec<PathBuf> = dir.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.join("zarr.json").exists()).collect();
-        tables.sort();
+    /// Takes what [`Self::load_extras`] read.
+    fn apply_extras(&mut self, path: &Path, extras: RecordingExtras, cx: &mut Context<Self>) {
+        self.load_epochs(path, extras.epochs, cx);
+        for (table, events) in extras.events {
+            self.event_tables.insert(table, Arc::new(events));
+        }
+        self.load_event_sets(path, extras.tables, cx);
+        // The tables of the sets just added
+        let missing: Vec<PathBuf> = self.doc.event_sets.iter().map(|s| s.table.clone()).filter(|t| !self.event_tables.contains_key(t)).collect();
+        if !missing.is_empty() {
+            let read = cx.background_spawn(async move {
+                missing.into_iter().filter_map(|t| crate::data::events::read(&t).ok().map(|e| (t, e))).collect::<Vec<_>>()
+            });
+            cx.spawn(async move |this, cx| {
+                let read = read.await;
+                let _ = this.update(cx, |s, cx| {
+                    for (table, events) in read {
+                        s.event_tables.insert(table, Arc::new(events));
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// The event sets in `path`'s derived store (`tables`, read off the UI thread) that the
+    /// session does not list yet.
+    fn load_event_sets(&mut self, path: &Path, tables: Vec<PathBuf>, cx: &mut Context<Self>) {
         for table in tables {
             if self.doc.event_sets.iter().any(|s| s.table == table) {
                 continue;
@@ -520,18 +573,16 @@ impl Store {
         }
     }
 
-    /// The epochs saved next to `path` that the session does not have yet.
-    fn load_epochs(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let mut found = match crate::data::epochs::load(path) {
+    /// The epochs saved next to `path` and those the file holds (`found`, read off the UI thread)
+    /// that the session does not have yet.
+    fn load_epochs(&mut self, path: &Path, found: Result<Vec<dspk_session::epoch::EpochDoc>, String>, cx: &mut Context<Self>) {
+        let found = match found {
             Ok(found) => found,
             Err(e) => {
                 self.set_status(format!("Epochs of {}: {e}", dspk_session::paths::short_path(&path)), cx);
                 Vec::new()
             }
         };
-        // Epochs the file holds itself (e.g. NWB intervals), from the recording's start
-        let start = self.sources().map_or(0.0, |s| s.get(&s.default_entry().id.clone()).start_time_sec);
-        found.extend(crate::plugin::plugins().iter().flat_map(|p| p.recording_epochs(path, start)));
         let same = |a: &dspk_session::epoch::EpochDoc, b: &dspk_session::epoch::EpochDoc| a.recording == b.recording && (a.start_sec - b.start_sec).abs() < 1e-9 && (a.end_sec - b.end_sec).abs() < 1e-9;
         let mut new: Vec<dspk_session::epoch::EpochDoc> = Vec::new();
         for mut e in found {
@@ -573,16 +624,16 @@ impl Store {
         }
     }
 
+    /// Writes the session document off the UI thread, once it stops changing
+    /// ([`crate::data::writer`]).
     fn save_document(&mut self) {
         let Some(path) = &self.doc_path else { return };
         let text = self.doc.to_json();
         if text == self.doc_text {
             return;
         }
-        match self.doc.save(path) {
-            Ok(()) => self.doc_text = text,
-            Err(e) => tracing::warn!("could not save the session document: {e}"),
-        }
+        crate::data::writer::write_later(path.clone(), text.clone().into_bytes());
+        self.doc_text = text;
     }
 
     /// A view of `path`'s `source` (the active one if it shows it; else the first; else a new one).
@@ -999,7 +1050,7 @@ impl Store {
                             s.job = None;
                             s.finish_job_nodes(None);
                             s.set_status(format!("{label}: done ({})", file_label(&path)), cx);
-                            // What the session made (Analytics ▸ This session)
+                            // What the session made (Analysis ▸ This session)
                             kitchen_shell::activity::produced(&label, vec![path.display().to_string()]);
                             if let Some(done) = done.take() {
                                 done(s, path, cx);
@@ -1277,14 +1328,34 @@ impl Store {
     /// (with what an older `workbench.json` held), written at every change made in the app, and
     /// applied when the file is edited outside.
     pub fn attach_settings(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.settings_text = std::fs::read_to_string(&path).unwrap_or_default();
         self.settings_path = Some(path.clone());
-        self.save_settings();
-        self._settings_watch = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(DOCUMENT_POLL).await;
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            if this.update(cx, |s, cx| s.settings_file_changed(text, cx)).is_err() {
-                break;
+        self._settings_watch = Some(cx.spawn(async move |this, cx| {
+            let first = read_in_background(&path, cx).await.unwrap_or_default();
+            if this
+                .update(cx, |s, _| {
+                    s.settings_text = first;
+                    s.save_settings();
+                })
+                .is_err()
+            {
+                return;
+            }
+            let mut seen = modified(&path);
+            loop {
+                cx.background_executor().timer(DOCUMENT_POLL).await;
+                let now = cx.background_spawn({
+                    let path = path.clone();
+                    async move { modified(&path) }
+                });
+                let now = now.await;
+                if now == seen {
+                    continue;
+                }
+                seen = now;
+                let text = read_in_background(&path, cx).await.unwrap_or_default();
+                if this.update(cx, |s, cx| s.settings_file_changed(text, cx)).is_err() {
+                    break;
+                }
             }
         }));
     }
@@ -1315,34 +1386,30 @@ impl Store {
         self.settings_path.is_some()
     }
 
+    /// Writes `settings.toml` off the UI thread, once it stops changing ([`crate::data::writer`]).
     fn save_settings(&mut self) {
         let Some(path) = &self.settings_path else { return };
         let text = crate::data::settings::Settings::from_session(&self.session).write_into(&self.settings_text);
-        if text == self.settings_text && path.exists() {
+        if text == self.settings_text && !self.settings_text.is_empty() {
             return;
         }
-        let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(path, &text));
-        match written {
-            Ok(()) => self.settings_text = text,
-            Err(e) => tracing::warn!("could not save {}: {e}", path.display()),
-        }
+        crate::data::writer::write_later(path.clone(), text.clone().into_bytes());
+        self.settings_text = text;
     }
 
+    /// Writes the session's preferences off the UI thread, once they stop changing (a dragged
+    /// panel edge, a run of dock toggles: one write).
     fn save_session(&mut self) {
         self.save_settings();
         self.session.workspace = self.workspace;
-        if let Err(e) = self.session.save(self.session_path.as_deref()) {
-            tracing::warn!("could not save the session: {e}");
+        if let Some(path) = &self.session_path {
+            match serde_json::to_vec_pretty(&self.session) {
+                Ok(bytes) => crate::data::writer::write_later(path.clone(), bytes),
+                Err(e) => tracing::warn!("could not save the session: {e}"),
+            }
         }
     }
 
-    /// Remembers whether Explore shows the Pipeline docked.
-    pub fn set_pipeline_dock(&mut self, on: bool) {
-        if self.session.explore.pipeline_dock != on {
-            self.session.explore.pipeline_dock = on;
-            self.save_session();
-        }
-    }
 
     pub fn set_explore_docks(&mut self, left: bool, right: bool, bottom: bool) {
         let ex = &mut self.session.explore;
@@ -1502,9 +1569,7 @@ impl Store {
                             }
                         }
                         store.ensure_view(&path, &source, cx);
-                        store.load_epochs(&path, cx);
-                        store.load_event_sets(&path, cx);
-                        store.read_event_tables();
+                        store.load_extras(&path, cx);
                     }
                     Err(e) => store.set_status(format!("Could not open {name}: {e:#}"), cx),
                 }
@@ -2082,4 +2147,46 @@ pub fn duration(seconds: f64) -> String {
 /// The file name of `path` for labels.
 pub fn file_label(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// What a recording brings along, read off the UI thread when it opens ([`Store::load_extras`]).
+struct RecordingExtras {
+    /// Its saved epochs and those the file holds itself (NWB intervals), or why they were not read.
+    epochs: Result<Vec<dspk_session::epoch::EpochDoc>, String>,
+    /// The event tables of its derived store, sorted.
+    tables: Vec<PathBuf>,
+    /// Event tables read: those the session already listed and the derived store's.
+    events: Vec<(PathBuf, Vec<crate::data::events::Event>)>,
+}
+
+impl RecordingExtras {
+    /// Reads them (blocking: on a background thread). `start`: the recording's start, in seconds;
+    /// `known`: the session's event tables not read yet.
+    fn read(path: &Path, start: f64, known: Vec<PathBuf>) -> Self {
+        let mut epochs = crate::data::epochs::load(path).map_err(|e| e.to_string());
+        if let Ok(found) = &mut epochs {
+            found.extend(crate::plugin::plugins().iter().flat_map(|p| p.recording_epochs(path, start)));
+        }
+        let mut tables: Vec<PathBuf> = std::fs::read_dir(crate::data::derived::events_dir(path))
+            .map(|dir| dir.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.join("zarr.json").exists()).collect())
+            .unwrap_or_default();
+        tables.sort();
+        let events = known
+            .into_iter()
+            .chain(tables.iter().cloned())
+            .filter_map(|t| crate::data::events::read(&t).ok().map(|e| (t, e)))
+            .collect();
+        Self { epochs, tables, events }
+    }
+}
+
+/// When `path` last changed (`None`: it is not there).
+fn modified(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Reads `path` on a background thread.
+async fn read_in_background(path: &Path, cx: &mut gpui_kit::AsyncApp) -> std::io::Result<String> {
+    let path = path.to_path_buf();
+    cx.background_spawn(async move { std::fs::read_to_string(&path) }).await
 }

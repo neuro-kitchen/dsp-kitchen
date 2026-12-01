@@ -165,7 +165,13 @@ pub fn editor(store: &Entity<Store>, id: &str, rows: Rows, channels: Option<usiz
             let (map, store) = (map.clone(), store.clone());
             cx.spawn(async move |cx| {
                 let Ok(Ok(Some(path))) = rx.await else { return };
-                let result = std::fs::write(&path, map_text(&map, &path));
+                // Written off the UI thread
+                let text = map_text(&map, &path);
+                let result = cx.background_executor().spawn({
+                    let path = path.clone();
+                    async move { std::fs::write(&path, text) }
+                });
+                let result = result.await;
                 let _ = cx.update(|cx| {
                     let text = match result {
                         Ok(()) => format!("Channel map written to {}", dspk_session::paths::short_path(&path)),
