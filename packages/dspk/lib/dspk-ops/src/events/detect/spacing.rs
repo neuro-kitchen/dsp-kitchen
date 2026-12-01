@@ -1,8 +1,8 @@
 //! Minimal spacing between spikes on one channel, shared by every detector: candidates come from
-//! dspk-ops peak finding (`dspk_ops::peaks`), each detector accepts them by its own score, and the
+//! dspk-ops peak finding (`crate::peaks`), each detector accepts them by its own score, and the
 //! survivors are spaced by [`SpikeSpacing`].
 
-use dspk_ops::peaks::{DistanceRule, Polarity, select_by_distance};
+use crate::peaks::{DistanceRule, Polarity, select_by_distance};
 
 use super::threshold::SpikePolarity;
 

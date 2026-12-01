@@ -1,12 +1,12 @@
 //! Threshold detection on a filtered trace already in device memory: candidates found and
-//! compacted on the device (`dspk_ops::peaks::find_peak_candidates`), only they are downloaded,
+//! compacted on the device (`crate::peaks::find_peak_candidates`), only they are downloaded,
 //! then spaced on the host.
 
 use std::ops::Range;
 
+use crate::peaks::find_peak_candidates;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::peaks::find_peak_candidates;
 
 use super::spacing::SpikeSpacing;
 use super::threshold::{SpikeEvent, SpikePolarity};
@@ -16,7 +16,7 @@ use super::threshold::{SpikeEvent, SpikePolarity};
 ///
 /// `heights` holds each channel's detection height (`[channels]` `f32`, see
 /// [`super::detection_heights`]). Candidates are searched in `emit` widened by the spacing distance
-/// on each side (within the buffer), so with [`dspk_ops::peaks::DistanceRule::LocallyExclusive`]
+/// on each side (within the buffer), so with [`crate::peaks::DistanceRule::LocallyExclusive`]
 /// consecutive windows give exactly the whole-recording result when each buffer holds that much
 /// context around its `emit` range.
 #[allow(clippy::too_many_arguments)]

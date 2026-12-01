@@ -4,16 +4,14 @@
 //! Every stage returns a [`DspResult`]: learned models can fail at run time (an ONNX graph with an
 //! unexpected input shape, an unsupported operator) and callers, including Python, get the error.
 
-use super::events::{MatchedSpike, SpikeEvent};
+use super::events::MatchedSpike;
 use super::snippets::SnippetBatch;
 use super::template::WaveformTemplate;
 use crate::io::probe::SensorLayout;
 use dspk_ops::base::DspResult;
 
-/// Polymorphic contract for Stage 1: Spike Detection (Classical Threshold/NEO vs. 1D-CNN/YASS).
-pub trait SpikeDetector: Send + Sync {
-    fn detect(&self, data: &[f32], channels: usize, samples: usize, sample_rate_hz: f64) -> DspResult<Vec<SpikeEvent>>;
-}
+/// Stage 1, spike detection (threshold, NEO, a 1D-CNN): dspk-ops' detector.
+pub use dspk_ops::events::detect::SpikeDetector;
 
 /// Polymorphic contract for Stage 2: Waveform Denoising (Identity/Filter vs. 1D-UNet/Autoencoder).
 pub trait WaveformDenoiser: Send + Sync {

@@ -1,5 +1,5 @@
-pub use crate::core::SpikeEvent;
-use dspk_ops::peaks::{DistanceRule, Interval, PeakOptions, find_peaks};
+pub use super::SpikeEvent;
+use crate::peaks::{DistanceRule, Interval, PeakOptions, find_peaks};
 use serde::{Deserialize, Serialize};
 
 use super::noise::estimate_noise_std;
@@ -74,7 +74,7 @@ pub fn detect_spikes_threshold_with_sigma(
     all_spikes
 }
 
-/// Polymorphic MAD threshold detector implementing [`crate::core::SpikeDetector`].
+/// Polymorphic MAD threshold detector implementing [`super::SpikeDetector`].
 #[derive(Debug, Clone)]
 pub struct ThresholdSpikeDetector {
     pub threshold_factor: f32,
@@ -106,14 +106,14 @@ impl ThresholdSpikeDetector {
     }
 }
 
-impl crate::core::SpikeDetector for ThresholdSpikeDetector {
+impl super::SpikeDetector for ThresholdSpikeDetector {
     fn detect(
         &self,
         data: &[f32],
         channels: usize,
         samples: usize,
         sample_rate_hz: f64,
-    ) -> dspk_ops::base::DspResult<Vec<SpikeEvent>> {
+    ) -> crate::base::DspResult<Vec<SpikeEvent>> {
         Ok(detect_spikes_threshold(data, channels, samples, sample_rate_hz, self))
     }
 }

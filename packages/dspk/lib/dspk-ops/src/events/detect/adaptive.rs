@@ -1,9 +1,9 @@
-use dspk_ops::peaks::{DistanceRule, local_extrema};
+use crate::peaks::{DistanceRule, local_extrema};
 
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikePolarity;
-use crate::core::{SpikeDetector, SpikeEvent};
+use super::{SpikeDetector, SpikeEvent};
 
 /// Shortest noise block (samples) and smallest EMA weight of a new block's σ.
 const MIN_BLOCK_SAMPLES: usize = 32;
@@ -67,7 +67,7 @@ impl SpikeDetector for AdaptiveThresholdDetector {
         channels: usize,
         samples: usize,
         sample_rate_hz: f64,
-    ) -> dspk_ops::base::DspResult<Vec<SpikeEvent>> {
+    ) -> crate::base::DspResult<Vec<SpikeEvent>> {
         assert_eq!(data.len(), channels * samples);
         let spacing = SpikeSpacing::from_ms(self.refractory_ms, sample_rate_hz, self.distance_rule);
         let block_samples = ((sample_rate_hz * self.block_duration_ms * 1e-3).round() as usize)

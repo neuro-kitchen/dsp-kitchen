@@ -4,12 +4,12 @@
 //! which simultaneously boosts high-frequency, high-amplitude action potentials
 //! while suppressing low-frequency LFP hum.
 
-use dspk_ops::peaks::{DistanceRule, Polarity, local_extrema};
+use crate::peaks::{DistanceRule, Polarity, local_extrema};
 
+use super::SpikeDetector;
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
-use crate::core::SpikeDetector;
 
 /// Samples on each side of an energy peak searched for the voltage trough.
 const TROUGH_SEARCH_SAMPLES: usize = 2;
@@ -103,7 +103,7 @@ impl SpikeDetector for NeoSpikeDetector {
         channels: usize,
         samples: usize,
         sample_rate_hz: f64,
-    ) -> dspk_ops::base::DspResult<Vec<SpikeEvent>> {
+    ) -> crate::base::DspResult<Vec<SpikeEvent>> {
         Ok(detect_spikes_neo(data, channels, samples, sample_rate_hz, self))
     }
 }

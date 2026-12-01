@@ -3,12 +3,12 @@
 //! Correlates continuous multi-channel signals against a zero-mean, unit-norm
 //! canonical biphasic action potential template to boost low-SNR spikes.
 
-use dspk_ops::peaks::{DistanceRule, Polarity, local_extrema};
+use crate::peaks::{DistanceRule, Polarity, local_extrema};
 
+use super::SpikeDetector;
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
-use crate::core::SpikeDetector;
 
 /// Generates a zero-mean, unit-$L_2$-norm canonical extracellular biphasic spike prototype
 /// of length `kernel_samples` with negative trough at `kernel_samples / 3`.
@@ -132,7 +132,7 @@ impl SpikeDetector for MatchedFilterSpikeDetector {
         channels: usize,
         samples: usize,
         sample_rate_hz: f64,
-    ) -> dspk_ops::base::DspResult<Vec<SpikeEvent>> {
+    ) -> crate::base::DspResult<Vec<SpikeEvent>> {
         Ok(detect_spikes_matched_filter(data, channels, samples, sample_rate_hz, self))
     }
 }

@@ -2,6 +2,7 @@
 //! instantaneous rate and bursts, event-triggered averages and peri-stimulus histograms.
 
 pub mod correlogram;
+pub mod detect;
 pub mod evoked;
 pub mod rate;
 

@@ -1,12 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// Detected action potential event (spike).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SpikeEvent {
-    pub channel_id: usize,
-    pub sample_index: u64,
-    pub peak_amplitude_uv: f32,
-}
+/// A spike on one channel: dspk-ops' event.
+pub use dspk_ops::events::detect::SpikeEvent;
 
 /// Deduplicated multi-channel spike event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
