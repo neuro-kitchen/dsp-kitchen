@@ -8,8 +8,9 @@ use cubecl::prelude::Client;
 use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
 use crate::probe::{SensorLayout, precompute_knn_table};
-use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
+use dspk_ops::base::{DspError, DspResult, HaloWindow, RecordingSource};
 use dspk_ops::math::execute_channel_noise_std;
+use dspk_ops::stages::walk::{schedule, walk, walk_scaled};
 use dspk_ops::stages::{ChainWorkspace, StageChain};
 
 use super::accumulator::TemplateAccumulator;
@@ -159,7 +160,7 @@ impl StreamingDetector {
         let snippet_samples = pre_samples + post_samples;
         let k_neighbors = self.config.k_neighbors.clamp(1, channels.max(1));
 
-        let schedule = ChunkSchedule::full_recording(total_samples, batch_samples, left_halo, right_halo);
+        let schedule = schedule(total_samples, batch_samples, (left_halo, right_halo));
 
         let mut workspace =
             ChainWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)
@@ -199,22 +200,6 @@ impl StreamingDetector {
         debug_assert!(left_halo as usize >= refrac_samples + pre_samples + margin);
         debug_assert!(right_halo as usize >= spacing.distance());
 
-        // Integer recordings upload their stored values and are scaled on the device
-        let stored = matches!(
-            info.format,
-            SampleFormat::I8
-                | SampleFormat::U8
-                | SampleFormat::I16
-                | SampleFormat::U16
-                | SampleFormat::I24
-                | SampleFormat::I32
-        ) && total_samples > 0
-            && source.read_stored(&[0], 0..1, &mut vec![0u8; info.format.bytes()]).is_ok();
-        if stored {
-            let gains: Vec<f32> = info.channels.iter().map(|c| c.gain).collect();
-            let offsets: Vec<f32> = info.channels.iter().map(|c| c.offset).collect();
-            workspace.set_stored_scaling(&gains, &offsets);
-        }
         let client = workspace.client().clone();
 
         let mut process = |win: &HaloWindow, filt_handle: cubecl::server::Handle| -> DspResult<()> {
@@ -325,19 +310,9 @@ impl StreamingDetector {
             Ok(())
         };
 
-        // 1. Filter each padded chunk in VRAM (persistent ping-pong buffers, no host readback)
-        let loader = WindowLoader::new(source);
-        if stored {
-            loader.stream_stored(schedule.windows(), |win, bytes| {
-                let filt_handle = workspace.process_stored_chunk_in_vram(bytes, info.format, win.read_len())?;
-                process(win, filt_handle)
-            })?;
-        } else {
-            loader.stream(schedule.windows(), |win, raw_padded| {
-                let filt_handle = workspace.process_chunk_in_vram(raw_padded, win.read_len());
-                process(win, filt_handle)
-            })?;
-        }
+        // 1. dspk-ops' walk: each window filtered on the device (stored integers scaled there), then
+        //    the detection sink above
+        walk(source, &mut workspace, schedule.windows(), &mut process)?;
 
         let channel_templates = accumulators.iter().map(|a| a.finalize()).collect();
 
@@ -379,16 +354,11 @@ pub fn calibrate_noise(
         .enumerate()
         .map(|(index, chunk)| HaloWindow::around(index, chunk, halos.0, halos.1, total))
         .collect();
-    WindowLoader::new(source).stream(&windows, |window, raw| {
-        // Filtered chunk stays on the device; only one σ per channel is downloaded
-        let filt = workspace.process_chunk_in_vram(raw, window.read_len());
-        let sigmas = execute_channel_noise_std::<f32>(
-            workspace.client(),
-            &filt,
-            channels,
-            window.read_len(),
-            window.valid_local.clone(),
-        );
+    let client = workspace.client().clone();
+    walk_scaled(source, workspace, &windows, &mut |window: &HaloWindow, filt: cubecl::server::Handle| {
+        // The filtered chunk stays on the device; only one σ per channel is downloaded
+        let sigmas =
+            execute_channel_noise_std::<f32>(&client, &filt, channels, window.read_len(), window.valid_local.clone());
         for (acc, sigma) in per_chunk.iter_mut().zip(sigmas) {
             acc.push(sigma as f32);
         }
