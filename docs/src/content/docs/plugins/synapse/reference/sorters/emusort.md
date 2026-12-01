@@ -30,7 +30,7 @@ In dsp-kitchen it lives in the `dspk-sorter-kilosort` crate (feature `emusort`).
 |---|---|
 | Whole-recording run (`Emusort::run`, `dspk sort`), Kilosort4's runner with EMUsort's plan | implemented |
 | Channel-delay estimation and removal | implemented (device) |
-| Universal templates learned with HDBSCAN outlier removal and several thresholds | implemented (device) |
+| Universal templates learned with HDBSCAN outlier removal and several thresholds, clustered by e-means (`--template-clustering kmeans`: upstream's k-means) | implemented (device) |
 | Universal-template detection and features | implemented (device, shared with Kilosort4) |
 | Clustering, learned templates, learned-template matching, clustering of the matches | implemented (device, shared with Kilosort4) |
 | Refractory (CCG) criteria, global merges, duplicate-spike removal | implemented (shared with Kilosort4) |

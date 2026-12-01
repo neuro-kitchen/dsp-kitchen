@@ -62,7 +62,7 @@ As Kilosort4, with:
 - clips pooled over **every threshold** of `Th_single_ch = [6, 9, 12, 15]` (a peak found at several
   thresholds counts once);
 - `n_pcs = 9`, `n_templates = 9`, `nskip = 2`;
-- **HDBSCAN outlier removal** before k-means: clips labelled noise by HDBSCAN
+- **HDBSCAN outlier removal** before the clustering: clips labelled noise by HDBSCAN
   (`min_cluster_size = 20`, Euclidean, excess-of-mass selection) are dropped; skipped when there
   are fewer than `max(20, min_cluster_size)` clips. `wPCA` is learned from all clips.
 
@@ -73,7 +73,12 @@ let templates = learn_universal_templates(&client, &clips, cfg.nt, &cfg.learn_op
 `dspk_synapse::clustering::execute_hdbscan` is exact and runs on the device on the clips already
 uploaded for `wPCA`: `O(n²·d)` per Borůvka round (~`log₂ n` rounds), so tens of thousands of clips
 take seconds while the 500 000-clip cap is still slow. Inliers are gathered on the device for
-k-means.
+the clustering.
+
+The universal templates are clustered with **e-means** by default, as Kilosort4's are
+(`--template-clustering`; `kmeans` gives upstream's k-means with 10 restarts): with as few clusters
+as universal templates, it is several times faster at the same inertia, the lesson from Kilosort4's
+port.
 
 ## 4. Detection and later stages
 
