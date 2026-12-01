@@ -6,8 +6,8 @@ use std::path::Path;
 
 use crate::io::nwb::NwbUnitsTable;
 use crate::io::templates::TemplateAxisOrder;
-use dspk_core::DspResult;
 use dspk_io::container::npy::NpyArray;
+use dspk_ops::base::DspResult;
 
 use crate::core::{
     RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, pack_templates, unpack_template,
@@ -152,7 +152,7 @@ pub fn to_sorting_output(table: &NwbUnitsTable) -> SortingOutput {
 ///
 /// # Errors
 ///
-/// Fails ([`DspError::Io`](dspk_core::DspError::Io)) when the path cannot be written.
+/// Fails ([`DspError::Io`](dspk_ops::base::DspError::Io)) when the path cannot be written.
 pub fn save_nwb_units(sorting: &SortingOutput, nwb_zarr_dir: &Path) -> DspResult<()> {
     from_sorting_output(sorting).write(nwb_zarr_dir)
 }
@@ -162,7 +162,7 @@ pub fn save_nwb_units(sorting: &SortingOutput, nwb_zarr_dir: &Path) -> DspResult
 ///
 /// # Errors
 ///
-/// Fails ([`DspError::Io`](dspk_core::DspError::Io) and others) when the path cannot be read or is not in that format.
+/// Fails ([`DspError::Io`](dspk_ops::base::DspError::Io) and others) when the path cannot be read or is not in that format.
 pub fn load_nwb_units(nwb_zarr_dir: &Path, sample_rate_hz: impl Into<Option<f64>>) -> DspResult<SortingOutput> {
     Ok(to_sorting_output(&NwbUnitsTable::read(nwb_zarr_dir, sample_rate_hz.into())?))
 }

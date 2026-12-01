@@ -235,7 +235,7 @@ fn single_linkage_halves(points: &[Vec<f64>]) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     #[test]
     fn the_longest_tree_edge_splits_the_medians() {

@@ -3343,7 +3343,6 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 name = "dspk"
 version = "0.0.13"
 dependencies = [
- "dspk-core",
  "dspk-device",
  "dspk-hub",
  "dspk-io",
@@ -3386,7 +3385,6 @@ name = "dspk-app-runtime"
 version = "0.0.13"
 dependencies = [
  "anyhow",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3416,9 +3414,9 @@ dependencies = [
  "anyhow",
  "async-channel",
  "dspk-app-api",
- "dspk-core",
  "dspk-hub",
  "dspk-io",
+ "dspk-ops",
  "dspk-pipeline",
  "dspk-session",
  "dspk-synapse",
@@ -3440,7 +3438,6 @@ dependencies = [
  "bytemuck",
  "dirs 7.0.0",
  "dspk-app-runtime",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3466,7 +3463,6 @@ dependencies = [
  "anyhow",
  "dspk-app-api",
  "dspk-app-runtime",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3494,7 +3490,7 @@ version = "0.0.13"
 dependencies = [
  "dspk-app-synapse",
  "dspk-app-views",
- "dspk-core",
+ "dspk-ops",
  "gpui-kit",
  "js-sys",
  "log",
@@ -3507,7 +3503,6 @@ name = "dspk-benchmarks"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-ops",
  "dspk-synapse",
  "serde_json",
@@ -3519,7 +3514,6 @@ version = "0.0.13"
 dependencies = [
  "cubecl",
  "dspk-benchmarks",
- "dspk-core",
  "dspk-ops",
  "dspk-sorter-kilosort",
  "dspk-synapse",
@@ -3535,7 +3529,6 @@ dependencies = [
  "clap",
  "cubecl",
  "dirs 7.0.0",
- "dspk-core",
  "dspk-device",
  "dspk-hub",
  "dspk-io",
@@ -3561,7 +3554,7 @@ dependencies = [
  "clap",
  "cubecl",
  "dspk-cli",
- "dspk-core",
+ "dspk-ops",
  "dspk-sorter-kilosort",
  "dspk-sorter-ms5",
  "dspk-sorter-si",
@@ -3572,27 +3565,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "dspk-core"
-version = "0.0.13"
-dependencies = [
- "cubecl",
- "kitchen-compute",
- "num-rational",
- "num-traits",
- "schemars",
- "serde",
- "thiserror 2.0.21",
- "tracing",
- "web-time",
-]
-
-[[package]]
 name = "dspk-device"
 version = "0.0.13"
 dependencies = [
  "anyhow",
  "clap",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3613,7 +3590,6 @@ dependencies = [
 name = "dspk-engine-web"
 version = "0.0.13"
 dependencies = [
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3648,7 +3624,7 @@ dependencies = [
 name = "dspk-io"
 version = "0.0.13"
 dependencies = [
- "dspk-core",
+ "dspk-ops",
  "flate2",
  "half",
  "memmap2",
@@ -3672,9 +3648,12 @@ dependencies = [
  "cubek-fft",
  "cubek-matmul",
  "cubek-std",
- "dspk-core",
+ "kitchen-compute",
  "num-complex",
+ "num-rational",
  "num-traits",
+ "schemars",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
@@ -3686,7 +3665,6 @@ name = "dspk-pipeline"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-table",
@@ -3718,7 +3696,6 @@ name = "dspk-py-core"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3735,7 +3712,6 @@ name = "dspk-py-synapse"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-py-core",
@@ -3750,7 +3726,6 @@ dependencies = [
 name = "dspk-session"
 version = "0.0.13"
 dependencies = [
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-pipeline",
@@ -3767,7 +3742,6 @@ name = "dspk-sorter-kilosort"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-hub",
  "dspk-io",
  "dspk-ops",
@@ -3780,7 +3754,6 @@ name = "dspk-sorter-ms5"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-ops",
  "dspk-synapse",
  "rayon",
@@ -3791,7 +3764,6 @@ name = "dspk-sorter-si"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-ops",
  "dspk-synapse",
  "rayon",
@@ -3802,7 +3774,7 @@ dependencies = [
 name = "dspk-stream"
 version = "0.0.13"
 dependencies = [
- "dspk-core",
+ "dspk-ops",
  "dspk-pipeline",
  "dspk-view",
  "futures-channel",
@@ -3842,7 +3814,6 @@ name = "dspk-synapse"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
  "dspk-io",
  "dspk-ops",
  "dspk-table",
@@ -3863,7 +3834,6 @@ dependencies = [
  "burn-tensor",
  "bytemuck",
  "cubecl",
- "dspk-core",
  "dspk-hub",
  "dspk-io",
  "dspk-ops",
@@ -3889,7 +3859,7 @@ name = "dspk-view"
 version = "0.0.13"
 dependencies = [
  "cubecl",
- "dspk-core",
+ "dspk-ops",
  "getrandom 0.4.3",
  "memmap2",
  "rayon",

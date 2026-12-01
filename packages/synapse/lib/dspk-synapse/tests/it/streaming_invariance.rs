@@ -1,7 +1,7 @@
 //! The out-of-core sorter returns the same spikes for any batch size, and the same as one pass over
 //! the whole recording (filter → detect → deduplicate).
 
-use dspk_core::{MemoryRecording, RecordingSource};
+use dspk_ops::base::{MemoryRecording, RecordingSource};
 use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
 use dspk_synapse::detection::{DeduplicatedSpike, deduplicate_spikes_spatial, detect_spikes_threshold_with_sigma};
 use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite};
@@ -99,8 +99,8 @@ fn recording() -> MemoryRecording {
 }
 
 /// The first compiled-in runtime (the library never chooses one itself).
-fn default_target() -> dspk_core::ComputeTarget {
-    dspk_core::ComputeTarget::for_tests().into_iter().next().expect("no CubeCL runtime compiled in")
+fn default_target() -> dspk_ops::base::ComputeTarget {
+    dspk_ops::base::ComputeTarget::for_tests().into_iter().next().expect("no CubeCL runtime compiled in")
 }
 
 fn pipeline() -> Pipeline {
@@ -226,7 +226,7 @@ fn spikes_are_located_whatever_the_batch_size() {
 
 #[test]
 fn every_runtime_returns_the_same_spikes() {
-    use dspk_core::ComputeTarget;
+    use dspk_ops::base::ComputeTarget;
     let rec = recording();
     let reference = whole_recording(&rec, &config(10.0));
     for target in ComputeTarget::for_tests() {
@@ -240,7 +240,7 @@ const I16_GAIN: f32 = 0.25;
 
 /// int16 recording ([`I16_GAIN`] µV per unit, per-channel offsets) with native stored reads.
 struct I16Recording {
-    info: dspk_core::RecordingInfo,
+    info: dspk_ops::base::RecordingInfo,
     data: Vec<i16>,
 }
 
@@ -251,15 +251,15 @@ impl I16Recording {
         rec.read(&(0..CHANNELS).collect::<Vec<_>>(), 0..n as u64, &mut values).unwrap();
         let offsets: Vec<f32> = (0..CHANNELS).map(|c| -300.0 + 20.0 * c as f32).collect();
         let data = values.iter().enumerate().map(|(i, v)| ((v - offsets[i / n]) / I16_GAIN).round() as i16).collect();
-        let mut info = dspk_core::RecordingInfo::new(
+        let mut info = dspk_ops::base::RecordingInfo::new(
             "i16",
             CHANNELS,
             n as u64,
-            dspk_core::SampleRate::new(FS).unwrap(),
-            dspk_core::SampleFormat::I16,
-            dspk_core::MemoryOrder::ChannelMajor,
+            dspk_ops::base::SampleRate::new(FS).unwrap(),
+            dspk_ops::base::SampleFormat::I16,
+            dspk_ops::base::MemoryOrder::ChannelMajor,
         )
-        .with_gain(I16_GAIN, dspk_core::SignalUnit::Microvolt);
+        .with_gain(I16_GAIN, dspk_ops::base::SignalUnit::Microvolt);
         for (c, ch) in info.channels.iter_mut().enumerate() {
             ch.offset = offsets[c];
         }
@@ -268,11 +268,16 @@ impl I16Recording {
 }
 
 impl RecordingSource for I16Recording {
-    fn info(&self) -> &dspk_core::RecordingInfo {
+    fn info(&self) -> &dspk_ops::base::RecordingInfo {
         &self.info
     }
-    fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> dspk_core::DspResult<()> {
-        let n = dspk_core::recording::check_read(&self.info, channels, &samples, out.len())?;
+    fn read(
+        &self,
+        channels: &[usize],
+        samples: std::ops::Range<u64>,
+        out: &mut [f32],
+    ) -> dspk_ops::base::DspResult<()> {
+        let n = dspk_ops::base::recording::check_read(&self.info, channels, &samples, out.len())?;
         let total = self.info.samples as usize;
         for (dst, &c) in out.chunks_exact_mut(n.max(1)).zip(channels) {
             let row = &self.data[c * total + samples.start as usize..c * total + samples.end as usize];
@@ -287,8 +292,8 @@ impl RecordingSource for I16Recording {
         channels: &[usize],
         samples: std::ops::Range<u64>,
         out: &mut [u8],
-    ) -> dspk_core::DspResult<()> {
-        let n = dspk_core::recording::check_read_stored(&self.info, channels, &samples, out.len())?;
+    ) -> dspk_ops::base::DspResult<()> {
+        let n = dspk_ops::base::recording::check_read_stored(&self.info, channels, &samples, out.len())?;
         let total = self.info.samples as usize;
         for (dst, &c) in out.chunks_exact_mut((2 * n).max(1)).zip(channels) {
             let row = &self.data[c * total + samples.start as usize..c * total + samples.end as usize];
@@ -304,17 +309,22 @@ impl RecordingSource for I16Recording {
 struct F32Only<'a>(&'a I16Recording);
 
 impl RecordingSource for F32Only<'_> {
-    fn info(&self) -> &dspk_core::RecordingInfo {
+    fn info(&self) -> &dspk_ops::base::RecordingInfo {
         self.0.info()
     }
-    fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> dspk_core::DspResult<()> {
+    fn read(
+        &self,
+        channels: &[usize],
+        samples: std::ops::Range<u64>,
+        out: &mut [f32],
+    ) -> dspk_ops::base::DspResult<()> {
         self.0.read(channels, samples, out)
     }
 }
 
 #[test]
 fn stored_int16_upload_gives_the_same_spikes_as_f32_upload() {
-    use dspk_core::ComputeTarget;
+    use dspk_ops::base::ComputeTarget;
     let rec = I16Recording::from(&recording());
     assert!(F32Only(&rec).read_stored(&[0], 0..1, &mut [0u8; 2]).is_err(), "wrapper has no stored reads");
     for target in ComputeTarget::for_tests() {

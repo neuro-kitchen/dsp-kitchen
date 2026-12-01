@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use burn_tensor::activation::relu;
 use burn_tensor::{Device, Shape, Tensor, TensorData};
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 use dspk_synapse::{SnippetBatch, WaveformDenoiser};
 
 use crate::manifest::{SafetensorsMap, TensorIoSpec};

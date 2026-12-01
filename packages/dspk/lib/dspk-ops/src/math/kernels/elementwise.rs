@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// One function of each sample (`op`, fixed at compile time): `0` `|x|`, `1` `x²`, `2` `√max(x, 0)`,
 /// `3` `log₁₀ max(|x|, floor)`.

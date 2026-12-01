@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{DspError, DspResult, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingSource};
 
 use super::sources::{SourceEntry, default_source};
 

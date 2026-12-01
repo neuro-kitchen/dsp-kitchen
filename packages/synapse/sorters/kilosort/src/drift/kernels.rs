@@ -1,5 +1,5 @@
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 use dspk_ops::core::DspFloat;
 
 /// The kriging kernel of a drifted probe: `kyx[i, j] = exp(−‖(x_i, y_i − shift_i) − (x_j, y_j)‖² ·

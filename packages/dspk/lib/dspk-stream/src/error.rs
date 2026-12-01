@@ -34,7 +34,7 @@ pub enum StreamError {
     #[error("server: {0}")]
     Server(String),
     #[error(transparent)]
-    Dsp(#[from] dspk_core::DspError),
+    Dsp(#[from] dspk_ops::base::DspError),
 }
 
 impl StreamError {

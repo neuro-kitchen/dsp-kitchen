@@ -5,7 +5,7 @@
 //! Counters are global `Atomic<u32>` reached by reference (`Atomic::fetch_add(&c[i], 1)`).
 
 use cubecl::prelude::*;
-use dspk_core::compute::{element_position, row_position};
+use dspk_ops::base::compute::{element_position, row_position};
 use dspk_ops::core::DspFloat;
 
 /// Label of a node outside every cluster (a right node no left node of a kept cluster reaches).

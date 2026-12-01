@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use dspk_core::RecordingSource;
+use dspk_ops::base::RecordingSource;
 
 use crate::error::StreamResult;
 

@@ -7,8 +7,8 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-use dspk_core::SignalUnit;
 use dspk_io::{SourceEntry, SourceKind};
+use dspk_ops::base::SignalUnit;
 use dspk_stream::RemoteSignal;
 /// The protocol's messages (a remote job is a `wire::Configure`), for the app's plugins.
 pub use dspk_stream::protocol::wire;
@@ -133,9 +133,9 @@ fn entry_of(s: wire::SourceInfo) -> anyhow::Result<SourceEntry> {
         kind: if s.kind == "electrical" { SourceKind::Electrical } else { SourceKind::Other },
         channels: s.channels as usize,
         samples: s.samples,
-        sample_rate: dspk_core::SampleRate::new(s.sample_rate_hz)?,
-        start_time: dspk_core::RationalTime::from_seconds_f64(s.start_sec)?,
-        format: dspk_core::SampleFormat::parse(&s.format).unwrap_or(dspk_core::SampleFormat::F32),
+        sample_rate: dspk_ops::base::SampleRate::new(s.sample_rate_hz)?,
+        start_time: dspk_ops::base::RationalTime::from_seconds_f64(s.start_sec)?,
+        format: dspk_ops::base::SampleFormat::parse(&s.format).unwrap_or(dspk_ops::base::SampleFormat::F32),
         unit,
     })
 }
@@ -164,7 +164,7 @@ pub fn processed(
 mod tests {
     use super::*;
     use crate::data::jobs::JobMessage;
-    use dspk_core::{MemoryRecording, RecordingSource};
+    use dspk_ops::base::{MemoryRecording, RecordingSource};
     use dspk_stream::files::DataRoot;
     use dspk_stream::{
         Authority, Device, OpenRecording, Permission, RecordingOpener, ServeOptions, Server, ServerIdentity,

@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use dspk_core::{DspError, DspResult, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingSource};
 
 use crate::envelope::fold::{Columns, EMPTY, finish, fold_block};
 use crate::pyramid::Pyramid;
@@ -159,7 +159,7 @@ mod tests {
         read_channel_blocks(&rec, &channels, &ranges, |b| fold_block(b, 0..b.samples, columns, &mut streamed)).unwrap();
         assert_eq!(streamed, whole);
     }
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     fn recording() -> MemoryRecording {
         let (channels, samples) = (3usize, 20_000usize);

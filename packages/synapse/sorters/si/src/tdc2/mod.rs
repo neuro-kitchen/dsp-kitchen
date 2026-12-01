@@ -185,10 +185,10 @@ impl Tridesclous2 {
     pub fn run(
         &self,
         client: &cubecl::prelude::Client,
-        source: &dyn dspk_core::RecordingSource,
+        source: &dyn dspk_ops::base::RecordingSource,
         probe: &dspk_synapse::io::probe::SensorLayout,
-    ) -> dspk_core::DspResult<Tridesclous2Result> {
-        run(client, source, probe, &self.config, &dspk_core::NoProgress)
+    ) -> dspk_ops::base::DspResult<Tridesclous2Result> {
+        run(client, source, probe, &self.config, &dspk_ops::base::NoProgress)
     }
 }
 

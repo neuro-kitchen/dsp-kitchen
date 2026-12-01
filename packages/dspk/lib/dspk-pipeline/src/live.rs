@@ -25,7 +25,7 @@
 
 use std::collections::BTreeMap;
 
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 use dspk_ops::core::buffer;
 use dspk_ops::crossings::{CrossingEvent, CrossingOptions, CrossingTracker};
 use dspk_ops::pipeline::PipelineWorkspace;
@@ -406,7 +406,7 @@ pub struct LiveRunner {
     /// Source channels' gain and offset (stored → unit).
     gains: Vec<f32>,
     offsets: Vec<f32>,
-    format: dspk_core::SampleFormat,
+    format: dspk_ops::base::SampleFormat,
     source_channels: usize,
     block: usize,
 }
@@ -418,7 +418,7 @@ impl LiveRunner {
         chain: LiveChain,
         target: ComputeTarget,
         sample_rate: f64,
-        format: dspk_core::SampleFormat,
+        format: dspk_ops::base::SampleFormat,
         gains: Vec<f32>,
         offsets: Vec<f32>,
     ) -> DspResult<Self> {
@@ -798,7 +798,7 @@ mod tests {
                     chain.clone(),
                     target,
                     rate,
-                    dspk_core::SampleFormat::I16,
+                    dspk_ops::base::SampleFormat::I16,
                     vec![0.5; channels],
                     vec![0.0; channels],
                 )
@@ -850,7 +850,7 @@ mod stencil_tests {
             chain.clone(),
             target,
             1000.0,
-            dspk_core::SampleFormat::F32,
+            dspk_ops::base::SampleFormat::F32,
             vec![1.0; channels],
             vec![0.0; channels],
         )

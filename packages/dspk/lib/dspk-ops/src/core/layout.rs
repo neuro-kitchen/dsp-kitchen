@@ -49,7 +49,7 @@ pub fn execute_gather_rows<F: DspFloat>(
     if total == 0 {
         return;
     }
-    let geom = dspk_core::compute::LaunchGeometry::elementwise(client, total);
+    let geom = crate::base::compute::LaunchGeometry::elementwise(client, total);
     // SAFETY: the input holds `channels · samples` values and every index is below `channels` (the
     // caller's contract); the output holds `out_channels · samples`
     unsafe {
@@ -91,7 +91,7 @@ pub fn transpose_strided<F: DspFloat>(
     if in_row_stride != cols || out_row_stride != rows {
         // Padded rows: a plain gather kernel. cubecl-std's `copy_into` gave wrong values on the
         // CPU runtime with a padded output (its CPU path for strided inputs; `filter_blocks`)
-        let geom = dspk_core::compute::LaunchGeometry::elementwise(client, rows * cols);
+        let geom = crate::base::compute::LaunchGeometry::elementwise(client, rows * cols);
         // SAFETY: the input holds `rows · in_row_stride` values (its last row may stop at `cols`),
         // the output `cols · out_row_stride`
         unsafe {
@@ -155,7 +155,7 @@ pub fn crop_rows<F: DspFloat>(
         return;
     }
     debug_assert!(offset + len <= in_row_len, "the crop lies within each row");
-    let geom = dspk_core::compute::LaunchGeometry::elementwise(client, total);
+    let geom = crate::base::compute::LaunchGeometry::elementwise(client, total);
     // SAFETY: the input holds `rows · in_row_len` values, the output `rows · len`
     unsafe {
         super::kernels::crop_rows_kernel::launch::<F>(

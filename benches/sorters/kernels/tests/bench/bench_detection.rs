@@ -73,7 +73,7 @@ fn window(seed: usize) -> Vec<f32> {
 #[test]
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_universal_detection() {
-    let client = dspk_core::compute::open_device(Device::Wgpu(WgpuDevice::new(WgpuDeviceKind::DiscreteGpu(0))));
+    let client = dspk_ops::base::compute::open_device(Device::Wgpu(WgpuDevice::new(WgpuDeviceKind::DiscreteGpu(0))));
     let centres = TemplateCentres::new(&probe(), &CentreOptions::default()).expect("centres");
     let templates = UniversalTemplates {
         nt: NT,
@@ -97,7 +97,7 @@ fn bench_universal_detection() {
         let start = Instant::now();
         buffer::write_owned(&client, &handle, owned);
         host_ms += start.elapsed().as_secs_f64() * 1e3;
-        dspk_core::compute::bench::sync(&client);
+        dspk_ops::base::compute::bench::sync(&client);
         let uploaded = Instant::now();
         spikes += detector.detect(&handle, WINDOW).expect("detect").len();
         upload_ms += (uploaded - start).as_secs_f64() * 1e3;

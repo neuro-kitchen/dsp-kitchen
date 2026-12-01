@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use dspk_core::ComputeTarget;
 use dspk_ops::autotune::{AutotuneOptions, DEFAULT_CHANNELS, DEFAULT_SAMPLES};
+use dspk_ops::base::ComputeTarget;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;

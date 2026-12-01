@@ -22,7 +22,7 @@
 pub mod kernels;
 
 use cubecl::prelude::*;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul};
 
@@ -291,7 +291,7 @@ mod tests {
     /// different one does not; counts add up.
     #[test]
     fn near_copies_merge_and_others_do_not() {
-        let Ok(target) = dspk_core::compute::ComputeTarget::from_env() else { return };
+        let Ok(target) = dspk_ops::base::compute::ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
         let (channels, np, nt, k) = (4usize, 3usize, 9usize, 2usize);
         let wpca = impulse_pcs(np, nt);

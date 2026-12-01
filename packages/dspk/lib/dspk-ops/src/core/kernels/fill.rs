@@ -1,7 +1,7 @@
 //! Filling a buffer with one value on the device.
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 use crate::core::DspFloat;
 

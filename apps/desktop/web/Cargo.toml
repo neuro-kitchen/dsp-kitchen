@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 dspk-app-views.workspace = true
 # Electrophysiology (sortings, Curation), as in the desktop app; its computing on the CPU here
 dspk-app-synapse = { workspace = true, default-features = false }
-dspk-core.workspace = true
+dspk-ops.workspace = true
 gpui-kit.workspace = true
 wasm-bindgen = "0.2"
 # The page's address (a link may name a recording to open)

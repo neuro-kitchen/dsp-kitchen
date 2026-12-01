@@ -1,5 +1,5 @@
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, element_position, sample_position};
+use dspk_ops::base::compute::{channel_position, element_position, sample_position};
 
 /// `output[ch, t] = input[ch, (t + shift[ch]) mod samples]`, `shift[ch] ≥ 0`.
 #[cube(launch)]

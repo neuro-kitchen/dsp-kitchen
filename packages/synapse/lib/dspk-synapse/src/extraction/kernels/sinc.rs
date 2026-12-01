@@ -3,8 +3,8 @@
 //! (`dspk_ops::resampler::fractional_delay_taps_device`), one unit per output sample applies them.
 
 use cubecl::prelude::*;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::LaunchGeometry;
+use dspk_ops::base::compute::element_position;
 use dspk_ops::core::{DspFloat, buffer};
 use dspk_ops::resampler::fractional_delay_taps_device;
 

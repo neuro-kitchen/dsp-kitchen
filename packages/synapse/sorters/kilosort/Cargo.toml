@@ -15,16 +15,15 @@ default = ["wgpu", "cuda", "cpu", "ks4", "emusort"]
 # The sorters (the shared Kilosort4 stages and settings are always compiled)
 ks4 = []
 emusort = []
-wgpu = ["dspk-core/wgpu", "dspk-ops/wgpu", "dspk-synapse/wgpu"]
-cpu = ["dspk-core/cpu", "dspk-ops/cpu", "dspk-synapse/cpu"]
-cuda = ["dspk-core/cuda", "dspk-ops/cuda", "dspk-synapse/cuda"]
-hip = ["dspk-core/hip", "dspk-ops/hip", "dspk-synapse/hip"]
+wgpu = ["dspk-ops/wgpu", "dspk-synapse/wgpu"]
+cpu = ["dspk-ops/cpu", "dspk-synapse/cpu"]
+cuda = ["dspk-ops/cuda", "dspk-synapse/cuda"]
+hip = ["dspk-ops/hip", "dspk-synapse/hip"]
 # Kilosort4's predefined universal templates (`wTEMP.npz`) downloaded from upstream through the
 # dspk-hub catalog, checked by SHA-256 (network access)
 hub = ["dep:dspk-hub", "dspk-hub/synapse"]
 
 [dependencies]
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 dspk-io = { workspace = true, features = ["zarr"] }
 dspk-synapse.workspace = true

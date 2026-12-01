@@ -6,8 +6,8 @@
 //! none is used.
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
-use dspk_core::compute::row_position;
+use dspk_ops::base::compute::element_position;
+use dspk_ops::base::compute::row_position;
 
 use super::points::{load_own, load_tile, tile_sq_dist};
 
@@ -17,7 +17,7 @@ use super::points::{load_own, load_tile, tile_sq_dist};
 /// at `rank` (the point itself counts as the first: `rank = min_samples − 1`). Keeping one entry
 /// more than `min_samples` tells the spanning-tree step whether the list holds every point within
 /// the core distance. Points `j` are shared by the cube in tiles of `units` (its size) through
-/// shared memory. Launch with [`dspk_core::compute::LaunchGeometry::tiles`]; `best_d` starts at
+/// shared memory. Launch with [`dspk_ops::base::compute::LaunchGeometry::tiles`]; `best_d` starts at
 /// `F::max_value()`.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
@@ -146,7 +146,7 @@ pub fn knn_candidate_kernel<F: Float>(
 /// `best_w[a]`, `best_j[a]` keep active point `a`'s cheapest edge to another component so far (the
 /// smallest `j` on ties; `best_j[a] = n` when none). Launches run `j` in increasing order; the
 /// first resets the state (`first = 1`). Points `j`, their core distances and components are
-/// shared by the cube in tiles. Launch with [`dspk_core::compute::LaunchGeometry::tiles`] over
+/// shared by the cube in tiles. Launch with [`dspk_ops::base::compute::LaunchGeometry::tiles`] over
 /// `n_active` points.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]

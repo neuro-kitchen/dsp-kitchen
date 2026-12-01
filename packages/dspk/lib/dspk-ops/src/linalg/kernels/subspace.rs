@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// `x[e] −= mean[e mod cols]`: rows of a contiguous `[rows, cols]` buffer centred on the column
 /// means, in place. One unit per element ([`fn@element_position`]).

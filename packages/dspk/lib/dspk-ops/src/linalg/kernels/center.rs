@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// `output[r, t] = input[offset + r · row_stride + t] − mean[r]` for `t < cols`: rows of a strided
 /// buffer, centred, into a contiguous `[rows, cols]` buffer. The offset is applied in the kernel, so

@@ -44,7 +44,7 @@ pub mod merges;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul};
 use dspk_synapse::io::probe::SensorLayout;
@@ -653,7 +653,7 @@ mod tests {
     /// not; the weighted Gram equals the host's.
     #[test]
     fn device_bimodality_separates_blobs_only() {
-        let Ok(target) = dspk_core::compute::ComputeTarget::from_env() else { return };
+        let Ok(target) = dspk_ops::base::compute::ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
         let (per, d) = (600usize, 5usize);
         let n = 2 * per;

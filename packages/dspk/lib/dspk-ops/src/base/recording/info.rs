@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 
 use super::format::SampleFormat;
 use super::unit::SignalUnit;
-use crate::buffer::MemoryOrder;
-use crate::time::{RationalTime, SampleRate};
+use crate::base::buffer::MemoryOrder;
+use crate::base::time::{RationalTime, SampleRate};
 
 /// Name and scaling of one stored channel: `value = stored * gain + offset`, in `unit`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

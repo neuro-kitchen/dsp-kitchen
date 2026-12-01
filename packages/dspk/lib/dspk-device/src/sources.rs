@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use dspk_core::{DspError, DspResult};
 use dspk_io::live::sensor::{SensorListener, SensorSource};
 use dspk_io::live::{Generator, LiveSource, Paced};
+use dspk_ops::base::{DspError, DspResult};
 
 use crate::config::SourceConfig;
 

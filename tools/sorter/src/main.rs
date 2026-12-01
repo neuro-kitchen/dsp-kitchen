@@ -8,7 +8,7 @@ mod sort;
 
 use clap::{Parser, Subcommand};
 use dspk_cli::style;
-use dspk_core::ComputeTarget;
+use dspk_ops::base::ComputeTarget;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -20,7 +20,7 @@ use dspk_core::ComputeTarget;
 struct Cli {
     /// Compute runtime: wgpu, cpu, cuda or hip, among those compiled in (default: the first
     /// compiled in, GPUs first)
-    #[arg(long, global = true, env = dspk_core::compute::RUNTIME_ENV)]
+    #[arg(long, global = true, env = dspk_ops::base::compute::RUNTIME_ENV)]
     runtime: Option<String>,
 
     /// Show debug logs (runtimes, transport)
@@ -103,7 +103,7 @@ fn main() {
         status = 1;
     }
     // Results are written: no device teardown, which can crash or deadlock in the GPU driver
-    dspk_core::compute::exit_now(status);
+    dspk_ops::base::compute::exit_now(status);
 }
 
 fn dispatch(cli: &Cli) -> anyhow::Result<()> {

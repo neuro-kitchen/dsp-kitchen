@@ -13,7 +13,7 @@ use cubecl::Device;
 use cubecl::device::{CpuDevice, WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
 use dspk_benchmarks::Report;
-use dspk_core::compute::bench::time_device;
+use dspk_ops::base::compute::bench::time_device;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{DeviceProjection, SecondMomentAccumulator, covariance};
 use dspk_ops::spatial::execute_spatial_matrix_multiply;
@@ -86,7 +86,7 @@ fn bench_dense_linalg() {
             name,
             &format!("median of {ITERATIONS} device-synchronised runs after a warm-up (compilation, autotuning)"),
         );
-        bench(name, &dspk_core::compute::open_device(device), &mut record);
+        bench(name, &dspk_ops::base::compute::open_device(device), &mut record);
         record.write().expect("writing the record");
     }
 }

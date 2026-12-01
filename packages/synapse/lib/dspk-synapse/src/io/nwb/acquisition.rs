@@ -10,8 +10,8 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
-use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{
+use dspk_ops::base::recording::{check_read, check_read_stored};
+use dspk_ops::base::{
     DspError, DspResult, MICROVOLTS_PER_VOLT, MemoryOrder, RationalTime, RecordingInfo, RecordingSource, SampleFormat,
     SampleRate, SignalUnit,
 };
@@ -411,7 +411,7 @@ mod tests {
         dspk_io::test_support::assert_stored_matches(rec.as_ref(), &[2, 0], 1..4);
         dspk_io::test_support::assert_native_matches(rec.as_ref(), 1..4);
 
-        let listed: Vec<(String, dspk_core::SignalUnit, f64, f64)> = crate::io::sources(&path)
+        let listed: Vec<(String, dspk_ops::base::SignalUnit, f64, f64)> = crate::io::sources(&path)
             .unwrap()
             .into_iter()
             .map(|s| (s.name, s.unit, s.sample_rate.rate_hz(), s.start_time.as_seconds_f64()))
@@ -419,8 +419,8 @@ mod tests {
         assert_eq!(
             listed,
             vec![
-                ("ES".into(), dspk_core::SignalUnit::Microvolt, 1000.0, 0.5),
-                ("Temp".into(), dspk_core::SignalUnit::Dimensionless, 10.0, 0.0)
+                ("ES".into(), dspk_ops::base::SignalUnit::Microvolt, 1000.0, 0.5),
+                ("Temp".into(), dspk_ops::base::SignalUnit::Dimensionless, 10.0, 0.0)
             ]
         );
         assert_eq!(crate::io::open_source(&path, "/acquisition/Temp").unwrap().info().channel_count(), 1);

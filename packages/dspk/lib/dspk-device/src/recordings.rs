@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use dspk_core::RecordingSource;
 use dspk_io::live::{RAW_ZARR, SessionLog};
+use dspk_ops::base::RecordingSource;
 use serde_json::json;
 
 /// `2026-11-17T15-04-05Z` for `unix_s` (file names cannot hold `:` everywhere).

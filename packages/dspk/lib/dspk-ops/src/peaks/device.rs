@@ -3,11 +3,11 @@
 
 use std::ops::Range;
 
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::tune::{size_class, tune_id};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{AutotuneOutput, LocalTuner, Tunable, TunableSet, local_tuner};
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::host::Polarity;
 use super::kernels::{
@@ -17,7 +17,7 @@ use super::kernels::{
 use crate::core::{DspFloat, buffer};
 
 /// Samples scanned per unit tried by the autotuner (work per unit against number of units; the
-/// fastest depends on the device and is measured, see [`dspk_core::compute::tune`]).
+/// fastest depends on the device and is measured, see [`crate::base::compute::tune`]).
 const BLOCK_CANDIDATES: [u32; 5] = [16, 64, 256, 1024, 4096];
 
 fn polarity_id(p: Polarity) -> u32 {

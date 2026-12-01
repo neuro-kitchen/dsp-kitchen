@@ -1,6 +1,6 @@
 use crate::core::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
 use crate::io::probe::{SensorLayout, find_k_nearest_neighbors};
-use dspk_core::RecordingSource;
+use dspk_ops::base::RecordingSource;
 use dspk_ops::math::parabolic_vertex_offset;
 use dspk_ops::resampler::fractional_delay;
 
@@ -246,7 +246,7 @@ mod tests {
     fn test_read_snippets_from_a_recording() {
         // 2 channels, 100 samples: channel c, sample t holds 10c + t
         let data: Vec<f32> = (0..2).flat_map(|c| (0..100).map(move |t| (10 * c + t) as f32)).collect();
-        let rec = dspk_core::MemoryRecording::new("r", data, 2, 1000.0).unwrap();
+        let rec = dspk_ops::base::MemoryRecording::new("r", data, 2, 1000.0).unwrap();
         let window = SnippetOptions { pre_samples: 2, post_samples: 3, ..Default::default() };
         let s = read_snippets(&rec, &[1, 50, 98], &[1, 0], &window);
         assert_eq!(s.len(), 1, "windows leaving the recording are skipped");

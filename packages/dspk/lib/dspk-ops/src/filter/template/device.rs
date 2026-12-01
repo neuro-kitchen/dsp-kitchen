@@ -8,9 +8,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::{template_scores_kernel, template_subtract_kernel};
 use super::subtraction::{MIN_TEMPLATE_ENERGY, TemplateFilter};

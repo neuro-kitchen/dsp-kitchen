@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

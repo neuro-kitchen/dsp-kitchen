@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use anyhow::Context;
 use clap::Args;
-use dspk_core::{ProgressEvent, ProgressSink, RecordingSource};
+use dspk_ops::base::{ProgressEvent, ProgressSink, RecordingSource};
 use dspk_pipeline::view::ProcessedChains;
 use dspk_stream::files::DataRoot;
 use dspk_stream::transport::server_config_with_pairing;
@@ -134,11 +134,16 @@ struct ProcessedKept {
 struct ProcessedSource(Arc<dyn dspk_view::SignalBackend>);
 
 impl RecordingSource for ProcessedSource {
-    fn info(&self) -> &dspk_core::RecordingInfo {
+    fn info(&self) -> &dspk_ops::base::RecordingInfo {
         self.0.info()
     }
 
-    fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> dspk_core::DspResult<()> {
+    fn read(
+        &self,
+        channels: &[usize],
+        samples: std::ops::Range<u64>,
+        out: &mut [f32],
+    ) -> dspk_ops::base::DspResult<()> {
         self.0.read(channels, samples, out)
     }
 }
@@ -209,17 +214,17 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
             }
             return Ok(out.stdout);
         }
-        let resolve = |path: &str| -> dspk_core::DspResult<PathBuf> {
+        let resolve = |path: &str| -> dspk_ops::base::DspResult<PathBuf> {
             let resolve = context
                 .resolve
                 .as_ref()
-                .ok_or_else(|| dspk_core::DspError::InvalidConfig("this server serves no files".into()))?;
-            resolve(path).map_err(|e| dspk_core::DspError::InvalidConfig(e.to_string()))
+                .ok_or_else(|| dspk_ops::base::DspError::InvalidConfig("this server serves no files".into()))?;
+            resolve(path).map_err(|e| dspk_ops::base::DspError::InvalidConfig(e.to_string()))
         };
         let caller = dspk_synapse::curation::service::Caller { name: &context.peer, may_write: context.may_write };
         // Views read the signal on the GPU once (then from memory): unless a sort holds the GPU, and
         // then on the CPU
-        let gpu = dspk_core::lease::interactive();
+        let gpu = dspk_ops::base::lease::interactive();
         let run = || -> StreamResult<Vec<u8>> {
             // Views and splits read the signal as the page shows it (its processing applied)
             let recording = if method == "views" || method == "split" {
@@ -231,13 +236,16 @@ impl dspk_stream::ServerPlugin for SynapsePlugin {
                 .call(method, body, &resolve, recording.as_ref(), caller)
                 .map_err(|e| StreamError::Server(e.to_string()))
         };
-        let answer =
-            if gpu.is_none() { dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, run) } else { run() };
+        let answer = if gpu.is_none() {
+            dspk_ops::base::device::with_target(dspk_ops::base::ComputeTarget::Cpu, run)
+        } else {
+            run()
+        };
         drop(gpu);
         // What the read held on the GPU is not needed again (the windows are in memory): back to
         // the driver, so another program (a sort) finds it free
         if method == "views" || method == "split" {
-            dspk_core::compute::release_device_memory();
+            dspk_ops::base::compute::release_device_memory();
         }
         answer
     }
@@ -335,7 +343,7 @@ fn processor_of(recording: &Path) -> Arc<ProcessedChains> {
     let chains = Arc::new(ProcessedChains::for_recording(recording));
     // A sort takes the GPU: the chains kept for views go (the next view makes its own)
     let weak = Arc::downgrade(&chains);
-    dspk_core::lease::on_release(move || {
+    dspk_ops::base::lease::on_release(move || {
         if let Some(chains) = weak.upgrade() {
             chains.clear();
         }
@@ -478,8 +486,8 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
     };
     // The runtime jobs run on: --runtime, else $DSPK_RUNTIME, else the first compiled in
     let runtime = match &args.runtime {
-        Some(name) => dspk_core::ComputeTarget::parse(name)?.checked()?.name().to_string(),
-        None => dspk_core::ComputeTarget::from_env()?.name().to_string(),
+        Some(name) => dspk_ops::base::ComputeTarget::parse(name)?.checked()?.name().to_string(),
+        None => dspk_ops::base::ComputeTarget::from_env()?.name().to_string(),
     };
     // Jobs (sorts) on the files, when there are files and the sorter program is here
     let jobs = match &files {

@@ -1,6 +1,6 @@
 use cubecl::prelude::*;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::LaunchGeometry;
+use dspk_ops::base::compute::element_position;
 
 /// CubeCL kernel reducing extracted `[num_spikes, k_neighbors, snippet_len]` snippets in VRAM into
 /// per-channel `[channels, k_neighbors, snippet_len]` mean and second central moment ($M_2$).

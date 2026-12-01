@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// Copies a strided `[batches, rows, cols]` view into a contiguous buffer: `output[(b · rows + r) ·
 /// cols + c] = input[offset + b · batch_stride + r · row_stride + c · col_stride]`. The offset is

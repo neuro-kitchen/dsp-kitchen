@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 use dspk_synapse::{FeatureEmbedder, SnippetBatch};
 
 use crate::manifest::TensorIoSpec;

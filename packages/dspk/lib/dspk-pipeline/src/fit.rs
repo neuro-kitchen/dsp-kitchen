@@ -2,8 +2,8 @@
 //! the stages before it produce, over chunks spread across the recording. The pipeline executor
 //! and the app's live preview fit with this one function, so a preview equals the written output.
 
-use dspk_core::{ComputeTarget, RecordingSource};
 use dspk_ops::Pipeline;
+use dspk_ops::base::{ComputeTarget, RecordingSource};
 use dspk_ops::pipeline::{PipelineStage, PipelineWorkspace};
 use dspk_ops::spatial::SpatialWhitening;
 

@@ -5,6 +5,7 @@ use cubecl::server::Handle;
 
 use super::engine::Pipeline;
 use super::stage::PipelineStage;
+use crate::base::{DspError, SampleFormat};
 use crate::core::{DspFloat, buffer, cast, cast_f32};
 use crate::filter::design::OpsError;
 use crate::filter::fir::gaussian::GAUSSIAN_TRUNCATE;
@@ -12,7 +13,6 @@ use crate::filter::iir::DeviceFilter;
 use crate::filter::{FilterMode, PreparedFir, execute_median, execute_teager_kaiser, gaussian_kernel_1d};
 use crate::math::{execute_clamp, execute_scaling, execute_unpack_stored, stored_word_bytes, write_stored_owned};
 use crate::spatial::{DeviceSpatialMatrix, execute_common_median, execute_direct_car};
-use dspk_core::{DspError, SampleFormat};
 
 use crate::error::OpsResult;
 
@@ -431,7 +431,7 @@ impl<F: DspFloat> PipelineWorkspace<F> {
     }
 
     /// Uploads a `[channels, samples]` chunk of stored values (`format`, little-endian, as
-    /// [`dspk_core::RecordingSource::read_stored`] returns it), scales it on the device and runs the
+    /// [`crate::base::RecordingSource::read_stored`] returns it), scales it on the device and runs the
     /// pipeline. Integer recordings move `format.bytes()` per sample instead of `size_of::<F>()`.
     /// Needs [`Self::set_stored_scaling`]; see [`Self::process_handle`] for the returned handle.
     ///

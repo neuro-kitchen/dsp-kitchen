@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use dspk_core::{DspResult, RecordingInfo, RecordingSource};
+use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource};
 
 use super::sorting::{DEFAULT_HALF_WIDTH_MS, SortingData};
 
@@ -18,9 +18,9 @@ pub const MIN_WINDOWS: usize = 2;
 pub const MAX_WINDOWS: usize = 64;
 
 /// RAM the windows may take: an eighth of the app's memory limit
-/// ([`dspk_core::memory::host_cache`]), at most 512 MiB.
+/// ([`dspk_ops::base::memory::host_cache`]), at most 512 MiB.
 pub fn window_budget_bytes() -> usize {
-    (dspk_core::memory::host_cache().limit() / 8).min(512 << 20) as usize
+    (dspk_ops::base::memory::host_cache().limit() / 8).min(512 << 20) as usize
 }
 
 /// Waveforms of some spikes of the sorting view: `snippets[k]` is spike `spikes[k]` on one
@@ -92,7 +92,7 @@ impl Snippets {
         if self.rows.len() < 3 || n == 0 {
             return None;
         }
-        let client = dspk_core::ComputeTarget::from_env().ok()?.client().ok()?;
+        let client = dspk_ops::base::ComputeTarget::from_env().ok()?.client().ok()?;
         let snippets: Vec<crate::WaveformSnippet> = self
             .rows
             .iter()

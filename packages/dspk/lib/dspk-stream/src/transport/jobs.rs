@@ -86,7 +86,7 @@ pub trait JobRunner: Send + Sync {
     /// The sorters this server can run.
     fn sorters(&self) -> Vec<String>;
     /// Whether its jobs run on the GPU: such a job takes the GPU alone while it runs
-    /// (`dspk_core::lease::batch`); a CPU-only runner leaves it to the views.
+    /// (`dspk_ops::base::lease::batch`); a CPU-only runner leaves it to the views.
     fn uses_gpu(&self) -> bool {
         true
     }
@@ -198,7 +198,7 @@ impl Jobs {
     fn audit(&self, peer: &Peer, action: &str, detail: &str, result: &Result<(), String>) {
         let unix = now_unix();
         self.append_audit(serde_json::json!({
-            "at": dspk_core::time::wall::rfc3339_utc(unix), "unix": unix, "client": peer.name, "permission": peer.permission.to_string(),
+            "at": dspk_ops::base::time::wall::rfc3339_utc(unix), "unix": unix, "client": peer.name, "permission": peer.permission.to_string(),
             "action": action, "detail": detail, "ok": result.is_ok(), "error": result.as_ref().err(),
         }));
     }
@@ -219,7 +219,7 @@ impl Jobs {
     fn audit_job_end(&self, started_by: &str, started_unix: u64, output: &str, outcome: &str, message: &str) {
         let unix = now_unix();
         self.append_audit(serde_json::json!({
-            "at": dspk_core::time::wall::rfc3339_utc(unix), "unix": unix, "client": started_by, "action": "job_end",
+            "at": dspk_ops::base::time::wall::rfc3339_utc(unix), "unix": unix, "client": started_by, "action": "job_end",
             "detail": output, "outcome": outcome, "message": message, "seconds": unix.saturating_sub(started_unix), "ok": outcome == "finished",
         }));
     }
@@ -361,7 +361,7 @@ impl Jobs {
                 )));
             }
             // A live session holds the GPU: no sort beside it (refused now, not after the queue)
-            if dspk_core::lease::live_running() {
+            if dspk_ops::base::lease::live_running() {
                 return Err(refuse(
                     "the GPU is recording live: sort when the session ends, or on another computer or GPU",
                 ));
@@ -378,7 +378,7 @@ impl Jobs {
                 let reporter = Reporter(jobs.clone());
                 // The GPU for the job alone: views in progress finish, what they keep is
                 // released; views go to the CPU until the job ends (the lease is dropped)
-                let gpu = if jobs.runner.uses_gpu() { Some(dspk_core::lease::batch()) } else { None };
+                let gpu = if jobs.runner.uses_gpu() { Some(dspk_ops::base::lease::batch()) } else { None };
                 let outcome = match &gpu {
                     Some(Ok(_)) => {
                         reporter.log("the GPU is the job's: views are processed on the CPU until it ends");

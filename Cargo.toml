@@ -5,7 +5,6 @@ members = [
     # packages before it (synapse sees dspk); inside one, lib → domain → python, pointing down.
     # dspk: signal processing on the GPU
     "packages/dspk/lib/dspk",
-    "packages/dspk/lib/dspk-core",
     "packages/dspk/lib/dspk-io",
     "packages/dspk/lib/dspk-ops",
     "packages/dspk/lib/dspk-table",
@@ -61,7 +60,6 @@ keywords = ["dsp", "gpu", "signal-processing", "cubecl", "electrophysiology"]
 categories = ["science", "algorithms", "concurrency"]
 
 [workspace.dependencies]
-dspk-core = { path = "packages/dspk/lib/dspk-core", version = "0.0.13", default-features = false }
 dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.13", default-features = false }
 dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.13", default-features = false }
 dspk-synapse-ml = { path = "packages/synapse/lib/dspk-synapse-ml", version = "0.0.13", default-features = false }

@@ -13,7 +13,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use dspk_core::{DspError, DspResult, SampleFormat};
+use dspk_ops::base::{DspError, DspResult, SampleFormat};
 
 use crate::io::templates::DenseTemplates;
 use dspk_io::container::npy::{NpyArray, NpyElement, read_npy, write_npy};

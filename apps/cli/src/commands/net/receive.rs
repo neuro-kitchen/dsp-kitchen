@@ -10,8 +10,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
 use clap::Args;
-use dspk_core::{MemoryOrder, RecordingInfo, SampleFormat};
 use dspk_io::RawParams;
+use dspk_ops::base::{MemoryOrder, RecordingInfo, SampleFormat};
 use dspk_stream::protocol::wire::SignalFrame;
 use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
 

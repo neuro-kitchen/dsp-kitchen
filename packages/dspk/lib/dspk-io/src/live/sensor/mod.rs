@@ -24,7 +24,7 @@
 
 mod stream;
 
-use dspk_core::{DspError, DspResult, SampleFormat};
+use dspk_ops::base::{DspError, DspResult, SampleFormat};
 
 use super::{LiveBlock, LiveLayout, SourceCounters, unix_now_ns};
 
@@ -321,7 +321,7 @@ impl PacketReader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::{ChannelInfo, SampleRate, SignalUnit};
+    use dspk_ops::base::{ChannelInfo, SampleRate, SignalUnit};
 
     fn layout() -> LiveLayout {
         let channels = ["red", "ir"]

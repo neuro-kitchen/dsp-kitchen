@@ -6,7 +6,7 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::{LaunchGeometry, element_position};
+use dspk_ops::base::compute::{LaunchGeometry, element_position};
 use dspk_ops::core::buffer;
 use dspk_synapse::features::ChannelNeighbourhoods;
 use dspk_synapse::features::NO_CHANNEL;
@@ -132,7 +132,7 @@ impl PeakWaveforms {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     /// Radius 0 cuts each peak's own channel; samples are the trace's, `n_before` before the peak.
     #[test]

@@ -3,9 +3,9 @@ use std::ops::Range;
 use super::format::SampleFormat;
 use super::info::RecordingInfo;
 use super::source::{RecordingSource, check_read};
-use crate::buffer::MemoryOrder;
-use crate::error::{DspError, DspResult};
-use crate::time::SampleRate;
+use crate::base::buffer::MemoryOrder;
+use crate::base::error::{DspError, DspResult};
+use crate::base::time::SampleRate;
 
 /// Recording held in memory as channel-major scaled samples (tests, small derived signals).
 #[derive(Debug, Clone)]

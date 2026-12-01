@@ -847,7 +847,7 @@ impl Store {
         // No compute here (a page without WebGPU): the server runs the steps of a recording it
         // holds (the ops go with each view). Any other recording is drawn as stored, and the
         // status says so (an empty plot would not)
-        if let Err(e) = dspk_core::ComputeTarget::from_env() {
+        if let Err(e) = dspk_ops::base::ComputeTarget::from_env() {
             let ops: Vec<String> =
                 v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect();
             match crate::data::remote::processed(ds.signal(), v.recording.channels.clone().unwrap_or_default(), ops) {

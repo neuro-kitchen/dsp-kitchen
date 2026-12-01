@@ -10,7 +10,7 @@
 //! - Soft posterior assignment probabilities $p(z_i = k \mid \mathbf{x}_i)$ and Mahalanobis refractory/outlier gating.
 
 use cubecl::prelude::*;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::{buffer, reduce};
 use dspk_ops::linalg::spd_inverse_logdet;
 
@@ -563,13 +563,13 @@ mod tests {
         }
 
         struct Task<'a>(&'a [f32], usize, usize);
-        impl dspk_core::compute::ComputeTask for Task<'_> {
+        impl dspk_ops::base::compute::ComputeTask for Task<'_> {
             type Output = GmmResult;
             fn run(self, client: Client) -> GmmResult {
                 cluster_gmm_bic(&client, self.0, self.1, self.2, 1, 6)
             }
         }
-        let targets = dspk_core::compute::ComputeTarget::for_tests();
+        let targets = dspk_ops::base::compute::ComputeTarget::for_tests();
         assert!(!targets.is_empty(), "no CubeCL runtime compiled in");
         for target in targets {
             let res = target.run(Task(&features, n, d)).expect("runtime");

@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use serde_json::{Map, Value, json};
 use zarrs::array::{Array, ArrayBuilder, DataType, data_type};
 use zarrs::group::GroupBuilder;

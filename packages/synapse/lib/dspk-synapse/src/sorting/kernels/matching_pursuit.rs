@@ -1,5 +1,5 @@
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// Scores every template start against the multi-channel residual for one matching-pursuit pass.
 ///

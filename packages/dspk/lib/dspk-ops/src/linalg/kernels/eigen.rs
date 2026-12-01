@@ -5,9 +5,9 @@
 //! when every pair has. This relative test (rather than a norm of the whole off-diagonal part) is
 //! what lets Jacobi compute small eigenvalues to high relative accuracy.
 
+use crate::base::compute::element_position;
+use crate::base::compute::row_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
-use dspk_core::compute::row_position;
 
 /// Pair `k` of round `round` in the circle-method schedule of `m` (even) players.
 #[cube]
@@ -162,7 +162,7 @@ pub fn jacobi_cols_kernel<F: Float>(
 
 /// `ratio[b]` = the largest [`fn@offdiag_ratio`] over the off-diagonal entries of matrix `b` (the
 /// matrix has converged when it is at most the tolerance). One cube per matrix
-/// ([`dspk_core::compute::LaunchGeometry::per_row`]).
+/// ([`crate::base::compute::LaunchGeometry::per_row`]).
 #[cube(launch)]
 pub fn jacobi_offdiag_ratio_kernel<F: Float>(a: &[F], ratio: &mut [F], batch: u32, n: u32, #[comptime] units: u32) {
     let b = row_position();

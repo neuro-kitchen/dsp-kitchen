@@ -10,8 +10,8 @@ use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
-use dspk_core::recording::check_read;
-use dspk_core::{DspResult, MemoryOrder, RecordingInfo, RecordingSource};
+use dspk_ops::base::recording::check_read;
+use dspk_ops::base::{DspResult, MemoryOrder, RecordingInfo, RecordingSource};
 
 pub struct CachedRecording {
     inner: Box<dyn RecordingSource>,
@@ -102,7 +102,7 @@ impl RecordingSource for CachedRecording {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Memory source reporting 100-sample chunks and counting reads.

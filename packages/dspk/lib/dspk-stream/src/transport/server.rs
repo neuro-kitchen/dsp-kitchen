@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use dspk_core::RecordingSource;
+use dspk_ops::base::RecordingSource;
 use dspk_view::Pyramid;
 use tokio::task::JoinHandle;
 use tokio::time::{MissedTickBehavior, interval};
@@ -643,10 +643,10 @@ async fn stream_signal(
 #[cfg(test)]
 mod opened_tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     fn recording(channels: usize) -> Arc<OpenRecording> {
-        let source: Arc<dyn dspk_core::RecordingSource> =
+        let source: Arc<dyn dspk_ops::base::RecordingSource> =
             Arc::new(MemoryRecording::new("r", vec![0.0; channels * 10], channels, 1000.0).unwrap());
         Arc::new(OpenRecording::new(source, None))
     }

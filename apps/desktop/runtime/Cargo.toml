@@ -13,10 +13,10 @@ categories = ["science", "gui", "visualization"]
 [features]
 # Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-core/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu", "dep:wgpu"]
-cpu = ["dspk-core/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
-cuda = ["dspk-core/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
-hip = ["dspk-core/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu", "dep:wgpu"]
+cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
+cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
+hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
 # Real time: connect to a dspk device, follow it, direct it (`data::instrument`)
 device = ["dspk-stream/live", "dspk-pipeline/live"]
 # Recordings made up in memory and spike detection, for the tests of the crates above
@@ -24,7 +24,6 @@ test-support = ["dep:dspk-synapse"]
 
 [dependencies]
 web-time.workspace = true
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 # Generic formats (raw + .meta, Zarr); domain formats come from plugins (`sources`)
 dspk-io.workspace = true

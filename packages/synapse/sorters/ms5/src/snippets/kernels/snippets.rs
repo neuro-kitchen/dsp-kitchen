@@ -1,7 +1,7 @@
 //! Kernels of [`crate::snippets`].
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 use crate::detect::kernels::NO_CHANNEL;
 

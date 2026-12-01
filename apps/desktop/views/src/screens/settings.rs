@@ -473,8 +473,8 @@ impl SettingsScreen {
         let memory_names: Vec<SharedString> = sizes
             .iter()
             .map(|b| match b {
-                None => SharedString::from(format!("Automatic ({})", dspk_core::memory::format_bytes(auto))),
-                Some(b) => SharedString::from(dspk_core::memory::format_bytes(*b)),
+                None => SharedString::from(format!("Automatic ({})", dspk_ops::base::memory::format_bytes(auto))),
+                Some(b) => SharedString::from(dspk_ops::base::memory::format_bytes(*b)),
             })
             .collect();
         let memory_sel = sizes.iter().position(|b| *b == memory);
@@ -483,13 +483,13 @@ impl SettingsScreen {
             let choice = sizes[i];
             sm.update(cx, |s, cx| s.set_memory(choice, cx));
         });
-        let cache = dspk_core::memory::host_cache();
+        let cache = dspk_ops::base::memory::host_cache();
         let memory_now = format!(
             "RAM the app keeps to be fast, for every recording open: decoded recording chunks, processed views frozen once they stop changing, spike windows. Past it, the least recently used go (they are read or computed again). Now {} of {}{}.",
-            dspk_core::memory::format_bytes(cache.used()),
-            dspk_core::memory::format_bytes(cache.limit()),
+            dspk_ops::base::memory::format_bytes(cache.used()),
+            dspk_ops::base::memory::format_bytes(cache.limit()),
             if total > 0 {
-                format!("; this computer has {}", dspk_core::memory::format_bytes(total))
+                format!("; this computer has {}", dspk_ops::base::memory::format_bytes(total))
             } else {
                 String::new()
             }

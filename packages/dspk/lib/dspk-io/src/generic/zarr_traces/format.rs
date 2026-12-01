@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{DspResult, RecordingSource};
+use dspk_ops::base::{DspResult, RecordingSource};
 
 use super::ZarrRecording;
 use crate::core::Format;

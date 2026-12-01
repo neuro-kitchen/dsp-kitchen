@@ -17,7 +17,7 @@ use cubecl::prelude::*;
 /// ```
 /// use dspk_ops::core::buffer;
 /// use dspk_ops::{Pipeline, PipelineStage};
-/// use dspk_core::compute::ComputeTarget;
+/// use crate::base::compute::ComputeTarget;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let client = ComputeTarget::from_env()?.client()?;

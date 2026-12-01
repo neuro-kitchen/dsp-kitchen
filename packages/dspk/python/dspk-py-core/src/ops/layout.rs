@@ -1,7 +1,7 @@
 //! `dspk.ops.layout`: channels in a new order on the device (`dspk_ops::core::layout`), and
-//! channel maps (`dspk_core::ChannelMap`: pairs, from TOML / JSON files).
+//! channel maps (`dspk_ops::base::ChannelMap`: pairs, from TOML / JSON files).
 
-use dspk_core::ChannelMap;
+use dspk_ops::base::ChannelMap;
 use dspk_ops::core::layout::execute_gather_channels;
 use numpy::PyArray2;
 use pyo3::exceptions::PyValueError;

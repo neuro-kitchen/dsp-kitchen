@@ -3,7 +3,7 @@
 //! (wgpu); with wgpu, the adapter it opens: the discrete GPU first, then the integrated one, a
 //! virtual one, and a software one (llvmpipe) last.
 
-use dspk_core::ComputeTarget;
+use dspk_ops::base::ComputeTarget;
 
 /// What the status bar and Settings say about the device.
 #[derive(Debug, Clone, PartialEq, Eq)]

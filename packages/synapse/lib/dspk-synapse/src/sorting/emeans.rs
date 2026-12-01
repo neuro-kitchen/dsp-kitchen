@@ -33,7 +33,7 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 
 use super::kernels::emeans::{
@@ -558,7 +558,7 @@ pub fn execute_emeans_with_progress(
 mod tests {
     use super::*;
     use crate::sorting::kmeans::{KMeansOptions, cluster_kmeans};
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
+    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
     fn sq_dist(a: &[f32], b: &[f64]) -> f64 {
         a.iter().zip(b).map(|(x, y)| (*x as f64 - y).powi(2)).sum()

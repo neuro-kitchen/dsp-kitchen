@@ -26,7 +26,7 @@ hub = ["dspk-sorter-kilosort/hub"]
 # describe and --progress json
 serde_json.workspace = true
 dspk-cli = { path = "../../apps/cli", default-features = false }
-dspk-core = { workspace = true, features = ["compute"] }
+dspk-ops.workspace = true
 dspk-synapse.workspace = true
 # Every sorter of each family
 dspk-sorter-kilosort = { workspace = true, default-features = false, features = ["ks4", "emusort"] }

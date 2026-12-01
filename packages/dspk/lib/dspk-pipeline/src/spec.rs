@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use dspk_core::{ChannelMap, ChannelPair};
 use dspk_ops::PipelineStage;
+use dspk_ops::base::{ChannelMap, ChannelPair};
 use dspk_ops::core::EdgeMode;
 use dspk_ops::filter::design::DEFAULT_BUTTERWORTH_ORDER;
 use dspk_ops::filter::fir::{FIR_DEFAULT_EDGE, GAUSSIAN_DEFAULT_EDGE};
@@ -471,7 +471,7 @@ fn default_resample_beta() -> f64 {
     }
 }
 fn default_channel_base() -> usize {
-    dspk_core::recording::DEFAULT_CHANNEL_BASE
+    dspk_ops::base::recording::DEFAULT_CHANNEL_BASE
 }
 fn default_resample_edge() -> Edge {
     Edge::from(RESAMPLE_POLY_DEFAULT_EDGE)

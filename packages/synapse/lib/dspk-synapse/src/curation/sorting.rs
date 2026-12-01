@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use dspk_core::DspResult;
+use dspk_ops::base::DspResult;
 
 use crate::io::sorting_zarr::{SortingZarr, SortingZarrUnit};
 

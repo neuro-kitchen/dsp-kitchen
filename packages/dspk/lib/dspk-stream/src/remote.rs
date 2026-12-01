@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use dspk_core::{DspError, DspResult, RecordingInfo, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingInfo, RecordingSource};
 use dspk_view::{Envelope, OnProgress, Progress, SignalBackend, View};
 
 use crate::error::{StreamError, StreamResult};

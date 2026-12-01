@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use dspk_core::SignalUnit;
 use dspk_io::{CachedRecording, SourceEntry, SourceKind};
+use dspk_ops::base::SignalUnit;
 
 use super::dataset::Dataset;
 
@@ -35,7 +35,7 @@ impl SourceSet {
                 tracing::warn!("the server did not list the file's sources: {e:#}");
                 Vec::new()
             });
-            let source: Arc<dyn dspk_core::RecordingSource> = signal.source();
+            let source: Arc<dyn dspk_ops::base::RecordingSource> = signal.source();
             let first = Arc::new(Dataset::new(signal, None).with_source(source));
             if listed.len() <= 1 {
                 let mut set = Self::single(Arc::try_unwrap(first).unwrap_or_else(|_| unreachable!("just made")));
@@ -55,7 +55,7 @@ impl SourceSet {
                 }
                 match crate::data::remote::open_uri_source(path, Some(&e.id)) {
                     Ok(signal) => {
-                        let source: Arc<dyn dspk_core::RecordingSource> = signal.source();
+                        let source: Arc<dyn dspk_ops::base::RecordingSource> = signal.source();
                         opened[i] = Some(Arc::new(Dataset::new(signal, None).with_source(source)));
                     }
                     Err(err) => tracing::warn!("source {} of the server's file: {err:#}", e.name),
@@ -133,14 +133,14 @@ impl SourceSet {
         if crate::data::remote::parse_uri(path).is_some() {
             let signal = crate::data::remote::open_uri_source(path, Some(&entry.id))
                 .with_context(|| format!("Failed to open source {} on the server", entry.name))?;
-            let source: Arc<dyn dspk_core::RecordingSource> = signal.source();
+            let source: Arc<dyn dspk_ops::base::RecordingSource> = signal.source();
             let ds = Arc::new(Dataset::new(signal, None).with_source(source));
             self.opened.lock().unwrap()[i] = Some(ds.clone());
             return Ok(ds);
         }
         let rec = crate::sources::open_source(path, &entry.id)
             .with_context(|| format!("Failed to open source {}", entry.name))?;
-        let source: Arc<dyn dspk_core::RecordingSource> = Arc::from(CachedRecording::wrap(rec, CHUNK_CACHE_BYTES));
+        let source: Arc<dyn dspk_ops::base::RecordingSource> = Arc::from(CachedRecording::wrap(rec, CHUNK_CACHE_BYTES));
         let signal = dspk_view::LocalSignal::open(source.clone(), Some((path, &entry.id)))
             .with_context(|| format!("Failed to prepare {} for viewing", entry.name))?;
         let layout = crate::sources::layout(path, &entry.id);

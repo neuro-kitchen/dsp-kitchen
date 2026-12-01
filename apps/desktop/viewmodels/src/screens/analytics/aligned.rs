@@ -3,7 +3,7 @@
 //! template look). Computed off the UI thread with `dspk_ops::math::RunningMoments`; drawn into a
 //! [`Frame`] per channel.
 
-use dspk_core::DspResult;
+use dspk_ops::base::DspResult;
 use dspk_ops::math::RunningMoments;
 
 use crate::data::events::Event;

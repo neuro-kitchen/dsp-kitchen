@@ -5,9 +5,9 @@
 //! read neighbouring values), then the cube merges the partial results pairwise in shared memory.
 //! Pairwise merging keeps the error of long rows close to that of short sums.
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::DspFloat;
 use super::kernels::{KEY_ABS, KEY_ABS_DEV, KEY_SIGNED, row_kth_radix_kernel, row_mean_std_kernel};

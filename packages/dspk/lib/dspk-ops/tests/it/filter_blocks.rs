@@ -7,7 +7,7 @@ use crate::common;
 
 use common::*;
 use cubecl::prelude::*;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::filter::{DeviceFilter, FilterBand, FilterMode, FilterSpec, FilterStart, PassLayout};
 
 const FS: f64 = 30_000.0;
@@ -179,7 +179,7 @@ fn pinned_choices_match_the_fixed_split() {
                 read(&client, output)
             };
             let pinned = {
-                let _pin = dspk_core::compute::pin_tuned_choices();
+                let _pin = dspk_ops::base::compute::pin_tuned_choices();
                 run(DeviceFilter::<f32>::new(&client, &spec, FS).unwrap())
             };
             // Each forward-backward pass covers the padded signal; the split is per pass length

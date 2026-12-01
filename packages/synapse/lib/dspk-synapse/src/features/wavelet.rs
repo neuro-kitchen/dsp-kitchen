@@ -48,7 +48,7 @@ impl Default for WaveletFeatureEmbedder {
 }
 
 impl FeatureEmbedder for WaveletFeatureEmbedder {
-    fn embed(&self, batch: &SnippetBatch) -> dspk_core::DspResult<(Vec<f32>, usize)> {
+    fn embed(&self, batch: &SnippetBatch) -> dspk_ops::base::DspResult<(Vec<f32>, usize)> {
         let d = self.num_components.max(1);
         if batch.num_spikes == 0 {
             return Ok((Vec::new(), d));

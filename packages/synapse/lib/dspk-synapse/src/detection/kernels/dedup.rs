@@ -1,5 +1,5 @@
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// `neighbour_slot` of a channel outside the radius.
 pub const NO_SLOT: u32 = u32::MAX;
@@ -28,7 +28,7 @@ fn neighbour_slot(nbr_offsets: &[u32], nbr_channels: &[u32], ch: u32, channel: u
 /// (the CSR table `nbr_offsets` / `nbr_channels`, built once per probe) sets bit `slot` of
 /// `participating[i · mask_words ..]`. `survives[i] = 0` when such a `j` is stronger (larger
 /// magnitude, then earlier, then lower channel), else `1`.
-/// Dispatched via [`dspk_core::compute::LaunchGeometry::elementwise`].
+/// Dispatched via [`dspk_ops::base::compute::LaunchGeometry::elementwise`].
 #[cube(launch)]
 pub fn spatial_dedup_survival_kernel(
     sample_indices: &[u32],

@@ -11,8 +11,8 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::HaloWindow;
-use dspk_core::compute::{LaunchGeometry, element_position};
+use dspk_ops::base::HaloWindow;
+use dspk_ops::base::compute::{LaunchGeometry, element_position};
 use dspk_ops::core::{DspFloat, buffer};
 
 /// `flag[0] += 1` for every `|x[i]| ≥ threshold`. One unit per value.
@@ -98,7 +98,7 @@ impl dspk_synapse::sorter::WindowAligner for ArtifactBlanker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     /// A window with one value past the threshold is zeroed; one below it passes unchanged.
     #[test]

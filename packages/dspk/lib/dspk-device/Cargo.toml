@@ -13,13 +13,12 @@ categories.workspace = true
 [features]
 default = ["wgpu", "cuda", "cpu"]
 # CubeCL runtimes the chain may run on (chosen at run time: `runtime` in device.toml)
-wgpu = ["dspk-core/wgpu", "dspk-pipeline/wgpu"]
-cpu = ["dspk-core/cpu", "dspk-pipeline/cpu"]
-cuda = ["dspk-core/cuda", "dspk-pipeline/cuda"]
-hip = ["dspk-core/hip", "dspk-pipeline/hip"]
+wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk-ops/hip", "dspk-pipeline/hip"]
 
 [dependencies]
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-io = { workspace = true, features = ["zarr", "live"] }
 dspk-pipeline = { workspace = true, features = ["live"] }
 dspk-ops.workspace = true

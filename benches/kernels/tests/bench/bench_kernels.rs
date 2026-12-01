@@ -15,8 +15,8 @@
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
 use dspk_benchmarks::Report;
-use dspk_core::ComputeTarget;
-use dspk_core::compute::bench::time_device;
+use dspk_ops::base::ComputeTarget;
+use dspk_ops::base::compute::bench::time_device;
 use dspk_ops::core::{EdgeMode, buffer};
 use dspk_ops::filter::{
     FilterBand, FilterMode, FilterSpec, execute_filter, execute_fir, execute_fir_centered, execute_median,

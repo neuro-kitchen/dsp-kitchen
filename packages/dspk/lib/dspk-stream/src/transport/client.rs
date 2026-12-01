@@ -3,7 +3,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use dspk_core::RecordingInfo;
+use dspk_ops::base::RecordingInfo;
 use dspk_view::{Envelope, View};
 
 use crate::error::{StreamError, StreamResult};

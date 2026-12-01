@@ -196,7 +196,7 @@ mod tests {
     /// with the same template that fires independently does not.
     #[test]
     fn halves_of_one_neuron_merge_and_independent_units_do_not() {
-        let Ok(target) = dspk_core::compute::ComputeTarget::from_env() else { return };
+        let Ok(target) = dspk_ops::base::compute::ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
         let (channels, np) = (4usize, 3usize);
         let t: Vec<f32> = [1.0f32, 0.2, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0].to_vec();
@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn disabled_keeps_the_units() {
-        let Ok(target) = dspk_core::compute::ComputeTarget::from_env() else { return };
+        let Ok(target) = dspk_ops::base::compute::ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
         let clusters = SpikeClusters {
             labels: vec![0, 1],

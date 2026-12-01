@@ -9,8 +9,8 @@
 //! At `t = 0` the previous value is `prev[ch]` (the last sample of the window before, or NaN for
 //! none: NaN compares false, so the first sample of a recording never crosses).
 
+use crate::base::compute::{channel_position, sample_position};
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, sample_position};
 
 /// Kind ids written by [`write_crossings_kernel`].
 pub const CROSSING_UP: u32 = 0;

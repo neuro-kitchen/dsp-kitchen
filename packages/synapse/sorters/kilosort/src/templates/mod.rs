@@ -11,8 +11,8 @@
 use std::path::Path;
 
 use cubecl::prelude::*;
-use dspk_core::{DspError, DspResult};
 use dspk_io::container::npy::read_npz;
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::linalg::{EigenOptions, SecondMomentAccumulator, symmetric_eigen};
 use dspk_synapse::sorting::{
     DevicePoints, EMeansInit, EMeansOptions, HdbscanOptions, KMeansOptions, cluster_hdbscan_progress_total,

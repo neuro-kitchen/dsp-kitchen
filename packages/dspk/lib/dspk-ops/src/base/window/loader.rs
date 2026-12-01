@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::sync::mpsc::sync_channel;
 
 use super::HaloWindow;
-use crate::{DspResult, RecordingSource};
+use crate::base::{DspResult, RecordingSource};
 
 /// Buffers in flight between the reading thread and the caller.
 const BUFFERS_IN_FLIGHT: usize = 2;
@@ -195,8 +195,8 @@ impl<'a> WindowLoader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::MemoryRecording;
-    use crate::window::ChunkSchedule;
+    use crate::base::MemoryRecording;
+    use crate::base::window::ChunkSchedule;
 
     fn recording() -> MemoryRecording {
         let data = (0..2).flat_map(|c| (0..100).map(move |t| (c * 1000 + t) as f32)).collect();
@@ -261,7 +261,7 @@ mod tests {
         let mut calls = 0;
         let err = WindowLoader::new(&rec).stream(sched.windows(), |_, _| {
             calls += 1;
-            Err(crate::DspError::InvalidConfig("stop".into()))
+            Err(crate::base::DspError::InvalidConfig("stop".into()))
         });
         assert!(err.is_err());
         assert_eq!(calls, 1);

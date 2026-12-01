@@ -201,7 +201,7 @@ fn tune_device(store: &Entity<Store>, cx: &mut App) {
     cx.spawn(async move |cx| {
         let tuned = cx
             .background_spawn(async move {
-                let client = dspk_core::ComputeTarget::from_env()
+                let client = dspk_ops::base::ComputeTarget::from_env()
                     .map_err(|e| e.to_string())?
                     .client()
                     .map_err(|e| e.to_string())?;

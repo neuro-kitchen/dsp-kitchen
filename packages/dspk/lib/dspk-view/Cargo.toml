@@ -13,14 +13,14 @@ categories.workspace = true
 [features]
 default = ["wgpu", "cuda", "cpu"]
 ## Envelopes of samples already on a CubeCL device.
-device = ["dep:cubecl", "dspk-core/compute"]
-wgpu = ["device", "dspk-core/wgpu"]
-cpu = ["device", "dspk-core/cpu"]
-cuda = ["device", "dspk-core/cuda"]
-hip = ["device", "dspk-core/hip"]
+device = ["dep:cubecl"]
+wgpu = ["device", "dspk-ops/wgpu"]
+cpu = ["device", "dspk-ops/cpu"]
+cuda = ["device", "dspk-ops/cuda"]
+hip = ["device", "dspk-ops/hip"]
 
 [dependencies]
-dspk-core.workspace = true
+dspk-ops.workspace = true
 cubecl = { workspace = true, optional = true }
 rayon.workspace = true
 memmap2.workspace = true

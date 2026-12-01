@@ -1,4 +1,4 @@
-//! A recording read through the app's RAM cache ([`dspk_core::memory::host_cache`]): blocks of
+//! A recording read through the app's RAM cache ([`dspk_ops::base::memory::host_cache`]): blocks of
 //! decoded samples kept by channels and time, so a view that comes back to a window (a pan back, a
 //! zoom in and out, a chain edited) reads RAM instead of decoding the recording's chunks again.
 //! Reading, not computing, is what a processed view waits for on a compressed recording.
@@ -11,8 +11,8 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use dspk_core::memory::host_cache;
-use dspk_core::{DspResult, RecordingInfo, RecordingSource};
+use dspk_ops::base::memory::host_cache;
+use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource};
 
 /// Samples per cached block when the recording does not say its chunk size (rounded up to it when
 /// it does).
@@ -165,7 +165,7 @@ fn bytemuck_f32(out: &mut [f32]) -> &mut [u8] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     #[test]
     fn reads_through_the_cache_equal_reads_of_the_recording() {

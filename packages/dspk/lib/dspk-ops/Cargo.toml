@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "Signal-processing operations for dspk, written once in CubeCL: filters, resampling, linear algebra, statistics, peak finding, spatial operators"
+description = "dspk's base types and its operations, written once in CubeCL: recordings, buffers, time, windows, compute targets (kitchen-compute); filters, resampling, linear algebra, statistics, peak finding, spatial operators"
 repository.workspace = true
 readme.workspace = true
 keywords.workspace = true
@@ -12,14 +12,20 @@ categories.workspace = true
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-core/wgpu"]
-cpu = ["dspk-core/cpu"]
-cuda = ["dspk-core/cuda"]
-hip = ["dspk-core/hip"]
+wgpu = ["cubecl/wgpu", "kitchen-compute/wgpu"]
+cpu = ["cubecl/cpu", "kitchen-compute/cpu"]
+cuda = ["cubecl/cuda", "kitchen-compute/cuda"]
+hip = ["cubecl/hip", "kitchen-compute/hip"]
+# JSON Schemas of the base types (pipelines as data, the session document)
+schema = ["dep:schemars"]
 
 [dependencies]
 web-time.workspace = true
-dspk-core = { workspace = true, features = ["compute"] }
+# The device layer: backend choice, device lifetime, memory budget, the fall back to the CPU
+kitchen-compute = { workspace = true, features = ["compute"] }
+num-rational.workspace = true
+schemars = { workspace = true, optional = true }
+serde.workspace = true
 cubecl.workspace = true
 cubek-matmul.workspace = true
 # FFT convolution (overlap-save) for long FIR filters

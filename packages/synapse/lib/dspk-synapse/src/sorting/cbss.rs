@@ -279,13 +279,13 @@ mod tests {
         }
 
         struct Decompose<'a>(&'a [f32], usize, usize, f64);
-        impl dspk_core::compute::ComputeTask for Decompose<'_> {
+        impl dspk_ops::base::compute::ComputeTask for Decompose<'_> {
             type Output = Vec<MotorUnitPulseTrain>;
             fn run(self, client: Client) -> Self::Output {
                 ConvolutiveBssDecomposer::new(3, 4, 20.0).decompose(&client, self.0, self.1, self.2, self.3)
             }
         }
-        for target in dspk_core::compute::ComputeTarget::for_tests() {
+        for target in dspk_ops::base::compute::ComputeTarget::for_tests() {
             let units = target.run(Decompose(&data, channels, samples, fs)).unwrap();
             assert!(units.len() >= 2, "{}: expected at least 2 motor units, got {}", target.name(), units.len());
             assert!(units[0].cov_isi < 0.15, "cov_isi={}", units[0].cov_isi);

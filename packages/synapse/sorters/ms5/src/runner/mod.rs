@@ -17,8 +17,8 @@
 use std::ops::Range;
 
 use cubecl::prelude::Client;
-use dspk_core::progress::Stages;
-use dspk_core::{DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
+use dspk_ops::base::progress::Stages;
+use dspk_ops::base::{DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::filter::FilterSpec;
 use dspk_ops::linalg::SecondMomentAccumulator;
 use dspk_ops::pipeline::{Pipeline, PipelineStage, PipelineWorkspace};
@@ -240,7 +240,7 @@ pub fn run(
     }
     .max(1);
     let max_read = (chunk + halos.0 + halos.1).min(total) as usize;
-    dspk_core::compute::device_elements("a window of [channels, samples]", &[channels, max_read])?;
+    dspk_ops::base::compute::device_elements("a window of [channels, samples]", &[channels, max_read])?;
 
     if cfg.do_whiten {
         let n = cfg.whitening_chunks.max(1) as u64;
@@ -453,7 +453,7 @@ pub fn run(
     );
     let tol = radius(cfg.detect_time_radius_ms) as i64;
     let snippet_mask = MaskedSnippets::new(&positions, cfg.snippet_mask_radius_um, t1, t2);
-    let schedule = dspk_core::ChunkSchedule::full_recording(total, chunk, halos.0, halos.1);
+    let schedule = dspk_ops::base::ChunkSchedule::full_recording(total, chunk, halos.0, halos.1);
     let (mut samples, mut units, mut amps, mut chans) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let windows = schedule.windows();
     let mut done = 0u64;
@@ -495,7 +495,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
     use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
 
     /// Best accuracy of each ground-truth unit against the sorted units (spikes within `tol`
@@ -549,7 +549,7 @@ mod tests {
         for (scheme, training) in [(Scheme::One, None), (Scheme::Two, Some(10.0))] {
             let cfg = Mountainsort5Config { scheme, training_duration_sec: training, ..Default::default() };
             let start = std::time::Instant::now();
-            let log = |e: &dspk_core::ProgressEvent<'_>| {
+            let log = |e: &dspk_ops::base::ProgressEvent<'_>| {
                 if e.done == e.total {
                     eprintln!("  {:>7.2} s {} {}/{}", start.elapsed().as_secs_f64(), e.stage, e.done, e.total);
                 }

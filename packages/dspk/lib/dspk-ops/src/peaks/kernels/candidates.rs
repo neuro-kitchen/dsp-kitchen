@@ -2,8 +2,8 @@
 //! write the candidates. A candidate is a local extremum (`x[t−1] < x[t] ≥ x[t+1]` for maxima,
 //! mirrored for minima) whose signed value reaches its channel's height.
 
+use crate::base::compute::{channel_position, sample_position};
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, sample_position};
 
 /// Polarity ids of the kernels (see [`Polarity`](crate::peaks::Polarity)).
 pub const POLARITY_POSITIVE: u32 = 0;

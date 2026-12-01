@@ -6,8 +6,8 @@ use std::path::Path;
 
 use crate::io::sorting_zarr::{SORTING_ZARR_FORMAT, SortingZarr, SortingZarrManifest, SortingZarrUnit};
 use crate::io::templates::TemplateAxisOrder;
-use dspk_core::DspResult;
 use dspk_io::container::npy::NpyArray;
+use dspk_ops::base::DspResult;
 use serde_json::Value;
 
 use crate::core::{SortedUnit, SortingOutput, UnitQualityLabel, pack_templates, unpack_template};
@@ -134,7 +134,7 @@ pub fn to_sorting_output(store: &SortingZarr) -> SortingOutput {
 ///
 /// # Errors
 ///
-/// Fails ([`DspError::Io`](dspk_core::DspError::Io)) when the path cannot be written.
+/// Fails ([`DspError::Io`](dspk_ops::base::DspError::Io)) when the path cannot be written.
 pub fn save_sorting_zarr(sorting: &SortingOutput, dir: &Path) -> DspResult<()> {
     from_sorting_output(sorting).write(dir)
 }
@@ -143,7 +143,7 @@ pub fn save_sorting_zarr(sorting: &SortingOutput, dir: &Path) -> DspResult<()> {
 ///
 /// # Errors
 ///
-/// Fails ([`DspError::Io`](dspk_core::DspError::Io) and others) when the path cannot be read or is not in that format.
+/// Fails ([`DspError::Io`](dspk_ops::base::DspError::Io) and others) when the path cannot be read or is not in that format.
 pub fn load_sorting_zarr(dir: &Path) -> DspResult<SortingOutput> {
     Ok(to_sorting_output(&SortingZarr::read(dir)?))
 }

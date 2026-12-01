@@ -120,7 +120,7 @@ async fn a_recording_from_configure_to_disk() {
     let folder = data.join(&run.path);
     assert!(folder.file_name().unwrap().to_string_lossy().ends_with("_e2e"));
     let rec = dspk_io::ZarrRecording::open(&folder.join(RAW_ZARR)).unwrap();
-    use dspk_core::RecordingSource;
+    use dspk_ops::base::RecordingSource;
     assert_eq!(rec.info().samples, run.head_sample);
     let (entries, cut) = SessionLog::read(&folder).unwrap();
     assert!(!cut);

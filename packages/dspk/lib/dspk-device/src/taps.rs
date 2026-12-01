@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use dspk_core::SampleFormat;
+use dspk_ops::base::SampleFormat;
 use dspk_stream::live::{LiveError, LiveResult, Pushed, SUBSCRIPTION_QUEUE, Subscription, wire};
 use dspk_stream::protocol::wire as session;
 use tokio::sync::mpsc;

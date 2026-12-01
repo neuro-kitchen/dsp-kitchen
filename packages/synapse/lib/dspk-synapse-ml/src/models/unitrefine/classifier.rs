@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 use dspk_synapse::UnitQualityLabel;
 use serde::{Deserialize, Serialize};
 

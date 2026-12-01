@@ -3,7 +3,7 @@
 //! the dspk-ops row reductions (per-feature moments, second moment) apply unchanged.
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// `‖x_a − x_b‖²` of points `a` and `b` of a feature-major `[d, n]` buffer.
 #[cube]

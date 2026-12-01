@@ -21,7 +21,6 @@ cuda = ["dspk-ops/cuda"]
 hip = ["dspk-ops/hip"]
 
 [dependencies]
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 dspk-table = { workspace = true, optional = true }
 dspk-io = { workspace = true, features = ["zarr"] }

@@ -1,4 +1,4 @@
-//! Burn tensor execution engine bridged to [`dspk_core::ComputeTarget`].
+//! Burn tensor execution engine bridged to [`dspk_ops::base::ComputeTarget`].
 //!
 //! Executes pretrained weights (from `.safetensors`, `.npy`, or `.onnx` initializers)
 //! using Burn's wgpu (CubeCL) or Flex (CPU) backend without synthetic random initialization or
@@ -7,7 +7,7 @@
 use burn_tensor::module::conv1d;
 use burn_tensor::ops::ConvOptions;
 use burn_tensor::{Device, Shape, Tensor, TensorData};
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 
 /// The Burn device for `target`: wgpu for [`ComputeTarget::Wgpu`], Flex (CPU) otherwise.
 pub(crate) fn burn_device(target: ComputeTarget) -> DspResult<Device> {

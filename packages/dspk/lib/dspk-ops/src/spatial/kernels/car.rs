@@ -1,5 +1,5 @@
+use crate::base::compute::{element_position, sample_position};
 use cubecl::prelude::*;
-use dspk_core::compute::{element_position, sample_position};
 
 use crate::core::kernels::{load_lanes, store_lanes};
 
@@ -29,7 +29,7 @@ pub fn direct_car_kernel<F: Float>(input: &[F], output: &mut [F], num_channels: 
     }
 }
 
-/// Common **median** reference: one cube per sample ([`fn@dspk_core::compute::row_position`]); its
+/// Common **median** reference: one cube per sample ([`fn@crate::base::compute::row_position`]); its
 /// units load the sample's channels into shared memory, find the median by rank counting (each
 /// value's count of smaller and equal values; NumPy's median: the mean of the two middle values
 /// for an even count), and subtract it. `max_channels` (comptime) sizes the shared buffer.
@@ -42,7 +42,7 @@ pub fn common_median_kernel<F: Float>(
     #[comptime] max_channels: u32,
     #[comptime] units: u32,
 ) {
-    let s = dspk_core::compute::row_position();
+    let s = crate::base::compute::row_position();
     if s < num_samples {
         let unit = UNIT_POS_X;
         let mut col = Shared::<[F]>::new_slice(comptime!(max_channels as usize));
@@ -89,7 +89,7 @@ pub fn common_median_kernel<F: Float>(
     }
 }
 
-/// Common median reference by **bitonic sort**: one cube per sample ([`fn@dspk_core::compute::row_position`]);
+/// Common median reference by **bitonic sort**: one cube per sample ([`fn@crate::base::compute::row_position`]);
 /// its units load the sample's channels into a shared column padded to `padded` (a power of two)
 /// with the largest finite value (WGSL has no infinity literal; padding only ever sorts after the
 /// channels), sort it with Batcher's bitonic network (`log₂ P · (log₂ P + 1) / 2` steps, each unit
@@ -108,7 +108,7 @@ pub fn common_median_bitonic_kernel<F: Float>(
     #[comptime] padded: u32,
     #[comptime] units: u32,
 ) {
-    let s = dspk_core::compute::row_position();
+    let s = crate::base::compute::row_position();
     // Shared memory declared outside any branch (CubeCL lowering)
     let mut col = Shared::<[F]>::new_slice(comptime!(padded as usize));
     // `s` is uniform across the cube, so every unit takes the same branch

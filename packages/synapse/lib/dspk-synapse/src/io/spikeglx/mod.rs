@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::io::probe::{Position3D, SensorLayout, SensorSite};
-use dspk_core::{
+use dspk_ops::base::{
     ChannelInfo, DspError, DspResult, MICROVOLTS_PER_VOLT, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat,
     SignalUnit,
 };
@@ -308,7 +308,7 @@ pub fn open(path: &Path) -> DspResult<Box<dyn RecordingSource>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::SampleRate;
+    use dspk_ops::base::SampleRate;
 
     const META_3A: &str = "nSavedChans=5\nimSampRate=30000\nimAiRangeMax=0.6\ntypeThis=imec\nimProbeOpt=3\n\
 acqApLfSy=4,4,1\nsnsApLfSy=4,0,1\nsnsSaveChanSubset=0:3,8\n\

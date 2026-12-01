@@ -14,7 +14,6 @@ crate-type = ["cdylib", "rlib"]
 # Everything is for the browser (a single-thread module run in a dedicated worker); on other
 # targets the crate is empty, so the workspace builds
 [target.'cfg(target_family = "wasm")'.dependencies]
-dspk-core = { workspace = true, features = ["wgpu"] }
 dspk-ops = { workspace = true, features = ["wgpu"] }
 dspk-pipeline = { workspace = true, features = ["wgpu", "view"] }
 # Raw files and Zarr recordings read from the files picked (no file system in a browser)

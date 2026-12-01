@@ -5,8 +5,8 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use dspk_core::{DspResult, RecordingSource};
 use dspk_io::SourceEntry;
+use dspk_ops::base::{DspResult, RecordingSource};
 
 /// Channels in groups (e.g. the shanks of a probe) and a label per channel (e.g. its site).
 #[derive(Debug, Clone, PartialEq, Default)]

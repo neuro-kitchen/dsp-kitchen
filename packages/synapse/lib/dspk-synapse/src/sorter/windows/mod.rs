@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use cubecl::server::Handle;
-use dspk_core::{DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
+use dspk_ops::base::{DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 use dspk_ops::core::buffer;
 use dspk_ops::pipeline::PipelineWorkspace;
 

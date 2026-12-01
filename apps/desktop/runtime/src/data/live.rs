@@ -7,7 +7,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::crossings::{CrossingOptions, CrossingTracker};
 use dspk_pipeline::Node;
 use dspk_view::SignalBackend;

@@ -5,10 +5,10 @@
 
 use cubecl::CubeElement;
 use cubecl::prelude::Client;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
 use crate::io::probe::{SensorLayout, precompute_knn_table};
-use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
+use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 use dspk_ops::math::execute_channel_noise_std;
 use dspk_ops::pipeline::{Pipeline, PipelineWorkspace};
 
@@ -163,7 +163,7 @@ impl StreamingDetector {
 
         let mut workspace =
             PipelineWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)
-                .map_err(|e| dspk_core::DspError::InvalidConfig(e.to_string()))?;
+                .map_err(|e| dspk_ops::base::DspError::InvalidConfig(e.to_string()))?;
 
         // Phase 1: Calibrate fixed per-channel noise floor (sigma_n) from chunks spread over the recording
         let channel_sigmas_uv = calibrate_noise(source, &mut workspace, &self.config, (left_halo, right_halo))?;

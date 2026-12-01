@@ -20,8 +20,10 @@
 //! unused tile space dominate. The tuner keeps whichever is fastest: no size threshold.
 //!
 //! **Reproducibility.** Routines sum in different orders, so the tuner's pick can change the last
-//! bits; while [`dspk_core::compute::pin_tuned_choices`] is held, one fixed routine runs instead.
+//! bits; while [`crate::base::compute::pin_tuned_choices`] is held, one fixed routine runs instead.
 
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::tune::{size_class, tune_id};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
@@ -36,8 +38,6 @@ use cubek_matmul::routine::BlueprintStrategy;
 use cubek_matmul::strategy::Strategy;
 use cubek_matmul::tiled::Strategy as TiledStrategy;
 use cubek_std::InputBinding;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::{direct_matmul_kernel, gather_view_kernel};
 use crate::core::{DspFloat, buffer};
@@ -242,7 +242,7 @@ fn exact_strategies(cpu_lanes: bool) -> Vec<Strategy> {
 }
 
 /// The routine of every product while tuned choices are pinned
-/// ([`dspk_core::compute::pin_tuned_choices`]): `SimpleUnit` with its largest tiles, exact and
+/// ([`crate::base::compute::pin_tuned_choices`]): `SimpleUnit` with its largest tiles, exact and
 /// available on every runtime; [`fn@direct_matmul_kernel`] where a layout rules it out.
 fn pinned_strategy() -> Strategy {
     LevelStrategy::SimpleUnit(BlueprintStrategy::Inferred(SimpleUnitSelectionArgs {
@@ -274,7 +274,7 @@ pub fn matmul<F: DspFloat>(client: &Client, lhs: &MatrixView, rhs: &MatrixView, 
     let (lhs, rhs) = (lhs.aligned::<F>(client), rhs.aligned::<F>(client));
     let inputs = MatmulInputs { client: client.clone(), lhs, rhs, out: out.clone() };
     // Routines sum in different orders: pinned runs use one fixed, exact routine
-    if dspk_core::compute::tuned_choices_pinned() {
+    if crate::base::compute::tuned_choices_pinned() {
         if inputs.run::<F>(&pinned_strategy()).is_err() {
             inputs.run_direct::<F>();
         }

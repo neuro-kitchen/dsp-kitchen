@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use dspk_core::{
+use dspk_ops::base::{
     ChannelInfo, DspError, DspResult, RecordingSource, SampleFormat, SignalUnit, SyntheticParams, SyntheticRecording,
 };
 use serde::{Deserialize, Serialize};

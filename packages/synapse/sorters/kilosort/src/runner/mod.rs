@@ -19,8 +19,8 @@
 
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
-use dspk_core::progress::Stages;
-use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
+use dspk_ops::base::progress::Stages;
+use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::core::buffer;
 use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
@@ -148,7 +148,7 @@ pub struct FitSettings {
 }
 
 impl FitSettings {
-    pub fn of(plan: &RunPlan, info: &dspk_core::RecordingInfo) -> Self {
+    pub fn of(plan: &RunPlan, info: &dspk_ops::base::RecordingInfo) -> Self {
         let ks = &plan.config;
         Self {
             channels: info.channel_count(),
@@ -304,7 +304,7 @@ pub fn fit_preprocessing(
     progress: &dyn ProgressSink,
 ) -> DspResult<FittedPreprocessing> {
     let plan = &plan.resolved(source.info().sample_rate_hz());
-    let _pinned = plan.config.reproducible.then(dspk_core::compute::pin_tuned_choices);
+    let _pinned = plan.config.reproducible.then(dspk_ops::base::compute::pin_tuned_choices);
     fit_with_stages(client, source, probe, plan, &Stages::new(progress, &[(STAGE_FIT, WINDOWS)]))
 }
 
@@ -332,7 +332,10 @@ fn fit_with_stages(
     let halos = (settle_left as u64 + margin, settle_right as u64 + margin);
     let schedule = ChunkSchedule::full_recording(total, ks.batch_size as u64, halos.0, halos.1);
     // Device buffers hold one window: refuse a batch size past the 32-bit index limit up front
-    dspk_core::compute::device_elements("a window of [channels, samples]", &[channels, schedule.max_read_samples()])?;
+    dspk_ops::base::compute::device_elements(
+        "a window of [channels, samples]",
+        &[channels, schedule.max_read_samples()],
+    )?;
 
     // Upstream fits on `range(0, n_batches - 1, nskip)`: the last (partial) window is left out
     let fit_len = if schedule.len() > 1 { schedule.len() - 1 } else { schedule.len() };
@@ -392,7 +395,7 @@ pub fn fit_kilosort4_preprocessing(
     probe: &SensorLayout,
     ks: &Kilosort4Config,
 ) -> DspResult<(Pipeline, SpatialWhitening)> {
-    let fitted = fit_preprocessing(client, source, probe, &RunPlan::kilosort4(ks), &dspk_core::NoProgress)?;
+    let fitted = fit_preprocessing(client, source, probe, &RunPlan::kilosort4(ks), &dspk_ops::base::NoProgress)?;
     Ok((fitted.pipeline, fitted.whitening))
 }
 
@@ -427,7 +430,7 @@ pub fn run_plan(
     let plan = &plan.resolved(fs);
     let ks = &plan.config;
     // Held for the whole run (fit, learning, detection), on this thread
-    let _pinned = ks.reproducible.then(dspk_core::compute::pin_tuned_choices);
+    let _pinned = ks.reproducible.then(dspk_ops::base::compute::pin_tuned_choices);
     let mut names = Vec::new();
     if plan.fitted.is_none() {
         names.push((STAGE_FIT, WINDOWS));
@@ -658,7 +661,7 @@ pub fn run_plan(
         sample_rate_hz: fs,
         total_samples: total,
         reproducible: ks.reproducible,
-        device: dspk_core::compute::tune::tune_id(client),
+        device: dspk_ops::base::compute::tune::tune_id(client),
     })
 }
 
@@ -775,8 +778,8 @@ fn duplicate_mask(spikes: &[UniversalSpike], labels: &[u32], window: u64) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::SampleFormat;
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
+    use dspk_ops::base::SampleFormat;
+    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
     /// Each sorter's defaults give its chain; every switch off gives none; an edge past Nyquist is
     /// an error, not dropped.
@@ -833,7 +836,7 @@ mod tests {
     /// A recording stored as int16 ([`I16_GAIN`] µV per step, per-channel offsets), with native
     /// stored reads.
     struct I16Recording {
-        info: dspk_core::RecordingInfo,
+        info: dspk_ops::base::RecordingInfo,
         data: Vec<i16>,
     }
 
@@ -845,15 +848,15 @@ mod tests {
             let offsets: Vec<f32> = (0..channels).map(|c| -300.0 + 20.0 * c as f32).collect();
             let data =
                 values.iter().enumerate().map(|(i, v)| ((v - offsets[i / n]) / I16_GAIN).round() as i16).collect();
-            let mut info = dspk_core::RecordingInfo::new(
+            let mut info = dspk_ops::base::RecordingInfo::new(
                 "i16",
                 channels,
                 n as u64,
                 rec.info().sample_rate,
                 SampleFormat::I16,
-                dspk_core::MemoryOrder::ChannelMajor,
+                dspk_ops::base::MemoryOrder::ChannelMajor,
             )
-            .with_gain(I16_GAIN, dspk_core::SignalUnit::Microvolt);
+            .with_gain(I16_GAIN, dspk_ops::base::SignalUnit::Microvolt);
             for (c, ch) in info.channels.iter_mut().enumerate() {
                 ch.offset = offsets[c];
             }
@@ -862,11 +865,11 @@ mod tests {
     }
 
     impl RecordingSource for I16Recording {
-        fn info(&self) -> &dspk_core::RecordingInfo {
+        fn info(&self) -> &dspk_ops::base::RecordingInfo {
             &self.info
         }
         fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> DspResult<()> {
-            let n = dspk_core::recording::check_read(&self.info, channels, &samples, out.len())?;
+            let n = dspk_ops::base::recording::check_read(&self.info, channels, &samples, out.len())?;
             let total = self.info.samples as usize;
             for (dst, &c) in out.chunks_exact_mut(n.max(1)).zip(channels) {
                 let row = &self.data[c * total + samples.start as usize..c * total + samples.end as usize];
@@ -877,7 +880,7 @@ mod tests {
             Ok(())
         }
         fn read_stored(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [u8]) -> DspResult<()> {
-            let n = dspk_core::recording::check_read_stored(&self.info, channels, &samples, out.len())?;
+            let n = dspk_ops::base::recording::check_read_stored(&self.info, channels, &samples, out.len())?;
             let total = self.info.samples as usize;
             for (dst, &c) in out.chunks_exact_mut((2 * n).max(1)).zip(channels) {
                 let row = &self.data[c * total + samples.start as usize..c * total + samples.end as usize];
@@ -893,7 +896,7 @@ mod tests {
     struct F32Only<'a>(&'a I16Recording);
 
     impl RecordingSource for F32Only<'_> {
-        fn info(&self) -> &dspk_core::RecordingInfo {
+        fn info(&self) -> &dspk_ops::base::RecordingInfo {
             self.0.info()
         }
         fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> DspResult<()> {

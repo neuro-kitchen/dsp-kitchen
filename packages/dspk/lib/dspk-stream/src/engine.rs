@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use dspk_core::{RecordingInfo, RecordingSource, SampleFormat};
+use dspk_ops::base::{RecordingInfo, RecordingSource, SampleFormat};
 use dspk_view::{Envelope, Pyramid, SignalBackend, View};
 
 use crate::error::{StreamError, StreamResult};
@@ -53,7 +53,7 @@ type Kept = Mutex<Vec<(wire::Processing, bool, Arc<ChainSlot>)>>;
 fn every_kept() -> &'static Mutex<Vec<std::sync::Weak<Kept>>> {
     static ALL: std::sync::OnceLock<Mutex<Vec<std::sync::Weak<Kept>>>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        dspk_core::lease::on_release(release_processed);
+        dspk_ops::base::lease::on_release(release_processed);
         Mutex::default()
     })
 }
@@ -206,7 +206,7 @@ impl OpenRecording {
                 .map_err(|e| e.reason())
         };
         let made = slot.get_or_init(|| {
-            if on_cpu { dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, make) } else { make() }
+            if on_cpu { dspk_ops::base::device::with_target(dspk_ops::base::ComputeTarget::Cpu, make) } else { make() }
         });
         match made {
             Ok(signal) => Ok(signal.clone()),
@@ -269,7 +269,7 @@ pub async fn warm_view(recording: &OpenRecording, request: &wire::ViewRequest) -
     let Some(processing) = request.processing.as_ref().filter(|p| !p.ops.is_empty()) else { return Ok(()) };
     // A batch job holds the GPU, or the GPU was lost: the view is answered on the CPU, nothing to
     // warm on the device
-    if dspk_core::lease::batch_running() || gpu_lost() {
+    if dspk_ops::base::lease::batch_running() || gpu_lost() {
         return Ok(());
     }
     let view = checked_view(request, recording.info())?;
@@ -284,7 +284,7 @@ pub async fn warm_view(recording: &OpenRecording, request: &wire::ViewRequest) -
 /// Whether the server's GPU was lost, and noting an error that says so (kitchen-compute's): wgpu
 /// poisons a device that runs out of memory or resets, so processed views then run on the CPU, the
 /// same chains, instead of failing.
-pub use dspk_core::device::lost::{gpu_lost, note_device_error};
+pub use dspk_ops::base::device::lost::{gpu_lost, note_device_error};
 
 /// The answer to view `request` of `recording`: from its pyramid or its samples, or processed
 /// when the request carries ops (blocking: a chain may take seconds to make).
@@ -294,14 +294,14 @@ pub fn answer_view(recording: &OpenRecording, request: &wire::ViewRequest) -> St
     match request.processing.as_ref().filter(|p| !p.ops.is_empty()) {
         Some(processing) => {
             // The GPU unless a batch job (a sort) holds it: then the CPU, the same chain
-            let gpu = dspk_core::lease::interactive();
+            let gpu = dspk_ops::base::lease::interactive();
             let on_cpu = gpu.is_none() || gpu_lost();
             let answer = |on_cpu: bool| -> StreamResult<Envelope> {
                 let mut out = Envelope::Samples(Vec::new());
                 recording.processed_on(processing, on_cpu)?.view(&view, &mut out)?;
                 Ok(out)
             };
-            let cpu = || dspk_core::device::with_target(dspk_core::ComputeTarget::Cpu, || answer(true));
+            let cpu = || dspk_ops::base::device::with_target(dspk_ops::base::ComputeTarget::Cpu, || answer(true));
             if on_cpu {
                 return cpu();
             }
@@ -357,7 +357,7 @@ mod tests {
     /// the same chain is made once, and a chain that failed is tried again rather than kept.
     #[test]
     fn a_slow_chain_holds_up_only_its_own_views() {
-        let recording = Arc::new(dspk_core::MemoryRecording::new("r", vec![0.0; 4 * 100], 4, 1000.0).unwrap());
+        let recording = Arc::new(dspk_ops::base::MemoryRecording::new("r", vec![0.0; 4 * 100], 4, 1000.0).unwrap());
         let maker = Arc::new(Maker::default());
         let open = Arc::new(OpenRecording::new(recording, None).with_processor(maker.clone()));
 

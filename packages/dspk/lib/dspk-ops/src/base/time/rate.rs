@@ -1,4 +1,4 @@
-use crate::error::{DspError, DspResult};
+use crate::base::error::{DspError, DspResult};
 use num_rational::Ratio;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

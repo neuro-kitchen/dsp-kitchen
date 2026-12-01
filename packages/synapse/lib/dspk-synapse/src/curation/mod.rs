@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
 pub mod amplitudes;
@@ -106,7 +106,7 @@ impl EditMeta {
     }
 }
 
-pub use dspk_core::time::wall::{rfc3339_utc, unix_now};
+pub use dspk_ops::base::time::wall::{rfc3339_utc, unix_now};
 
 /// One edit of the log as written: the edit and its [`EditMeta`], side by side
 /// (`{"op": "merge", "units": [5, 6], "into": 8, "at": "…", "via": "desktop"}`).

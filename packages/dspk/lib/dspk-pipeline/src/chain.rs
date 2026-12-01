@@ -21,8 +21,8 @@
 
 use std::path::Path;
 
-use dspk_core::ChannelMap;
 use dspk_ops::PipelineStage;
+use dspk_ops::base::ChannelMap;
 use dspk_ops::crossings::CrossingOptions;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

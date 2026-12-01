@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 use crate::core::edge::EDGE_ODD;
 use crate::core::read_extended_strided;

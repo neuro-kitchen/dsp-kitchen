@@ -1,6 +1,6 @@
 use super::layout::{BufferLayout, MemoryOrder};
-use crate::error::{DspError, DspResult};
-use crate::time::{RationalTime, SampleRate};
+use crate::base::error::{DspError, DspResult};
+use crate::base::time::{RationalTime, SampleRate};
 
 /// An authoritative multi-channel signal chunk in host memory.
 #[derive(Debug, Clone, PartialEq)]

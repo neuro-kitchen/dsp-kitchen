@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// Linear scaling and offset: `y = x · scale + offset` (gain calibration, unit conversion).
 #[cube(launch)]

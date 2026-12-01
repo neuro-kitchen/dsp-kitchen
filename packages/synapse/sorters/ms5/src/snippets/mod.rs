@@ -9,7 +9,7 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::RowSource;
 use dspk_synapse::features::ChannelNeighbourhoods;
@@ -235,7 +235,7 @@ impl RowSource for SnippetRows<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     #[test]
     fn masked_snippets_match_upstream_dense_ones() {

@@ -4,7 +4,7 @@
 //! [`ComputeTarget`] is the one name for a backend across the workspace: the CLI flag, Python
 //! argument, app setting and the `DSPK_BACKEND` environment variable (the older `DSPK_RUNTIME`
 //! still read) all resolve to it. Choosing a target needs no GPU libraries; running work on it is
-//! [`crate::compute`] (the `compute` feature). Which targets can run depends on the enabled
+//! [`crate::base::compute`] (the `compute` feature). Which targets can run depends on the enabled
 //! backend features (`wgpu`, `cpu`, `cuda`, `hip`) and, for CUDA and HIP, on the system's driver.
 //!
 //! kitchen-compute reads its variables under a project prefix; dspk's (`DSPK`) is set when the

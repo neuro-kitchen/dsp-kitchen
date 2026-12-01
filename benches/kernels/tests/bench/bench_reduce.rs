@@ -10,7 +10,7 @@ use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
 use cubecl::zspace::{Shape, Strides};
 use dspk_benchmarks::Report;
-use dspk_core::compute::bench::time_device;
+use dspk_ops::base::compute::bench::time_device;
 use dspk_ops::core::buffer;
 use dspk_ops::math::execute_channel_noise_std;
 
@@ -63,7 +63,7 @@ fn bench_reductions() {
             &format!("wgpu {name}"),
             &format!("median of {ITERATIONS} launches after a warm-up; windows of {WINDOW} samples"),
         );
-        bench(name, &dspk_core::compute::open_device(cubecl::Device::Wgpu(WgpuDevice::new(kind))), &mut report);
+        bench(name, &dspk_ops::base::compute::open_device(cubecl::Device::Wgpu(WgpuDevice::new(kind))), &mut report);
         report.write().expect("writing the record");
     }
 }

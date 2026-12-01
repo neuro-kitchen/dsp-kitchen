@@ -1,7 +1,7 @@
 //! Rows gathered by index (channels of a channel-major buffer, vectors of a matrix).
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// `out[r, f] = src[rows[r], f]`: rows of a row-major `[_, dim]` buffer gathered by index. One unit
 /// per output element ([`fn@element_position`]).

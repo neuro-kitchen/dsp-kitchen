@@ -3,7 +3,7 @@
 //! (`L = 2·nt − 1` of them, index `lag + nt − 1`).
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// Alignment scores: `out[(u · K + k) · L + l] = max_ch |Σ_p a[u, ch, p] · proto[p, k, l]|`, where
 /// `proto[p, k, l] = Σ_t wpca[p, t] · wtemp[k, t − lag]` (unit `u`'s match with prototype `k` at that

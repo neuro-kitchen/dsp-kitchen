@@ -1,7 +1,7 @@
 //! Kernels of [`crate::sorter::components::matching::omp`].
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// One unit per element `(t, i)` of `out` (`[templates, peaks]`, `peaks = samples − width + 1`):
 /// `Σ_r Σ_k temporal[t, k, r] · y[t · rank + r, i + k]`, with `y` the spatially filtered and

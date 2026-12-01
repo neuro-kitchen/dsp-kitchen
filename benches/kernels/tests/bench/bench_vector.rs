@@ -9,8 +9,8 @@
 
 use cubecl::prelude::*;
 use dspk_benchmarks::Report;
-use dspk_core::ComputeTarget;
-use dspk_core::compute::bench::time_device;
+use dspk_ops::base::ComputeTarget;
+use dspk_ops::base::compute::bench::time_device;
 use dspk_ops::core::{EdgeMode, buffer};
 use dspk_ops::filter::fir::{FirKernel, execute_fir_centered_with, execute_fir_with};
 use dspk_ops::filter::non_linear::{MedianKernel, execute_median_with};

@@ -3,8 +3,8 @@
 //! runtime next to WGPU.
 
 use cubecl::prelude::*;
-use dspk_core::SampleFormat;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::SampleFormat;
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::filter::non_linear::TEAGER_KAISER_DEFAULT_EDGE;
 use dspk_ops::filter::{FIR_DEFAULT_EDGE, execute_fir, execute_median_9p, execute_teager_kaiser};
 use dspk_ops::math::{execute_clamp, execute_scaling, execute_unpack_stored, upload_stored};

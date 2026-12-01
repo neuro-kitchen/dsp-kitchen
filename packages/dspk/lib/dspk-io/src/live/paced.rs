@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dspk_core::{DspResult, RecordingSource, SampleFormat};
+use dspk_ops::base::{DspResult, RecordingSource, SampleFormat};
 
 use super::{LiveBlock, LiveEvent, LiveLayout, LiveSource, block_samples, encode_stored, sample_time_ns, unix_now_ns};
 
@@ -111,7 +111,7 @@ impl LiveSource for Paced {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     #[test]
     fn replays_then_ends_or_loops() {

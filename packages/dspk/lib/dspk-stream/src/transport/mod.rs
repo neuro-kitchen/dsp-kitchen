@@ -37,7 +37,7 @@ mod tests {
     use std::net::SocketAddr;
     use std::sync::Arc;
 
-    use dspk_core::{MemoryRecording, RecordingSource};
+    use dspk_ops::base::{MemoryRecording, RecordingSource};
     use dspk_view::{Envelope, Pyramid, View};
 
     use super::*;

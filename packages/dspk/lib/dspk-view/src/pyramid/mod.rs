@@ -22,7 +22,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
-use dspk_core::{DspError, DspResult, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingSource};
 
 use crate::envelope::fold::{Block, Columns, EMPTY, finish, fold_block, merge};
 use crate::read::read_pipelined;
@@ -615,7 +615,7 @@ fn check_base(base: u64) -> DspResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
     use std::path::PathBuf;
     use std::sync::Arc;
 

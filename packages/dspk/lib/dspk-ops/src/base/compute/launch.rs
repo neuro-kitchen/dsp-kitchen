@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn geometries_cover_their_ranges_within_limits() {
-        let targets = crate::ComputeTarget::for_tests();
+        let targets = crate::base::ComputeTarget::for_tests();
         assert!(!targets.is_empty(), "no CubeCL runtime to test (compiled in and allowed by DSPK_TEST_RUNTIMES)");
         for target in targets {
             geometries_cover(&target.client().expect("compiled-in runtime"));

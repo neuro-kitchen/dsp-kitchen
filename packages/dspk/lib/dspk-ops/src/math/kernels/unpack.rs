@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// How a stored value's bits are read (`kind` of [`fn@unpack_stored_kernel`]).
 pub const SIGNED: u32 = 0;

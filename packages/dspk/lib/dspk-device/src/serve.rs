@@ -11,8 +11,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use dspk_core::RecordingSource;
 use dspk_io::live::SessionLog;
+use dspk_ops::base::RecordingSource;
 use dspk_stream::live::Device;
 use dspk_stream::live::quic::{is_live, serve_device};
 use dspk_stream::transport::files::DataRoot;

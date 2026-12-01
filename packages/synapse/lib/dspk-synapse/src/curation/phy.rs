@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use dspk_core::error::{DspError, DspResult};
+use dspk_ops::base::error::{DspError, DspResult};
 
 use super::sorting::{SortingData, start_sec};
 use crate::io::phy::{ClusterId, PhyFolder};

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dspk_core::{ComputeTarget, MemoryOrder, MemoryRecording, SampleFormat};
+use dspk_ops::base::{ComputeTarget, MemoryOrder, MemoryRecording, SampleFormat};
 use dspk_ops::filter::design::DEFAULT_SETTLING_TOLERANCE;
 use dspk_ops::pipeline::PipelineWorkspace;
 use dspk_pipeline::{ExecutedMode, PROVENANCE_SUFFIX, PipelineError, PipelineSpec, RunReport};
@@ -914,7 +914,7 @@ fn whitening_is_fitted_before_the_run() {
 /// once, and the spec checks where `crossings` and `format = "events"` may go.
 #[test]
 fn crossings_in_windows_equal_the_whole_recording() {
-    use dspk_core::RecordingSource as _;
+    use dspk_ops::base::RecordingSource as _;
     for target in targets() {
         let dir = scratch(&format!("crossings_{}", target.name()));
         write_input(&dir);

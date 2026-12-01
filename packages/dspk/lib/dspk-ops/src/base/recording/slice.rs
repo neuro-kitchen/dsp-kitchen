@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use super::info::RecordingInfo;
 use super::source::{RecordingSource, check_read, check_read_stored};
-use crate::error::{DspError, DspResult};
-use crate::time::RationalTime;
+use crate::base::error::{DspError, DspResult};
+use crate::base::time::RationalTime;
 
 /// Zero-copy lazy slice of a [`RecordingSource`] across a sample range `[start..end)`
 /// and an optional subset of channels.
@@ -94,7 +94,7 @@ impl RecordingSource for SlicedRecording {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::recording::MemoryRecording;
+    use crate::base::recording::MemoryRecording;
 
     #[test]
     fn test_sliced_recording_translates_samples_and_channels() {

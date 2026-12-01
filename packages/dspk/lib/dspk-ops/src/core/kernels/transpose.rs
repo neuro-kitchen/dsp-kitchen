@@ -1,7 +1,7 @@
 //! A transpose between buffers with padded rows.
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// One unit per element `(r, c)` of a `[rows, cols]` input whose rows are `in_row_stride` apart:
 /// `output[c · out_row_stride + r] = input[r · in_row_stride + c]`. The padding of either buffer

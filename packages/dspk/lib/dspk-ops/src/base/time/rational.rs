@@ -1,5 +1,5 @@
 use super::rate::{SampleRate, decimal_ratio};
-use crate::error::{DspError, DspResult};
+use crate::base::error::{DspError, DspResult};
 use num_rational::Ratio;
 use num_traits::CheckedAdd;
 use serde::{Deserialize, Serialize};

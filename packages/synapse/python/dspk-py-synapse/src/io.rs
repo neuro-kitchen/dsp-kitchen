@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use dspk_core::{ChannelMap, ChannelMapFile};
+use dspk_ops::base::{ChannelMap, ChannelMapFile};
 use dspk_py_core::error::to_py;
 use dspk_synapse::SortingOutput;
 use dspk_synapse::io::SortingFormat;

@@ -28,8 +28,8 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::compute::LaunchGeometry;
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul};
 use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
@@ -191,7 +191,7 @@ impl TemplateMatcher {
                 lags as u32,
             );
         }
-        dspk_core::compute::device_elements("matching scores [templates, samples]", &[n, max_samples])?;
+        dspk_ops::base::compute::device_elements("matching scores [templates, samples]", &[n, max_samples])?;
         Ok(Self {
             client: client.clone(),
             n,
@@ -461,7 +461,7 @@ impl TemplateMatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
     use dspk_synapse::io::probe::SensorLayout;
 
     /// A small probe, PCs (smooth bumps, orthonormalized) and two learned templates.

@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
-use dspk_core::{ComputeTarget, DspError, DspResult, RecordingInfo, RecordingSource, SampleFormat};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_ops::core::buffer;
 use dspk_ops::math::{PointwiseRun, pointwise_op};
 use dspk_ops::pipeline::PipelineWorkspace;
@@ -965,7 +965,7 @@ impl Preview {
         // Fixed launch choices: a preview never stops to benchmark kernels for a window size it
         // has not seen (zooming meets a new size at every step), and its numbers do not depend on
         // what a tuner picked
-        let _pinned = dspk_core::compute::pin_tuned_choices();
+        let _pinned = dspk_ops::base::compute::pin_tuned_choices();
         let t = Instant::now();
         let out = if measuring() {
             #[cfg(not(target_family = "wasm"))]

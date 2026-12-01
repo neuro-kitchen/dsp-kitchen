@@ -2,7 +2,7 @@
 //! replay gives what a run does, on every compiled-in runtime.
 
 use cubecl::prelude::*;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::core::buffer;
 use dspk_ops::math::Elementwise;
 use dspk_ops::pipeline::PipelineWorkspace;

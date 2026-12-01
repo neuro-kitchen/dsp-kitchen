@@ -12,16 +12,15 @@ categories = ["science", "gui", "visualization"]
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-app-runtime/wgpu", "dspk-core/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu"]
-cpu = ["dspk-app-runtime/cpu", "dspk-core/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
-cuda = ["dspk-app-runtime/cuda", "dspk-core/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
-hip = ["dspk-app-runtime/hip", "dspk-core/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+wgpu = ["dspk-app-runtime/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu"]
+cpu = ["dspk-app-runtime/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
+cuda = ["dspk-app-runtime/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
+hip = ["dspk-app-runtime/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
 device = ["dspk-app-runtime/device"]
 
 [dependencies]
 dspk-app-runtime.workspace = true
 web-time.workspace = true
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 dspk-io.workspace = true
 dspk-view = { workspace = true, default-features = false }

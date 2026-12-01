@@ -15,7 +15,6 @@ cuda = ["dspk-sorter-kilosort/cuda"]
 [dev-dependencies]
 dspk-benchmarks = { path = "../../kernels" }
 cubecl.workspace = true
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 dspk-synapse.workspace = true
 dspk-sorter-kilosort.workspace = true

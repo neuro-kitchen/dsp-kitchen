@@ -1,8 +1,8 @@
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::tune::{size_class, tune_id};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::tune::{size_class, tune_id};
 
 pub use super::kernels::{
     common_median_bitonic_kernel, common_median_kernel, common_median_vector_kernel,

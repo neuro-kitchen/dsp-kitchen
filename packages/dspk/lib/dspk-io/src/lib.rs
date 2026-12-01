@@ -1,11 +1,11 @@
 //! Recording file formats for `dspk`.
 //!
-//! Every format implements [`dspk_core::RecordingSource`], so callers read bounded chunks of any
+//! Every format implements [`dspk_ops::base::RecordingSource`], so callers read bounded chunks of any
 //! recording without knowing how it is stored, and [`Format`], so [`open`] can pick the reader
 //! from the path ([`registry::formats`]).
 //!
 //! - [`core`]: the [`Format`] trait, detection and opening, source listing, chunk cache.
-//!   Out-of-core window streaming is `dspk_core::WindowLoader`.
+//!   Out-of-core window streaming is `dspk_ops::base::WindowLoader`.
 //! - [`container`]: storage containers shared by every format (binary codecs, …).
 //! - [`generic`]: domain-independent recording formats (raw binary, Zarr `/traces`).
 //!

@@ -687,7 +687,7 @@ async fn webtransport_session(incoming: wtransport::endpoint::IncomingSession, s
 mod tests {
     use std::sync::Arc;
 
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
     use dspk_view::View;
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;

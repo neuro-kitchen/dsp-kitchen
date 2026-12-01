@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::budget::DeviceBudget;
 use super::preview::{InputCache, Preview, PreviewTimings};
-use dspk_core::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_ops::PipelineStage;
+use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_view::{Envelope, OnProgress, Progress, Pyramid, SignalBackend, View};
 
 /// A view's signal with its op chain applied: [`Preview`] (dspk-pipeline) for the channels the
@@ -154,7 +154,9 @@ impl ProcessedSignal {
                     }
                 }
                 Envelope::Samples(_) => {
-                    return Err(dspk_core::DspError::ComputeError("a zoomed-out raw view answered samples".into()));
+                    return Err(dspk_ops::base::DspError::ComputeError(
+                        "a zoomed-out raw view answered samples".into(),
+                    ));
                 }
             }
         }
@@ -282,7 +284,7 @@ impl ProcessedSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
     use dspk_view::LocalSignal;
 
     fn recording(channels: usize, samples: usize) -> Arc<dyn RecordingSource> {
@@ -295,14 +297,14 @@ mod tests {
     /// formats): previewed through float32 scaled on the host.
     struct ScaledOnly(Arc<dyn RecordingSource>);
     impl RecordingSource for ScaledOnly {
-        fn info(&self) -> &dspk_core::RecordingInfo {
+        fn info(&self) -> &dspk_ops::base::RecordingInfo {
             self.0.info()
         }
         fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
             self.0.read(channels, samples, out)
         }
         fn read_stored(&self, _channels: &[usize], _samples: Range<u64>, _out: &mut [u8]) -> DspResult<()> {
-            Err(dspk_core::DspError::UnsupportedFormat("stored reads".into()))
+            Err(dspk_ops::base::DspError::UnsupportedFormat("stored reads".into()))
         }
     }
 

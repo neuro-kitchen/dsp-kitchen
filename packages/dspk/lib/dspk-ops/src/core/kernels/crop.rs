@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// Samples `offset .. offset + len` of every row of a channel-major buffer whose rows are
 /// `in_row_len` long, into a compact `[rows, len]` buffer.

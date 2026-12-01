@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use dspk_core::{DspResult, MemoryOrder, RecordingSource};
+use dspk_ops::base::{DspResult, MemoryOrder, RecordingSource};
 
 use std::cell::RefCell;
 

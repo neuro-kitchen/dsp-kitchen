@@ -6,7 +6,7 @@
 
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
-use dspk_core::SampleFormat;
+use dspk_ops::base::SampleFormat;
 use dspk_ops::core::buffer;
 use dspk_ops::math::{execute_unpack_stored, upload_stored};
 use numpy::ndarray::Array2;

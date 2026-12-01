@@ -9,11 +9,11 @@
 
 use std::path::{Path, PathBuf};
 
-use dspk_core::{DspError, DspResult};
 use dspk_io::container::zarr::{
     has_array, open_rw_store, read_array, read_node_attributes, read_node_json, write_array_f64, write_array_u64,
     write_group,
 };
+use dspk_ops::base::{DspError, DspResult};
 use serde_json::{Map, Value, json};
 
 use crate::epoch::EpochDoc;

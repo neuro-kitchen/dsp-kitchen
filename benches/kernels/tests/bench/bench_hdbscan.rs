@@ -12,7 +12,7 @@
 use std::time::Instant;
 
 use dspk_benchmarks::Report;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_synapse::sorting::{HdbscanOptions, cluster_hdbscan};
 
 /// Samples per clip (Kilosort4 / EMUsort `nt`).

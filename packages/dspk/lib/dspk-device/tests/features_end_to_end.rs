@@ -5,10 +5,10 @@
 
 use std::time::Duration;
 
-use dspk_core::SampleFormat;
 use dspk_device::config::{RecordingConfig, RingConfig, SourceConfig};
 use dspk_device::{DeviceConfig, LiveDevice, serve};
 use dspk_io::live::{GeneratorParams, SessionLog};
+use dspk_ops::base::SampleFormat;
 use dspk_stream::live::quic::DeviceClient;
 use dspk_stream::live::wire;
 use dspk_stream::protocol::wire as session;

@@ -40,10 +40,10 @@ pub struct Settings {
 /// (`navigator.deviceMemory`, at most 8 GB: 4 GiB), the page's tab being the program that uses it.
 pub fn automatic_memory() -> u64 {
     if std::env::var_os("DSPK_HOST_MEMORY").is_some() {
-        return dspk_core::memory::default_limit();
+        return dspk_ops::base::memory::default_limit();
     }
     match total_memory() {
-        0 => dspk_core::memory::default_limit(),
+        0 => dspk_ops::base::memory::default_limit(),
         total if cfg!(target_family = "wasm") => total / 2,
         total => total / 4,
     }
@@ -68,9 +68,9 @@ pub fn total_memory() -> u64 {
     })
 }
 
-/// Applies the RAM setting to the app's cache ([`dspk_core::memory::host_cache`]).
+/// Applies the RAM setting to the app's cache ([`dspk_ops::base::memory::host_cache`]).
 pub fn apply_memory(memory: Option<u64>) {
-    dspk_core::memory::host_cache().set_limit(memory.unwrap_or_else(automatic_memory));
+    dspk_ops::base::memory::host_cache().set_limit(memory.unwrap_or_else(automatic_memory));
 }
 
 const TEMPLATE: &str = r##"# dspk-app settings. The Settings screen writes this file; edits made here apply while the app runs.
@@ -183,7 +183,7 @@ impl Settings {
         }
         match text_of("compute", "memory", &mut notices).as_deref() {
             None | Some("automatic") | Some("") => {}
-            Some(size) => match dspk_core::memory::parse_bytes(size) {
+            Some(size) => match dspk_ops::base::memory::parse_bytes(size) {
                 Some(bytes) => out.memory = Some(bytes.max(256 << 20)),
                 None => notices.push(format!(
                     "settings.toml: compute.memory {size:?} is not \"automatic\" or a size such as \"8GiB\""

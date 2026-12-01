@@ -18,7 +18,7 @@ live = []
 pipeline = ["dep:dspk-pipeline"]
 
 [dependencies]
-dspk-core.workspace = true
+dspk-ops.workspace = true
 # Host envelopes only: a server answers views from its recording and pyramid
 dspk-view = { workspace = true, default-features = false }
 dspk-pipeline = { workspace = true, features = ["view"], optional = true }

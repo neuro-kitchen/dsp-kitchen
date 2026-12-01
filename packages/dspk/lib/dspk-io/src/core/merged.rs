@@ -7,8 +7,8 @@
 
 use std::ops::Range;
 
-use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
+use dspk_ops::base::recording::{check_read, check_read_stored};
+use dspk_ops::base::{DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
 
 /// A recording and the channels taken from it (`None`: all, in order).
 pub type MergeInput = (Box<dyn RecordingSource>, Option<Vec<usize>>);
@@ -152,7 +152,7 @@ impl RecordingSource for MergedRecording {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     fn rec(name: &str, channels: usize, samples: usize, offset: f32) -> Box<dyn RecordingSource> {
         let data = (0..channels * samples).map(|i| i as f32 + offset).collect();

@@ -116,8 +116,7 @@ pub fn batch() -> Result<Lease, String> {
     for hook in HOOKS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
         hook();
     }
-    #[cfg(feature = "compute")]
-    crate::compute::release_device_memory();
+    crate::base::compute::release_device_memory();
     Ok(Lease { kind: Use::Batch })
 }
 

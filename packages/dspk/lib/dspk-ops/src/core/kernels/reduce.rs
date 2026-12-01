@@ -1,5 +1,5 @@
+use crate::base::compute::{row_position, row_share};
 use cubecl::prelude::*;
-use dspk_core::compute::{row_position, row_share};
 
 /// Merges unit `b`'s `(count, mean, m2)` into unit `a`'s (Chan et al. parallel variance).
 #[cube]

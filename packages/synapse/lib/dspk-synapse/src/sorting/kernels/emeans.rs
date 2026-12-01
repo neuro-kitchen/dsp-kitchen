@@ -5,7 +5,7 @@
 //! `[start, start + len)` of the shuffled points.
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// One round function of the shuffle's Feistel network: a 32-bit mix of `x` and the round key.
 #[cube]

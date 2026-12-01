@@ -5,7 +5,7 @@
 //! - Bytes `8..8+N`: UTF-8 JSON header mapping tensor keys to `{ "dtype": "F32", "shape": [...], "data_offsets": [start, end] }`.
 //! - Bytes `8+N..`: Contiguous little-endian raw tensor buffers.
 
-use dspk_core::{DspError, DspResult as Result};
+use dspk_ops::base::{DspError, DspResult as Result};
 use safetensors::tensor::{Dtype, SafeTensors, TensorView};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

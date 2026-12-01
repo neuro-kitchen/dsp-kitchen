@@ -41,7 +41,7 @@ fn demo() -> Result<Dataset, String> {
         }
     }
     let recording =
-        dspk_core::MemoryRecording::new("demo (made up)", data, channels, rate).map_err(|e| e.to_string())?;
+        dspk_ops::base::MemoryRecording::new("demo (made up)", data, channels, rate).map_err(|e| e.to_string())?;
     Dataset::local(std::sync::Arc::new(recording), None).map_err(|e| e.to_string())
 }
 

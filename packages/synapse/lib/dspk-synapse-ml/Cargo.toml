@@ -18,7 +18,6 @@ cuda = ["cubecl/cuda", "dspk-ops/cuda", "dspk-synapse/cuda"]
 hip = ["cubecl/hip", "dspk-ops/hip", "dspk-synapse/hip"]
 
 [dependencies]
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 dspk-synapse.workspace = true
 dspk-io = { workspace = true, features = ["zarr"] }

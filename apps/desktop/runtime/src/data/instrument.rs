@@ -255,7 +255,7 @@ impl Instrument {
 pub struct LiveTapSignal {
     instrument: Arc<Instrument>,
     tap: String,
-    info: dspk_core::RecordingInfo,
+    info: dspk_ops::base::RecordingInfo,
 }
 
 impl LiveTapSignal {
@@ -290,12 +290,12 @@ impl LiveTapSignal {
 }
 
 impl dspk_view::SignalBackend for LiveTapSignal {
-    fn info(&self) -> &dspk_core::RecordingInfo {
+    fn info(&self) -> &dspk_ops::base::RecordingInfo {
         &self.info
     }
 
-    fn view(&self, view: &dspk_view::View, out: &mut dspk_view::Envelope) -> dspk_core::DspResult<()> {
-        let err = |e: dspk_stream::StreamError| dspk_core::DspError::Io(e.to_string());
+    fn view(&self, view: &dspk_view::View, out: &mut dspk_view::Envelope) -> dspk_ops::base::DspResult<()> {
+        let err = |e: dspk_stream::StreamError| dspk_ops::base::DspError::Io(e.to_string());
         let request = dspk_stream::protocol::request_from_view(view).map_err(err)?;
         // Plot key 0: views of one plot are not superseded by each other (traces and heatmap
         // ask together)
@@ -304,20 +304,25 @@ impl dspk_view::SignalBackend for LiveTapSignal {
         Ok(())
     }
 
-    fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> dspk_core::DspResult<()> {
+    fn read(
+        &self,
+        channels: &[usize],
+        samples: std::ops::Range<u64>,
+        out: &mut [f32],
+    ) -> dspk_ops::base::DspResult<()> {
         let n = (samples.end - samples.start) as usize;
         let chans: Vec<u32> = channels.iter().map(|&c| c as u32).collect();
         let frame = self
             .instrument
             .block_on(self.instrument.client().read_range(&self.tap, samples.start, n as u32, &chans))
-            .map_err(|e| dspk_core::DspError::Io(e.to_string()))?;
+            .map_err(|e| dspk_ops::base::DspError::Io(e.to_string()))?;
         let size = self.info.format.bytes();
         for (row, &ch) in channels.iter().enumerate() {
             let c = &self.info.channels[ch];
             let bytes = frame
                 .data
                 .get(row * n * size..(row + 1) * n * size)
-                .ok_or_else(|| dspk_core::DspError::Io("a short read from the device".into()))?;
+                .ok_or_else(|| dspk_ops::base::DspError::Io("a short read from the device".into()))?;
             self.info.format.decode(bytes, &mut out[row * n..(row + 1) * n], c.gain, c.offset);
         }
         Ok(())
@@ -325,7 +330,7 @@ impl dspk_view::SignalBackend for LiveTapSignal {
 
     fn focus(&self, _sample: u64) {}
 
-    fn prepare(&self, _start: u64, _end: u64) -> dspk_core::DspResult<()> {
+    fn prepare(&self, _start: u64, _end: u64) -> dspk_ops::base::DspResult<()> {
         Ok(())
     }
 

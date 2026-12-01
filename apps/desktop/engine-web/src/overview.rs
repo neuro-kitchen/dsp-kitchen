@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use dspk_core::RecordingSource;
+use dspk_ops::base::RecordingSource;
 use dspk_view::Pyramid;
 use serde_json::{Value, json};
 

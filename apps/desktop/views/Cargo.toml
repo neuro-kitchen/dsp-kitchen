@@ -13,17 +13,16 @@ categories = ["science", "gui", "visualization"]
 [features]
 # Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-app-api/wgpu", "dspk-core/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu", "dep:wgpu"]
-cpu = ["dspk-app-api/cpu", "dspk-core/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
-cuda = ["dspk-app-api/cuda", "dspk-core/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
-hip = ["dspk-app-api/hip", "dspk-core/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+wgpu = ["dspk-app-api/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu", "dep:wgpu"]
+cpu = ["dspk-app-api/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
+cuda = ["dspk-app-api/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
+hip = ["dspk-app-api/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
 # Real time: connect to a dspk device, follow it, direct it, live views
 device = ["dspk-app-api/device", "dspk-stream/live", "dspk-pipeline/live"]
 
 [dependencies]
 dspk-app-api.workspace = true
 web-time.workspace = true
-dspk-core = { workspace = true, features = ["compute"] }
 dspk-ops.workspace = true
 # Generic formats (raw + .meta, Zarr); domain formats come from plugins
 dspk-io.workspace = true

@@ -1,5 +1,5 @@
+use crate::base::compute::{row_position, row_share};
 use cubecl::prelude::*;
-use dspk_core::compute::{row_position, row_share};
 
 /// Bits of one radix digit of [`fn@row_kth_radix_kernel`].
 pub const RADIX_BITS: u32 = 8;

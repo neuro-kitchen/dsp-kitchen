@@ -28,7 +28,7 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul, symmetric_eigen_cpu};
 
@@ -437,7 +437,7 @@ fn backward_substitute(mm: &[f32], cap: usize, idx: &[usize], b: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     #[test]
     fn maximum_filter_matches_scipy_windows() {

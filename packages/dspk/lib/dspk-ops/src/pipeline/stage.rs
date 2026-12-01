@@ -1,3 +1,4 @@
+use crate::base::DspError;
 use crate::core::EdgeMode;
 use crate::filter::design::{FilterSpec, OpsError, Sos};
 use crate::filter::fir::FIR_DEFAULT_EDGE;
@@ -5,7 +6,6 @@ use crate::filter::fir::gaussian::{GAUSSIAN_DEFAULT_EDGE, GAUSSIAN_TRUNCATE, gau
 use crate::filter::non_linear::{MEDIAN_DEFAULT_EDGE, MEDIAN9_RADIUS, TEAGER_KAISER_DEFAULT_EDGE};
 use crate::math::Elementwise;
 use crate::spatial::{SpatialWhitening, SurfaceLaplacian};
-use dspk_core::DspError;
 
 /// Individual processing stage within an in-VRAM DSP pipeline.
 #[derive(Debug, Clone, PartialEq)]

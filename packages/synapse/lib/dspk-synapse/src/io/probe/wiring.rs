@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use dspk_core::{ChannelMap, ChannelPair, DspError, DspResult};
+use dspk_ops::base::{ChannelMap, ChannelPair, DspError, DspResult};
 use serde::Deserialize;
 use serde_json::Value;
 

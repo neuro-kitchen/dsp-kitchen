@@ -6,7 +6,7 @@
 //! would wrap silently and read or write the wrong element; sizes are checked where they are
 //! chosen instead.
 
-use crate::{DspError, DspResult};
+use crate::base::{DspError, DspResult};
 
 /// Most elements one device buffer may hold (`u32::MAX`).
 pub const MAX_DEVICE_ELEMENTS: usize = u32::MAX as usize;

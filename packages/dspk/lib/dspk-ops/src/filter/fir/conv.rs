@@ -7,11 +7,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::tune::{size_class, tune_id};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::{
     fir_centered_filter_kernel, fir_centered_tiled_kernel, fir_centered_vector_kernel,
@@ -400,7 +400,7 @@ fn dispatch<F: DspFloat>(inputs: FirInputs, kernel: Option<FirKernel>) {
         // Pinned (a preview, a reproducible run): a fixed rule, never a benchmark. The FFT path
         // rounds differently from the direct kernels, so it is part of the rule, not a tuner's
         // pick that could change from run to run
-        None if dspk_core::compute::tuned_choices_pinned() => {
+        None if crate::base::compute::tuned_choices_pinned() => {
             inputs.run::<F>(pinned_kernel::<F>(inputs.shape.num_taps()))
         }
         None => tuned::<F>(inputs),

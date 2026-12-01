@@ -182,7 +182,7 @@ impl Default for MonopolarTriangulator {
 }
 
 impl PeakLocalizer for MonopolarTriangulator {
-    fn localize(&self, batch: &SnippetBatch, layout: &SensorLayout) -> dspk_core::DspResult<Vec<[f32; 3]>> {
+    fn localize(&self, batch: &SnippetBatch, layout: &SensorLayout) -> dspk_ops::base::DspResult<Vec<[f32; 3]>> {
         let mut out = Vec::with_capacity(batch.num_spikes);
         let mut ptp_buf = vec![0.0f32; batch.num_channels];
 

@@ -1,5 +1,5 @@
 use cubecl::prelude::*;
-use dspk_core::compute::{apply_pointwise, negative_infinity, positive_infinity, row_position};
+use dspk_ops::base::compute::{apply_pointwise, negative_infinity, positive_infinity, row_position};
 
 /// Values stored per column: `min`, then `max`.
 pub const PAIR: u32 = 2;
@@ -8,7 +8,7 @@ pub const PAIR: u32 = 2;
 /// into `out[PAIR · (channel · columns + x)]` (min) and the value after it (max). Columns with no
 /// sample other than NaN stay `[+∞, −∞]`. `units` is the cube's x size (a power of two). Each
 /// sample goes through the first `map_count` pointwise ops of `map_codes` / `map_params` first
-/// (`dspk_core::compute::apply_pointwise`; 0: as it is): a chain's last pointwise ops folded into
+/// (`dspk_ops::base::compute::apply_pointwise`; 0: as it is): a chain's last pointwise ops folded into
 /// its reduction, so their output is never written.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]

@@ -11,7 +11,7 @@ use std::time::Instant;
 use clap::{Args, Subcommand};
 use dspk_cli::commands::recording::{OutputArgs, RecordingArgs};
 use dspk_cli::progress::{RunProgress, json_line};
-use dspk_core::ComputeTarget;
+use dspk_ops::base::ComputeTarget;
 use dspk_sorter_kilosort::{EmusortConfig, Kilosort4Config, RunPlan, UniversalTemplates, run_plan};
 use dspk_sorter_ms5::Mountainsort5Config;
 use dspk_sorter_si::sc2::Spykingcircus2Config;

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 
 use crate::manifest::TensorIoSpec;
 use crate::runtime::{OnnxRuntimeSession, RuntimeTensor, validate_tensor_port};

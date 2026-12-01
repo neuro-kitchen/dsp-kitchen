@@ -1,5 +1,5 @@
+use crate::base::compute::{channel_position, sample_position};
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, sample_position};
 
 /// Direct product of strided views, one unit per output element: `out[(b · m + i) · n + j] =
 /// Σ_t lhs[l_off + b · l_bs + i · l_rs + t · l_cs] · rhs[r_off + b · r_bs + t · r_rs + j · r_cs]`

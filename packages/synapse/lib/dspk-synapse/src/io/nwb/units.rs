@@ -14,7 +14,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use serde_json::{Map, Value, json};
 
 use crate::io::probe::SensorLayout;

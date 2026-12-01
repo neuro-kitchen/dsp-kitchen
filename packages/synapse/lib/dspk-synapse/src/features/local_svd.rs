@@ -21,7 +21,7 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{EigenOptions, MatrixView, matmul, symmetric_eigen};
 
@@ -283,7 +283,7 @@ impl LocalSvd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     const FS: f64 = 30_000.0;
 

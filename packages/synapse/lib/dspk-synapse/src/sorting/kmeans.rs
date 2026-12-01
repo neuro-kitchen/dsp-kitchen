@@ -42,7 +42,7 @@ pub struct KMeansResult {
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::{buffer, reduce};
 
 use super::kernels::points::{closest_update_kernel, cluster_sums_kernel, nearest_centre_kernel};
@@ -336,7 +336,7 @@ pub fn execute_kmeans_with_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
+    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
     // The reference (host, `f64`) the device path is checked against
     fn sq_dist(a: &[f32], b: &[f32]) -> f64 {

@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 
 /// `rec.bin` → `rec.dspk.zarr` next to it (the recording's name without its data extension).
 pub fn derived_store(recording: &Path) -> PathBuf {

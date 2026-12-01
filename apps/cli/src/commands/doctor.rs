@@ -1,7 +1,7 @@
 //! `doctor`: what this build can do on this machine, as facts (no fixed text).
 
 use cubecl::prelude::*;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
 use crate::style::{DIM, HEADING, OK, VALUE, WARN, paint};
 
@@ -62,14 +62,14 @@ pub fn run() -> anyhow::Result<()> {
             "{}   {} {}",
             paint(DIM, "Selected:"),
             paint(VALUE, selected),
-            paint(DIM, format!("({} or the first compiled in)", dspk_core::compute::RUNTIME_ENV))
+            paint(DIM, format!("({} or the first compiled in)", dspk_ops::base::compute::RUNTIME_ENV))
         );
         if !usable.contains(&selected) {
             match usable.first() {
                 Some(other) => anstream::println!(
                     "  {} {selected} has no device here: set {}={other}, or pass --runtime {other}",
                     paint(WARN, "warning:"),
-                    dspk_core::compute::RUNTIME_ENV
+                    dspk_ops::base::compute::RUNTIME_ENV
                 ),
                 None => anstream::println!("  {} no runtime has a device here", paint(WARN, "warning:")),
             }

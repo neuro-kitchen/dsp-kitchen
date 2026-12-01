@@ -6,7 +6,7 @@
 //! features (`[n_train, n_comp]`) at `feat_off[c]`.
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// One unit per `(event e, component k)` with `k < max_comp`: the projection of event `e`'s masked
 /// snippet (`snippets`, `[events, width, max_neighbours]`) on component `k` of its channel's

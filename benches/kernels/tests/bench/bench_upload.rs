@@ -10,7 +10,7 @@ use std::time::Instant;
 use cubecl::bytes::Bytes;
 use cubecl::prelude::*;
 use dspk_benchmarks::Report;
-use dspk_core::compute::bench::sync;
+use dspk_ops::base::compute::bench::sync;
 
 const CHANNELS: usize = 384;
 const WINDOW: usize = 60_000;
@@ -32,7 +32,7 @@ fn time(client: &Client, mut f: impl FnMut()) -> f64 {
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_uploads() {
     // Every runtime the tests run on (`DSPK_TEST_RUNTIMES`), opened through dspk
-    for target in dspk_core::ComputeTarget::for_tests() {
+    for target in dspk_ops::base::ComputeTarget::for_tests() {
         println!("{}:", target.name());
         let mut report = Report::new(
             "kernels/upload",

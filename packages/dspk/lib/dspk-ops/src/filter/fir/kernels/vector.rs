@@ -11,8 +11,8 @@
 //! Rows whose length `N` does not divide run the `_unaligned` kernels: the same vectors, stored
 //! lane by lane ([`fn@store_lanes`]), the last one of each row partly.
 
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 use crate::core::kernels::store_lanes;
 use crate::core::read_extended;

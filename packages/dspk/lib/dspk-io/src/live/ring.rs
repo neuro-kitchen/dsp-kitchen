@@ -144,7 +144,7 @@ impl LiveRing {
 mod tests {
     use super::*;
     use crate::live::encode_stored;
-    use dspk_core::{ChannelInfo, SampleFormat, SampleRate, SignalUnit};
+    use dspk_ops::base::{ChannelInfo, SampleFormat, SampleRate, SignalUnit};
 
     fn layout() -> LiveLayout {
         let channels = (0..2)

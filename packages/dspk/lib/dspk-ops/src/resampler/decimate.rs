@@ -1,8 +1,8 @@
 //! Integer down-sampling behind an anti-aliasing filter (`scipy.signal.decimate`, zero phase).
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::design::{FirWindow, firwin};
 use super::kernels::downsample_kernel;

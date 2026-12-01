@@ -1,6 +1,6 @@
+use crate::base::compute::element_position;
+use crate::base::compute::negative_infinity;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
-use dspk_core::compute::negative_infinity;
 
 /// Joint cross-correlation of the template with the signal for every `(event, lag)` of a layer:
 /// `scores[e · lags + l] = Σ_c Σ_t x[c, s + t] · T[c, t]` with `s = starts[e] + l − max_lag`, or `−∞`

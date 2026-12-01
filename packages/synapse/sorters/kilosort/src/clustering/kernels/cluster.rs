@@ -3,7 +3,7 @@
 //! merge-tree node a cluster is on: [`SIDE_NONE`], [`SIDE_NEG`] (`y = −1`) or [`SIDE_POS`] (`y = +1`).
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 use dspk_ops::core::DspFloat;
 
 // Kernels compare against the literals 0 / 1 / 2 (see `weigh_node_kernel`)

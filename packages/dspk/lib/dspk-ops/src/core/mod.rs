@@ -1,6 +1,6 @@
 //! Device-side building blocks shared by every dspk-ops algorithm.
 //!
-//! Runtime selection and launch geometry live in [`dspk_core::compute`]; this module holds what the
+//! Runtime selection and launch geometry live in [`crate::base::compute`]; this module holds what the
 //! kernels of this crate have in common:
 //!
 //! - [`DspFloat`]: the element type kernels are generic over.

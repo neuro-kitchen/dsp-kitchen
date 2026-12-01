@@ -1,5 +1,5 @@
 //! `benchmark`: device timings. Every timed region is synchronised with the compute client
-//! (`dspk_core::compute::bench`), so kernel time is execution time, not enqueueing.
+//! (`dspk_ops::base::compute::bench`), so kernel time is execution time, not enqueueing.
 //!
 //! - `pipeline`: the production path, a `PipelineWorkspace` (upload, stages, download).
 //! - `sweep`: the same stages across channel counts.
@@ -16,9 +16,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use clap::{Args, Subcommand};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::bench::{sync, time_device};
-use dspk_core::compute::{ComputeTarget, ComputeTask};
-use dspk_core::{MemoryOrder, MemoryRecording, RecordingSource, SampleFormat};
+use dspk_ops::base::compute::bench::{sync, time_device};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::{MemoryOrder, MemoryRecording, RecordingSource, SampleFormat};
 use dspk_ops::filter::non_linear::{MEDIAN_DEFAULT_EDGE, MEDIAN9_RADIUS, TEAGER_KAISER_DEFAULT_EDGE};
 use dspk_ops::filter::{
     DeviceFilter, FIR_DEFAULT_EDGE, FilterMode, FilterSpec, execute_fir, execute_median, execute_teager_kaiser,

@@ -3,7 +3,7 @@
 //! template products run `−(nt−1) ..= nt−1` (`L = 2·nt − 1`, index `lag + nt − 1`).
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 use dspk_ops::core::DspFloat;
 
 /// Best template per sample by explained variance at its average norm, `V = 2·μ·c − μ²` (`c` the

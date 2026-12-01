@@ -18,7 +18,7 @@ mod tests {
     use cubecl::prelude::Client;
 
     fn test_clients() -> Vec<Client> {
-        let targets = dspk_core::ComputeTarget::for_tests();
+        let targets = dspk_ops::base::ComputeTarget::for_tests();
         assert!(!targets.is_empty(), "no runtime to test (compiled in and allowed by DSPK_TEST_RUNTIMES)");
         targets.into_iter().map(|t| t.client().unwrap_or_else(|e| panic!("{}: {e}", t.name()))).collect()
     }

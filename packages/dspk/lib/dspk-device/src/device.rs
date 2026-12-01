@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use dspk_core::{ComputeTarget, DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_io::ZarrOptions;
 use dspk_io::live::{LiveBlock, LiveEvent, LiveLayout, LiveRing, LiveSource, LiveZarrWriter, RAW_ZARR, SessionLog};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_pipeline::live::{
     LiveChain, LiveRunner, LiveTapKind, Refusal, TapOutput, chain_of_ops, check_live, with_parameter,
 };
@@ -91,8 +91,8 @@ struct RunShared {
 
 struct Run {
     /// The GPU held for the live chain (`None` on the CPU runtime): no sort starts beside it in
-    /// this process (`dspk_core::lease`).
-    _gpu: Option<dspk_core::lease::Lease>,
+    /// this process (`dspk_ops::base::lease`).
+    _gpu: Option<dspk_ops::base::lease::Lease>,
     stop: Arc<AtomicBool>,
     /// Who asked it to stop (for the log).
     stopped_by: Arc<Mutex<String>>,
@@ -474,7 +474,7 @@ impl LiveDevice {
         // (a sort) holds it in this process
         let gpu = match self.target {
             ComputeTarget::Cpu => None,
-            _ => match dspk_core::lease::live() {
+            _ => match dspk_ops::base::lease::live() {
                 Ok(l) => Some(l),
                 Err(e) => return Err(fail(&mut inner, e)),
             },
@@ -1050,7 +1050,7 @@ impl ChainState {
                 channels: t
                     .channels
                     .iter()
-                    .map(|c| dspk_core::ChannelInfo {
+                    .map(|c| dspk_ops::base::ChannelInfo {
                         name: c.name.clone(),
                         gain: 1.0,
                         offset: 0.0,

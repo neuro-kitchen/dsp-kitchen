@@ -1,20 +1,20 @@
 //! Runs of consecutive pointwise stages (scale, baseline, clamp, rectify, square, sqrt, log₁₀)
 //! fused into one kernel: each sample is read once and written once for the whole run, instead of
 //! once per stage. The ops are those of the single-op kernels, operation for operation
-//! (`dspk_core::compute::apply_pointwise`), so a fused run gives what its stages give one by one.
+//! (`crate::base::compute::apply_pointwise`), so a fused run gives what its stages give one by one.
 
-use cubecl::prelude::*;
-use cubecl::server::Handle;
-use dspk_core::compute::{
+use crate::base::compute::{
     LaunchGeometry, POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT,
     POINTWISE_SQUARE, apply_pointwise, element_position,
 };
+use cubecl::prelude::*;
+use cubecl::server::Handle;
 
 use crate::core::{DspFloat, buffer, cast};
 use crate::math::{Elementwise, LOG10_FLOOR};
 use crate::pipeline::PipelineStage;
 
-/// A pointwise stage as `(code, a, b)` (`dspk_core::compute::POINTWISE_*`), or `None` for any
+/// A pointwise stage as `(code, a, b)` (`crate::base::compute::POINTWISE_*`), or `None` for any
 /// other stage.
 pub fn pointwise_op(stage: &PipelineStage) -> Option<(u32, f64, f64)> {
     Some(match stage {
@@ -110,8 +110,8 @@ fn pointwise_run_kernel<F: Float + CubeElement + LaunchArg>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::compute::{ComputeTarget, ComputeTask};
     use crate::math::{execute_clamp, execute_elementwise, execute_scaling};
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     struct SameAsOneByOne;
 

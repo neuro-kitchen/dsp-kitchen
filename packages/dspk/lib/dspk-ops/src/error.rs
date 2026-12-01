@@ -1,6 +1,6 @@
 //! The one error type of dspk-ops.
 
-use dspk_core::DspError;
+use crate::base::DspError;
 use thiserror::Error;
 
 /// `Result` of dspk-ops.

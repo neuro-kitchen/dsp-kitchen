@@ -68,7 +68,9 @@ pub fn run(args: &ProbeArgs) -> anyhow::Result<()> {
         }
         let text = match out.extension().and_then(|e| e.to_str()) {
             Some("toml") => dspk_io::channel_map_toml(&map),
-            Some("json") => serde_json::to_string_pretty(&dspk_core::ChannelMapFile { remap: map.clone() })? + "\n",
+            Some("json") => {
+                serde_json::to_string_pretty(&dspk_ops::base::ChannelMapFile { remap: map.clone() })? + "\n"
+            }
             _ => anyhow::bail!("{}: a channel map is a .toml or .json file", out.display()),
         };
         std::fs::write(out, text)?;

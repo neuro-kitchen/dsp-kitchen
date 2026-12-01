@@ -23,8 +23,8 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::{LaunchGeometry, device_elements};
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::compute::{LaunchGeometry, device_elements};
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::core::buffer;
 use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
 use dspk_synapse::io::probe::SensorLayout;
@@ -759,7 +759,7 @@ pub fn detect_universal(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     /// A template waveform planted with its trough at sample `T` is reported at `T` (Kilosort4's
     /// convention), not at the correlation centre `T + nt/2 − nt0min`.

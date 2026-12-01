@@ -1,8 +1,8 @@
 //! `autotune`: benchmark the tuned kernels on this machine now, and save the choices.
 
 use clap::Args;
-use dspk_core::compute::ComputeTarget;
 use dspk_ops::autotune::{AutotuneOptions, DEFAULT_CHANNELS, DEFAULT_SAMPLES, autotune};
+use dspk_ops::base::compute::ComputeTarget;
 
 use crate::style::{OK, WARN, paint};
 
@@ -20,7 +20,7 @@ pub struct AutotuneArgs {
 pub fn run(args: &AutotuneArgs) -> anyhow::Result<()> {
     let options =
         AutotuneOptions { channels: args.channels.clone(), samples: args.samples.clone(), ..Default::default() };
-    let targets: Vec<ComputeTarget> = match std::env::var(dspk_core::compute::RUNTIME_ENV) {
+    let targets: Vec<ComputeTarget> = match std::env::var(dspk_ops::base::compute::RUNTIME_ENV) {
         Ok(_) => vec![ComputeTarget::from_env()?],
         Err(_) => ComputeTarget::ALL.into_iter().filter(|t| t.is_available()).collect(),
     };

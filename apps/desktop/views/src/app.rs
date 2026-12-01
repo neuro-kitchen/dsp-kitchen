@@ -1726,12 +1726,12 @@ mod tests {
     struct TestFormats;
 
     impl TestFormats {
-        fn memory(id: &str) -> dspk_core::MemoryRecording {
+        fn memory(id: &str) -> dspk_ops::base::MemoryRecording {
             let (channels, rate, samples) = (if id == "emg" { 2 } else { 16 }, 10_000.0, 600_000);
             let data: Vec<f32> = (0..channels * samples)
                 .map(|i| (((i % samples) as f32) * 0.05 * (1 + i / samples) as f32).sin() * 100.0)
                 .collect();
-            dspk_core::MemoryRecording::new(id, data, channels, rate).unwrap()
+            dspk_ops::base::MemoryRecording::new(id, data, channels, rate).unwrap()
         }
     }
 
@@ -1739,7 +1739,7 @@ mod tests {
         fn reads(&self, path: &std::path::Path) -> bool {
             path.extension().is_some_and(|e| e == "twosource") || dspk_synapse::io::detect(path).is_ok()
         }
-        fn sources(&self, path: &std::path::Path) -> dspk_core::DspResult<Vec<dspk_io::SourceEntry>> {
+        fn sources(&self, path: &std::path::Path) -> dspk_ops::base::DspResult<Vec<dspk_io::SourceEntry>> {
             if path.extension().is_some_and(|e| e == "twosource") {
                 return Ok(["array", "emg"]
                     .iter()
@@ -1753,7 +1753,11 @@ mod tests {
             }
             dspk_synapse::io::sources(path)
         }
-        fn open(&self, path: &std::path::Path, id: &str) -> dspk_core::DspResult<Box<dyn dspk_core::RecordingSource>> {
+        fn open(
+            &self,
+            path: &std::path::Path,
+            id: &str,
+        ) -> dspk_ops::base::DspResult<Box<dyn dspk_ops::base::RecordingSource>> {
             if path.extension().is_some_and(|e| e == "twosource") {
                 return Ok(Box::new(Self::memory(id)));
             }

@@ -17,7 +17,7 @@ use std::ops::Range;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::{Scratch, buffer, reduce};
 
 use self::kernels::{
@@ -197,7 +197,7 @@ pub struct ChannelAligner {
 
 /// EMUsort's alignment as [`DeviceWindows`](dspk_synapse::sorter::DeviceWindows)' per-window step.
 impl dspk_synapse::sorter::WindowAligner for ChannelAligner {
-    fn align(&mut self, window: &Handle, _at: &dspk_core::HaloWindow, samples: usize) -> Handle {
+    fn align(&mut self, window: &Handle, _at: &dspk_ops::base::HaloWindow, samples: usize) -> Handle {
         ChannelAligner::align(self, window, samples)
     }
 }
@@ -249,7 +249,7 @@ impl ChannelAligner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
+    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
     /// The reference semantics, on the host, as an oracle for the device path.
     fn host_cross_correlation(

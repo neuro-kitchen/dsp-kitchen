@@ -19,8 +19,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use dspk_core::RecordingSource;
 use dspk_ops::PipelineStage;
+use dspk_ops::base::RecordingSource;
 use dspk_ops::spatial::SpatialWhitening;
 #[cfg(not(target_family = "wasm"))]
 use dspk_view::{FILE_BASE, PyramidIdentity};
@@ -64,7 +64,7 @@ pub struct FitJob {
 impl FitJob {
     /// Fits the whitening on the default compute target (reads the recording: seconds).
     pub fn run(&self) -> Result<SpatialWhitening, String> {
-        let target = dspk_core::ComputeTarget::from_env().map_err(|e| e.to_string())?;
+        let target = dspk_ops::base::ComputeTarget::from_env().map_err(|e| e.to_string())?;
         crate::fit_whitening(target, self.source.as_ref(), &self.group, &self.before, &self.fit)
             .map_err(|e| e.to_string())
     }
@@ -98,7 +98,7 @@ pub struct ProcessedChains {
 
 impl Drop for ProcessedChains {
     fn drop(&mut self) {
-        dspk_core::memory::host_cache().forget_prefix(&format!("chains:{}:", self.id));
+        dspk_ops::base::memory::host_cache().forget_prefix(&format!("chains:{}:", self.id));
     }
 }
 
@@ -461,7 +461,7 @@ impl ProcessedChains {
 
     /// Makes `view` of the chain of `ops` over `channels` ([`Self::make`]) ready without
     /// blocking on the device; nothing to do for a chain not made here.
-    pub async fn warm(&self, channels: &[usize], ops: &[String], view: &View) -> dspk_core::DspResult<()> {
+    pub async fn warm(&self, channels: &[usize], ops: &[String], view: &View) -> dspk_ops::base::DspResult<()> {
         let signal = lock(&self.asked).iter().find(|(k, _)| k.0 == channels && k.1 == ops).map(|(_, s)| s.clone());
         match signal {
             Some(signal) => signal.warm_view_async(view).await,

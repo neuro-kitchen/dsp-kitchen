@@ -1,13 +1,13 @@
 //! Terminal progress bar for long runs: one line per stage on stderr,
 //! `[2/4] Finding clips  ████░░░░  12/40 windows  0:05 < 0:12`, the time left estimated from the
-//! rate so far. Any run reporting through [`dspk_core::ProgressSink`] can draw it. When stderr
+//! rate so far. Any run reporting through [`dspk_ops::base::ProgressSink`] can draw it. When stderr
 //! is not a terminal (container logs, journald, a file), plain lines instead, a few per stage.
 
 use std::io::{IsTerminal as _, Write};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use dspk_core::{ProgressEvent, ProgressSink};
+use dspk_ops::base::{ProgressEvent, ProgressSink};
 
 /// Characters of the bar.
 const BAR_WIDTH: usize = 24;

@@ -137,7 +137,7 @@ impl LocallyExclusiveDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     /// Two windows with margins give the same peaks as one buffer; peaks are exclusive.
     #[test]

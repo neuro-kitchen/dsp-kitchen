@@ -9,8 +9,8 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::compute::LaunchGeometry;
+use dspk_ops::base::{DspError, DspResult};
 
 use super::fold::{Columns, finish};
 use super::kernels::{PAIR, envelope_kernel};
@@ -55,7 +55,7 @@ pub fn envelope_launch<F: Float + CubeElement>(
 }
 
 /// A run of pointwise ops on the device, as `dspk-ops`' `PointwiseRun` holds it: `count` codes
-/// (`u32`) and `2 · count` parameters of the element type (`dspk_core::compute::POINTWISE_*`).
+/// (`u32`) and `2 · count` parameters of the element type (`dspk_ops::base::compute::POINTWISE_*`).
 pub struct PointwiseMap<'a> {
     pub codes: &'a Handle,
     pub params: &'a Handle,
@@ -140,7 +140,7 @@ pub fn envelope_pairs<F: Float + CubeElement>(bytes: &[u8]) -> Vec<[f32; 2]> {
 mod tests {
     use super::*;
     use crate::envelope::fold::{EMPTY, fold_row};
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
+    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
     fn host(row: &[f32], columns: Columns) -> Vec<[f32; 2]> {
         let mut acc = vec![EMPTY; columns.count()];

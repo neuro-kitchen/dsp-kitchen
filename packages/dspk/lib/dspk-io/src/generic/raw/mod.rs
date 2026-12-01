@@ -16,8 +16,8 @@ use std::io::{BufWriter, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{
+use dspk_ops::base::recording::{check_read, check_read_stored};
+use dspk_ops::base::{
     DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit,
 };
 use memmap2::Mmap;
@@ -440,7 +440,7 @@ fn copy_stored(
 fn finish_raw(
     mut w: BufWriter<File>,
     path: &Path,
-    info: &dspk_core::RecordingInfo,
+    info: &dspk_ops::base::RecordingInfo,
     total: u64,
     format: SampleFormat,
     order: MemoryOrder,
@@ -459,7 +459,7 @@ fn finish_raw(
 
 /// Serde helpers so sidecars use readable names (`"int16"`, `"time_major"`).
 mod format_name {
-    use dspk_core::SampleFormat;
+    use dspk_ops::base::SampleFormat;
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(f: &SampleFormat, s: S) -> Result<S::Ok, S::Error> {
@@ -473,7 +473,7 @@ mod format_name {
 }
 
 mod order_name {
-    use dspk_core::MemoryOrder;
+    use dspk_ops::base::MemoryOrder;
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(o: &MemoryOrder, s: S) -> Result<S::Ok, S::Error> {
@@ -495,7 +495,7 @@ mod order_name {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("dspk_io_raw_{}_{name}", std::process::id()));

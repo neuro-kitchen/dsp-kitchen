@@ -17,9 +17,9 @@
 //! - **global**: three launches per round over all `(matrix, row, column)` elements, with a
 //!   convergence check per sweep (large matrices, e.g. all channels of a probe).
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::eigen::{
     jacobi_cols_kernel, jacobi_offdiag_ratio_kernel, jacobi_rotations_kernel, jacobi_rows_kernel, jacobi_shared_kernel,

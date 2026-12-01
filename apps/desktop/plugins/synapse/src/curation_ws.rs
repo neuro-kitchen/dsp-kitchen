@@ -2256,7 +2256,8 @@ mod bench {
         println!("load sorting: {:.0} ms ({})", t.elapsed().as_secs_f64() * 1e3, sorting.summary());
         let list = dspk_synapse::io::sources(&rec).unwrap();
         let id = dspk_io::default_source(&list).unwrap().id.clone();
-        let source: Arc<dyn dspk_core::RecordingSource> = Arc::from(dspk_synapse::io::open_source(&rec, &id).unwrap());
+        let source: Arc<dyn dspk_ops::base::RecordingSource> =
+            Arc::from(dspk_synapse::io::open_source(&rec, &id).unwrap());
         let signal: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source, None).unwrap());
         let t = Instant::now();
         let windows = crate::sorting::windows_of(&signal, &sorting);

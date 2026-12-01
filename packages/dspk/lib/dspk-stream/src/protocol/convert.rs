@@ -1,7 +1,7 @@
 //! Conversions between wire messages and dspk-core / dspk-view types. Values are exact: rates and
 //! times travel as fractions, samples as stored.
 
-use dspk_core::{ChannelInfo, MemoryOrder, RationalTime, RecordingInfo, SampleFormat, SampleRate, SignalUnit};
+use dspk_ops::base::{ChannelInfo, MemoryOrder, RationalTime, RecordingInfo, SampleFormat, SampleRate, SignalUnit};
 use dspk_view::{Envelope, View};
 
 use super::PROTOCOL_VERSION;

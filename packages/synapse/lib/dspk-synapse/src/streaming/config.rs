@@ -1,6 +1,6 @@
 //! Configuration and dynamic halo computation for out-of-core streaming detection.
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::peaks::DistanceRule;
 use dspk_ops::pipeline::Pipeline;
 

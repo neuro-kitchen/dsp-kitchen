@@ -17,7 +17,7 @@
 //! | Device buffers and shared kernels | [`core`] | [`core::buffer`] |
 //!
 //! Data is a `[channels, samples]` buffer, channel-major. Functions take a cubecl `Client`, from
-//! [`dspk_core::compute::ComputeTarget`]: `ComputeTarget::from_env()?.client()?` picks the runtime
+//! [`crate::base::compute::ComputeTarget`]: `ComputeTarget::from_env()?.client()?` picks the runtime
 //! named by `DSPK_RUNTIME`, otherwise the first compiled in. See [`Pipeline`] for a complete
 //! example.
 
@@ -26,6 +26,7 @@
 mod test_support;
 
 pub mod autotune;
+pub mod base;
 pub mod core;
 pub mod crossings;
 pub mod error;

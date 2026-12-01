@@ -1,7 +1,7 @@
 //! Assertions shared by the format tests of this crate and of crates that add formats
 //! (feature `test-support`).
 
-use dspk_core::{MemoryOrder, RecordingSource};
+use dspk_ops::base::{MemoryOrder, RecordingSource};
 
 /// `read_stored` decoded with each channel's gain and offset equals `read`.
 pub fn assert_stored_matches(rec: &dyn RecordingSource, channels: &[usize], samples: std::ops::Range<u64>) {

@@ -4,10 +4,10 @@
 //! are scaled here with each channel's gain and offset (into the channel's unit). Values arrive as 32-bit words because
 //! WGSL has no 8- or 16-bit integer types; the kernel extracts and sign-extends them.
 
+use crate::base::compute::LaunchGeometry;
+use crate::base::{DspError, SampleFormat};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::{DspError, SampleFormat};
 
 use crate::error::OpsResult;
 

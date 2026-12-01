@@ -1,5 +1,5 @@
 use super::site::{Position3D, SensorSite};
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
 /// Physical sensor array geometry layout (e.g. multi-electrode arrays, acoustic arrays).

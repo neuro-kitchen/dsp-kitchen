@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::io::phy::{ClusterId, ClusterTables, PhyFolder, PhyParams};
 use crate::io::probe::SensorLayout;
 use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 
 use crate::core::{
     RecordingMeta, SortedUnit, SortingOutput, UnitQualityLabel, WaveformTemplate, dense_waveform, pack_templates,

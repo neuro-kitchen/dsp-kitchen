@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use clap::{Args, ValueEnum};
-use dspk_core::{ComputeTarget, DspResult, ProgressEvent, ProgressSink, RecordingSource};
+use dspk_ops::base::{ComputeTarget, DspResult, ProgressEvent, ProgressSink, RecordingSource};
 use dspk_pipeline::{ExecMode, ExecutedMode, Input, MergePart, PipelineError, PipelineSpec, Plan, RunReport};
 
 use crate::progress::TerminalProgress;

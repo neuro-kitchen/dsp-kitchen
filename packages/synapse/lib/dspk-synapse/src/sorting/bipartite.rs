@@ -26,7 +26,7 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul};
 
@@ -513,7 +513,7 @@ pub fn execute_bipartite_clustering(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     /// Deterministic points: `blobs` Gaussian-like clusters (sums of uniforms) of `per` points in
     /// `d` dimensions, centres `spread` apart along the first axis.

@@ -213,8 +213,8 @@ impl FilterSpec {
 /// own resolution, the floor of computing in float32) for 24- and 32-bit integers and floats. Never
 /// looser than [`DEFAULT_SETTLING_TOLERANCE`] (8-bit data keeps it). What a batch run or a sort
 /// uses; a preview keeps the default (its edges are tested at 1e-3 of the scale).
-pub fn settling_tolerance_for(format: dspk_core::SampleFormat) -> f64 {
-    use dspk_core::SampleFormat as F;
+pub fn settling_tolerance_for(format: crate::base::SampleFormat) -> f64 {
+    use crate::base::SampleFormat as F;
     let count = match format {
         F::I8 | F::U8 => 2f64.powi(-7),
         F::I16 | F::U16 => 2f64.powi(-15),

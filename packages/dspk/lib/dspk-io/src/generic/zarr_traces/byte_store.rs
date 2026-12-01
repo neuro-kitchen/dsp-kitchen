@@ -55,7 +55,7 @@ impl ReadableStorageTraits for ByteSourceStore {
 mod tests {
     use super::*;
     use crate::{ZarrCompression, ZarrOptions, ZarrRecording, write_zarr};
-    use dspk_core::{MemoryRecording, RecordingSource};
+    use dspk_ops::base::{MemoryRecording, RecordingSource};
 
     struct InMemory(Vec<u8>);
     impl ByteSource for InMemory {

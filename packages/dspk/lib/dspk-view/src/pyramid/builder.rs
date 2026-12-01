@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use dspk_core::RecordingSource;
+use dspk_ops::base::RecordingSource;
 
 use super::Pyramid;
 
@@ -144,7 +144,8 @@ mod tests {
     fn test_fills_everything_once_and_reports_progress() {
         // 4 channels, 9 s at 1 kHz
         let data: Vec<f32> = (0..4 * 9000).map(|i| ((i * 31) % 97) as f32).collect();
-        let source: Arc<dyn RecordingSource> = Arc::new(dspk_core::MemoryRecording::new("t", data, 4, 1000.0).unwrap());
+        let source: Arc<dyn RecordingSource> =
+            Arc::new(dspk_ops::base::MemoryRecording::new("t", data, 4, 1000.0).unwrap());
         let pyramid = Arc::new(Pyramid::in_memory(source.as_ref(), 16).unwrap());
         let reports = Arc::new(Mutex::new(Vec::new()));
         let r = reports.clone();

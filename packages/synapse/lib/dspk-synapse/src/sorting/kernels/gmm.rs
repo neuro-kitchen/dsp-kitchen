@@ -2,8 +2,8 @@
 //! Shapes: features `[n, d]`, means `[k, d]`, precisions `[k, d, d]`, responsibilities `[n, k]`.
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
-use dspk_core::compute::negative_infinity;
+use dspk_ops::base::compute::element_position;
+use dspk_ops::base::compute::negative_infinity;
 
 /// One unit per spike `i`: `lp_c = log_norms[c] − ½ (x − μ_c)ᵀ P_c (x − μ_c)` for every component,
 /// responsibilities `exp(lp_c − logsumexp lp)` into `resp[i, ·]`, `log_lik[i] = logsumexp lp`, and

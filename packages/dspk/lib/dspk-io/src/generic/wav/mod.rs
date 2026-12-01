@@ -16,7 +16,7 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 
-use dspk_core::{DspError, DspResult, MemoryOrder, SampleFormat, SignalUnit};
+use dspk_ops::base::{DspError, DspResult, MemoryOrder, SampleFormat, SignalUnit};
 
 use crate::generic::raw::{ByteSource, RawParams, RawRecording};
 
@@ -183,7 +183,7 @@ fn with_name(e: DspError, name: impl std::fmt::Display) -> DspError {
 mod tests {
     use super::*;
     use crate::core::Format as _;
-    use dspk_core::RecordingSource;
+    use dspk_ops::base::RecordingSource;
 
     /// A WAV file: `fmt` chunk of `tag` at `bits`, an optional `LIST` chunk before the data
     /// (odd-sized, so padded), then `data`.

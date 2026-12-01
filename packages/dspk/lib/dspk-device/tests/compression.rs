@@ -7,9 +7,9 @@
 use std::path::Path;
 use std::time::Instant;
 
-use dspk_core::SampleFormat;
 use dspk_io::live::{Generator, GeneratorParams, LiveSource, LiveZarrWriter};
 use dspk_io::{ZarrCompression, ZarrOptions};
+use dspk_ops::base::SampleFormat;
 
 fn disk_bytes(dir: &Path) -> u64 {
     let mut total = 0;

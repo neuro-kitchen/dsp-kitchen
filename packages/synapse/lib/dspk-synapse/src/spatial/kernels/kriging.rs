@@ -1,11 +1,11 @@
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, sample_position};
+use dspk_ops::base::compute::{channel_position, sample_position};
 
 /// Drift-run kriging of a `[channels, samples]` chunk: sample `t` lies in run `r`
 /// (`run_starts[r] ≤ t < run_starts[r + 1]`), whose weight set is `slot = run_slots[r]`;
 /// `output[o, t] = Σ_k values[slot, o, k] · input[indices[slot, o, k], t]` (ELLPACK rows of
 /// `width` entries, padding weight 0). One unit per `(output channel, sample)`
-/// ([`dspk_core::compute::LaunchGeometry::channels_samples`]). Runs are few per chunk (drift
+/// ([`dspk_ops::base::compute::LaunchGeometry::channels_samples`]). Runs are few per chunk (drift
 /// changes slowly), so they are scanned linearly.
 #[cube(launch)]
 pub fn kriging_runs_kernel<F: Float>(

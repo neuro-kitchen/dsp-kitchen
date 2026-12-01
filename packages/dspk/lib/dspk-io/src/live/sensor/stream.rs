@@ -12,7 +12,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
 use super::PacketReader;
@@ -254,7 +254,7 @@ impl LiveSource for SensorSource {
 mod tests {
     use super::*;
     use crate::live::sensor::encode_packet;
-    use dspk_core::{ChannelInfo, SampleFormat, SampleRate, SignalUnit};
+    use dspk_ops::base::{ChannelInfo, SampleFormat, SampleRate, SignalUnit};
     use std::io::Write;
 
     fn layout() -> LiveLayout {

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use super::drift::DriftEstimate;
 use crate::extraction::SnippetBatch;
 use crate::io::probe::SensorLayout;
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::linalg::cholesky_solve;
 
 /// Computes the $[M \times K]$ spatial Kriging weight matrix mapping observed channels
@@ -304,7 +304,7 @@ impl TraceKriging {
     ) -> DspResult<()> {
         use super::kernels::kriging_runs_kernel;
         use cubecl::prelude::*;
-        use dspk_core::compute::LaunchGeometry;
+        use dspk_ops::base::compute::LaunchGeometry;
         use dspk_ops::core::{buffer, cast_f32};
 
         self.check_channels(channels)?;
@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn device_trace_correction_matches_host() {
         use cubecl::prelude::*;
-        use dspk_core::compute::{ComputeTarget, ComputeTask};
+        use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
         use dspk_ops::core::buffer;
 
         let (n, pitch, samples, fs) = (16usize, 20.0f32, 300usize, 1_000.0f64);

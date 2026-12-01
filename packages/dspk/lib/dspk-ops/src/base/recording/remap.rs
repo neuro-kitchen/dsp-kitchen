@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::info::RecordingInfo;
 use super::source::{RecordingSource, check_read, check_read_stored};
-use crate::error::{DspError, DspResult};
+use crate::base::error::{DspError, DspResult};
 
 /// Default of [`ChannelMap::base`]: channel numbers start at 0.
 pub const DEFAULT_CHANNEL_BASE: usize = 0;
@@ -207,7 +207,7 @@ impl RecordingSource for RemappedSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::recording::MemoryRecording;
+    use crate::base::recording::MemoryRecording;
 
     fn pair(from: usize, to: usize, name: Option<&str>) -> ChannelPair {
         ChannelPair { from, to, name: name.map(str::to_string) }

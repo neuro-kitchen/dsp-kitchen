@@ -1,9 +1,9 @@
 //! Spatial `[C, C]` operators on the device, stored dense or as sparse rows depending on how many
 //! weights are nonzero.
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::sparse_rows_multiply_kernel;
 use crate::core::{DspFloat, buffer, cast_f32};

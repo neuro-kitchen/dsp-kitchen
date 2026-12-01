@@ -12,7 +12,6 @@
 //! Guides: <https://neuro-kitchen.github.io/dsp-kitchen/>.
 
 pub mod buffer;
-#[cfg(feature = "compute")]
 pub mod compute;
 pub mod device;
 pub mod error;

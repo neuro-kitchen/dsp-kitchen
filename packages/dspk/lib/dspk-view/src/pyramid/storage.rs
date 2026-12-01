@@ -17,7 +17,7 @@ use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use dspk_core::{DspError, DspResult, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingSource};
 use memmap2::{MmapMut, MmapRaw};
 
 const MAGIC: &[u8; 8] = b"DKMINMAX";

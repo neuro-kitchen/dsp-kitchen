@@ -31,7 +31,7 @@ use crate::error::{OpsError, OpsResult};
 pub use device::detect_crossings_on_device;
 
 fn invalid(msg: String) -> OpsError {
-    OpsError::Core(dspk_core::DspError::InvalidConfig(msg))
+    OpsError::Core(crate::base::DspError::InvalidConfig(msg))
 }
 
 /// Which way the signal goes past the level at an onset.

@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
-use dspk_core::{DspResult, RecordingSource};
 use dspk_io::{Format, SourceEntry};
+use dspk_ops::base::{DspResult, RecordingSource};
 
 pub mod mtscomp;
 pub mod nwb;
@@ -18,7 +18,7 @@ mod sorting_format;
 pub mod sorting_zarr;
 pub mod spikeglx;
 // Moved to dspk-core (2026-11-17); kept here so existing paths work
-pub use dspk_core::recording::synthetic;
+pub use dspk_ops::base::recording::synthetic;
 pub mod templates;
 
 pub use mtscomp::MtscompRecording;

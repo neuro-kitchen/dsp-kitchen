@@ -1,7 +1,7 @@
 //! Kernels of [`crate::sorter::components::detection::matched`].
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// One unit per element `(c, i)` of `out` (`[channels, samples]`): `Σₖ proto[k] · x[c, i + k]`
 /// for `i + len ≤ samples` (the correlation's valid part), 0 past it.

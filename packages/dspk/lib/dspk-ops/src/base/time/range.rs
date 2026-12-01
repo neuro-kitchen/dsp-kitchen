@@ -1,5 +1,5 @@
 use super::rational::RationalTime;
-use crate::error::{DspError, DspResult};
+use crate::base::error::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
 /// A continuous interval of time between start and end.

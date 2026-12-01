@@ -3,9 +3,9 @@
 //! Centring first (rather than subtracting `Wᵀ mean` afterwards) keeps a large mean from cancelling
 //! the signal's digits.
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::center_rows_kernel;
 use super::matmul::{MatrixView, matmul};

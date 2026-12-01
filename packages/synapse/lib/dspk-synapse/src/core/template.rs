@@ -336,7 +336,7 @@ impl UnitTemplateAccumulator {
         }
         let client = &self.client;
         let total = units * self.channels * self.width;
-        let geom = dspk_core::compute::LaunchGeometry::elementwise(client, total);
+        let geom = dspk_ops::base::compute::LaunchGeometry::elementwise(client, total);
         // SAFETY: every array is passed with the length it was created with
         unsafe {
             super::kernels::accumulate_unit_templates_kernel::launch::<f32>(
@@ -403,7 +403,7 @@ impl UnitTemplateAccumulator {
 #[cfg(test)]
 mod unit_template_tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
     use dspk_ops::core::buffer;
 
     /// Two units with known shapes on 3 channels, plus small deterministic noise; spike times on a

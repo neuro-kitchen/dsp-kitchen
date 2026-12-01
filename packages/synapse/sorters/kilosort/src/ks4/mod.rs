@@ -46,20 +46,20 @@ impl Kilosort4 {
     pub fn run(
         &self,
         client: &cubecl::prelude::Client,
-        source: &dyn dspk_core::RecordingSource,
+        source: &dyn dspk_ops::base::RecordingSource,
         probe: &dspk_synapse::io::probe::SensorLayout,
-    ) -> dspk_core::DspResult<Kilosort4Result> {
-        self.run_with_progress(client, source, probe, &dspk_core::NoProgress)
+    ) -> dspk_ops::base::DspResult<Kilosort4Result> {
+        self.run_with_progress(client, source, probe, &dspk_ops::base::NoProgress)
     }
 
     /// [`Self::run`], reporting each stage to `progress` ([`crate::runner::STAGE_FIT`] …).
     pub fn run_with_progress(
         &self,
         client: &cubecl::prelude::Client,
-        source: &dyn dspk_core::RecordingSource,
+        source: &dyn dspk_ops::base::RecordingSource,
         probe: &dspk_synapse::io::probe::SensorLayout,
-        progress: &dyn dspk_core::ProgressSink,
-    ) -> dspk_core::DspResult<Kilosort4Result> {
+        progress: &dyn dspk_ops::base::ProgressSink,
+    ) -> dspk_ops::base::DspResult<Kilosort4Result> {
         run_plan(client, source, probe, &RunPlan::kilosort4(&self.config), progress)
     }
 }

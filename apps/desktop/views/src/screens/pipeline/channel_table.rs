@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use dspk_core::{ChannelMap, ChannelMapFile, ChannelPair};
+use dspk_ops::base::{ChannelMap, ChannelMapFile, ChannelPair};
 use dspk_pipeline::Node;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};

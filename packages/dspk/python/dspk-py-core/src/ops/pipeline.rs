@@ -210,7 +210,7 @@ pub struct Pipeline {
     stages: RustPipeline,
     sample_rate: f64,
     stream: bool,
-    target: dspk_core::ComputeTarget,
+    target: dspk_ops::base::ComputeTarget,
     /// Created on the first chunk (its channel count fixes the workspace's).
     workspace: Mutex<Option<(usize, PipelineWorkspace<f32>)>>,
 }

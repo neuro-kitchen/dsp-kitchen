@@ -20,7 +20,6 @@ hip = ["dspk-pipeline/hip", "dspk-ops/hip"]
 [dependencies]
 # A view's processing is a chain of dspk-pipeline nodes; the graph compiles to pipeline specs
 dspk-pipeline.workspace = true
-dspk-core.workspace = true
 # The event rows a `crossings` chain writes (the layout of an event set)
 dspk-ops.workspace = true
 dspk-io.workspace = true

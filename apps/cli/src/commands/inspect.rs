@@ -2,7 +2,7 @@
 
 use clap::Args;
 use cubecl::prelude::*;
-use dspk_core::compute::{ComputeTarget, ComputeTask, LaunchGeometry};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask, LaunchGeometry};
 
 /// Default buffer: a Neuropixels probe for one second at 30 kHz.
 const DEFAULT_CHANNELS: usize = 384;

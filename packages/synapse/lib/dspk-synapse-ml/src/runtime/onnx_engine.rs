@@ -1,14 +1,14 @@
 //! ONNX graph execution engine powered by `onnx-ir` and [`crate::runtime::burn_engine`].
 //!
 //! Loads standard `.onnx` model artifacts from disk or memory, pre-uploads constant weights onto
-//! the active [`dspk_core::ComputeTarget`], and executes operators with device-resident tensors.
+//! the active [`dspk_ops::base::ComputeTarget`], and executes operators with device-resident tensors.
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use burn_tensor::activation::{gelu_approximate, leaky_relu, relu, sigmoid, softmax};
 use burn_tensor::{Device, Shape, Tensor, TensorData};
-use dspk_core::{ComputeTarget, DspError, DspResult};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult};
 use onnx_ir::OnnxGraphBuilder;
 use onnx_ir::ir::{ArgType, Argument, Node, OnnxGraph, TensorDataExt};
 use onnx_ir::node::conv1d::Conv1dNode;

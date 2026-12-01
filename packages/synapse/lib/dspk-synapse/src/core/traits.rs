@@ -8,7 +8,7 @@ use super::events::{MatchedSpike, SpikeEvent};
 use super::snippets::SnippetBatch;
 use super::template::WaveformTemplate;
 use crate::io::probe::SensorLayout;
-use dspk_core::DspResult;
+use dspk_ops::base::DspResult;
 
 /// Polymorphic contract for Stage 1: Spike Detection (Classical Threshold/NEO vs. 1D-CNN/YASS).
 pub trait SpikeDetector: Send + Sync {
@@ -33,7 +33,7 @@ pub trait PeakLocalizer: Send + Sync {
 }
 
 /// Polymorphic contract for Stage 5: Template Matching & Collision Deconvolution (matching pursuit or learned separators).
-/// Template matching on a compute device (the caller chooses it; see `dspk_core::compute`).
+/// Template matching on a compute device (the caller chooses it; see `dspk_ops::base::compute`).
 pub trait SpikeMatcher: Send + Sync {
     fn match_spikes(
         &self,

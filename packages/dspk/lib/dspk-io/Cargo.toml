@@ -24,7 +24,7 @@ live = []
 test-support = []
 
 [dependencies]
-dspk-core.workspace = true
+dspk-ops.workspace = true
 memmap2.workspace = true
 flate2.workspace = true
 serde.workspace = true

@@ -8,7 +8,7 @@
 use cubecl::Device;
 use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use dspk_benchmarks::Report;
-use dspk_core::compute::bench::time_device;
+use dspk_ops::base::compute::bench::time_device;
 use dspk_ops::core::buffer;
 use dspk_sorter_kilosort::delays::ChannelDelayEstimator;
 
@@ -23,7 +23,7 @@ const ITERATIONS: usize = 5;
 #[test]
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_delay_estimation() {
-    let client = dspk_core::compute::open_device(Device::Wgpu(WgpuDevice::new(WgpuDeviceKind::DiscreteGpu(0))));
+    let client = dspk_ops::base::compute::open_device(Device::Wgpu(WgpuDevice::new(WgpuDeviceKind::DiscreteGpu(0))));
     let row_len = WINDOW + 2 * HALO;
     let x: Vec<f32> = (0..CHANNELS * row_len).map(|i| ((i * 7919) % 1013) as f32 * 0.01 - 5.0).collect();
     let handle = buffer::upload(&client, &x);

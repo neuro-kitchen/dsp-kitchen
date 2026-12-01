@@ -22,7 +22,7 @@ hip = ["dspk-app-api/hip", "dspk-synapse/hip"]
 
 [dependencies]
 dspk-app-api.workspace = true
-dspk-core.workspace = true
+dspk-ops.workspace = true
 dspk-io = { workspace = true, features = ["zarr"] }
 # Formats with probes, synthetic recordings, sortings (MIT OR Apache-2.0; never the GPL sorters)
 # `table`: the unit table of the Curation workspace

@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use dspk_core::{DspError, DspResult, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingSource};
 use serde::{Deserialize, Serialize};
 
 use super::sorting::SortingData;
@@ -268,12 +268,12 @@ pub fn read_piece(dir: &Path, file: &str, offset: u64, len: u64) -> DspResult<Ve
 mod erased {
     /// A reply as JSON (one helper for every reply type).
     pub trait Json {
-        fn to_json(&self) -> dspk_core::DspResult<Vec<u8>>;
+        fn to_json(&self) -> dspk_ops::base::DspResult<Vec<u8>>;
     }
 
     impl<T: serde::Serialize> Json for T {
-        fn to_json(&self) -> dspk_core::DspResult<Vec<u8>> {
-            serde_json::to_vec(self).map_err(|e| dspk_core::DspError::Io(format!("curation reply: {e}")))
+        fn to_json(&self) -> dspk_ops::base::DspResult<Vec<u8>> {
+            serde_json::to_vec(self).map_err(|e| dspk_ops::base::DspError::Io(format!("curation reply: {e}")))
         }
     }
 }

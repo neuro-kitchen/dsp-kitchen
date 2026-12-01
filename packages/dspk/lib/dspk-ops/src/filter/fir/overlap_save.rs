@@ -16,11 +16,11 @@
 //!
 //! Float32 only (`cubek-fft`); equal to the direct kernels within FFT rounding, not bit for bit.
 
+use crate::base::compute::{LaunchGeometry, element_position};
 use cubecl::ir::{ElemType, FloatKind};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::std::tensor::TensorHandle;
-use dspk_core::compute::{LaunchGeometry, element_position};
 
 use crate::core::kernels::edge::read_extended;
 use crate::core::{DspFloat, EdgeMode, buffer};
@@ -289,8 +289,8 @@ fn ols_scatter_kernel<F: Float>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::compute::{ComputeTarget, ComputeTask};
     use crate::filter::fir::{FirKernel, execute_fir_centered_with, execute_fir_with};
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
 
     struct MatchesDirect;
 

@@ -229,7 +229,7 @@ fn trim(v: f64) -> String {
 /// `rec.kilosort4.0-20s.20261117-2032.sorting.zarr`, so runs of the same part never collide and
 /// say when they were made.
 pub fn stamped(run: &Path, unix_secs: u64) -> PathBuf {
-    let t = dspk_core::time::wall::rfc3339_utc(unix_secs); // 2026-11-17T20:32:03Z
+    let t = dspk_ops::base::time::wall::rfc3339_utc(unix_secs); // 2026-11-17T20:32:03Z
     let stamp = format!("{}{}{}-{}{}", &t[0..4], &t[5..7], &t[8..10], &t[11..13], &t[14..16]);
     let name = run.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let stem = name.strip_suffix(".sorting.zarr").unwrap_or(&name);

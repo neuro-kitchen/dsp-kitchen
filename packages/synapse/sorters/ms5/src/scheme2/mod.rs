@@ -31,7 +31,7 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{DeviceRows, TopComponents, TopComponentsOptions};
 use dspk_synapse::features::ChannelNeighbourhoods;

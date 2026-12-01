@@ -2,7 +2,7 @@
 //! every neuro-kitchen crate reaches a CubeCL backend, with dspk's own kernel helpers.
 //!
 //! From kitchen-compute:
-//! - [`ComputeTask`] / [`ComputeTarget::run`](crate::device::ComputeTarget): run generic work on
+//! - [`ComputeTask`] / [`ComputeTarget::run`](crate::base::device::ComputeTarget): run generic work on
 //!   the selected backend; device lifetime ([`open_device`], [`shutdown_devices`], [`exit_now`]).
 //! - [`tune`], [`pinning`], [`mod@bench`]: autotuning, pinned choices, device-synchronised timing.
 //! - [`budget`]: the one device-memory budget of the process ([`budget::DeviceBudget`]).
@@ -10,7 +10,7 @@
 //! dspk's own:
 //! - [`LaunchGeometry`]: cube sizes and counts, named for channels and samples.
 //! - [`pointwise`]: the per-sample op codes.
-//! - [`limits`]: buffer sizes checked as [`crate::DspError`]s.
+//! - [`limits`]: buffer sizes checked as [`crate::base::DspError`]s.
 //!
 //! Algorithm crates (`dspk-ops`, `dspk-synapse`, …) take a `Client` and use these; they never
 //! inspect or special-case the device.
@@ -21,7 +21,7 @@ pub mod pointwise;
 
 pub use kitchen_compute::{bench, budget, pinning, tune};
 
-pub use crate::device::{ComputeError, ComputeTarget, RUNTIME_ENV, TEST_RUNTIMES_ENV};
+pub use crate::base::device::{ComputeError, ComputeTarget, RUNTIME_ENV, TEST_RUNTIMES_ENV};
 pub use kitchen_compute::configure_backend as configure_runtime;
 #[cfg(all(target_family = "wasm", feature = "wgpu"))]
 pub use kitchen_compute::open_browser_gpu;

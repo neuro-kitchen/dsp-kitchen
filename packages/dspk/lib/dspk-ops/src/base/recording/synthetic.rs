@@ -6,8 +6,8 @@
 
 use std::ops::Range;
 
-use crate::recording::check_read;
-use crate::{DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate};
+use crate::base::recording::check_read;
+use crate::base::{DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate};
 
 /// Shape of a procedural recording.
 #[derive(Debug, Clone, PartialEq)]

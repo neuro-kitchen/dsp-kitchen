@@ -22,7 +22,7 @@ mod zarr_append;
 
 use std::time::Duration;
 
-use dspk_core::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate};
+use dspk_ops::base::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate};
 use serde::{Deserialize, Serialize};
 
 pub use generator::{Generator, GeneratorParams};
@@ -173,7 +173,7 @@ pub fn encode_stored(
                 SampleFormat::I32 => {
                     out.extend_from_slice(&(s.round().clamp(i32::MIN as f32, i32::MAX as f32) as i32).to_le_bytes())
                 }
-                SampleFormat::F16 => out.extend_from_slice(&dspk_core::recording::f32_to_f16(s).to_le_bytes()),
+                SampleFormat::F16 => out.extend_from_slice(&dspk_ops::base::recording::f32_to_f16(s).to_le_bytes()),
                 SampleFormat::F32 => out.extend_from_slice(&s.to_le_bytes()),
                 other => {
                     return Err(DspError::UnsupportedFormat(format!(
@@ -190,7 +190,7 @@ pub fn encode_stored(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::SignalUnit;
+    use dspk_ops::base::SignalUnit;
 
     fn layout(format: SampleFormat, gain: f32) -> LiveLayout {
         let channels = (0..2)

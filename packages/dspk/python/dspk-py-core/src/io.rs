@@ -7,9 +7,9 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit};
 use dspk_io::{Format, SourceEntry};
+use dspk_ops::base::recording::{check_read, check_read_stored};
+use dspk_ops::base::{DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
@@ -372,7 +372,7 @@ impl RecordingSource for ArrayRecording {
         &self.info
     }
 
-    fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> dspk_core::DspResult<()> {
+    fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> dspk_ops::base::DspResult<()> {
         let n = check_read(&self.info, channels, &samples, out.len())?;
         let (total, width) = (self.info.samples as usize, self.info.format.bytes());
         for (dst, &ch) in out.chunks_exact_mut(n.max(1)).zip(channels) {
@@ -383,7 +383,7 @@ impl RecordingSource for ArrayRecording {
         Ok(())
     }
 
-    fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> dspk_core::DspResult<()> {
+    fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> dspk_ops::base::DspResult<()> {
         let n = check_read_stored(&self.info, channels, &samples, out.len())?;
         let (total, width) = (self.info.samples as usize, self.info.format.bytes());
         for (dst, &ch) in out.chunks_exact_mut((n * width).max(1)).zip(channels) {

@@ -29,8 +29,8 @@ use std::ops::Range;
 
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
-use dspk_core::progress::Stages;
-use dspk_core::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
+use dspk_ops::base::progress::Stages;
+use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, ProgressSink, RecordingSource};
 use dspk_ops::core::buffer;
 use dspk_ops::filter::{FilterBand, FilterSpec};
 use dspk_ops::linalg::SecondMomentAccumulator;
@@ -232,7 +232,7 @@ pub fn run(
     let margin = (3 * width + sweep + 2) as u64;
     let halos = (settle_l as u64 + margin, settle_r as u64 + margin);
     let max_read = (chunk + halos.0 + halos.1).min(total) as usize;
-    dspk_core::compute::device_elements("a window of [channels, samples]", &[channels, max_read])?;
+    dspk_ops::base::compute::device_elements("a window of [channels, samples]", &[channels, max_read])?;
     stages.report(STAGE_PREPROCESSING, 0, cfg.whitening_chunks as u64);
     if cfg.do_whiten {
         let windows = spread_windows(
@@ -592,7 +592,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
     use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
 
     #[test]
@@ -623,7 +623,7 @@ mod tests {
         let pos: Vec<[f32; 2]> = (0..32).map(|c| [0.0, 25.0 * c as f32]).collect();
         let probe = SensorLayout::from_channel_arrays("linear", &ids, &pos, &[0; 32]).expect("probe");
         let start = std::time::Instant::now();
-        let log = |e: &dspk_core::ProgressEvent<'_>| {
+        let log = |e: &dspk_ops::base::ProgressEvent<'_>| {
             if e.done == e.total {
                 eprintln!("  {:>7.2} s {} {}/{}", start.elapsed().as_secs_f64(), e.stage, e.done, e.total);
             }

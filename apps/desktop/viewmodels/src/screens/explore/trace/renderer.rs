@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dspk_core::SignalUnit;
+use dspk_ops::base::SignalUnit;
 use dspk_ops::math::percentile;
 use dspk_view::{Envelope, SignalBackend, View, min_max_decimate_into};
 
@@ -699,19 +699,24 @@ mod tests {
 
     /// In-memory source that reports a storage chunk size and records every read range.
     struct Chunked {
-        inner: dspk_core::MemoryRecording,
+        inner: dspk_ops::base::MemoryRecording,
         chunk: u64,
         reads: Arc<std::sync::Mutex<Vec<std::ops::Range<u64>>>>,
     }
 
-    impl dspk_core::RecordingSource for Chunked {
-        fn info(&self) -> &dspk_core::RecordingInfo {
+    impl dspk_ops::base::RecordingSource for Chunked {
+        fn info(&self) -> &dspk_ops::base::RecordingInfo {
             self.inner.info()
         }
         fn chunk_samples(&self) -> Option<u64> {
             Some(self.chunk)
         }
-        fn read(&self, channels: &[usize], samples: std::ops::Range<u64>, out: &mut [f32]) -> dspk_core::DspResult<()> {
+        fn read(
+            &self,
+            channels: &[usize],
+            samples: std::ops::Range<u64>,
+            out: &mut [f32],
+        ) -> dspk_ops::base::DspResult<()> {
             self.reads.lock().unwrap().push(samples.clone());
             self.inner.read(channels, samples, out)
         }
@@ -723,7 +728,7 @@ mod tests {
         let (nch, total, width) = (3usize, 10_000usize, 37usize);
         let data: Vec<f32> = (0..nch * total).map(|i| ((i * 7919) % 1013) as f32 - 500.0).collect();
         let reads = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let inner = dspk_core::MemoryRecording::new("chunked", data.clone(), nch, 1000.0).unwrap();
+        let inner = dspk_ops::base::MemoryRecording::new("chunked", data.clone(), nch, 1000.0).unwrap();
         let src = Chunked { inner, chunk: 300, reads: reads.clone() };
         let ds = Dataset::local(Arc::new(src), None).unwrap();
         let (start, end) = (1_234usize, 9_876usize);

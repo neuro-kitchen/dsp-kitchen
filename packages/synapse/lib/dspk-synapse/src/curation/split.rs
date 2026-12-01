@@ -47,8 +47,8 @@ pub fn spikes_in_feature_polygon(
     basis: &super::waveforms::PcaBasis,
     polygon: &[(f32, f32)],
     total_samples: u64,
-    read: impl Fn(std::ops::Range<u64>, &mut [f32]) -> dspk_core::DspResult<()>,
-) -> dspk_core::DspResult<Vec<u64>> {
+    read: impl Fn(std::ops::Range<u64>, &mut [f32]) -> dspk_ops::base::DspResult<()>,
+) -> dspk_ops::base::DspResult<Vec<u64>> {
     let chunk = (sorting.sample_rate.round() as u64).max(before + after + 1);
     let times: Vec<u64> =
         sorting.unit_times(unit).into_iter().filter(|&t| t >= before && t + after <= total_samples).collect();

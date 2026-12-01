@@ -2,9 +2,9 @@ use std::ops::Range;
 
 use super::format::SampleFormat;
 use super::info::RecordingInfo;
-use crate::buffer::{MemoryOrder, SignalChunk};
-use crate::error::{DspError, DspResult};
-use crate::time::RationalTime;
+use crate::base::buffer::{MemoryOrder, SignalChunk};
+use crate::base::error::{DspError, DspResult};
+use crate::base::time::RationalTime;
 
 /// Read-only, thread-shareable continuous recording, read in bounded chunks.
 ///

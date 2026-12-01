@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate};
+use dspk_ops::base::recording::{check_read, check_read_stored};
+use dspk_ops::base::{DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate};
 use flate2::read::ZlibDecoder;
 use memmap2::Mmap;
 use serde::Deserialize;

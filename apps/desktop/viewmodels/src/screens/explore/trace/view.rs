@@ -10,7 +10,7 @@ use crate::data::recording::{Dataset, SpikeEventStore};
 use crate::ui::plot::canvas::Pixel;
 use crate::ui::plot::ticks::{nice_step, ticks};
 
-use dspk_core::SignalUnit;
+use dspk_ops::base::SignalUnit;
 
 use super::renderer::{ColorBy, RenderRequest, TimeViewKind, nominal_amplitude, px_per_unit, scale_bar_value};
 use crate::ui::theme::palette::Palette;

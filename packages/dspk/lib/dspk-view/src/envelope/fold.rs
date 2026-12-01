@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use dspk_core::MemoryOrder;
+use dspk_ops::base::MemoryOrder;
 #[cfg(not(target_family = "wasm"))]
 use rayon::prelude::*;
 

@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
-use dspk_core::DspResult;
 use dspk_io::container::zarr::{has_array, read_array};
+use dspk_ops::base::DspResult;
 
 /// One row of an intervals table.
 #[derive(Debug, Clone, PartialEq)]

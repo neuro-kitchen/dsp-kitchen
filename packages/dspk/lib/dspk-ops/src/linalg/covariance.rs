@@ -15,9 +15,9 @@
 
 use std::ops::Range;
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::{split_rows_kernel, sum_slices_kernel};
 use super::matmul::{MatrixView, matmul};

@@ -2,9 +2,9 @@
 //! around `t`, weighted by a Blackman-Harris windowed sinc normalized to sum to 1 (so constants pass
 //! unchanged). Host functions and device building blocks share the same weights.
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::fractional_delay_taps_kernel;
 pub use super::kernels::windowed_sinc_weight;

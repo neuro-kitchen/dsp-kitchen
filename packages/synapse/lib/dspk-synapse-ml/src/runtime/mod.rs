@@ -1,5 +1,5 @@
 //! Tensor execution for the pretrained models: Burn operations and an ONNX (`onnx-ir`) graph
-//! evaluator, on a [`dspk_core::ComputeTarget`] the caller chooses. To be replaced by `burn-onnx`
+//! evaluator, on a [`dspk_ops::base::ComputeTarget`] the caller chooses. To be replaced by `burn-onnx`
 //! with device-resident weights once a model artifact is validated (review RT1–RT3, ONNX1–4).
 
 pub mod burn_engine;
@@ -8,7 +8,7 @@ pub mod onnx_engine;
 #[cfg(feature = "hub")]
 use crate::manifest::ModelManifest;
 use crate::manifest::TensorPortSpec;
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 #[cfg(feature = "hub")]
 use std::path::PathBuf;
 

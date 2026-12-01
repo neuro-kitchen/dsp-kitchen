@@ -1,6 +1,6 @@
 use cubecl::prelude::Client;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
+use dspk_ops::base::{DspError, DspResult};
 use dspk_ops::linalg::{PcaModel, PpcaModel};
 
 use crate::core::{FeatureEmbedder, SnippetBatch, WaveformSnippet};

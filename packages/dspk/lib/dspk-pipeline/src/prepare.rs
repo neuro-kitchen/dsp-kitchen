@@ -4,9 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use dspk_core::compute::device_elements;
-use dspk_core::{ChunkSchedule, DspError, DspResult, RecordingSource, SampleFormat, SignalUnit};
 use dspk_io::MergedRecording;
+use dspk_ops::base::compute::device_elements;
+use dspk_ops::base::{ChunkSchedule, DspError, DspResult, RecordingSource, SampleFormat, SignalUnit};
 use dspk_ops::core::EdgeMode;
 use dspk_ops::filter::FilterMode;
 use dspk_ops::resampler::poly::RESAMPLE_POLY_HALF_LEN_PER_RATE;
@@ -230,7 +230,7 @@ pub(crate) fn prepare(
     let mut names: Vec<String> = channels.iter().map(|&c| info.channels[c].name.clone()).collect();
     // `names` through `map` (0-based over the current channels): the names it gives, else the
     // current ones
-    let rename = |names: &[String], map: &dspk_core::ChannelMap, order: &[usize]| -> Vec<String> {
+    let rename = |names: &[String], map: &dspk_ops::base::ChannelMap, order: &[usize]| -> Vec<String> {
         order.iter().zip(map.names()).map(|(&c, n)| n.unwrap_or_else(|| names[c].clone())).collect()
     };
     // The chain, planned as views and live devices plan it (`crate::chain`)
@@ -238,7 +238,7 @@ pub(crate) fn prepare(
     let planned = crate::chain::plan_chain(&chain_nodes, &channels, crate::chain::Purpose::Batch, Some(base_dir))
         .map_err(|r| PipelineError::Invalid(crate::chain::refusals_text(&r)))?;
     if !planned.lead.is_empty() {
-        let mut map = dspk_core::ChannelMap::from_order(&channels);
+        let mut map = dspk_ops::base::ChannelMap::from_order(&channels);
         for (_, r) in &planned.lead {
             map = map.then(r).map_err(remap_err)?;
         }
@@ -270,7 +270,7 @@ pub(crate) fn prepare(
     let keep = if planned.tail.is_empty() {
         None
     } else {
-        let mut map = dspk_core::ChannelMap::from_order(&(0..nch).collect::<Vec<_>>());
+        let mut map = dspk_ops::base::ChannelMap::from_order(&(0..nch).collect::<Vec<_>>());
         for (_, r) in &planned.tail {
             map = map.then(r).map_err(remap_err)?;
         }
@@ -443,7 +443,7 @@ fn resolve_mode(
 impl Prepared {
     /// Fits the whitening stages on the device (each on the signal of the stages before it, the
     /// ones fitted before included), so the pipeline is ready to run.
-    pub(crate) fn fit(&mut self, target: dspk_core::ComputeTarget) -> Result<(), PipelineError> {
+    pub(crate) fn fit(&mut self, target: dspk_ops::base::ComputeTarget) -> Result<(), PipelineError> {
         if self.fits.is_empty() {
             return Ok(());
         }

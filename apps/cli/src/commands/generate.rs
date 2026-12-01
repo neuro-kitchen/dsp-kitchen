@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use clap::{Args, ValueEnum};
-use dspk_core::{MemoryOrder, RecordingSource, SampleFormat};
+use dspk_ops::base::{MemoryOrder, RecordingSource, SampleFormat};
 use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
 
 /// Defaults: a Neuropixels-sized probe for one second at 30 kHz.

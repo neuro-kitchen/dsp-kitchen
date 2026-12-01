@@ -6,8 +6,8 @@
 //! pursuit). Implements `crate::core::SpikeMatcher`.
 
 use cubecl::prelude::*;
-use dspk_core::DspResult;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::DspResult;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::peaks::{DistanceRule, Polarity, find_peak_candidates, select_by_distance};
 
@@ -268,7 +268,7 @@ impl SpikeMatcher for MatchingPursuitMatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::{ComputeTarget, ComputeTask};
+    use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
     /// Matches on every compiled-in runtime (each result checked by the caller).
     fn match_everywhere(

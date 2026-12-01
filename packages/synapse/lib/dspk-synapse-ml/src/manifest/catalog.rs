@@ -1,7 +1,7 @@
 //! The catalog of model manifests (`catalog/models.json`, how to run each model) and optional user
 //! overrides (`DSPK_MODEL_CATALOG`). Downloads are the `dspk-hub` catalog's.
 
-use dspk_core::{DspError, DspResult as Result};
+use dspk_ops::base::{DspError, DspResult as Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 

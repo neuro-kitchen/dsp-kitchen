@@ -55,7 +55,7 @@ pub enum PipelineError {
     #[error("{0}")]
     Io(String),
     #[error(transparent)]
-    Dsp(#[from] dspk_core::DspError),
+    Dsp(#[from] dspk_ops::base::DspError),
     #[error("compute runtime: {0}")]
     Compute(String),
     #[error("cancelled")]

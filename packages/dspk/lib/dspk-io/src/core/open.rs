@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{DspError, DspResult, RecordingSource};
+use dspk_ops::base::{DspError, DspResult, RecordingSource};
 
 use super::format::Format;
 use super::sources::SourceEntry;
@@ -53,8 +53,8 @@ mod tests {
     #[cfg(feature = "zarr")]
     use crate::generic::zarr_traces::write_zarr;
     use crate::test_support::{assert_native_matches, assert_stored_matches};
-    use dspk_core::MemoryRecording;
-    use dspk_core::{MemoryOrder, SampleFormat};
+    use dspk_ops::base::MemoryRecording;
+    use dspk_ops::base::{MemoryOrder, SampleFormat};
 
     /// `channels` × 3 000 samples at 30 kHz: a different sine per channel, in µV.
     fn source(channels: usize) -> MemoryRecording {
@@ -128,7 +128,7 @@ mod tests {
             assert_native_matches(rec.as_ref(), 100..1_900);
             // A sliced view maps channels and samples onto its parent
             let parent: std::sync::Arc<dyn RecordingSource> = std::sync::Arc::from(rec);
-            let sliced = dspk_core::SlicedRecording::new(parent, 50..2_000, Some(vec![3, 1, 4])).unwrap();
+            let sliced = dspk_ops::base::SlicedRecording::new(parent, 50..2_000, Some(vec![3, 1, 4])).unwrap();
             assert_stored_matches(&sliced, &[2, 0], 10..900);
         }
 

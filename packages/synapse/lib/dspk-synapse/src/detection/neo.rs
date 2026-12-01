@@ -103,7 +103,7 @@ impl SpikeDetector for NeoSpikeDetector {
         channels: usize,
         samples: usize,
         sample_rate_hz: f64,
-    ) -> dspk_core::DspResult<Vec<SpikeEvent>> {
+    ) -> dspk_ops::base::DspResult<Vec<SpikeEvent>> {
         Ok(detect_spikes_neo(data, channels, samples, sample_rate_hz, self))
     }
 }

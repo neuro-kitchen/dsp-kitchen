@@ -58,16 +58,16 @@ impl ZarrWriter {
         _channels: usize,
         _samples: u64,
         _sample_rate_hz: f64,
-        _unit: &dspk_core::SignalUnit,
+        _unit: &dspk_ops::base::SignalUnit,
         _options: &ZarrOptions,
-    ) -> dspk_core::DspResult<Self> {
-        Err(dspk_core::DspError::UnsupportedFormat(format!(
+    ) -> dspk_ops::base::DspResult<Self> {
+        Err(dspk_ops::base::DspError::UnsupportedFormat(format!(
             "{}: Zarr stores cannot be written in this build",
             path.display()
         )))
     }
 
-    pub fn set_channel_names(&mut self, _names: &[String]) -> dspk_core::DspResult<()> {
+    pub fn set_channel_names(&mut self, _names: &[String]) -> dspk_ops::base::DspResult<()> {
         Ok(())
     }
 
@@ -75,11 +75,16 @@ impl ZarrWriter {
         DEFAULT_CHUNK_SAMPLES as u64
     }
 
-    pub fn push(&mut self, _rows: &[f32], _row_len: usize, _cols: std::ops::Range<usize>) -> dspk_core::DspResult<()> {
+    pub fn push(
+        &mut self,
+        _rows: &[f32],
+        _row_len: usize,
+        _cols: std::ops::Range<usize>,
+    ) -> dspk_ops::base::DspResult<()> {
         Ok(())
     }
 
-    pub fn finish(self) -> dspk_core::DspResult<()> {
+    pub fn finish(self) -> dspk_ops::base::DspResult<()> {
         Ok(())
     }
 }

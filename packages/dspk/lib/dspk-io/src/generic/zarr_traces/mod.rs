@@ -12,8 +12,8 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
-use dspk_core::recording::{check_read, check_read_stored};
-use dspk_core::{
+use dspk_ops::base::recording::{check_read, check_read_stored};
+use dspk_ops::base::{
     DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat, SampleRate, SignalUnit,
 };
 use serde_json::Value;
@@ -511,7 +511,7 @@ pub(crate) fn compression_codecs(
 #[cfg(all(test, feature = "zarr"))]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     #[test]
     fn test_zarr_roundtrip_chunked() {

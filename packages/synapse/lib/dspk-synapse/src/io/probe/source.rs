@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::DspResult;
+use dspk_ops::base::DspResult;
 
 use super::SensorLayout;
 use dspk_io::core::Format;

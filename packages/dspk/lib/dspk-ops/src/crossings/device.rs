@@ -2,9 +2,9 @@
 
 use std::ops::Range;
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::{column_kernel, count_crossings_kernel, stretch_extrema_kernel, write_crossings_kernel};
 use super::{CrossingEvent, CrossingOptions, CrossingTracker};

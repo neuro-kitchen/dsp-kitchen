@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dspk_core::{DspError, DspResult, SampleFormat};
+use dspk_ops::base::{DspError, DspResult, SampleFormat};
 use serde_json::json;
 use zarrs::array::{Array, ArrayBuilder, data_type};
 use zarrs::group::{Group, GroupBuilder};
@@ -278,7 +278,7 @@ mod tests {
     use super::*;
     use crate::ZarrRecording;
     use crate::live::{Generator, GeneratorParams, LiveSource};
-    use dspk_core::RecordingSource;
+    use dspk_ops::base::RecordingSource;
 
     #[test]
     fn grows_chunk_by_chunk_and_reads_back_with_gaps_as_zeros() {
@@ -327,7 +327,7 @@ mod float16_tests {
     use super::*;
     use crate::ZarrRecording;
     use crate::live::{Generator, GeneratorParams, LiveSource};
-    use dspk_core::RecordingSource;
+    use dspk_ops::base::RecordingSource;
 
     #[test]
     fn float16_recordings_store_and_read_back() {

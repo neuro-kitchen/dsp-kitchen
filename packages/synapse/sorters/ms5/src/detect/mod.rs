@@ -23,7 +23,7 @@ use std::ops::Range;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::peaks::{Polarity, find_peak_candidates_on_device};
 use dspk_synapse::features::ChannelNeighbourhoods;
@@ -231,7 +231,7 @@ impl Detector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     /// Upstream `detect_spikes` + `remove_duplicate_times`, as written.
     fn reference(

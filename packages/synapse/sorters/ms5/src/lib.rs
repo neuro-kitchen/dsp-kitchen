@@ -234,19 +234,19 @@ impl Mountainsort5 {
     pub fn run(
         &self,
         client: &cubecl::prelude::Client,
-        source: &dyn dspk_core::RecordingSource,
+        source: &dyn dspk_ops::base::RecordingSource,
         probe: &dspk_synapse::io::probe::SensorLayout,
-    ) -> dspk_core::DspResult<Mountainsort5Result> {
-        run(client, source, probe, &self.config, &dspk_core::NoProgress)
+    ) -> dspk_ops::base::DspResult<Mountainsort5Result> {
+        run(client, source, probe, &self.config, &dspk_ops::base::NoProgress)
     }
 
     pub fn run_with_progress(
         &self,
         client: &cubecl::prelude::Client,
-        source: &dyn dspk_core::RecordingSource,
+        source: &dyn dspk_ops::base::RecordingSource,
         probe: &dspk_synapse::io::probe::SensorLayout,
-        progress: &dyn dspk_core::ProgressSink,
-    ) -> dspk_core::DspResult<Mountainsort5Result> {
+        progress: &dyn dspk_ops::base::ProgressSink,
+    ) -> dspk_ops::base::DspResult<Mountainsort5Result> {
         run(client, source, probe, &self.config, progress)
     }
 }

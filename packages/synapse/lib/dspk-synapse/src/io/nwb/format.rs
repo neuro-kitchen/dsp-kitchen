@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{DspResult, RationalTime, RecordingSource, SampleRate, SignalUnit};
+use dspk_ops::base::{DspResult, RationalTime, RecordingSource, SampleRate, SignalUnit};
 
 use super::acquisition::{NwbZarrRecording, SeriesEntry, is_nwb_zarr, list_series};
 use dspk_io::core::Format;

@@ -2,9 +2,9 @@
 //! filters they make the usual envelopes: rectify then low-pass (EMG envelope); square, moving
 //! average, square root (moving RMS); log of an energy (dB-like scales).
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::elementwise_kernel;
 use crate::core::{DspFloat, cast};

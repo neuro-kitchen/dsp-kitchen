@@ -1,6 +1,6 @@
 use cubecl::prelude::*;
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::LaunchGeometry;
+use dspk_ops::base::compute::element_position;
 
 /// Peak-to-peak height of every row of `[rows, snippet_len]` snippets (`rows` = spikes × K
 /// neighbours): one unit per row.

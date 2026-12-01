@@ -25,8 +25,8 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::HaloWindow;
-use dspk_core::compute::LaunchGeometry;
+use dspk_ops::base::HaloWindow;
+use dspk_ops::base::compute::LaunchGeometry;
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{MatrixView, matmul};
 
@@ -586,7 +586,7 @@ mod tests {
     /// on-demand `compute_kriging_matrix` + `matmul` path across multiple batches.
     #[test]
     fn precomputed_corrector_matches_on_demand() {
-        let Ok(target) = dspk_core::compute::ComputeTarget::from_env() else { return };
+        let Ok(target) = dspk_ops::base::compute::ComputeTarget::from_env() else { return };
         let client = target.client().expect("client");
         let (channels, samples, batches, sigma_um) = (32usize, 128usize, 4usize, 20.0f32);
         let positions: Vec<[f32; 2]> = (0..channels).map(|c| [(c % 2) as f32 * 32.0, (c / 2) as f32 * 20.0]).collect();

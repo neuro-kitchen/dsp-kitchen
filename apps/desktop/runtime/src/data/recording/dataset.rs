@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Result;
-use dspk_core::{DspResult, RecordingSource};
+use dspk_ops::base::{DspResult, RecordingSource};
 use dspk_view::envelope::mean_range;
 use dspk_view::{Envelope, LocalSignal, SignalBackend, View};
 
@@ -81,7 +81,9 @@ impl Dataset {
     #[cfg(any(test, feature = "test-support"))]
     pub fn from_samples(name: &str, data: Vec<f32>, total_channels: usize, sample_rate: f64) -> Self {
         Self::local(
-            Arc::new(dspk_core::MemoryRecording::new(name, data, total_channels, sample_rate).expect("valid shape")),
+            Arc::new(
+                dspk_ops::base::MemoryRecording::new(name, data, total_channels, sample_rate).expect("valid shape"),
+            ),
             None,
         )
         .expect("memory pyramid")
@@ -145,7 +147,7 @@ impl Dataset {
             }
         }
 
-        let rec = dspk_core::MemoryRecording::new(
+        let rec = dspk_ops::base::MemoryRecording::new(
             format!("synthetic_{total_channels}ch"),
             raw_data,
             total_channels.max(1),

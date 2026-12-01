@@ -1,8 +1,8 @@
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::tune::{size_class, tune_id};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::{median_filter_kernel, median_filter_vector_kernel, median_filter_vector_unaligned_kernel};
 use crate::core::{DspFloat, EdgeMode, buffer};

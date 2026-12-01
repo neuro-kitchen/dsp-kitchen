@@ -132,7 +132,7 @@ impl SpikeDetector for MatchedFilterSpikeDetector {
         channels: usize,
         samples: usize,
         sample_rate_hz: f64,
-    ) -> dspk_core::DspResult<Vec<SpikeEvent>> {
+    ) -> dspk_ops::base::DspResult<Vec<SpikeEvent>> {
         Ok(detect_spikes_matched_filter(data, channels, samples, sample_rate_hz, self))
     }
 }

@@ -18,8 +18,8 @@ mod overview;
 
 use std::sync::Arc;
 
-use dspk_core::RecordingSource;
 use dspk_io::{ByteSource, ByteSourceStore, RawParams, RawRecording, ZarrRecording};
+use dspk_ops::base::RecordingSource;
 use dspk_pipeline::view::ProcessedChains;
 use dspk_stream::engine::{OpenRecording, answer_view};
 use dspk_stream::protocol::{convert, wire};
@@ -125,7 +125,7 @@ impl Engine {
     pub fn start(&self) -> js_sys::Promise {
         let inner = self.inner.clone();
         wasm_bindgen_futures::future_to_promise(async move {
-            let why = dspk_core::compute::open_browser_gpu().await.err();
+            let why = dspk_ops::base::compute::open_browser_gpu().await.err();
             inner.borrow_mut().no_compute = why.clone();
             Ok(JsValue::from_str(&why.unwrap_or_default()))
         })
@@ -302,7 +302,7 @@ impl Inner {
                     if let Some(why) = no_compute {
                         return Err(StreamError::Server(format!("processing needs WebGPU: {why}")));
                     }
-                    if let Some(why) = dspk_core::compute::browser_gpu_lost() {
+                    if let Some(why) = dspk_ops::base::compute::browser_gpu_lost() {
                         return Err(StreamError::Server(format!(
                             "the browser took its GPU back ({why}): reload the page to process again; the recording itself still shows"
                         )));

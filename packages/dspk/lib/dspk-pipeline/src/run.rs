@@ -17,10 +17,10 @@ use web_time::Instant;
 
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
-use dspk_core::{
+use dspk_io::{RawParams, ZarrWriter};
+use dspk_ops::base::{
     ComputeTarget, DspError, DspResult, HaloWindow, MemoryOrder, RecordingSource, SampleFormat, WindowLoader,
 };
-use dspk_io::{RawParams, ZarrWriter};
 use dspk_ops::core::buffer;
 use dspk_ops::core::layout::execute_gather_rows;
 use dspk_ops::math::stored_word_bytes;
@@ -145,7 +145,7 @@ pub fn run_with(
             prepared.push(prepare(&one, base_dir, &open)?);
             ones.push(one);
         }
-        let started_at = dspk_core::time::wall::now_rfc3339();
+        let started_at = dspk_ops::base::time::wall::now_rfc3339();
         let paths: Vec<Vec<PathBuf>> = prepared.iter().map(|p| p.input_paths.clone()).collect();
         let reports = execute_fanout(&ones, prepared, |windows_done, windows, bytes| {
             observe(&Progress { input: 0, inputs: 1, windows_done, windows, bytes })
@@ -159,7 +159,7 @@ pub fn run_with(
     let inputs = specs.len();
     let mut reports = Vec::with_capacity(inputs);
     for (input, one) in specs.iter().enumerate() {
-        let started_at = dspk_core::time::wall::now_rfc3339();
+        let started_at = dspk_ops::base::time::wall::now_rfc3339();
         let prepared = prepare(one, base_dir, &open)?;
         let paths = prepared.input_paths.clone();
         let report = execute(one, prepared, |windows_done, windows, bytes| {
@@ -173,7 +173,7 @@ pub fn run_with(
 
 /// Writes `<output>.run.json` for `report` (see [`RUN_SUFFIX`]).
 fn write_run_record(report: &RunReport, inputs: &[PathBuf], started_at: &str) -> Result<(), PipelineError> {
-    use dspk_core::time::wall::{file_time_rfc3339, now_rfc3339};
+    use dspk_ops::base::time::wall::{file_time_rfc3339, now_rfc3339};
     let inputs: Vec<serde_json::Value> = inputs
         .iter()
         .map(|p| {
@@ -510,7 +510,7 @@ fn execute_fanout(
         (first.channels.clone(), first.range.clone(), first.stored_upload, first.stored_format);
     let info = first.source.info();
     let nch = channels.len();
-    let schedule = dspk_core::ChunkSchedule::new(
+    let schedule = dspk_ops::base::ChunkSchedule::new(
         range.clone(),
         specs[0].execution.chunk_samples.max(1) as u64,
         halo.0 as u64,

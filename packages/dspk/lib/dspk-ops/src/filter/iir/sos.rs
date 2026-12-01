@@ -5,11 +5,11 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::{Arc, Mutex};
 
+use crate::base::compute::LaunchGeometry;
+use crate::base::compute::tune::{size_class, tune_id};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
-use dspk_core::compute::LaunchGeometry;
-use dspk_core::compute::tune::{size_class, tune_id};
 
 use super::kernels::sos::{SVF_COEFFS, coeffs_len, sos_block_kernel, sos_block_scan_kernel, sos_block_vector_kernel};
 use crate::core::{DspFloat, Scratch, buffer, cast, cast_all, layout, to_f64};
@@ -18,11 +18,11 @@ use crate::filter::design::{FilterMode, FilterSpec, FilterStart, OpsError, Sos};
 /// Numbers of time blocks the autotuner tries per pass. One block is a single sequential walk per
 /// channel; more blocks give more parallel units at the cost of a second pass over the data. The
 /// fastest depends on the device and problem size, so it is measured (see
-/// [`dspk_core::compute::tune`]).
+/// [`crate::base::compute::tune`]).
 const BLOCK_COUNT_CANDIDATES: [usize; 5] = [1, 4, 16, 64, 256];
 
 /// Fewest time blocks of a pass while tuned choices are pinned
-/// ([`dspk_core::compute::pin_tuned_choices`]); see [`pinned_block_count`].
+/// ([`crate::base::compute::pin_tuned_choices`]); see [`pinned_block_count`].
 pub const PINNED_BLOCK_COUNT: usize = 16;
 
 /// Parallel walks (channels × time blocks) a pinned pass aims for: enough to keep a GPU busy
@@ -303,7 +303,7 @@ impl<F: DspFloat> DeviceFilter<F> {
         let inputs = PassInputs { client: client.clone(), filter: self.clone(), pass };
         match (self.block_len, self.layout) {
             // Block splits round differently: pinned runs use a fixed split
-            (None, None) if dspk_core::compute::tuned_choices_pinned() => {
+            (None, None) if crate::base::compute::tuned_choices_pinned() => {
                 inputs.run(inputs.steps().div_ceil(pinned_block_count(inputs.pass.channels)), PassLayout::ChannelMajor)
             }
             (None, None) => tuned_pass(inputs),

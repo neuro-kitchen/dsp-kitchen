@@ -81,7 +81,7 @@ fn bench_eigensolver() {
             &format!("wgpu {name}"),
             "one timed solve after a warm-up (the readback waits for the device); SPD matrices with eigenvalues over 3 decades",
         );
-        bench(name, &dspk_core::compute::open_device(cubecl::Device::Wgpu(WgpuDevice::new(kind))), &mut report);
+        bench(name, &dspk_ops::base::compute::open_device(cubecl::Device::Wgpu(WgpuDevice::new(kind))), &mut report);
         report.write().expect("writing the record");
     }
 }

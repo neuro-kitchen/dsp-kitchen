@@ -1,6 +1,6 @@
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::kernels::clamp_samples_kernel;
 use crate::core::DspFloat;

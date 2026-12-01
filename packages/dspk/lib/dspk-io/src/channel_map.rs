@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dspk_core::{ChannelMap, ChannelMapFile, DspError, DspResult};
+use dspk_ops::base::{ChannelMap, ChannelMapFile, DspError, DspResult};
 
 /// Reads a map file: `.toml` or `.json` (the same schema in either).
 pub fn read_channel_map(path: &Path) -> DspResult<ChannelMap> {

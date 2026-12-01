@@ -178,7 +178,7 @@ pub fn peak_channels(templates: &[f32], k: usize, t: usize, m: usize) -> Vec<usi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::compute::ComputeTarget;
+    use dspk_ops::base::compute::ComputeTarget;
 
     #[test]
     fn medians_count_masked_channels_as_zeros() {

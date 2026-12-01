@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use dspk_core::{DspError, DspResult};
+use dspk_ops::base::{DspError, DspResult};
 
 /// One event, in seconds from the recording's start.
 #[derive(Debug, Clone, Copy, PartialEq)]

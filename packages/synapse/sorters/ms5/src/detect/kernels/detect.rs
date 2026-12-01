@@ -1,7 +1,7 @@
 //! Kernels of [`crate::detect`].
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// Padding of a neighbourhood row (as [`dspk_synapse::features::ChannelNeighbourhoods`]).
 pub const NO_CHANNEL: u32 = u32::MAX;
@@ -24,7 +24,7 @@ fn signed<F: Float>(x: F, mode: u32) -> F {
 /// 0` when any sample of a neighbourhood channel (`table`, `[channels, max_neighbours]` padded
 /// with [`NO_CHANNEL`]) within `±time_radius` and inside `lo..hi` is strictly lower, else 1. Values
 /// are compared in the sign's sense (`x`, `−x` or `−|x|` by `mode`). Dispatched via
-/// [`dspk_core::compute::LaunchGeometry::elementwise`].
+/// [`dspk_ops::base::compute::LaunchGeometry::elementwise`].
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn locally_exclusive_kernel<F: Float>(

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dspk_core::{DspResult, RecordingInfo, RecordingSource};
+use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource};
 
 use crate::pyramid::{
     FILE_BASE, MEMORY_BASE, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity, pyramid_path,
@@ -180,7 +180,7 @@ impl Drop for LocalSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_core::MemoryRecording;
+    use dspk_ops::base::MemoryRecording;
 
     #[test]
     fn small_recordings_keep_the_pyramid_in_memory_and_fill_it() {

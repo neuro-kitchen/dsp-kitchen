@@ -1,5 +1,5 @@
+use crate::base::compute::element_position;
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
 
 /// Sample clamping / rectification: `y = clamp(x, min, max)`.
 #[cube(launch)]

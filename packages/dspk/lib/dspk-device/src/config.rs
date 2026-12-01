@@ -34,9 +34,9 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use dspk_core::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate, SignalUnit};
 use dspk_io::live::sensor::SensorTransport;
 use dspk_io::live::{GeneratorParams, LiveLayout};
+use dspk_ops::base::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate, SignalUnit};
 use serde::{Deserialize, Serialize};
 
 /// Default QUIC port of a device.

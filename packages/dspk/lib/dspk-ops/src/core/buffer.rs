@@ -1,15 +1,15 @@
 //! Typed device buffers: sizes come from the element type, never from a literal byte count.
 
+use crate::base::compute::MAX_DEVICE_ELEMENTS;
 use cubecl::bytes::Bytes;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::MAX_DEVICE_ELEMENTS;
 
 /// Bytes of `len` elements of `E`, at least one element (runtimes reject empty allocations).
 ///
 /// # Panics
 /// If `len` exceeds [`MAX_DEVICE_ELEMENTS`] (kernels index with 32-bit integers): sizes chosen by
-/// users are checked earlier with [`dspk_core::compute::device_elements`], so this is a backstop
+/// users are checked earlier with [`crate::base::compute::device_elements`], so this is a backstop
 /// against a silent wrap.
 pub fn bytes<E: CubeElement>(len: usize) -> usize {
     assert!(
@@ -74,7 +74,7 @@ pub fn zeros<E: CubeElement + Scalar>(client: &Client, len: usize) -> Handle {
 pub fn filled<F: crate::core::DspFloat>(client: &Client, len: usize, value: F) -> Handle {
     let out = empty::<F>(client, len);
     if len > 0 {
-        let geom = dspk_core::compute::LaunchGeometry::elementwise(client, len);
+        let geom = crate::base::compute::LaunchGeometry::elementwise(client, len);
         unsafe {
             super::kernels::fill_kernel::launch::<F>(
                 client,
@@ -95,7 +95,7 @@ pub fn fill<F: crate::core::DspFloat>(client: &Client, handle: &Handle, len: usi
     if len == 0 {
         return;
     }
-    let geom = dspk_core::compute::LaunchGeometry::elementwise(client, len);
+    let geom = crate::base::compute::LaunchGeometry::elementwise(client, len);
     // SAFETY: `handle` holds at least `len` values of `F`
     unsafe {
         super::kernels::fill_kernel::launch::<F>(

@@ -1,5 +1,5 @@
+use crate::base::compute::{channel_position, sample_position};
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, sample_position};
 
 use crate::core::read_extended;
 

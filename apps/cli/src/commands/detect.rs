@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::time::Instant;
 
 use clap::{Args, ValueEnum};
-use dspk_core::ComputeTarget;
+use dspk_ops::base::ComputeTarget;
 use dspk_ops::{Pipeline, PipelineStage};
 use dspk_synapse::streaming::{StreamingDetectionConfig, StreamingDetector};
 use dspk_synapse::{DistanceRule, SpikePolarity};

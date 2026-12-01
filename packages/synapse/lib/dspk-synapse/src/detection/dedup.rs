@@ -221,7 +221,7 @@ impl DedupNeighbours {
     ) -> Vec<DeduplicatedSpike> {
         use super::kernels::spatial_dedup_survival_kernel;
         use cubecl::prelude::*;
-        use dspk_core::compute::LaunchGeometry;
+        use dspk_ops::base::compute::LaunchGeometry;
         use dspk_ops::core::buffer;
 
         let mut sorted: Vec<SpikeEvent> =
@@ -426,7 +426,7 @@ mod tests {
     #[test]
     fn gpu_spatial_dedup_matches_cpu_exactly() {
         use cubecl::prelude::*;
-        use dspk_core::compute::{ComputeTarget, ComputeTask};
+        use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
         struct Task<'a>(&'a [SpikeEvent], &'a SensorLayout, f32, u64);
         impl ComputeTask for Task<'_> {

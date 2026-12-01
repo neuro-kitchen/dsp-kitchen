@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use clap::{Args, ValueEnum};
-use dspk_core::RecordingSource;
-use dspk_core::recording::{RemappedSource, SlicedRecording};
+use dspk_ops::base::RecordingSource;
+use dspk_ops::base::recording::{RemappedSource, SlicedRecording};
 use dspk_synapse::SortingOutput;
 use dspk_synapse::io::SensorLayout;
 use dspk_synapse::io::SortingFormat;
@@ -151,7 +151,7 @@ impl RecordingArgs {
         if kept.is_empty() {
             bail!("--bad-channels leaves no channel");
         }
-        let map = dspk_core::recording::ChannelMap::from_order(&kept);
+        let map = dspk_ops::base::recording::ChannelMap::from_order(&kept);
         let probe = opened.probe.remap(&map).context("--bad-channels: the probe")?;
         let source: Arc<dyn RecordingSource> =
             Arc::new(RemappedSource::new(opened.source, &map).context("--bad-channels: the recording")?);
@@ -221,7 +221,7 @@ pub fn save(sorting: &SortingOutput, path: &Path, format: Option<Format>) -> any
 
 #[cfg(test)]
 mod tests {
-    use dspk_core::{MemoryOrder, MemoryRecording, SampleFormat};
+    use dspk_ops::base::{MemoryOrder, MemoryRecording, SampleFormat};
 
     use super::*;
 

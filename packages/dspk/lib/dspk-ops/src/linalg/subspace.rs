@@ -30,9 +30,9 @@
 
 use std::ops::Range;
 
+use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_core::compute::LaunchGeometry;
 
 use super::eigen::{EigenOptions, SymmetricEigen, symmetric_eigen};
 use super::kernels::{add_assign_kernel, centre_columns_kernel, gather_rows_kernel};

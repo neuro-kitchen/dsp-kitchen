@@ -126,7 +126,7 @@ pub struct Kilosort4Config {
     pub duplicate_spike_ms: f64,
     /// Same input on the same device gives the same spikes: the autotuned choices that change the
     /// numbers (IIR time blocks, matrix-product routine) are pinned for the run
-    /// ([`dspk_core::compute::pin_tuned_choices`]). Off, the tuner may pick differently between runs
+    /// ([`dspk_ops::base::compute::pin_tuned_choices`]). Off, the tuner may pick differently between runs
     /// (last-bit differences that can move a spike across a threshold).
     pub reproducible: bool,
     /// How the universal templates are clustered: Kilosort4's k-means, or e-means to compare.

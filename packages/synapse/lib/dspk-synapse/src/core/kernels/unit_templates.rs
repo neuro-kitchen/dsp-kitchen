@@ -1,7 +1,7 @@
 //! Kernel of [`crate::core::template::UnitTemplateAccumulator`].
 
 use cubecl::prelude::*;
-use dspk_core::compute::element_position;
+use dspk_ops::base::compute::element_position;
 
 /// One unit per `(unit u, channel c, sample t)` slot of `[units, channels, width]`: continues the
 /// slot's Welford mean and `M₂` over the window's spikes of unit `u`

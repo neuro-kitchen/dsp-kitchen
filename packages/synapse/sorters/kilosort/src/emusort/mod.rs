@@ -13,7 +13,7 @@
 //!   ([`EmusortConfig::learn_options`]).
 
 use cubecl::prelude::Client;
-use dspk_core::{DspResult, RecordingSource};
+use dspk_ops::base::{DspResult, RecordingSource};
 use dspk_synapse::io::probe::SensorLayout;
 
 use dspk_synapse::NeuralBand;
@@ -340,7 +340,7 @@ impl Emusort {
         source: &dyn RecordingSource,
         probe: &SensorLayout,
     ) -> DspResult<Kilosort4Result> {
-        self.run_with_progress(client, source, probe, &dspk_core::NoProgress)
+        self.run_with_progress(client, source, probe, &dspk_ops::base::NoProgress)
     }
 
     /// [`Self::run`], reporting each stage to `progress` (Kilosort4's runner stages).
@@ -349,7 +349,7 @@ impl Emusort {
         client: &Client,
         source: &dyn RecordingSource,
         probe: &SensorLayout,
-        progress: &dyn dspk_core::ProgressSink,
+        progress: &dyn dspk_ops::base::ProgressSink,
     ) -> DspResult<Kilosort4Result> {
         run_plan(client, source, probe, &RunPlan::emusort(&self.config, source.info().sample_rate_hz()), progress)
     }
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn emusort_runs_on_synthetic_recording() {
-        use dspk_core::compute::{ComputeTarget, ComputeTask};
+        use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
         use dspk_synapse::io::synthetic::{SyntheticParams, SyntheticRecording};
 
         let rec = SyntheticRecording::new(SyntheticParams {

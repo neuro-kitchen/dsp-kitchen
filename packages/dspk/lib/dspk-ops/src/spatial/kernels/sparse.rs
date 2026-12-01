@@ -1,5 +1,5 @@
+use crate::base::compute::{channel_position, sample_position};
 use cubecl::prelude::*;
-use dspk_core::compute::{channel_position, sample_position};
 
 /// Spatial projection with at most `width` nonzero weights per output channel (ELLPACK rows):
 /// `output[o, t] = Σ_k values[o, k] · input[indices[o, k], t]`. Padding entries carry weight 0.

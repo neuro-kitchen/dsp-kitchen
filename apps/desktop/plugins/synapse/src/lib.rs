@@ -38,7 +38,7 @@ use dspk_app_api::navigation::route::Workspace;
 use dspk_app_api::plugin::{
     AppPlugin, Layers, OverlayMark, OverlayUnit, Raster, RasterRow, SourceOpener, Sources, TraceOverlay,
 };
-use dspk_core::RecordingSource;
+use dspk_ops::base::RecordingSource;
 use dspk_session::session::ViewDoc;
 use dspk_synapse::io::{SyntheticParams, SyntheticRecording};
 use gpui_kit::{
@@ -306,7 +306,7 @@ impl SynapseState {
         &mut self,
         path: PathBuf,
         data: SortingData,
-        log: dspk_core::DspResult<Curation>,
+        log: dspk_ops::base::DspResult<Curation>,
         cx: &mut Context<Self>,
     ) {
         let summary = data.summary();
