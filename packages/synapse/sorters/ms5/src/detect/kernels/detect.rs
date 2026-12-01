@@ -4,7 +4,7 @@ use cubecl::prelude::*;
 use dspk_ops::base::compute::element_position;
 
 /// Padding of a neighbourhood row (as [`dspk_synapse::features::ChannelNeighbourhoods`]).
-pub const NO_CHANNEL: u32 = u32::MAX;
+pub use dspk_ops::linalg::NO_CHANNEL;
 
 /// `x` as MountainSort compares it: detections are minima of `x` (`mode` 0, sign −1), of `−x`
 /// (1, sign +1) or of `−|x|` (2, sign 0).

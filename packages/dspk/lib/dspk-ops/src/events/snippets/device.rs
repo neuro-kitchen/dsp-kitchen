@@ -4,7 +4,7 @@
 
 use cubecl::prelude::*;
 
-use super::kernels::{extract_snippets_kernel, trough_shift_kernel};
+use super::kernels::{extract_snippets_kernel, gather_masked_kernel, trough_shift_kernel};
 use super::{SINC_KERNEL_RADIUS, window_fits};
 use crate::base::compute::LaunchGeometry;
 use crate::core::{DspFloat, buffer};
@@ -131,4 +131,60 @@ pub fn execute_extract_sinc_in_vram<F: DspFloat>(
         kept,
         dropped,
     })
+}
+
+/// Masked snippets of events on the device: event `j` at local sample `samples[j]` on
+/// `event_channels[j]`, its window `samples[j] − n_before ..+ width` on the channels of its row of
+/// `table` (`[channels, max_neighbours]`, padded with [`crate::linalg::NO_CHANNEL`]; a padding
+/// slot gives 0), as a `[events, width, max_neighbours]` device buffer of `f32`. MountainSort 5's
+/// masked snippets and SpikeInterface's peak waveforms are this gather.
+///
+/// # Panics
+///
+/// If the arrays differ in length, or a window leaves the trace.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_gather_masked(
+    client: &Client,
+    trace: &cubecl::server::Handle,
+    channels: usize,
+    n_samples: usize,
+    samples: &[u32],
+    event_channels: &[u32],
+    table: &[u32],
+    max_neighbours: usize,
+    n_before: usize,
+    width: usize,
+) -> cubecl::server::Handle {
+    assert_eq!(samples.len(), event_channels.len(), "one channel per event");
+    assert!(
+        samples.iter().all(|&t| t as usize >= n_before && t as usize + width - n_before <= n_samples),
+        "snippet windows must lie inside the trace"
+    );
+    let n = samples.len();
+    let total = n * width * max_neighbours;
+    let out = buffer::empty::<f32>(client, total.max(1));
+    if total == 0 {
+        return out;
+    }
+    let geom = LaunchGeometry::elementwise(client, total);
+    // SAFETY: `trace` holds `channels · n_samples`, the event arrays `n`, `table` its length, `out`
+    // `total`; every window lies inside the trace (checked above)
+    unsafe {
+        gather_masked_kernel::launch::<f32>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(trace.clone(), channels * n_samples),
+            BufferArg::from_raw_parts(buffer::upload(client, samples), n),
+            BufferArg::from_raw_parts(buffer::upload(client, event_channels), n),
+            BufferArg::from_raw_parts(buffer::upload(client, table), table.len()),
+            BufferArg::from_raw_parts(out.clone(), total),
+            total as u32,
+            n_samples as u32,
+            width as u32,
+            max_neighbours as u32,
+            n_before as u32,
+        );
+    }
+    out
 }

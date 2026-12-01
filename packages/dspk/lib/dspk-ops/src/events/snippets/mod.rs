@@ -3,12 +3,14 @@
 //! samples around it, then the windowed-sinc fractional delay of [`crate::resampler`]).
 //!
 //! - On the host, row by row: [`trough_offset`], [`cut_row`], [`window_fits`].
-//! - On the device: [`execute_extract_sinc_in_vram`] (a `[events, k, pre + post]` tensor).
+//! - On the device: [`execute_extract_sinc_in_vram`] (a `[events, k, pre + post]` tensor, realigned)
+//!   and [`execute_gather_masked`] (a `[events, width, max_neighbours]` tensor on a padded
+//!   neighbour table, as cut).
 
 mod device;
 pub mod kernels;
 
-pub use device::{VramSnippets, execute_extract_sinc_in_vram};
+pub use device::{VramSnippets, execute_extract_sinc_in_vram, execute_gather_masked};
 
 use crate::math::parabolic_vertex_offset;
 use crate::resampler::fractional_delay;

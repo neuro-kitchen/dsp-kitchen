@@ -14,7 +14,7 @@ use dspk_ops::core::buffer;
 use dspk_ops::linalg::RowSource;
 use dspk_synapse::features::ChannelNeighbourhoods;
 
-use self::kernels::{gather_snippets_kernel, scatter_snippets_kernel};
+use self::kernels::scatter_snippets_kernel;
 use crate::detect::kernels::NO_CHANNEL;
 
 /// Masked snippets of many events (module docs).
@@ -112,28 +112,18 @@ impl MaskedSnippets {
                 .all(|&t| t as usize >= self.n_before && t as usize + self.width - self.n_before <= n_samples),
             "snippet windows must lie inside the trace"
         );
-        let total = n * self.row_len();
-        let out = buffer::empty::<f32>(client, total);
-        let geom = LaunchGeometry::elementwise(client, total);
-        // SAFETY: every array is passed with the length it was created with
-        unsafe {
-            gather_snippets_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(trace.clone(), self.channels * n_samples),
-                BufferArg::from_raw_parts(buffer::upload(client, samples), n),
-                BufferArg::from_raw_parts(buffer::upload(client, channels), n),
-                BufferArg::from_raw_parts(buffer::upload(client, &self.mask.table), self.mask.table.len()),
-                BufferArg::from_raw_parts(out.clone(), total),
-                total as u32,
-                n_samples as u32,
-                self.width as u32,
-                self.mask.max_neighbours as u32,
-                self.n_before as u32,
-            );
-        }
-        out
+        dspk_ops::events::snippets::execute_gather_masked(
+            client,
+            trace,
+            self.channels,
+            n_samples,
+            samples,
+            channels,
+            &self.mask.table,
+            self.mask.max_neighbours,
+            self.n_before,
+            self.width,
+        )
     }
 
     /// Event `i`'s masked snippet, `[width, max_neighbours]`.
