@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dspk_app_core::data::jobs::{self, Cancel, JobMessage};
+use dspk_app_api::data::jobs::{self, Cancel, JobMessage};
 
 /// Sorters of `dspk-cli-sorter` (its subcommands) and their names, in menu order.
 pub const SORTERS: [(&str, &str); 5] = [

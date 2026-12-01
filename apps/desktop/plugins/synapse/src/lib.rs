@@ -33,10 +33,10 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use dspk_app_core::data::store::{AppEvent, Store};
-use dspk_app_core::navigation::route::Workspace;
-use dspk_app_core::plugin::{
-    AppPlugin, Layers, OverlayMark, OverlayUnit, Raster, RasterRow, SourceOpener, TraceOverlay,
+use dspk_app_api::data::store::{AppEvent, Store};
+use dspk_app_api::navigation::route::Workspace;
+use dspk_app_api::plugin::{
+    AppPlugin, Layers, OverlayMark, OverlayUnit, Raster, RasterRow, SourceOpener, Sources, TraceOverlay,
 };
 use dspk_core::RecordingSource;
 use dspk_session::session::ViewDoc;
@@ -212,7 +212,7 @@ impl SynapseState {
             return;
         }
         // A page served by a server: the sorting is the server's
-        if dspk_app_core::platform::remote::served() {
+        if dspk_app_api::platform::remote::served() {
             self.load_served(path, cx);
             return;
         }
@@ -241,9 +241,8 @@ impl SynapseState {
         let remote = path.to_string_lossy().replace('\\', "/");
         self.store.update(cx, |s, cx| s.set_status(format!("Reading {remote} from the server…"), cx));
         cx.spawn(async move |this, cx| {
-            let call = |method: &'static str, body: Vec<u8>| {
-                dspk_app_core::platform::remote::plugin_call(PLUGIN, method, body)
-            };
+            let call =
+                |method: &'static str, body: Vec<u8>| dspk_app_api::platform::remote::plugin_call(PLUGIN, method, body);
             let read = async {
                 let listed: SortingFiles = serde_json::from_slice(
                     &call("files", serde_json::to_vec(&FilesCall { path: remote.clone() })?).await?,
@@ -393,7 +392,7 @@ impl SynapseState {
             let (body, path) = (serde_json::to_vec(&call).unwrap_or_default(), path.clone());
             cx.spawn(async move |this, cx| {
                 let saved =
-                    dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "save", body)
+                    dspk_app_api::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "save", body)
                         .await;
                 let _ = this.update(cx, |s, cx| {
                     let status = match saved {
@@ -417,11 +416,11 @@ impl SynapseState {
         }
         // A page on its own (the files it picked, read into memory): the log as a download, to
         // put into the .sorting.zarr folder (where the desktop and `dspk` read it)
-        if dspk_app_core::platform::remote::runs_alone() {
+        if dspk_app_api::platform::remote::runs_alone() {
             let Some(log) = self.curations.get_mut(path) else { return };
             let file = log.file();
             let bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
-            let status = match dspk_app_core::platform::remote::download(
+            let status = match dspk_app_api::platform::remote::download(
                 dspk_synapse::curation::CURATION_FILE,
                 &bytes,
                 "application/json",
@@ -523,15 +522,7 @@ impl Default for SynapsePlugin {
     }
 }
 
-impl AppPlugin for SynapsePlugin {
-    fn id(&self) -> &'static str {
-        ID
-    }
-
-    fn name(&self) -> &'static str {
-        "Electrophysiology"
-    }
-
+impl Sources for SynapsePlugin {
     fn opener(&self) -> Option<&dyn SourceOpener> {
         Some(&self.opener)
     }
@@ -550,6 +541,43 @@ impl AppPlugin for SynapsePlugin {
         let params =
             SyntheticParams { channels, sample_rate_hz: sample_rate, duration_sec, units, ..Default::default() };
         Some(SyntheticRecording::new(params).map(|r| Arc::new(r) as Arc<dyn RecordingSource>).map_err(Into::into))
+    }
+
+    fn recording_epochs(&self, path: &std::path::Path, start_sec: f64) -> Vec<dspk_session::epoch::EpochDoc> {
+        if !dspk_synapse::io::nwb::is_nwb_zarr(path) {
+            return Vec::new();
+        }
+        let intervals = dspk_synapse::io::nwb::read_intervals(path).unwrap_or_else(|e| {
+            tracing::warn!("NWB intervals of {}: {e}", path.display());
+            Vec::new()
+        });
+        intervals
+            .into_iter()
+            .filter(|i| i.stop_sec > start_sec)
+            .map(|i| {
+                // `epochs` → epoch, `trials` → trial: the type; named after the table and row
+                let kind = i.table.strip_suffix('s').unwrap_or(&i.table).to_string();
+                dspk_session::epoch::EpochDoc {
+                    id: String::new(),
+                    recording: path.to_path_buf(),
+                    name: format!("{kind} {}", i.row + 1),
+                    kind,
+                    start_sec: (i.start_sec - start_sec).max(0.0),
+                    end_sec: i.stop_sec - start_sec,
+                    notes: format!("NWB /intervals/{} row {}", i.table, i.row),
+                }
+            })
+            .collect()
+    }
+}
+
+impl AppPlugin for SynapsePlugin {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn name(&self) -> &'static str {
+        "Electrophysiology"
     }
 
     fn install(&self, store: &Entity<Store>, cx: &mut App) {
@@ -687,33 +715,6 @@ impl AppPlugin for SynapsePlugin {
         }
     }
 
-    fn recording_epochs(&self, path: &std::path::Path, start_sec: f64) -> Vec<dspk_session::epoch::EpochDoc> {
-        if !dspk_synapse::io::nwb::is_nwb_zarr(path) {
-            return Vec::new();
-        }
-        let intervals = dspk_synapse::io::nwb::read_intervals(path).unwrap_or_else(|e| {
-            tracing::warn!("NWB intervals of {}: {e}", path.display());
-            Vec::new()
-        });
-        intervals
-            .into_iter()
-            .filter(|i| i.stop_sec > start_sec)
-            .map(|i| {
-                // `epochs` → epoch, `trials` → trial: the type; named after the table and row
-                let kind = i.table.strip_suffix('s').unwrap_or(&i.table).to_string();
-                dspk_session::epoch::EpochDoc {
-                    id: String::new(),
-                    recording: path.to_path_buf(),
-                    name: format!("{kind} {}", i.row + 1),
-                    kind,
-                    start_sec: (i.start_sec - start_sec).max(0.0),
-                    end_sec: i.stop_sec - start_sec,
-                    notes: format!("NWB /intervals/{} row {}", i.table, i.row),
-                }
-            })
-            .collect()
-    }
-
     fn aligned(
         &self,
         store: &Entity<Store>,
@@ -749,15 +750,15 @@ impl AppPlugin for SynapsePlugin {
         Some(("SORTINGS", panel::timeline_section(store, cx)))
     }
 
-    fn timeline_add(&self) -> Vec<(&'static str, dspk_app_core::plugin::TimelineAdd)> {
+    fn timeline_add(&self) -> Vec<(&'static str, dspk_app_api::plugin::TimelineAdd)> {
         vec![(
             "Sorting…",
             std::rc::Rc::new(|store: &Entity<Store>, window: &mut Window, cx: &mut App| {
                 match store.read(cx).active_view().map(|v| v.id.clone()) {
                     // A page served by a server: its sortings are the server's (Curate on one)
-                    Some(_) if dspk_app_core::platform::remote::served() => {
+                    Some(_) if dspk_app_api::platform::remote::served() => {
                         store.update(cx, |s, cx| s.set_status("Pick a sorting on the server: Curate", cx));
-                        dspk_app_core::commands::run_command("file.open_server", window, cx);
+                        dspk_app_api::commands::run_command("file.open_server", window, cx);
                     }
                     Some(view) => panel::pick_and_attach(store, view, cx),
                     None => {
@@ -770,10 +771,10 @@ impl AppPlugin for SynapsePlugin {
 
     fn server_entry(
         &self,
-        kind: dspk_app_core::data::remote::wire::FileKind,
-    ) -> Option<(&'static str, dspk_app_core::plugin::ServerEntryAction)> {
-        (kind == dspk_app_core::data::remote::wire::FileKind::Sorting).then(|| {
-            let action: dspk_app_core::plugin::ServerEntryAction =
+        kind: dspk_app_api::data::remote::wire::FileKind,
+    ) -> Option<(&'static str, dspk_app_api::plugin::ServerEntryAction)> {
+        (kind == dspk_app_api::data::remote::wire::FileKind::Sorting).then(|| {
+            let action: dspk_app_api::plugin::ServerEntryAction =
                 std::rc::Rc::new(|store: &Entity<Store>, path: String, _: &mut Window, cx: &mut App| {
                     panel::open_server_sorting(store, path, cx)
                 });

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use dspk_app_core::plugin::{ChannelGroup, ChannelLayout, SourceOpener};
+use dspk_app_api::plugin::{ChannelGroup, ChannelLayout, SourceOpener};
 use dspk_core::{DspResult, RecordingSource};
 use dspk_io::SourceEntry;
 use dspk_synapse::io::probe::SensorLayout;

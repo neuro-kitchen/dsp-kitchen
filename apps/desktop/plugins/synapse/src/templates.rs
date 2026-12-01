@@ -8,8 +8,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use dspk_app_core::ui::plot::canvas::Frame;
-use dspk_app_core::ui::theme::palette::Palette;
+use dspk_app_api::ui::plot::canvas::Frame;
+use dspk_app_api::ui::theme::palette::Palette;
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{

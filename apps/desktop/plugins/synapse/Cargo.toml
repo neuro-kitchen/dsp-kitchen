@@ -15,13 +15,13 @@ default = ["wgpu", "cuda", "cpu", "table"]
 # The unit table as a Polars frame (desktop, server); a browser page builds without it (Polars
 # does not build for wasm32-unknown-unknown) and sorts the same rows itself
 table = ["dspk-synapse/table", "dep:dspk-table"]
-wgpu = ["dspk-app-core/wgpu", "dspk-synapse/wgpu"]
-cpu = ["dspk-app-core/cpu", "dspk-synapse/cpu"]
-cuda = ["dspk-app-core/cuda", "dspk-synapse/cuda"]
-hip = ["dspk-app-core/hip", "dspk-synapse/hip"]
+wgpu = ["dspk-app-api/wgpu", "dspk-synapse/wgpu"]
+cpu = ["dspk-app-api/cpu", "dspk-synapse/cpu"]
+cuda = ["dspk-app-api/cuda", "dspk-synapse/cuda"]
+hip = ["dspk-app-api/hip", "dspk-synapse/hip"]
 
 [dependencies]
-dspk-app-core.workspace = true
+dspk-app-api.workspace = true
 dspk-core.workspace = true
 dspk-io = { workspace = true, features = ["zarr"] }
 # Formats with probes, synthetic recordings, sortings (MIT OR Apache-2.0; never the GPL sorters)

@@ -15,12 +15,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use dspk_app_core::data::store::{AppEvent, Store};
-use dspk_app_core::screens::explore::trace::trace_panel::color;
-use dspk_app_core::ui::plot::canvas::Pixel;
-use dspk_app_core::ui::theme::palette::Palette;
-use dspk_app_core::ui::theme::{PANE_GAP, RADIUS_LG};
-use dspk_app_core::ui::widgets::{EmptyState, icon_button};
+use dspk_app_api::data::store::{AppEvent, Store};
+use dspk_app_api::screens::explore::trace::trace_panel::color;
+use dspk_app_api::ui::plot::canvas::Pixel;
+use dspk_app_api::ui::theme::palette::Palette;
+use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
+use dspk_app_api::ui::widgets::{EmptyState, icon_button};
 use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::{DockSkin, Panel, panel_handle};
@@ -174,7 +174,7 @@ impl CurationWorkspace {
             DockArea::new("curation", Some(1), window, cx).with_renderer(skin)
         });
         let strip =
-            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_core::navigation::route::Workspace::Curation, cx));
+            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_api::navigation::route::Workspace::Curation, cx));
         let relayout: std::rc::Rc<std::cell::Cell<bool>> = Default::default();
         let me = cx.weak_entity();
         let templates = cx.new(|_| {
@@ -349,7 +349,7 @@ impl CurationWorkspace {
     fn curation_signal(
         &self,
         cx: &App,
-    ) -> Option<(Arc<dyn dspk_view::SignalBackend>, Arc<dspk_app_core::data::recording::Dataset>, String, bool)> {
+    ) -> Option<(Arc<dyn dspk_view::SignalBackend>, Arc<dspk_app_api::data::recording::Dataset>, String, bool)> {
         let store = self.store.read(cx);
         let sources = store.sources()?;
         let source = self
@@ -550,7 +550,7 @@ impl CurationWorkspace {
         self.store.update(cx, |s, cx| s.set_status("Splitting on the server: reading the unit's spikes…", cx));
         self._work = Some(cx.spawn(async move |this, cx| {
             let reply =
-                dspk_app_core::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "split", body)
+                dspk_app_api::platform::remote::plugin_call(dspk_synapse::curation::service::PLUGIN, "split", body)
                     .await;
             let _ = this.update(cx, |w, cx| {
                 let spikes: Vec<u64> = match reply
@@ -971,7 +971,7 @@ impl CurationWorkspace {
                     if !reads_signal || stale() {
                         return Views::default();
                     }
-                    match dspk_app_core::platform::remote::plugin_call(
+                    match dspk_app_api::platform::remote::plugin_call(
                         dspk_synapse::curation::service::PLUGIN,
                         "views",
                         body,
@@ -1046,7 +1046,7 @@ impl Render for CurationWorkspace {
                 .size_full()
                 .child(
                     EmptyState::new(
-                        dspk_app_core::navigation::route::Workspace::Curation.icon(),
+                        dspk_app_api::navigation::route::Workspace::Curation.icon(),
                         "No sorting loaded",
                         "Open a .sorting.zarr or Phy folder directly (works with or without a recording), or run a sorter in Sorting.",
                     )
@@ -1064,7 +1064,7 @@ impl Render for CurationWorkspace {
                                 Button::new("curation-go-sorting")
                                     .ghost()
                                     .label("Go to Sorting")
-                                    .on_click(move |_, _, cx| store_sort.update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Sorting, cx))),
+                                    .on_click(move |_, _, cx| store_sort.update(cx, |s, cx| s.set_workspace(dspk_app_api::navigation::route::Workspace::Sorting, cx))),
                             ),
                     ),
                 )
@@ -1341,7 +1341,7 @@ impl Render for CurationWorkspace {
                 .iter()
                 .map(|&k| {
                     let me = me.clone();
-                    dspk_app_core::ui::panel_edge::RailSubItem {
+                    dspk_app_api::ui::panel_edge::RailSubItem {
                         label: k.title().into(),
                         checked: self.visible.contains(&k),
                         on_click: std::rc::Rc::new(move |window, cx| {
@@ -1350,7 +1350,7 @@ impl Render for CurationWorkspace {
                     }
                 })
                 .collect();
-            dspk_app_core::ui::panel_edge::RailGroup {
+            dspk_app_api::ui::panel_edge::RailGroup {
                 id: SharedString::from(id),
                 icon: Icon::new(icon_override.unwrap_or_else(|| active_kind.icon())),
                 tip: tip.into(),
@@ -1358,7 +1358,7 @@ impl Render for CurationWorkspace {
                 items,
             }
         };
-        let rail = dspk_app_core::ui::panel_edge::rail_affinity(
+        let rail = dspk_app_api::ui::panel_edge::rail_affinity(
             vec![
                 make_group("rail-units", "Units", None, &[ViewKind::Table]),
                 make_group("rail-similar", "Similar units", None, &[ViewKind::Similarity]),
@@ -1396,8 +1396,8 @@ impl Render for CurationWorkspace {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .on_drag_move(cx.listener(
-                |this, e: &gpui_kit::DragMoveEvent<dspk_app_core::ui::panel_edge::PanelResize>, _, cx| {
-                    dspk_app_core::ui::panel_edge::follow_panel_drag(&this.store, e, cx);
+                |this, e: &gpui_kit::DragMoveEvent<dspk_app_api::ui::panel_edge::PanelResize>, _, cx| {
+                    dspk_app_api::ui::panel_edge::follow_panel_drag(&this.store, e, cx);
                     this.strip.update(cx, |_, cx| cx.notify());
                 },
             ))
@@ -1409,7 +1409,7 @@ impl Render for CurationWorkspace {
             .size_full()
             .p(px(PANE_GAP))
             .gap(px(PANE_GAP))
-            .bg(dspk_app_core::ui::theme::color::chrome())
+            .bg(dspk_app_api::ui::theme::color::chrome())
             .child(div().flex_none().rounded(px(RADIUS_LG)).overflow_hidden().bg(bg).child(toolbar))
             .child(
                 h_flex().flex_1().min_h_0().gap(px(PANE_GAP)).child(rail).child(
@@ -1452,7 +1452,7 @@ pub const CURATION_KEYS: &[(&str, &[&str])] = &[
 pub fn curation_keys() -> &'static [(bool, bool, bool, String, &'static str)] {
     static KEYS: std::sync::OnceLock<Vec<(bool, bool, bool, String, &'static str)>> = std::sync::OnceLock::new();
     KEYS.get_or_init(|| {
-        use dspk_app_core::data::settings::{parse_key, resolve};
+        use dspk_app_api::data::settings::{parse_key, resolve};
         let mut out = Vec::new();
         for (name, keys) in resolve("curation", CURATION_KEYS, |key| parse_key(key).is_some()) {
             let Some(command) = CURATION_KEYS.iter().map(|(n, _)| *n).find(|n| *n == name) else { continue };
@@ -1688,7 +1688,7 @@ impl CurationPanel {
 impl Render for CurationPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body(window, cx);
-        div().size_full().bg(dspk_app_core::ui::theme::color::panel()).child(body)
+        div().size_full().bg(dspk_app_api::ui::theme::color::panel()).child(body)
     }
 }
 
@@ -2267,7 +2267,7 @@ mod bench {
             windows.len,
             windows.channels
         );
-        let palette = dspk_app_core::ui::theme::palette::Palette::of(true);
+        let palette = dspk_app_api::ui::theme::palette::Palette::of(true);
         let lead = sorting.alive().max_by_key(|&u| sorting.units[u].info.num_spikes).unwrap();
         for _ in 0..3 {
             let t = Instant::now();
@@ -2316,7 +2316,7 @@ mod bench {
 /// is not taken for the user closing views.
 #[cfg(test)]
 mod layout_tests {
-    use dspk_app_core::data::preferences::Session;
+    use dspk_app_api::data::preferences::Session;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{Bounds, Point, TestAppContext, WindowBounds, WindowOptions, px, size};
 
@@ -2327,7 +2327,7 @@ mod layout_tests {
         cx.executor().allow_parking();
         let (window, ws) = cx.update(|cx| {
             gpui_kit::init(cx);
-            dspk_app_core::data::services::Services::install(cx);
+            dspk_app_api::data::services::Services::install(cx);
             let store = cx.new(|_| Store::new(Session::new(), None));
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {

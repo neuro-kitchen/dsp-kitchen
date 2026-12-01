@@ -3,7 +3,7 @@
 //! Sorting · Pipeline · Curation) of docked views on one timeline. `--snapshot` uses the data
 //! layer and the trace renderer alone.
 
-use dspk_app_core::{app, data, di, navigation, plugin, screens, ui};
+use dspk_app_views::{app, data, di, navigation, plugin, screens, ui};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -125,10 +125,10 @@ fn main() -> Result<()> {
         // One main window: closing it ends the app (Linux / Windows convention)
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         // The preferences and the session written in the background: what waits is written now
-        cx.on_app_quit(|_| async { dspk_app_core::data::writer::flush() }).detach();
+        cx.on_app_quit(|_| async { dspk_app_views::data::writer::flush() }).detach();
 
         // Who works: the people (what is saved names them)
-        dspk_app_core::data::history::install();
+        dspk_app_views::data::history::install();
         let document = if args.no_session { None } else { Session::document_path() };
         let store = cx.new(|cx| {
             let mut store = Store::new(session, session_path);

@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 # Everything is for the browser; on other targets the crate is empty (so the workspace builds)
 [target.'cfg(target_family = "wasm")'.dependencies]
-dspk-app-core.workspace = true
+dspk-app-views.workspace = true
 # Electrophysiology (sortings, Curation), as in the desktop app; its computing on the CPU here
 dspk-app-synapse = { workspace = true, default-features = false }
 dspk-core.workspace = true

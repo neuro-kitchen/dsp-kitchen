@@ -18,7 +18,7 @@ dspk-synapse     electrophysiology on top: formats, probes, detection, clusterin
    ├─ dspk-synapse-ml         pretrained models
    └─ dspk-sorter-{kilosort, ms5, si}     one crate per upstream project
 
-dspk-cli, dspk-app (+ dspk-app-core, dspk-app-synapse), the Python package
+dspk-cli, dspk-app (+ dspk-app-views, -api, -viewmodels, -runtime, dspk-app-synapse), the Python package
 ```
 
 ## Folders

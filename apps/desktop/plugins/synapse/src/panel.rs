@@ -4,10 +4,10 @@
 
 use std::path::PathBuf;
 
-use dspk_app_core::data::jobs::processed_path;
-use dspk_app_core::data::store::Store;
-use dspk_app_core::screens::explore::trace::trace_panel::color;
-use dspk_app_core::ui::widgets::{MenuSelect, Section};
+use dspk_app_api::data::jobs::processed_path;
+use dspk_app_api::data::store::Store;
+use dspk_app_api::screens::explore::trace::trace_panel::color;
+use dspk_app_api::ui::widgets::{MenuSelect, Section};
 use dspk_session::command::SessionCommand;
 use dspk_session::session::ViewDoc;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -166,8 +166,8 @@ pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: 
         .child(section)
         .child(
             Section::new("Sort")
-                .child(dspk_app_core::ui::widgets::row("Sorter", sorter_pick))
-                .child(dspk_app_core::ui::widgets::row("Probe", probe_pick))
+                .child(dspk_app_api::ui::widgets::row("Sorter", sorter_pick))
+                .child(dspk_app_api::ui::widgets::row("Probe", probe_pick))
                 .child(run)
                 .child(div().text_xs().text_color(muted).child(input_note)),
         )
@@ -188,11 +188,11 @@ fn detach(store: &Entity<Store>, view: &ViewDoc) -> impl IntoElement {
 /// next to it, once), links it to view `view` and opens it in Curation.
 pub fn pick_and_attach(store: &Entity<Store>, view: String, cx: &mut App) {
     // A browser page: the folder's files are read into memory, the sorting computed on here
-    if dspk_app_core::platform::remote::runs_alone() {
+    if dspk_app_api::platform::remote::runs_alone() {
         pick_into_page(store, view, cx);
         return;
     }
-    if !dspk_app_core::platform::LOCAL_FILES {
+    if !dspk_app_api::platform::LOCAL_FILES {
         store.update(cx, |s, cx| s.set_status("Sortings open in the desktop app for now", cx));
         return;
     }
@@ -226,7 +226,7 @@ pub fn pick_and_attach(store: &Entity<Store>, view: String, cx: &mut App) {
         // A sorting is curated: Curation shows it
         let _ = store.update(cx, |s, cx| {
             link(s, &view, path, cx);
-            s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx);
+            s.set_workspace(dspk_app_api::navigation::route::Workspace::Curation, cx);
         });
     })
     .detach();
@@ -238,7 +238,7 @@ fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
     let Some(state) = state(cx) else { return };
     let store = store.clone();
     cx.spawn(async move |cx| {
-        let picked = dspk_app_core::platform::remote::pick_folder_bytes().await;
+        let picked = dspk_app_api::platform::remote::pick_folder_bytes().await;
         let (name, files) = match picked {
             Ok(Some(folder)) => folder,
             Ok(None) => return,
@@ -260,7 +260,7 @@ fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
                 let _ = state.update(cx, |st, cx| st.loaded(path.clone(), data, Ok(Default::default()), cx));
                 let _ = store.update(cx, |s, cx| {
                     link(s, &view, path, cx);
-                    s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx);
+                    s.set_workspace(dspk_app_api::navigation::route::Workspace::Curation, cx);
                 });
             }
             Err(e) => {
@@ -274,20 +274,20 @@ fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
 /// Opens a sorting directly from Curation's empty state (works with or without an open recording,
 /// on desktop, standalone browser, or served browser).
 pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
-    if dspk_app_core::platform::remote::served() {
+    if dspk_app_api::platform::remote::served() {
         store.update(cx, |s, cx| s.set_status("Pick a sorting on the server: Curate", cx));
-        dspk_app_core::commands::run_command("file.open_server", window, cx);
+        dspk_app_api::commands::run_command("file.open_server", window, cx);
         return;
     }
     if let Some(view) = store.read(cx).active_view().map(|v| v.id.clone()) {
         pick_and_attach(store, view, cx);
         return;
     }
-    if dspk_app_core::platform::remote::runs_alone() {
+    if dspk_app_api::platform::remote::runs_alone() {
         let Some(state) = state(cx) else { return };
         let store = store.clone();
         cx.spawn(async move |cx| {
-            let picked = dspk_app_core::platform::remote::pick_folder_bytes().await;
+            let picked = dspk_app_api::platform::remote::pick_folder_bytes().await;
             let (name, files) = match picked {
                 Ok(Some(folder)) => folder,
                 Ok(None) => return,
@@ -313,7 +313,7 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
                         st.loaded(path, data, Ok(Default::default()), cx);
                     });
                     let _ = store
-                        .update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
+                        .update(cx, |s, cx| s.set_workspace(dspk_app_api::navigation::route::Workspace::Curation, cx));
                 }
                 Err(e) => {
                     let _ = store.update(cx, |s, cx| s.set_status(format!("{name}: {e:#}"), cx));
@@ -323,7 +323,7 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
         .detach();
         return;
     }
-    if !dspk_app_core::platform::LOCAL_FILES {
+    if !dspk_app_api::platform::LOCAL_FILES {
         store.update(cx, |s, cx| s.set_status("Sortings open in the desktop app for now", cx));
         return;
     }
@@ -354,7 +354,7 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
             if let Some(st) = state(cx) {
                 st.update(cx, |st, cx| st.set_standalone_sorting(path, cx));
             }
-            store.update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
+            store.update(cx, |s, cx| s.set_workspace(dspk_app_api::navigation::route::Workspace::Curation, cx));
         });
     })
     .detach();
@@ -377,7 +377,7 @@ pub fn open_server_sorting(store: &Entity<Store>, path: String, cx: &mut App) {
         if let Some(view) = s.active_view().map(|v| v.id.clone()) {
             link(s, &view, path, cx);
         }
-        s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx);
+        s.set_workspace(dspk_app_api::navigation::route::Workspace::Curation, cx);
     });
 }
 
@@ -402,7 +402,7 @@ pub fn timeline_section(store: &Entity<Store>, cx: &mut App) -> AnyElement {
         .child(div().flex_1().min_w_0().truncate().text_sm().child(name))
         .child(Button::new("timeline-curate").ghost().xsmall().label("Curate").tooltip("Open it in Curation").on_click(
             move |_, _, cx| {
-                store2.update(cx, |s, cx| s.set_workspace(dspk_app_core::navigation::route::Workspace::Curation, cx));
+                store2.update(cx, |s, cx| s.set_workspace(dspk_app_api::navigation::route::Workspace::Curation, cx));
             },
         ))
         .child(detach(store, &view))

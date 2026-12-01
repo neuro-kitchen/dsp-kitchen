@@ -7,9 +7,9 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use dspk_app_core::data::store::Store;
-use dspk_app_core::ui::plot::canvas::{Frame, Pixel};
-use dspk_app_core::ui::theme::palette::Palette;
+use dspk_app_api::data::store::Store;
+use dspk_app_api::ui::plot::canvas::{Frame, Pixel};
+use dspk_app_api::ui::theme::palette::Palette;
 use dspk_synapse::metrics::{PsthOptions, compute_aligned_raster, compute_psth};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::{

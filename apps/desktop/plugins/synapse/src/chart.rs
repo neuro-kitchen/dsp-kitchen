@@ -4,8 +4,8 @@
 //! stay sharp and readable at any size. One chart, or a grid of charts sharing the x range
 //! (correlograms of several units, a template's channels).
 
-use dspk_app_core::ui::plot::canvas::{Frame, Pixel};
-use dspk_app_core::ui::theme::palette::Palette;
+use dspk_app_api::ui::plot::canvas::{Frame, Pixel};
+use dspk_app_api::ui::theme::palette::Palette;
 
 use crate::plots::polyline;
 

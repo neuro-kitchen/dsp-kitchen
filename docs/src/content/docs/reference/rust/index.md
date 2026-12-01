@@ -24,7 +24,8 @@ dependency, use [`dspk`](https://docs.rs/dspk), which re-exports the crates belo
 | [`dspk-sorter-kilosort`](https://docs.rs/dspk-sorter-kilosort) | Kilosort4 and EMUsort (GPL-3.0) |
 | [`dspk-sorter-ms5`](https://docs.rs/dspk-sorter-ms5) | MountainSort 5 (Apache-2.0) |
 | [`dspk-sorter-si`](https://docs.rs/dspk-sorter-si) | SpyKING CIRCUS 2 and Tridesclous 2 |
-| [`dspk-app-core`](https://docs.rs/dspk-app-core) | The app's core and its plugin interface |
+| [`dspk-app-api`](https://docs.rs/dspk-app-api) | What a plugin of the app may use (the plugin interface, the store, the UI kit) |
+| [`dspk-app-views`](https://docs.rs/dspk-app-views) | The app's frame, screens and commands |
 
 ## In `dspk-ops`
 

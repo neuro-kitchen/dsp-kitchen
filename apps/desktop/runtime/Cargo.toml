@@ -1,0 +1,66 @@
+[package]
+name = "dspk-app-runtime"
+description = "DSP App runtime: where the desktop app's data comes from and where its work runs (platform, servers and jobs, work pool, writes, devices, the sources plugins register)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["electrophysiology", "neuroscience", "gui", "signal-processing"]
+categories = ["science", "gui", "visualization"]
+
+[features]
+# Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-core/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu", "dep:wgpu"]
+cpu = ["dspk-core/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
+cuda = ["dspk-core/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
+hip = ["dspk-core/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+# Real time: connect to a dspk device, follow it, direct it (`data::instrument`)
+device = ["dspk-stream/live", "dspk-pipeline/live"]
+# Recordings made up in memory and spike detection, for the tests of the crates above
+test-support = ["dep:dspk-synapse"]
+
+[dependencies]
+web-time.workspace = true
+dspk-core = { workspace = true, features = ["compute"] }
+dspk-ops.workspace = true
+# Generic formats (raw + .meta, Zarr); domain formats come from plugins (`sources`)
+dspk-io.workspace = true
+# Envelopes, pyramids and the signal backend; host only (the app draws on the CPU)
+dspk-view = { workspace = true, default-features = false }
+dspk-pipeline = { workspace = true, features = ["view"] }
+# The files saved next to a recording (derived, epochs, events)
+dspk-session.workspace = true
+# Servers (`dspk serve`): remote recordings (RemoteSignal), jobs, fetching results
+dspk-stream.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+# The wgpu adapters, named in the status bar and Settings › Compute (the same wgpu CubeCL runs on)
+wgpu = { workspace = true, optional = true }
+dspk-synapse = { workspace = true, optional = true }
+# Worker threads to the UI thread without a lock (`data::channel`)
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+# Files on disk, the network runtime: not in a browser
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dspk-io = { workspace = true, features = ["zarr"] }
+tokio.workspace = true
+
+# A browser tab (`platform::web`): web workers when the build has threads; the page's address
+# and storage (its server's name, the token kept between visits)
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm_thread = { version = "0.3.3", features = ["es_modules"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "Storage", "Document", "Element", "HtmlElement", "HtmlInputElement", "Blob", "BlobPropertyBag", "File", "FileList", "HtmlAnchorElement", "Url", "Response"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+# The loader's folder picker answers with a promise
+wasm-bindgen-futures = "0.4"
+
+[dev-dependencies]
+# Test fixtures only: spike detection on real recordings
+dspk-synapse.workspace = true

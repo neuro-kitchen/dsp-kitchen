@@ -16,7 +16,7 @@ Four workspaces share one timeline:
 - **Curation**: correlograms, ISI, templates, amplitudes, waveforms, features and the probe, as
   zoomable charts. Merge, split (lasso), label, undo and save to `.sorting.zarr`.
 
-The app is `dspk-app-core` (any multichannel signal) plus the electrophysiology plugin
+The app is `dspk-app-views` (any multichannel signal, on `dspk-app-api`, `-viewmodels`, `-runtime`) plus the electrophysiology plugin
 `dspk-app-synapse` (feature `synapse`, on by default).
 
 ## Install

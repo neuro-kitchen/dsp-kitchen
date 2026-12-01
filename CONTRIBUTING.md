@@ -37,7 +37,7 @@ feature sets or profiles recompile CubeCL and wgpu from scratch, so:
   test each choice against the scalar one (vector versions are bit-identical by construction).
 - One feature set for building and testing, so neither rebuilds the other's work:
   `cargo build --workspace --exclude dspk-py --profile validate --features dspk-cli/device,dspk-app/device`
-  and `cargo test --workspace --exclude dspk-app --exclude dspk-py --profile validate --features dspk-cli/device,dspk-app-core/device`
+  and `cargo test --workspace --exclude dspk-app --exclude dspk-py --profile validate --features dspk-cli/device,dspk-app-views/device`
   (put them in your git-ignored `.cargo/config.toml` as `[alias] vb = …` and `vt = …`). Narrow a
   test run by name (`cargo vt -- view:: budget::`), not by `-p`: `-p` takes other features and
   rebuilds. `DSPK_TEST_RUNTIMES=wgpu` runs the GPU suites on one runtime.

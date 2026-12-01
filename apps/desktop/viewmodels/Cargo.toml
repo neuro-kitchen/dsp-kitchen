@@ -1,0 +1,53 @@
+[package]
+name = "dspk-app-viewmodels"
+description = "DSP App view-models: the desktop app's shared store, one view-model per screen, navigation and the plugin contract; no drawing, tested headless"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["electrophysiology", "neuroscience", "gui", "signal-processing"]
+categories = ["science", "gui", "visualization"]
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-app-runtime/wgpu", "dspk-core/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu"]
+cpu = ["dspk-app-runtime/cpu", "dspk-core/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
+cuda = ["dspk-app-runtime/cuda", "dspk-core/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
+hip = ["dspk-app-runtime/hip", "dspk-core/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+device = ["dspk-app-runtime/device"]
+
+[dependencies]
+dspk-app-runtime.workspace = true
+web-time.workspace = true
+dspk-core = { workspace = true, features = ["compute"] }
+dspk-ops.workspace = true
+dspk-io.workspace = true
+dspk-view = { workspace = true, default-features = false }
+# Views' op chains are dspk-pipeline nodes; writing a view runs its pipeline
+dspk-pipeline = { workspace = true, features = ["view"] }
+# The session document, its commands and graph
+dspk-session.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# settings.toml, keybindings.toml
+toml_edit.workspace = true
+tracing.workspace = true
+image.workspace = true
+bytemuck.workspace = true
+sysinfo.workspace = true
+# GPUI's entities and contexts (no drawing here), the shared UI's models and the frame's commands
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+kitchen-shell.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+
+[dev-dependencies]
+# In-memory recordings for the tests
+dspk-app-runtime = { workspace = true, features = ["test-support"] }
+# Headless tests (`#[gpui_kit::test]`)
+gpui-kit = { workspace = true, features = ["test-support"] }

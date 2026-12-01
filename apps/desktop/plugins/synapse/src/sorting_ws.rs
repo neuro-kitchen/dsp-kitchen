@@ -16,12 +16,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use dspk_app_core::data::jobs::processed_path;
-use dspk_app_core::data::remote;
-use dspk_app_core::data::store::{AppEvent, Store, file_label};
-use dspk_app_core::navigation::route::Workspace;
-use dspk_app_core::screens::explore::trace::trace_panel::color;
-use dspk_app_core::ui::widgets::{EmptyState, MenuSelect, Section, row};
+use dspk_app_api::data::jobs::processed_path;
+use dspk_app_api::data::remote;
+use dspk_app_api::data::store::{AppEvent, Store, file_label};
+use dspk_app_api::navigation::route::Workspace;
+use dspk_app_api::screens::explore::trace::trace_panel::color;
+use dspk_app_api::ui::widgets::{EmptyState, MenuSelect, Section, row};
 use dspk_session::command::SessionCommand;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -40,8 +40,8 @@ use crate::sorting::{Snippets, SortingData, compute_isi_histogram, write_start_s
 use crate::strip::{BottomStrip, view_signal};
 use crate::templates::TemplateGrid;
 use crate::{ID, SynapseEvent, plots, plugin_data, runs_of, sorting_of, state};
-use dspk_app_core::ui::panel_edge::{PanelResize, RAIL_W, Side, follow_panel_drag, panel_edge, rail, toggle_item};
-use dspk_app_core::ui::theme::{PANE_GAP, RADIUS_LG};
+use dspk_app_api::ui::panel_edge::{PanelResize, RAIL_W, Side, follow_panel_drag, panel_edge, rail, toggle_item};
+use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 
 /// Widths of the side columns (logical px), card size (logical and rendered px).
 const LEFT_W: f32 = 300.;
@@ -113,7 +113,7 @@ pub struct SortingWorkspace {
 impl SortingWorkspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let strip =
-            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_core::navigation::route::Workspace::Sorting, cx));
+            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_api::navigation::route::Workspace::Sorting, cx));
         let me = cx.weak_entity();
         let grid = cx.new(|_| {
             TemplateGrid::new(std::rc::Rc::new(move |u, add, _, cx| {
@@ -195,9 +195,9 @@ impl SortingWorkspace {
     fn describe(&mut self, cx: &mut Context<Self>) {
         self.described = None;
         // A page served by a server: the sorters are the server's
-        let work: Task<Result<sort::Described, String>> = if dspk_app_core::platform::remote::served() {
+        let work: Task<Result<sort::Described, String>> = if dspk_app_api::platform::remote::served() {
             cx.spawn(async move |_, _| {
-                let reply = dspk_app_core::platform::remote::plugin_call(
+                let reply = dspk_app_api::platform::remote::plugin_call(
                     dspk_synapse::curation::service::PLUGIN,
                     "sorters",
                     Vec::new(),
@@ -739,7 +739,7 @@ impl SortingWorkspace {
             Some(Err(e)) => Section::new("Sorter")
                 .child(div().text_xs().text_color(danger).child(e.clone()))
                 // The desktop installs the program itself (a page sorts on its server)
-                .when(dspk_app_core::platform::LOCAL_FILES, |d| {
+                .when(dspk_app_api::platform::LOCAL_FILES, |d| {
                     let me = me.clone();
                     d.child(
                         Button::new("sorters-install")
@@ -1196,7 +1196,7 @@ impl Render for SortingWorkspace {
             .size_full()
             .p(px(PANE_GAP))
             .gap(px(PANE_GAP))
-            .bg(dspk_app_core::ui::theme::color::chrome())
+            .bg(dspk_app_api::ui::theme::color::chrome())
             .on_drag_move(cx.listener(|this, e: &DragMoveEvent<PanelResize>, _, cx| {
                 follow_panel_drag(&this.store, e, cx);
                 cx.notify();

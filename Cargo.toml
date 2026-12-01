@@ -26,8 +26,12 @@ members = [
     "packages/synapse/sorters/si",
     "packages/synapse/python/dspk-py-synapse",
     # apps/: how people use the packages, one folder per app; an app never sees another
-    # desktop: the workbench (also built for the browser) and its plugins
-    "apps/desktop/core",
+    # desktop: the workbench (also built for the browser): runtime → viewmodels → api → views,
+    # the plugins on api/ only, the binaries
+    "apps/desktop/runtime",
+    "apps/desktop/viewmodels",
+    "apps/desktop/api",
+    "apps/desktop/views",
     "apps/desktop/app",
     "apps/desktop/web",
     "apps/desktop/engine-web",
@@ -72,7 +76,10 @@ dspk-io = { path = "packages/dspk/lib/dspk-io", version = "0.0.13", default-feat
 dspk-table = { path = "packages/dspk/lib/dspk-table", version = "0.0.13" }
 dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.13", default-features = false }
 dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.13", default-features = false }
-dspk-app-core = { path = "apps/desktop/core", version = "0.0.13", default-features = false }
+dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.13", default-features = false }
+dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.13", default-features = false }
+dspk-app-api = { path = "apps/desktop/api", version = "0.0.13", default-features = false }
+dspk-app-views = { path = "apps/desktop/views", version = "0.0.13", default-features = false }
 dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.13", default-features = false }
 dspk-py-core = { path = "packages/dspk/python/dspk-py-core", default-features = false }
 dspk-py-synapse = { path = "packages/synapse/python/dspk-py-synapse", default-features = false }

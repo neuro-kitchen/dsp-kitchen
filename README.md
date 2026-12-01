@@ -50,7 +50,10 @@ drawn from min/max pyramids built by `dspk-view`.*
 | | `dspk-sorter-si` | SpikeInterface's SpyKING CIRCUS 2 and Tridesclous 2 (features `sc2`, `tdc2`) | crates.io |
 | `packages/synapse/python/` | `dspk-py-synapse` | synapse's Python bindings | |
 | `apps/desktop/` | `dspk-app` | Desktop workbench: Explore, Pipeline, Sorting, Curation ([README](apps/desktop/app/README.md)) | crates.io |
-| | `dspk-app-core` | The app's core: any multichannel signal, the session, the plugin interface | crates.io |
+| | `dspk-app-views` | The app's frame, screens and commands | crates.io |
+| | `dspk-app-api` | What a plugin of the app may use: the plugin contract, the store, the UI kit | crates.io |
+| | `dspk-app-viewmodels` | The store and one view-model per screen; no drawing | crates.io |
+| | `dspk-app-runtime` | The platform, servers and jobs, work pool, the sources plugins register | crates.io |
 | | `dspk-app-web`, `dspk-engine-web` | The app in a browser tab and its engine worker (WebAssembly) | GitHub Pages |
 | `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | crates.io |
 | `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers | |

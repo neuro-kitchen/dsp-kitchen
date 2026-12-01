@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use dspk_app_core::ui::plot::canvas::{Canvas, Frame, Pixel};
-use dspk_app_core::ui::theme::palette::Palette;
+use dspk_app_api::ui::plot::canvas::{Canvas, Frame, Pixel};
+use dspk_app_api::ui::theme::palette::Palette;
 use gpui_kit::RenderImage;
 
 use crate::sorting::Snippets;

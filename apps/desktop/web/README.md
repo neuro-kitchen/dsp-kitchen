@@ -1,6 +1,6 @@
 # dspk-app-web: the app in a browser tab
 
-The entry point only. The app is `dspk-app-core`, the same code as the desktop's; what differs in
+The entry point only. The app is `dspk-app-views`, the same code as the desktop's; what differs in
 a browser (threads, locks on the page's thread, files, servers) is `dspk_app_core::platform`.
 
 ## Build

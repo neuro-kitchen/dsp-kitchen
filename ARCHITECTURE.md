@@ -10,7 +10,7 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 |---|---|---|---|
 | dspk | `packages/dspk/{lib,domain,python}/` | dspk, dspk-core, -io, -ops, -table, -pipeline, -view, -hub, -stream, -device · dspk-session · dspk-py-core | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
 | synapse | `packages/synapse/{lib,sorters,domain,python}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-py-synapse | dspk, its own earlier parts |
-| desktop | `apps/desktop/` | dspk-app-core, dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
+| desktop | `apps/desktop/{runtime,viewmodels,api,views}` | dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views; dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
 | desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |
 | live, cli, python | `apps/live/`, `apps/cli/`, `apps/python/` | dspk-live, dspk-cli, dspk-py | the packages, their own crates |
 | tools | `tools/` | dspk-cli-sorter (GPL-3.0-only, run as a process) | the packages only |
@@ -40,8 +40,6 @@ its result crosses to it.
 
 The plan is `.tasks/next/52_projects-layout.md`:
 
-- `dspk-app-core` is cut into `apps/desktop/{api,viewmodels,views,runtime,web}`; the synapse plugin
-  uses `api/` only.
 - The dspk crates fold into `dspk` (features `io`, `pipeline`, `view`, `live`) and `dspk-ops`;
   synapse's into `dspk-synapse`, `dspk-synapse-ops` and `dspk-synapse-ml`.
 - Formats move to neuro-io, tables to kitchen-table, generic event and clustering ops to `dspk-ops`.

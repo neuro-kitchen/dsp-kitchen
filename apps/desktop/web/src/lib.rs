@@ -1,5 +1,5 @@
 //! dspk-app in a browser tab: the entry point only. Everything the app does is `dspk-app-core`,
-//! the same as the desktop's; what differs in a browser is `dspk_app_core::platform`.
+//! the same as the desktop's; what differs in a browser is `dspk_app_views::platform`.
 //!
 //! Built by `build.sh` (nightly: gpui's web platform needs it) into `dist/`: `index.html` (a
 //! loader that checks the browser and picks a build), `mt/` (threaded) and `st/` (single thread).
@@ -7,10 +7,10 @@
 //! else it opens a made-up recording.
 #![cfg(target_family = "wasm")]
 
-use dspk_app_core::data::preferences::Session;
-use dspk_app_core::data::recording::{Dataset, SourceSet};
-use dspk_app_core::data::store::{Recording, Store};
-use dspk_app_core::{app, di, navigation::actions, ui::assets};
+use dspk_app_views::data::preferences::Session;
+use dspk_app_views::data::recording::{Dataset, SourceSet};
+use dspk_app_views::data::store::{Recording, Store};
+use dspk_app_views::{app, di, navigation::actions, ui::assets};
 use gpui_kit::component::TitleBar;
 use gpui_kit::{App, AppContext as _, TitlebarOptions, WindowOptions};
 use wasm_bindgen::prelude::*;
@@ -96,11 +96,11 @@ pub fn start() {
     }
     gpui_kit::platform::web_init();
     // The plugins of the desktop app, registered before anything opens a file
-    dspk_app_core::plugin::register(vec![std::sync::Arc::new(dspk_app_synapse::SynapsePlugin::new())
-        as std::sync::Arc<dyn dspk_app_core::plugin::AppPlugin>]);
+    dspk_app_views::plugin::register(vec![std::sync::Arc::new(dspk_app_synapse::SynapsePlugin::new())
+        as std::sync::Arc<dyn dspk_app_views::plugin::AppPlugin>]);
     // With threads in the build (shared memory, and a page served cross-origin isolated), GPUI's
     // background work and the app's render pool run on web workers; else everything runs here
-    let threads = dspk_app_core::platform::THREADS;
+    let threads = dspk_app_views::platform::THREADS;
     let platform = std::rc::Rc::new(gpui_kit::web::WebPlatform::new_with_backend(threads, backend()));
     let application = gpui_kit::Application::with_platform(platform);
     log::info!("dspk-app: threads in this build: {threads}, drawing: {:?}", backend());
@@ -111,7 +111,7 @@ pub fn start() {
         actions::bind_keys(cx);
         di::install(cx);
         let store = cx.new(|_| Store::new(Session::default(), None));
-        for p in dspk_app_core::plugin::plugins() {
+        for p in dspk_app_views::plugin::plugins() {
             p.install(&store, cx);
         }
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some("dsp-kitchen".into()), ..TitleBar::title_bar_options() }), ..Default::default() };
@@ -123,30 +123,30 @@ pub fn start() {
         // else (a plain file server): a made-up recording, so the page has something to show.
         let s = store.clone();
         cx.spawn(async move |cx| {
-            match dspk_app_core::platform::remote::connect_page().await {
+            match dspk_app_views::platform::remote::connect_page().await {
                 Ok(Some(welcome)) => {
                     let _ = s.update(cx, |s, cx| {
-                        s.set_servers(vec![dspk_app_core::platform::remote::page_profile()], cx);
-                        s.set_device(dspk_app_core::data::device::DeviceInfo::discover(), cx);
+                        s.set_servers(vec![dspk_app_views::platform::remote::page_profile()], cx);
+                        s.set_device(dspk_app_views::data::device::DeviceInfo::discover(), cx);
                         s.set_status(format!("Connected to {} as {} ({}). File → Open from server… lists its recordings", welcome.server_name, welcome.peer_name, welcome.permission), cx);
                         // A link to a recording: `…/index.html?open=<path under the data root>`
                         if let Some(path) = link_parameter("open") {
-                            s.open_remote(dspk_app_core::platform::remote::page_profile(), path, cx);
+                            s.open_remote(dspk_app_views::platform::remote::page_profile(), path, cx);
                         }
                     });
                 }
                 Ok(None) => {
                     // No server: the page runs alone, with its engine in a worker of its own
-                    let started = dspk_app_core::platform::remote::start_engine().await;
+                    let started = dspk_app_views::platform::remote::start_engine().await;
                     let _ = s.update(cx, |s, cx| {
-                        s.set_servers(vec![dspk_app_core::platform::remote::page_profile()], cx);
-                        s.set_device(dspk_app_core::data::device::DeviceInfo::discover(), cx);
+                        s.set_servers(vec![dspk_app_views::platform::remote::page_profile()], cx);
+                        s.set_device(dspk_app_views::data::device::DeviceInfo::discover(), cx);
                         let status = match started {
                             Ok(why) if why.is_empty() => "Runs in this browser: open a folder with your recordings; processing on this browser's GPU".to_string(),
                             Ok(why) => format!("Runs in this browser: open a folder with your recordings. Views only: {why}"),
                             Err(e) => format!("The engine did not start ({e:#}): a made-up recording instead"),
                         };
-                        if !dspk_app_core::platform::remote::runs_alone() {
+                        if !dspk_app_views::platform::remote::runs_alone() {
                             match demo() {
                                 Ok(dataset) => s.install(Recording::new(SourceSet::single(dataset), None), cx),
                                 Err(e) => s.set_status(format!("The demo recording could not be made: {e}"), cx),

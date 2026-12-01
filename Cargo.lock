@@ -3359,8 +3359,8 @@ version = "0.0.13"
 dependencies = [
  "anyhow",
  "clap",
- "dspk-app-core",
  "dspk-app-synapse",
+ "dspk-app-views",
  "dspk-session",
  "gpui-kit",
  "image",
@@ -3369,12 +3369,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "dspk-app-core"
+name = "dspk-app-api"
+version = "0.0.13"
+dependencies = [
+ "dspk-app-viewmodels",
+ "dspk-pipeline",
+ "dspk-session",
+ "gpui-kit",
+ "image",
+ "kitchen-shell",
+ "kitchen-ui",
+]
+
+[[package]]
+name = "dspk-app-runtime"
 version = "0.0.13"
 dependencies = [
  "anyhow",
- "bytemuck",
- "dirs 7.0.0",
  "dspk-core",
  "dspk-io",
  "dspk-ops",
@@ -3385,18 +3396,10 @@ dependencies = [
  "dspk-view",
  "futures-channel",
  "futures-util",
- "gpui-kit",
- "image",
  "js-sys",
- "kitchen-shell",
- "kitchen-ui",
- "schemars",
  "serde",
  "serde_json",
- "sysinfo 0.40.5",
- "thiserror 2.0.21",
  "tokio",
- "toml_edit 0.25.21+spec-1.1.0",
  "tracing",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -3412,7 +3415,7 @@ version = "0.0.13"
 dependencies = [
  "anyhow",
  "async-channel",
- "dspk-app-core",
+ "dspk-app-api",
  "dspk-core",
  "dspk-hub",
  "dspk-io",
@@ -3431,11 +3434,66 @@ dependencies = [
 ]
 
 [[package]]
+name = "dspk-app-viewmodels"
+version = "0.0.13"
+dependencies = [
+ "bytemuck",
+ "dirs 7.0.0",
+ "dspk-app-runtime",
+ "dspk-core",
+ "dspk-io",
+ "dspk-ops",
+ "dspk-pipeline",
+ "dspk-session",
+ "dspk-view",
+ "gpui-kit",
+ "image",
+ "js-sys",
+ "kitchen-shell",
+ "kitchen-ui",
+ "serde",
+ "serde_json",
+ "sysinfo 0.40.5",
+ "toml_edit 0.25.21+spec-1.1.0",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
+name = "dspk-app-views"
+version = "0.0.13"
+dependencies = [
+ "anyhow",
+ "dspk-app-api",
+ "dspk-app-runtime",
+ "dspk-core",
+ "dspk-io",
+ "dspk-ops",
+ "dspk-pipeline",
+ "dspk-session",
+ "dspk-stream",
+ "dspk-synapse",
+ "dspk-view",
+ "futures-util",
+ "gpui-kit",
+ "image",
+ "kitchen-shell",
+ "kitchen-ui",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "web-time",
+ "wgpu",
+]
+
+[[package]]
 name = "dspk-app-web"
 version = "0.0.13"
 dependencies = [
- "dspk-app-core",
  "dspk-app-synapse",
+ "dspk-app-views",
  "dspk-core",
  "gpui-kit",
  "js-sys",
