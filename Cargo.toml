@@ -29,6 +29,8 @@ members = [
     "devices/dspk-device",
     # Front ends
     "app/dspk-cli",
+    # The live app (devices, streaming, director and viewers): the crate only until Wednesday
+    "app/dspk-live",
     "app/dspk-app-core",
     "app/dspk-app",
     # The app in a browser tab (WebAssembly; empty on other targets)
@@ -46,6 +48,8 @@ members = [
     # Benchmarks (never published): kernel timings; the sorter's under its licence
     "benchmarks/kernels",
     "benchmarks/sorters/kernels",
+    # The layer check and the one build (cargo xtask build | test | check-layers)
+    "xtask",
 ]
 
 
@@ -119,18 +123,22 @@ rustls-pki-types = "1.16.0"
 
 # UI & Graphics
 # GPUI through gpui-kit. Pinned exactly: gpui-kit pins a weekly GPUI snapshot (gpui-pre); update
-# deliberately, together with kitchen-ui (the two must share one gpui-kit: one `Theme` global)
-gpui-kit = "=0.10.0"
-# The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen), from crates.io:
-# kitchen-ui (tokens, widgets, the parameter editor, icon bundling) and kitchen-shell (the frame,
-# the command registry, menus, search, jobs). Both from the same source, so there is one kitchen-ui
-# (one `Theme` global); from crates.io, so the app crates can be published. Working on kitchen too:
-# a git-ignored `.cargo/config.toml` with
-# [patch.crates-io]
-# kitchen-ui = { path = "../kitchen/crates/kitchen-ui" }
-# kitchen-shell = { path = "../kitchen/crates/kitchen-shell" }
-kitchen-ui = "0.0.7"
-kitchen-shell = "0.0.7"
+# deliberately, together with kitchen (the two must share one gpui-kit: one `Theme` global)
+gpui-kit = "=0.11.0"
+# The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
+# widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
+# menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
+# kitchen's `versions/v0.0.11` branch until its tag is cut. Working on kitchen too: a git-ignored
+# `.cargo/config.toml` with
+# [patch."https://github.com/neuro-kitchen/kitchen"]
+# kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+# Verified downloads and their cache (dspk-hub)
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+# The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
+# budget, the lost GPU. Its `versions/v0.0.2` branch until v0.0.2 is tagged.
+kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", branch = "versions/v0.0.2", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"

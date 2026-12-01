@@ -253,34 +253,10 @@ pub async fn warm_view(recording: &OpenRecording, request: &wire::ViewRequest) -
     }
 }
 
-/// Whether the server's GPU was lost (wgpu poisons a device that runs out of memory or resets:
-/// every later launch on it fails until the process restarts). Processed views then run on the
-/// CPU, the same chains, instead of failing.
-static GPU_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether `error` says the device is gone, not that one view failed.
-fn device_lost(error: &str) -> bool {
-    // What a poisoned wgpu device answers: the out-of-memory itself, then every later launch's
-    // missing buffers
-    ["Out of Memory", "device runner", "poison", "Device lost", "DeviceLost", "Memory location was never initialized", "couldn't find resource for that handle"].iter().any(|m| error.contains(m))
-}
-
-/// Notes a view's error: when it says the GPU is gone, processed views move to the CPU from now
-/// on (true: the caller answers again, on the CPU).
-pub fn note_device_error(error: &str) -> bool {
-    if !device_lost(error) {
-        return false;
-    }
-    if !GPU_LOST.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        tracing::error!("the GPU was lost ({error}): processed views run on the CPU until the server restarts");
-    }
-    true
-}
-
-/// Whether processed views run on the CPU because the GPU was lost ([`GPU_LOST`]).
-pub fn gpu_lost() -> bool {
-    GPU_LOST.load(std::sync::atomic::Ordering::Relaxed)
-}
+/// Whether the server's GPU was lost, and noting an error that says so (kitchen-compute's): wgpu
+/// poisons a device that runs out of memory or resets, so processed views then run on the CPU, the
+/// same chains, instead of failing.
+pub use dspk_core::device::lost::{gpu_lost, note_device_error};
 
 /// The answer to view `request` of `recording`: from its pyramid or its samples, or processed
 /// when the request carries ops (blocking: a chain may take seconds to make).

@@ -4,7 +4,7 @@
 //!
 //! | Need | Look at |
 //! |---|---|
-//! | Choose a device | [`ComputeTarget`]: `ComputeTarget::from_env()?.client()?` picks the runtime named by `DSPK_RUNTIME`, else the first compiled in |
+//! | Choose a device | [`ComputeTarget`] (kitchen-compute's): `ComputeTarget::from_env()?.client()?` picks the backend named by `DSPK_BACKEND`, else the first usable one |
 //! | Describe or read a recording | [`RecordingSource`], [`RecordingInfo`], [`MemoryRecording`] |
 //! | Walk a recording larger than memory | [`ChunkSchedule`], [`HaloWindow`], [`WindowLoader`] |
 //! | Exact sample rates and times | [`SampleRate`], [`RationalTime`], [`TimeRange`] |
