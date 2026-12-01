@@ -108,6 +108,8 @@ jobs:
       # Every crate builds with wgpu + cuda + cpu by default (one feature set, so steps share builds)
       - name: Check the workspace
         run: cargo check --workspace --all-targets
+      - name: Every crate in its layer (kitchen.toml)
+        run: cargo run --quiet --package xtask -- check-layers
       # The page's overview fold (JS) against the Rust fold's fixture (dspk-view checks the fixture)
       - name: Browser overview fold equals the engine's
         run: node --test engine/dspk-engine-web/tests/*.test.mjs

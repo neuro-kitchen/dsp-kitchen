@@ -1,0 +1,109 @@
+# dsp-kitchen's layers, as data: `cargo xtask check-layers` checks them in CI (kitchen's decision
+# 0018, amended: a layer may be a folder). Lowest first: a crate may depend on crates in its own
+# layer or below, never above. Every workspace crate is in exactly one layer. The format is
+# lucem's (lucem.toml): `forbid` / `allow` per layer, licences per crate, exceptions with why.
+
+[project]
+name = "dsp-kitchen"
+prefix = "dspk"
+env_prefix = "DSPK"
+license = "MIT OR Apache-2.0"
+
+# Crates under their upstream's licence (never linked into the MIT OR Apache-2.0 crates)
+[project.licenses]
+"dspk-sorter-kilosort" = "GPL-3.0-only"
+"dspk-sorter-ms5" = "Apache-2.0"
+"dspk-cli-sorter" = "GPL-3.0-only"
+"dspk-benchmarks-sorters" = "GPL-3.0-only"
+
+# The one build (`cargo xtask build`, `cargo xtask test`; `cargo vb` / `cargo vt`): one profile and
+# one feature set, so the build and the tests share what they compiled
+[build]
+profile = "validate"
+# The Python extension is built by maturin
+exclude = ["dspk-py"]
+# The desktop binary has no tests of its own (its UI tests are dspk-app-core's)
+exclude_tests = ["dspk-app"]
+# The live code stays behind its features until dspk-live takes it (app/dspk-live)
+features = ["dspk-cli/device", "dspk-app-core/device"]
+
+[[layers]]
+name = "libraries"
+# lib/: algorithms on device buffers (compute only), usable from a notebook
+crates = ["dspk-core", "dspk-io", "dspk-ops", "dspk-table", "dspk-pipeline", "dspk-view", "dspk-hub"]
+forbid = ["kitchen-", "gpui", "dspk-app"]
+allow = ["kitchen-compute", "kitchen-downloads"]
+
+[[layers]]
+name = "families"
+# synapse/: electrophysiology, on the libraries only (one plugin package from Wednesday)
+crates = ["dspk-synapse", "dspk-synapse-ml"]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute"]
+
+[[layers]]
+name = "sorters"
+# synapse/sorters/: one crate per upstream sorter, under its licence
+crates = ["dspk-sorter-kilosort", "dspk-sorter-ms5", "dspk-sorter-si"]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute"]
+
+[[layers]]
+name = "facade"
+# lib/dspk: `dspk::ops::…`, the libraries and the family under one name
+crates = ["dspk"]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute"]
+
+[[layers]]
+name = "domain"
+# domain/: dspk on kitchen's contract and runtime; no GPUI
+crates = ["dspk-session"]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
+
+[[layers]]
+name = "runtime"
+# serve/, engine/: dspk's own back end, until kitchen-server and kitchen-web take it (batch 5)
+crates = ["dspk-stream", "dspk-engine-web"]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell"]
+
+[[layers]]
+name = "live"
+# devices/: the device program, until dspk-live takes it (Wednesday)
+crates = ["dspk-device"]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell"]
+
+[[layers]]
+name = "app"
+# app/: the app's core (view-models and views together until batch 3 splits them), the command
+# line, and the live app
+crates = ["dspk-app-core", "dspk-cli", "dspk-live"]
+
+[[layers]]
+name = "plugins"
+# plugins/: the app's domain plugin (compiled in) and the sorter program (a separate process)
+crates = ["dspk-app-synapse", "dspk-cli-sorter"]
+
+[[layers]]
+name = "programs"
+# The app's binaries: the core with the plugins it is built with
+crates = ["dspk-app", "dspk-app-web"]
+
+[[layers]]
+name = "bindings"
+# bindings/python/: the Python packages
+crates = ["dspk-py-core", "dspk-py-synapse", "dspk-py"]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+
+[[layers]]
+name = "tools"
+# Never published
+crates = ["xtask", "dspk-benchmarks", "dspk-benchmarks-sorters"]
+
+[rules]
+# Upward dependencies that exist, each with why and the batch that drops it; the check fails if
+# one is added without being listed here, or if one listed no longer happens.
+exceptions = [
+  { crate = "dspk", depends_on = "dspk-stream", why = "the facade's `stream` feature: dspk's own runtime until batch 5 (kitchen-server)" },
+  { crate = "dspk", depends_on = "dspk-device", why = "the facade's `device` feature: devices leave for dspk-live (Wednesday)" },
+]
