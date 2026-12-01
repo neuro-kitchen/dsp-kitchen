@@ -20,7 +20,7 @@ pub use evoked::{
 };
 pub use firing::{
     AmplitudeCutoffOptions, IsiMetrics, compute_amplitude_cutoff, compute_isi_histogram, compute_isi_violations,
-    compute_llobet_contamination, compute_presence_ratio, count_refractory_violations,
+    compute_llobet_contamination, compute_presence_ratio, count_refractory_violations, llobet_contamination,
 };
 pub use isolation::{compute_d_prime, compute_isolation_distance, compute_silhouette_score, compute_snr};
 pub use rate::{BurstEpoch, FiringRateCurve, compute_instantaneous_firing_rate, detect_burst_epochs};

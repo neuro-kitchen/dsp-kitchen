@@ -218,13 +218,34 @@ pub fn compute_llobet_contamination(
     if n <= 1 {
         return f64::NAN;
     }
-    let mut sorted = spike_samples.to_vec();
+    let mut sorted: Vec<i64> = spike_samples.iter().map(|&s| s as i64).collect();
     sorted.sort_unstable();
     let t_c = ms_to_samples(censored_period_ms, sample_rate_hz) as f64;
-    let t_r = ms_to_samples(refractory_period_ms, sample_rate_hz);
-    let n_v = count_refractory_violations(&sorted, t_r) as f64;
+    let t_r = ms_to_samples(refractory_period_ms, sample_rate_hz) as f64;
+    llobet_contamination(&sorted, total_samples as f64, t_c, t_r)
+}
+
+/// Llobet et al. 2022's refractory contamination of a **sorted** train over `total` samples,
+/// periods in samples (`t_c` censored, `t_r` refractory; violations are pairs at most `t_r`
+/// apart): `1 − √(1 − n_v (T − 2 N t_c) / (N² (t_r − t_c)))`, 1 when the root's argument is
+/// negative, NaN for fewer than 2 spikes. The one implementation (metrics, SpyKING CIRCUS 2's
+/// auto-merge).
+pub fn llobet_contamination(sorted: &[i64], total: f64, t_c: f64, t_r: f64) -> f64 {
+    let n = sorted.len();
+    if n <= 1 {
+        return f64::NAN;
+    }
+    let mut n_v = 0u64;
+    for i in 0..n {
+        for j in i + 1..n {
+            if (sorted[j] - sorted[i]) as f64 > t_r {
+                break;
+            }
+            n_v += 1;
+        }
+    }
     let n = n as f64;
-    let denom = 1.0 - n_v * (total_samples as f64 - 2.0 * n * t_c) / (n * n * (t_r as f64 - t_c));
+    let denom = 1.0 - n_v as f64 * (total - 2.0 * n * t_c) / (n * n * (t_r - t_c));
     if denom < 0.0 { 1.0 } else { 1.0 - denom.sqrt() }
 }
 

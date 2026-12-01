@@ -322,24 +322,9 @@ fn non_duplicated(a: &[i64], b: &[i64], delta: i64) -> Vec<i64> {
     out
 }
 
-/// Refractory contamination of a sorted train (module docs); violations: pairs within `t_r`.
+/// Refractory contamination of a sorted train (module docs): [`crate::metrics::llobet_contamination`].
 fn rp_contamination(train: &[i64], total: f64, t_c: f64, t_r: f64) -> f64 {
-    let n = train.len();
-    if n <= 1 {
-        return f64::NAN;
-    }
-    let mut nv = 0u64;
-    for i in 0..n {
-        for j in i + 1..n {
-            if (train[j] - train[i]) as f64 > t_r {
-                break;
-            }
-            nv += 1;
-        }
-    }
-    let nf = n as f64;
-    let denom = 1.0 - nv as f64 * (total - 2.0 * nf * t_c) / (nf * nf * (t_r - t_c));
-    if denom < 0.0 { 1.0 } else { 1.0 - denom.sqrt() }
+    crate::metrics::llobet_contamination(train, total, t_c, t_r)
 }
 
 /// Upstream `_get_border_probabilities`.
