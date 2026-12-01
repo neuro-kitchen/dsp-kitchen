@@ -31,28 +31,34 @@ drawn from min/max pyramids built by `dspk-view`.*
 
 | Folder | Package | What it is | Published |
 |---|---|---|---|
-| `crates/` | `dspk` | Entry crate: re-exports the crates below, features choose what is included | crates.io |
+| `packages/dspk/lib/` | `dspk` | Entry crate: re-exports the crates below, features choose what is included | crates.io |
 | | `dspk-core` | Recordings, buffers, exact time and sample rates, windows, compute targets | crates.io |
 | | `dspk-io` | Raw binary and Zarr recordings, format detection, chunk cache | crates.io |
 | | `dspk-ops` | Filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
-| `engine/` | `dspk-pipeline` | Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance | crates.io |
-| `view/` | `dspk-view` | Min/max envelopes and pyramids for viewing, local or remote | crates.io |
-| `serve/` | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf) | crates.io |
-| `devices/` | `dspk-device` | A device next to a sensor: live sources, a causal chain, taps, recordings | crates.io |
-| `synapse/` | `dspk-synapse` | Electrophysiology: NWB, SpikeGLX, mtscomp, Phy formats, probes, detection, clustering, matching, metrics, sorter building blocks, provenance | crates.io |
+| | `dspk-pipeline` | Pipelines as data (JSON / TOML specs): plan, many inputs, merges, provenance | crates.io |
+| | `dspk-view` | Min/max envelopes and pyramids for viewing, local or remote | crates.io |
+| | `dspk-table` | Tables (Polars data frames) | crates.io |
+| | `dspk-hub` | Verified downloads of published artifacts, with data catalogs per domain (feature `synapse`) | crates.io |
+| | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf) | crates.io |
+| | `dspk-device` | A device next to a sensor: live sources, a causal chain, taps, recordings | crates.io |
+| `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | crates.io |
+| `packages/dspk/python/` | `dspk-py-core` | dspk's Python bindings | |
+| `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology: NWB, SpikeGLX, mtscomp, Phy formats, probes, detection, clustering, matching, metrics, sorter building blocks, provenance | crates.io |
 | | `dspk-synapse-ml` | Pretrained models (DARTsort, SpikeNet2, UnitRefine) and their runtime | crates.io |
-| `synapse/sorters/` | `dspk-sorter-kilosort` | Kilosort4 and EMUsort (features `ks4`, `emusort`; GPL-3.0) | crates.io |
+| `packages/synapse/sorters/` | `dspk-sorter-kilosort` | Kilosort4 and EMUsort (features `ks4`, `emusort`; GPL-3.0) | crates.io |
 | | `dspk-sorter-ms5` | MountainSort 5, with isosplit6 (Apache-2.0) | crates.io |
 | | `dspk-sorter-si` | SpikeInterface's SpyKING CIRCUS 2 and Tridesclous 2 (features `sc2`, `tdc2`) | crates.io |
-| `hub/` | `dspk-hub` | Verified downloads of published artifacts, with data catalogs per domain (feature `synapse`) | crates.io |
-| `app/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
-| | `dspk-cli-sorter` | Every sorter in one program (GPL-3.0), run by `dspk sort` | GitHub release |
-| | `dspk-app` | Desktop workbench: Explore, Pipeline, Sorting, Curation ([README](app/dspk-app/README.md)) | crates.io |
+| `packages/synapse/python/` | `dspk-py-synapse` | synapse's Python bindings | |
+| `apps/desktop/` | `dspk-app` | Desktop workbench: Explore, Pipeline, Sorting, Curation ([README](apps/desktop/app/README.md)) | crates.io |
 | | `dspk-app-core` | The app's core: any multichannel signal, the session, the plugin interface | crates.io |
-| `plugins/app/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | crates.io |
-| `bindings/python/` | `dspk` | The Python package | PyPI |
+| | `dspk-app-web`, `dspk-engine-web` | The app in a browser tab and its engine worker (WebAssembly) | GitHub Pages |
+| `apps/desktop/plugins/` | `dspk-app-synapse` | The app's electrophysiology plugin: probes, sortings, Sorting and Curation | crates.io |
+| `apps/live/` | `dspk-live` | The live app: devices, streaming, director and viewers | |
+| `apps/cli/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
+| `apps/python/` | `dspk` | The Python package | PyPI |
+| `tools/` | `dspk-cli-sorter` | Every sorter in one program (GPL-3.0), run by `dspk sort` | GitHub release |
 | `playground/` | | Worked examples as `# %%` cells and pipeline specs ([README](playground/README.md)) | |
-| `benchmarks/` | | Timings and validations against scipy and other sorters ([README](benchmarks/README.md)) | |
+| `benches/` | | Timings and validations against scipy and other sorters ([README](benches/README.md)) | |
 
 Every crate builds with wgpu, CUDA and the CPU runtime by default. Development and tests use one
 profile:
@@ -63,7 +69,7 @@ cargo test  --workspace --exclude dspk-app --exclude dspk-py --profile validate
 ```
 
 Each kernel is tested on every runtime compiled in (`DSPK_TEST_RUNTIMES=cuda` limits a run to one).
-Timings against scipy and kernel benchmarks: [benchmarks](benchmarks/README.md).
+Timings against scipy and kernel benchmarks: [benchmarks](benches/README.md).
 
 ## Runtimes
 
@@ -111,7 +117,7 @@ other alternatives (FIR tiles, IIR time blocks) agree to rounding;
 runs that must reproduce bit for bit. Reproduce with
 `cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_kernels::` (and
 `bench_vector` for every choice); timings against scipy from Python are in
-[benchmarks](benchmarks/README.md).
+[benchmarks](benches/README.md).
 
 ### Kernel and autotune cache
 
@@ -162,7 +168,7 @@ out = pipe.process(chunk)                     # (channels, samples) in, same sha
 ```
 
 Wheels for Linux x86_64 and Windows x64 (wgpu, CUDA, CPU runtime) and macOS arm64 (wgpu, CPU);
-CPython ≥ 3.10. See [bindings/python](bindings/python/README.md).
+CPython ≥ 3.10. See [apps/python](apps/python/README.md).
 
 **Device size limit.** Kernels index with 32-bit integers (WebGPU has no 64-bit integers, and one
 kernel source serves every runtime): one window or batch on the device holds at most 2³² − 1

@@ -1,24 +1,26 @@
 # dsp-kitchen's architecture
 
-dsp-kitchen follows kitchen's standard: folders are layers, and the layers are data in
-`kitchen.toml`. `cargo xtask check-layers` holds every crate to its layer, in CI next to
-`cargo deny`. A crate depends on crates in its own layer or below, never above. An upward
-dependency that still exists is listed in `kitchen.toml` with the batch that removes it.
+dsp-kitchen is cut by what a crate is for, not by layer (plan 52): **packages** are libraries,
+**apps** are how people use them, **tools** are programs the apps run. Where a crate sits follows
+from its folder, and the folder says what it may depend on; `kitchen.toml` holds the rules and
+`cargo xtask check-layers` checks them in CI next to `cargo deny`. A dependency against the rules
+that still exists is listed in `kitchen.toml` with the step that removes it.
 
-| Layer | Folder | Crates | May use |
+| Place | Folder | Crates | May use |
 |---|---|---|---|
-| libraries | `lib/` | dspk-core, dspk-io, dspk-ops, dspk-table, dspk-pipeline, dspk-view, dspk-hub | kitchen-compute, kitchen-downloads; no other kitchen crate, no GPUI |
-| families | `synapse/` | dspk-synapse, dspk-synapse-ml | the libraries, kitchen-compute |
-| sorters | `synapse/sorters/` | dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si | the family |
-| facade | `lib/dspk` | dspk (`dspk::ops::…`) | the layers below |
-| domain | `domain/` | dspk-session | kitchen's contract and runtime; no GPUI |
-| runtime | `serve/`, `engine/` | dspk-stream, dspk-engine-web | dspk's own back end until kitchen-server and kitchen-web replace it |
-| live | `devices/` | dspk-device | until dspk-live takes it |
-| app | `app/` | dspk-app-core, dspk-cli, dspk-live | kitchen-ui, kitchen-shell |
-| plugins | `plugins/` | dspk-app-synapse, dspk-cli-sorter (GPL-3.0-only, run as a process) | the app |
-| programs | `app/` | dspk-app, dspk-app-web | everything below |
-| bindings | `bindings/python/` | dspk-py-core, dspk-py-synapse, dspk-py | no GPUI |
-| tools | `xtask/`, `benchmarks/` | xtask, dspk-benchmarks, dspk-benchmarks-sorters | |
+| dspk | `packages/dspk/{lib,domain,python}/` | dspk, dspk-core, -io, -ops, -table, -pipeline, -view, -hub, -stream, -device · dspk-session · dspk-py-core | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
+| synapse | `packages/synapse/{lib,sorters,domain,python}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-py-synapse | dspk, its own earlier parts |
+| desktop | `apps/desktop/` | dspk-app-core, dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
+| desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |
+| live, cli, python | `apps/live/`, `apps/cli/`, `apps/python/` | dspk-live, dspk-cli, dspk-py | the packages, their own crates |
+| tools | `tools/` | dspk-cli-sorter (GPL-3.0-only, run as a process) | the packages only |
+| never published | `benches/`, `xtask/` | dspk-benchmarks, dspk-benchmarks-sorters, xtask | anything |
+
+1. packages → packages: synapse sees dspk, never the other way; inside a package `lib → sorters →
+   domain → python`, pointing down. A package never knows an app exists.
+2. apps → packages and their own crates; an app never depends on another app.
+3. An app's plugin → the packages and its own app's `api/`, nothing else of the app.
+4. tools → packages only: they are programs, never linked into an app.
 
 ## Compute
 
@@ -36,11 +38,12 @@ its result crosses to it.
 
 ## What changes next
 
-The plan is `.tasks/next/50_kitchen-shared-views.md`:
+The plan is `.tasks/next/52_projects-layout.md`:
 
-- `app/dspk-live` exists as a crate; the live code moves into it from Wednesday 2026-12-02.
-- `synapse/` and the sorters become plugin packages (`plugins/synapse/`, `plugins/sorters/`).
-- `domain/` gains dspk-model, dspk-formats and dspk-operations (dspk on kitchen's contract), and
-  Pipeline and Code come from kitchen.
-- `dspk-app-core` splits into `dspk-viewmodels` (no GPUI) and `dspk-views` (drawing only).
-- dspk-stream and dspk-engine-web give way to kitchen-server and kitchen-web.
+- `dspk-app-core` is cut into `apps/desktop/{api,viewmodels,views,runtime,web}`; the synapse plugin
+  uses `api/` only.
+- The dspk crates fold into `dspk` (features `io`, `pipeline`, `view`, `live`) and `dspk-ops`;
+  synapse's into `dspk-synapse`, `dspk-synapse-ops` and `dspk-synapse-ml`.
+- Formats move to neuro-io, tables to kitchen-table, generic event and clustering ops to `dspk-ops`.
+- dspk-stream gives way to kitchen's runtime and `dspk`'s `live` feature; one program per sorter
+  in `tools/`, on the sorter protocol.
