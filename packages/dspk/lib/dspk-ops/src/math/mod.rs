@@ -4,8 +4,9 @@
 //! square root, log), unpacking stored integer samples to floats, per-channel
 //! mean, standard deviation and noise. On the host: noise estimators ([`estimate_noise_std`],
 //! median absolute deviation), percentiles and histograms ([`histogram`](mod@histogram)), running moments
-//! ([`moments`]), lagged cross-correlation ([`xcorr`]), windows and `sinc` ([`windows`]).
+//! ([`moments`]), the binomial tail ([`binomial`]), lagged cross-correlation ([`xcorr`]), windows and `sinc` ([`windows`]).
 
+pub mod binomial;
 pub mod clamp;
 pub mod elementwise;
 pub mod histogram;
@@ -18,6 +19,7 @@ pub mod unpack;
 pub mod windows;
 pub mod xcorr;
 
+pub use binomial::{binom_sf, binom_sf_interp};
 pub use clamp::execute_clamp;
 pub use elementwise::{Elementwise, LOG10_FLOOR, execute_elementwise};
 pub use histogram::{bin_centers, histogram, percentile};

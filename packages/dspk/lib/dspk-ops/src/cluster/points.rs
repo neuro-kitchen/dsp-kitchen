@@ -6,7 +6,7 @@ use crate::core::buffer;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
-use super::kernels::points::{block_sums_kernel, gather_points_kernel};
+use super::kernels::points::{block_sums_kernel, gather_columns_kernel};
 
 /// Values each unit of [`block_sums`] adds before the host adds the blocks in `f64`.
 pub const SUM_BLOCK: usize = 1024;
@@ -40,7 +40,7 @@ impl DevicePoints {
             let geom = LaunchGeometry::elementwise(client, m * d);
             // SAFETY: `handle` holds `d · n`, `index` `m` (all < n), `out` `d · m` values
             unsafe {
-                gather_points_kernel::launch::<f32>(
+                gather_columns_kernel::launch::<f32>(
                     client,
                     geom.cube_count,
                     geom.cube_dim,

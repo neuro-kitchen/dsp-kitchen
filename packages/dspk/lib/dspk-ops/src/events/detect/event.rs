@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::DspResult;
 
 /// An event found on one channel: where it is and how large (a spike, a beat, a burst onset).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SpikeEvent {
     pub channel_id: usize,
     pub sample_index: u64,

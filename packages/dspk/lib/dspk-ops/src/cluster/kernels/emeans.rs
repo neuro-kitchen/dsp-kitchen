@@ -77,7 +77,7 @@ pub fn gather_shuffled_kernel<F: Float>(
 /// Starting centres: `centres[c, f] = x[f, index[c]]` (row-major `[k, d]` from feature-major
 /// points). One unit per `(c, f)`.
 #[cube(launch)]
-pub fn gather_rows_kernel<F: Float>(x: &[F], index: &[u32], centres: &mut [F], n: u32, k: u32, d: u32) {
+pub fn gather_centres_kernel<F: Float>(x: &[F], index: &[u32], centres: &mut [F], n: u32, k: u32, d: u32) {
     let unit = element_position() as u32;
     if unit < k * d {
         let c = unit / d;

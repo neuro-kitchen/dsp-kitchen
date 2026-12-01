@@ -158,7 +158,7 @@ pub fn block_sums_kernel<F: Float>(values: &[F], sums: &mut [F], n: u32, block: 
 /// `out[f, j] = x[f, index[j]]`: the points `index` of a feature-major `[d, n]` buffer as a
 /// feature-major `[d, m]` buffer. One unit per `(f, j)`.
 #[cube(launch)]
-pub fn gather_points_kernel<F: Float>(x: &[F], index: &[u32], out: &mut [F], n: u32, m: u32, d: u32) {
+pub fn gather_columns_kernel<F: Float>(x: &[F], index: &[u32], out: &mut [F], n: u32, m: u32, d: u32) {
     let unit = element_position() as u32;
     if unit < m * d {
         let f = unit / m;

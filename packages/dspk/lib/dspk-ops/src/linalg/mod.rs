@@ -19,6 +19,7 @@ pub mod projection;
 pub mod similarity;
 pub mod subspace;
 pub mod tridiagonal;
+pub mod truncated_svd;
 
 pub use cholesky::{cholesky, cholesky_solve, spd_inverse_logdet};
 pub use covariance::{SecondMomentAccumulator, covariance, covariance_of_host};
@@ -34,3 +35,4 @@ pub use projection::DeviceProjection;
 pub use similarity::{l1_distance, l1_similarity, pairs_above, similarity_matrix};
 pub use subspace::{DeviceRows, HostRows, IndexedRows, RowSource, TopComponents, TopComponentsOptions};
 pub use tridiagonal::symmetric_eigen_cpu;
+pub use truncated_svd::truncated_svd;

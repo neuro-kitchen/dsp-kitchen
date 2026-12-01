@@ -171,3 +171,35 @@ pub fn crop_rows<F: DspFloat>(
         );
     }
 }
+
+/// Values of a `[_, samples]` device buffer at `(channels[i], at[i])`.
+pub fn gather_points(
+    client: &Client,
+    x: &Handle,
+    channels: &[u32],
+    at: &[u32],
+    len: usize,
+    samples: usize,
+) -> Vec<f32> {
+    let k = channels.len();
+    if k == 0 {
+        return Vec::new();
+    }
+    let out = buffer::empty::<f32>(client, k);
+    let geom = crate::base::compute::LaunchGeometry::elementwise(client, k);
+    // SAFETY: `x` holds `len` values; the points lie inside it
+    unsafe {
+        super::kernels::gather_points_kernel::launch::<f32>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(x.clone(), len),
+            BufferArg::from_raw_parts(buffer::upload(client, channels), k),
+            BufferArg::from_raw_parts(buffer::upload(client, at), k),
+            BufferArg::from_raw_parts(out.clone(), k),
+            samples as u32,
+            k as u32,
+        );
+    }
+    buffer::download::<f32>(client, out)
+}

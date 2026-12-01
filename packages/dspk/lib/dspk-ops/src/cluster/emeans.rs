@@ -37,7 +37,7 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use super::kernels::emeans::{
-    batch_nearest_kernel, batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_rows_kernel,
+    batch_nearest_kernel, batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_centres_kernel,
     gather_shuffled_kernel,
 };
 use super::kernels::points::nearest_centre_kernel;
@@ -463,7 +463,7 @@ pub fn execute_emeans_with_progress(
             let geom = LaunchGeometry::elementwise(client, k * d);
             // SAFETY: `points` holds `d · n`, `index` `k` values (all < n), `centres` `k · d`
             unsafe {
-                gather_rows_kernel::launch::<f32>(
+                gather_centres_kernel::launch::<f32>(
                     client,
                     geom.cube_count,
                     geom.cube_dim,
