@@ -4,10 +4,10 @@
 
 use std::collections::HashMap;
 
+use super::workspace::ChainWorkspace;
+use crate::base::{DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
+use crate::core::buffer;
 use cubecl::server::Handle;
-use dspk_ops::base::{DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
-use dspk_ops::core::buffer;
-use dspk_ops::stages::ChainWorkspace;
 
 /// Maximum bytes of exact `f32` preprocessed windows retained on device across passes.
 const MAX_CACHE_BYTES: usize = 128 * 1024 * 1024;
@@ -178,8 +178,8 @@ fn finish_window(
     f(window, &handle)
 }
 
-/// Windows spread evenly over a recording: dspk-ops' [`dspk_ops::stages::spread_windows`].
-pub use dspk_ops::stages::spread_windows;
+/// Windows spread evenly over a recording ([`super::walk::spread_windows`]).
+pub use super::walk::spread_windows;
 
 /// Local samples of a window's own range whose snippet `[s − before, s + after)` fits the buffer.
 pub fn snippet_fits(s: usize, before: usize, after: usize, len: usize) -> bool {

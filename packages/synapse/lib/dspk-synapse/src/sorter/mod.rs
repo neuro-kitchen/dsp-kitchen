@@ -14,7 +14,8 @@
 pub mod components;
 pub mod contract;
 pub mod result;
-pub mod windows;
+/// Device windows: dspk-ops' ([`dspk_ops::stages::windows`]).
+pub use dspk_ops::stages::windows;
 
 pub use contract::{Sorter, SorterInfo, describe_config, read_config};
 pub use result::{AmplitudeScale, SorterResult};
