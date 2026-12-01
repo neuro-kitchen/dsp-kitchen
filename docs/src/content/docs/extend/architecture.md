@@ -32,8 +32,8 @@ dspk-cli, dspk-app (+ dspk-app-core, dspk-app-synapse), the Python package
 | `devices/` | `dspk-device`: a device next to a sensor |
 | `synapse/`, `hub/` | The electrophysiology plugin and downloads |
 | `app/`, `plugins/` | Command line, app, and their plugins |
-| `bindings/python/` | The Python package |
-| `playground/`, `benchmarks/`, `plating/` | The course, the measurements, and their shared plots |
+| `apps/python/` | The Python package |
+| `playground/`, `benches/`, `plating/` | The course, the measurements, and their shared plots |
 
 ## Rules that keep it together
 

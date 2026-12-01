@@ -34,9 +34,9 @@ for (const file of (await readdir(screens)).filter((f) => f.endsWith('.png'))) a
 const benchmarks = new URL('../public/benchmarks/', import.meta.url);
 await mkdir(benchmarks, { recursive: true });
 for (const dir of [
-  '../../benchmarks/signal-operations/results/',
-  '../../benchmarks/sorters/results/',
-  '../../benchmarks/kernels/results/',
+  '../../benches/signal-operations/results/',
+  '../../benches/sorters/results/',
+  '../../benches/kernels/results/',
 ]) {
   const results = new URL(dir, import.meta.url);
   for (const file of (await readdir(results)).filter((f) => f.endsWith('.png'))) {

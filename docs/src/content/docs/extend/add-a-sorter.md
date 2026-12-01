@@ -37,7 +37,7 @@ implementation.
 
 ## Wiring it in
 
-Add a subcommand to `plugins/cli/dspk-cli-sorter`, exposing settings as flags with their defaults. The app
+Add a subcommand to `tools/sorter`, exposing settings as flags with their defaults. The app
 lists what `dspk-cli-sorter describe` reports.
 
 ## Check it

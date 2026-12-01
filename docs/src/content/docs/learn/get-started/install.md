@@ -14,7 +14,7 @@ Install the part you need. They share one version number.
 | Python, with the desktop app | `pip install "dspk[app]"` (`"dspk[all]"` for both) |
 | A Rust library | `cargo add dspk` |
 | The desktop app | `cargo install dspk-app` |
-| The `dspk` command line | From a clone: `cargo install --path app/dspk-cli` |
+| The `dspk` command line | From a clone: `cargo install --path apps/cli` |
 | A server | The [container](/dsp-kitchen/deploy/build/) |
 
 ## Python

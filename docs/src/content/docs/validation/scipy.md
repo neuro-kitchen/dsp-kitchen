@@ -63,7 +63,7 @@ dspk works in float32 on the device, and SciPy in float64, so filters agree to f
 ## Run it yourself
 
 ```sh
-uv run python benchmarks/signal-operations/scipy_timing.py --repeats 5
+uv run python benches/signal-operations/scipy_timing.py --repeats 5
 ```
 
 Build with `maturin develop --release` first, and run each benchmark in a fresh process.

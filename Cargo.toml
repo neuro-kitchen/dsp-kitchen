@@ -1,56 +1,49 @@
 [workspace]
 resolver = "2"
 members = [
-    # DSP library
-    "lib/dspk",
-    "lib/dspk-core",
-    "lib/dspk-io",
-    "lib/dspk-ops",
-    # Tables (Polars data frames) for every crate
-    "lib/dspk-table",
-    # Pipeline engine
-    "lib/dspk-pipeline",
-    # The session document (what the app, an agent or a headless run edits)
-    "domain/dspk-session",
-    # Electrophysiology
-    "synapse/dspk-synapse",
-    "synapse/dspk-synapse-ml",
+    # packages/: what things do. Libraries only, never a screen or a main(). A package sees the
+    # packages before it (synapse sees dspk); inside one, lib → domain → python, pointing down.
+    # dspk: signal processing on the GPU
+    "packages/dspk/lib/dspk",
+    "packages/dspk/lib/dspk-core",
+    "packages/dspk/lib/dspk-io",
+    "packages/dspk/lib/dspk-ops",
+    "packages/dspk/lib/dspk-table",
+    "packages/dspk/lib/dspk-pipeline",
+    "packages/dspk/lib/dspk-hub",
+    "packages/dspk/lib/dspk-view",
+    # Network sessions and devices: folded into kitchen's runtime and dspk's `live` feature
+    "packages/dspk/lib/dspk-stream",
+    "packages/dspk/lib/dspk-device",
+    "packages/dspk/domain/dspk-session",
+    "packages/dspk/python/dspk-py-core",
+    # synapse: electrophysiology, on dspk
+    "packages/synapse/lib/dspk-synapse",
+    "packages/synapse/lib/dspk-synapse-ml",
     # Spike sorters, one crate per upstream project (each under its upstream's licence)
-    "synapse/sorters/kilosort",
-    "synapse/sorters/ms5",
-    "synapse/sorters/si",
-    # Verified downloads of published artifacts
-    "lib/dspk-hub",
-    # Viewing: min/max envelopes and pyramids, local or remote
-    "lib/dspk-view",
-    # Serving: network sessions (QUIC, WebTransport, WebSocket)
-    "serve/dspk-stream",
-    # A device: live sources, a causal chain, taps, recording (the real-time work)
-    "devices/dspk-device",
-    # Front ends
-    "app/dspk-cli",
-    # The live app (devices, streaming, director and viewers): the crate only until Wednesday
-    "app/dspk-live",
-    "app/dspk-app-core",
-    "app/dspk-app",
-    # The app in a browser tab (WebAssembly; empty on other targets)
-    "app/dspk-app-web",
-    # The engine in a browser worker (WebAssembly; empty on other targets)
-    "engine/dspk-engine-web",
-    # Plugins: cli/ programs the command line runs (the sorters: GPL-3.0, never linked);
-    # app/ domain plugins of the app (electrophysiology)
-    "plugins/cli/dspk-cli-sorter",
-    "plugins/app/dspk-app-synapse",
-    # Bindings
-    "bindings/python/dspk-py-core",
-    "bindings/python/dspk-py-synapse",
-    "bindings/python/dspk-py",
-    # Benchmarks (never published): kernel timings; the sorter's under its licence
-    "benchmarks/kernels",
-    "benchmarks/sorters/kernels",
-    # The layer check and the one build (cargo xtask build | test | check-layers)
+    "packages/synapse/sorters/kilosort",
+    "packages/synapse/sorters/ms5",
+    "packages/synapse/sorters/si",
+    "packages/synapse/python/dspk-py-synapse",
+    # apps/: how people use the packages, one folder per app; an app never sees another
+    # desktop: the workbench (also built for the browser) and its plugins
+    "apps/desktop/core",
+    "apps/desktop/app",
+    "apps/desktop/web",
+    "apps/desktop/engine-web",
+    "apps/desktop/plugins/synapse",
+    "apps/live",
+    "apps/cli",
+    # The `dspk` Python wheel (built by maturin)
+    "apps/python/dspk-py",
+    # tools/: programs the apps run (own licence, own release; the sorters: GPL-3.0, never linked)
+    "tools/sorter",
+    # Never published: kernel timings (the sorter's under its licence), the layer check and the build
+    "benches/kernels",
+    "benches/sorters/kernels",
     "xtask",
 ]
+
 
 
 [workspace.package]
@@ -64,25 +57,25 @@ keywords = ["dsp", "gpu", "signal-processing", "cubecl", "electrophysiology"]
 categories = ["science", "algorithms", "concurrency"]
 
 [workspace.dependencies]
-dspk-core = { path = "lib/dspk-core", version = "0.0.13", default-features = false }
-dspk-ops = { path = "lib/dspk-ops", version = "0.0.13", default-features = false }
-dspk-synapse = { path = "synapse/dspk-synapse", version = "0.0.13", default-features = false }
-dspk-synapse-ml = { path = "synapse/dspk-synapse-ml", version = "0.0.13", default-features = false }
-dspk-sorter-kilosort = { path = "synapse/sorters/kilosort", version = "0.0.13", default-features = false }
-dspk-sorter-ms5 = { path = "synapse/sorters/ms5", version = "0.0.13", default-features = false }
-dspk-sorter-si = { path = "synapse/sorters/si", version = "0.0.13", default-features = false }
-dspk-hub = { path = "lib/dspk-hub", version = "0.0.13", default-features = false }
-dspk-stream = { path = "serve/dspk-stream", version = "0.0.13", default-features = false }
-dspk-view = { path = "lib/dspk-view", version = "0.0.13", default-features = false }
-dspk-device = { path = "devices/dspk-device", version = "0.0.13", default-features = false }
-dspk-io = { path = "lib/dspk-io", version = "0.0.13", default-features = false }
-dspk-table = { path = "lib/dspk-table", version = "0.0.13" }
-dspk-pipeline = { path = "lib/dspk-pipeline", version = "0.0.13", default-features = false }
-dspk-session = { path = "domain/dspk-session", version = "0.0.13", default-features = false }
-dspk-app-core = { path = "app/dspk-app-core", version = "0.0.13", default-features = false }
-dspk-app-synapse = { path = "plugins/app/dspk-app-synapse", version = "0.0.13", default-features = false }
-dspk-py-core = { path = "bindings/python/dspk-py-core", default-features = false }
-dspk-py-synapse = { path = "bindings/python/dspk-py-synapse", default-features = false }
+dspk-core = { path = "packages/dspk/lib/dspk-core", version = "0.0.13", default-features = false }
+dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.13", default-features = false }
+dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.13", default-features = false }
+dspk-synapse-ml = { path = "packages/synapse/lib/dspk-synapse-ml", version = "0.0.13", default-features = false }
+dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.13", default-features = false }
+dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.13", default-features = false }
+dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.13", default-features = false }
+dspk-hub = { path = "packages/dspk/lib/dspk-hub", version = "0.0.13", default-features = false }
+dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.13", default-features = false }
+dspk-view = { path = "packages/dspk/lib/dspk-view", version = "0.0.13", default-features = false }
+dspk-device = { path = "packages/dspk/lib/dspk-device", version = "0.0.13", default-features = false }
+dspk-io = { path = "packages/dspk/lib/dspk-io", version = "0.0.13", default-features = false }
+dspk-table = { path = "packages/dspk/lib/dspk-table", version = "0.0.13" }
+dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.13", default-features = false }
+dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.13", default-features = false }
+dspk-app-core = { path = "apps/desktop/core", version = "0.0.13", default-features = false }
+dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.13", default-features = false }
+dspk-py-core = { path = "packages/dspk/python/dspk-py-core", default-features = false }
+dspk-py-synapse = { path = "packages/synapse/python/dspk-py-synapse", default-features = false }
 
 # Compute & Tensors
 # `persistence`: autotune decisions and compiled kernels survive the process (dspk-core

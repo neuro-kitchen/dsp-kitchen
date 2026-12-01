@@ -31,7 +31,7 @@ From the repository root:
 
 ```sh
 uv sync
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd apps/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 uv run python playground/01_basics/01_runtimes.py
 ```
 

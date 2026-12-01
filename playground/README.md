@@ -18,7 +18,7 @@ From the repository root:
 
 ```bash
 uv sync                                                             # the environment (installs plating)
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd apps/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 uv run python playground/01_basics/01_runtimes.py
 ```
 
@@ -42,11 +42,11 @@ dspk itself).
 | **10_remote** | README | a GPU server and a laptop: `dspk serve`, `dspk clients`, `dspk remote`, and `dspk.remote` in Python |
 | **11_colab** | `dspk_neuropixels.ipynb` | nothing to install: in Google Colab, from `pip install` to the units of a Neuropixels recording sorted with Kilosort4 |
 
-Measurements against other tools (time, agreement) are in [`benchmarks/`](../benchmarks/README.md),
+Measurements against other tools (time, agreement) are in [`benches/`](../benches/README.md),
 not here: the playground teaches, the benchmarks measure.
 
 ## Data
 
 Chapters 01–07 need no data. From chapter 09 on, data is local and not in the repository:
 `playground/datasets/` (what `09_sorting/00_fetch_kilosort_data.py` downloads), and the benchmarks'
-`<repository>/.datasets/` (see `benchmarks/README.md`). Both are git-ignored.
+`<repository>/.datasets/` (see `benches/README.md`). Both are git-ignored.

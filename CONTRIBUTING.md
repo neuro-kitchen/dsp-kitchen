@@ -10,7 +10,7 @@ features (the forms ask for what we need to reproduce). For a security problem, 
 git clone https://github.com/neuro-kitchen/dsp-kitchen && cd dsp-kitchen
 uv sync                                                        # Python development environment
 cargo build --workspace --profile validate                     # every crate, wgpu + CUDA + CPU runtime
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd apps/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 ```
 
 CUDA and HIP are loaded at run time, so no toolkit is needed to build. The CPU runtime downloads
@@ -42,7 +42,7 @@ feature sets or profiles recompile CubeCL and wgpu from scratch, so:
   test run by name (`cargo vt -- view:: budget::`), not by `-p`: `-p` takes other features and
   rebuilds. `DSPK_TEST_RUNTIMES=wgpu` runs the GPU suites on one runtime.
 - Timings: `cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_kernels::`
-  in a fresh process; see [benchmarks](benchmarks/README.md).
+  in a fresh process; see [benchmarks](benches/README.md).
 
 ## Code
 

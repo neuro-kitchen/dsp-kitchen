@@ -9,7 +9,7 @@ sidebar:
 Measured on 2026-11-21 with `dspk-cli-sorter 0.0.13` in a pre-autotuned GPU container on
 `ZFM-02370_mini.nwb.zarr` (45 s, 383 ch @ 30 kHz), alongside direct `kilosort 4.1.3` and
 `spikeinterface 0.106.0` on the [validation setup](/dsp-kitchen/plugins/synapse/validation/). Raw
-records are in `benchmarks/sorters/results/`.
+records are in `benches/sorters/results/`.
 :::
 
 ## Processing time

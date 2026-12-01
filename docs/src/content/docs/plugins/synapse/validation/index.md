@@ -8,7 +8,7 @@ sidebar:
 
 :::note
 Kilosort4, SpikeInterface KS4, and EMUsort were measured on 2026-11-21 with `dspk 0.0.13` inside
-warmed GPU containers on `.nwb.zarr` inputs (`benchmarks/sorters/results/`). MountainSort 5,
+warmed GPU containers on `.nwb.zarr` inputs (`benches/sorters/results/`). MountainSort 5,
 SpyKING CIRCUS 2, and Tridesclous 2 reflect the earlier 2026-11-09 `dspk-cli-sorter` run.
 :::
 

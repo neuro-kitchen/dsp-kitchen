@@ -19,9 +19,9 @@ target/
 **/.venv/
 **/__pycache__/
 **/*.so
-bindings/python/dist/
+apps/python/dist/
 playground/datasets/
-benchmarks/results/
+benches/results/
 node_modules/
 *.zarr/
 *.bin
