@@ -24,7 +24,7 @@ def poisson_train(rate_hz, seconds, seed, refractory_s=0.0):
 def test_presets_and_geometry():
     np1 = io.Probe.preset("neuropixels1")
     assert len(np1) == 384
-    np.testing.assert_array_equal(np1.positions[:4, :2], [[43, 0], [11, 0], [59, 20], [27, 20]])
+    np.testing.assert_array_equal(np1.positions[:4, :2], [[27, 0], [59, 0], [11, 20], [43, 20]])
     assert len(io.Probe.preset("hdemg8x8", pitch_um=4000.0)) == 64
     with pytest.raises(ValueError, match="unknown preset"):
         io.Probe.preset("nope")

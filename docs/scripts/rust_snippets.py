@@ -8,6 +8,7 @@ Run from the repository root (standard library only): python3 docs/scripts/rust_
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +45,9 @@ def main() -> None:
             out += [f"/// `{page}`, block {i + 1}.", f"fn {name}_{i + 1}() -> Result {{", (PRELUDE.rstrip("\n") if not whole else "") , body.rstrip("\n"), "    Ok(())", "}", ""]
             count += 1
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("\n".join(line for line in out) .rstrip() + "\n")
+    OUT.write_text("\n".join(line for line in out).rstrip() + "\n")
+    # Formatted as `cargo fmt --check` (CI) expects, with the workspace's rustfmt.toml.
+    subprocess.run(["rustfmt", "--edition", "2024", str(OUT)], cwd=ROOT, check=True)
     print(f"rust snippets: {count} blocks")
 
 
