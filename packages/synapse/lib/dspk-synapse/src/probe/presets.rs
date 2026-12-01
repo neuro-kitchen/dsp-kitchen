@@ -6,10 +6,10 @@
 
 use super::{Position3D, SensorLayout, SensorSite};
 
-/// Neuropixels 1.0 (384 channels, one shank): 20 µm rows, staggered columns at x = 43 / 11 µm on
-/// even rows and 59 / 27 µm on odd rows (probeinterface `NP1010`).
+/// Neuropixels 1.0 (384 channels, one shank): 20 µm rows, staggered columns at x = 27 / 59 µm on
+/// even rows and 11 / 43 µm on odd rows (SpikeGLX's layout, `SGLXMetaToCoords`; probeinterface's).
 pub fn neuropixels_1_0() -> SensorLayout {
-    const X: [f32; 4] = [43.0, 11.0, 59.0, 27.0];
+    const X: [f32; 4] = [27.0, 59.0, 11.0, 43.0];
     let contacts = (0..384)
         .map(|i| SensorSite {
             channel_id: i,

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::io::phy::{ClusterId, ClusterTables, PhyFolder, PhyParams};
-use crate::io::probe::SensorLayout;
 use crate::io::templates::{DenseTemplates, TemplateAxisOrder};
+use crate::probe::SensorLayout;
 use dspk_ops::base::{DspError, DspResult};
 
 use crate::core::{
@@ -278,7 +278,7 @@ pub fn load_spikes(path: &Path) -> DspResult<PhyFolder> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::probe::{Position3D, SensorSite};
+    use crate::probe::{Position3D, SensorSite};
     use dspk::io::container::npy::write_npy;
     use std::path::PathBuf;
 

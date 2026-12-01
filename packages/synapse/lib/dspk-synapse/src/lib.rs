@@ -3,7 +3,7 @@
 //! Allen/IBL quality metrics, sorter comparison, and neural frequency bands.
 //!
 //! Recording and sorting file formats (NWB, SpikeGLX, mtscomp, Phy, `.sorting.zarr`) and probe
-//! geometry (layouts, presets, nearest-site queries) are in [`io`].
+//! geometry (layouts, presets, nearest-site queries) are in [`io`] and [`probe`].
 //!
 //! # Where things are
 //!
@@ -18,7 +18,8 @@
 //! | Quality and comparison | [`metrics`] | ISI violations, presence, amplitude cutoff; sorter agreement |
 //! | Curate a sorting | [`curation`] | [`curation::SortingData`], [`curation::Curation`], [`curation::apply`] |
 //! | Results on disk | [`storage`] | [`SortingOutput`] (Phy, Zarr, NWB) |
-//! | Recordings, probes, sorting files | [`io`] | [`io::open`], [`io::probe`] |
+//! | Recordings, sorting files | [`io`] | [`io::open`] |
+//! | Probes: presets, wiring, neighbours | [`probe`] | [`probe::SensorLayout`], [`probe::precompute_knn_table`] |
 //!
 //! Complete sorters are separate crates, one per upstream project, each under its upstream's
 //! licence: `dspk-sorter-kilosort` (Kilosort4, EMUsort), `dspk-sorter-ms5` (MountainSort 5),
@@ -30,7 +31,7 @@
 //! channels is one spike, assigned to the channel where it is largest.
 //!
 //! ```
-//! use dspk_synapse::io::probe::{Position3D, SensorLayout, SensorSite};
+//! use dspk_synapse::probe::{Position3D, SensorLayout, SensorSite};
 //! use dspk_synapse::{deduplicate_spikes_spatial, detect_spikes_threshold, SpikePolarity, ThresholdSpikeDetector};
 //!
 //! // 4 channels on a line, 20 µm apart
@@ -62,6 +63,7 @@ pub mod extraction;
 pub mod features;
 pub mod io;
 pub mod metrics;
+pub mod probe;
 pub mod provenance;
 pub mod sorter;
 pub mod sorting;

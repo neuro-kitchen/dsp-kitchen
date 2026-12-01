@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::io::probe::SensorLayout;
+use crate::probe::SensorLayout;
 use serde::{Deserialize, Serialize};
 
 use super::events::DeduplicatedSpike;

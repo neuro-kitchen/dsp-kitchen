@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn geometry_follows_a_map_and_depth_order_sorts_by_shank_and_depth() {
-        let np = crate::io::probe::neuropixels_1_0();
+        let np = crate::probe::neuropixels_1_0();
         let map = ChannelMap::from_order(&[10, 3, 200]);
         assert_eq!(np.remap(&map).unwrap(), np.select_channels(&[10, 3, 200]));
         assert!(np.remap(&ChannelMap::from_order(&[384])).is_err());

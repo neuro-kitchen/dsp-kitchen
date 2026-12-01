@@ -13,7 +13,7 @@ mod tests {
         execute_detect_spikes_in_vram,
     };
     use crate::extraction::{SnippetOptions, execute_extract_sinc_in_vram, extract_snippets};
-    use crate::io::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
+    use crate::probe::{Position3D, SensorLayout, SensorSite, precompute_knn_table};
     use crate::streaming::TemplateAccumulator;
     use cubecl::CubeElement;
     use cubecl::prelude::Client;

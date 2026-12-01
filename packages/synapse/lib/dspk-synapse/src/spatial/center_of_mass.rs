@@ -4,7 +4,7 @@
 //! $$\mathbf{r}_{\text{CoM}} = \frac{\sum_{k=1}^K a_k^p \mathbf{r}_k}{\sum_{k=1}^K a_k^p}$$
 
 use crate::extraction::SnippetBatch;
-use crate::io::probe::SensorLayout;
+use crate::probe::SensorLayout;
 use dspk_ops::math::peak_to_peak;
 
 use crate::core::PeakLocalizer;

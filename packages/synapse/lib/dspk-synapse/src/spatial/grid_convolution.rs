@@ -7,7 +7,7 @@
 
 use crate::core::PeakLocalizer;
 use crate::extraction::SnippetBatch;
-use crate::io::probe::SensorLayout;
+use crate::probe::SensorLayout;
 use dspk_ops::math::peak_to_peak;
 
 /// Localizes a single spike via Grid Convolution soft-argmax over a local 3D grid.

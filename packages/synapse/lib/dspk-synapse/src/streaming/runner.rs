@@ -7,7 +7,7 @@ use cubecl::CubeElement;
 use cubecl::prelude::Client;
 use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
-use crate::io::probe::{SensorLayout, precompute_knn_table};
+use crate::probe::{SensorLayout, precompute_knn_table};
 use dspk_ops::base::{ChunkSchedule, DspError, DspResult, HaloWindow, RecordingSource, SampleFormat, WindowLoader};
 use dspk_ops::math::execute_channel_noise_std;
 use dspk_ops::stages::{ChainWorkspace, StageChain};

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use super::drift::DriftEstimate;
 use crate::extraction::SnippetBatch;
-use crate::io::probe::SensorLayout;
+use crate::probe::SensorLayout;
 use dspk_ops::base::{DspError, DspResult};
 pub use dspk_ops::spatial::kriging::{KRIGING_REGULARIZATION, compute_kriging_weight_matrix};
 
@@ -334,7 +334,7 @@ mod tests {
     }
 
     fn linear_probe(n: usize, pitch: f32) -> SensorLayout {
-        use crate::io::probe::{Position3D, SensorSite};
+        use crate::probe::{Position3D, SensorSite};
         SensorLayout::new(
             "line",
             (0..n).map(|c| SensorSite::new(c, Position3D::new(0.0, c as f32 * pitch, 0.0), 0)).collect(),

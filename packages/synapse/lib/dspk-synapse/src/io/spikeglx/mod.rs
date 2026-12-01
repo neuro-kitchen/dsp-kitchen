@@ -1,15 +1,17 @@
 //! SpikeGLX recordings: `*.imecN.ap.bin` / `*.lf.bin` / `*.nidq.bin` with a `key=value` `.meta`.
 //!
 //! Samples are int16, interleaved. Conversion to µV follows the SpikeGLX metadata guide:
-//! `µV = i * AiRangeMax / MaxInt / gain * 1e6`, with per-channel gains from `imroTbl` (imec)
-//! or `niMNGain` / `niMAGain` (nidq). Probe geometry ([`probe_layout`]) comes from `snsGeomMap`
-//! when present, otherwise from `snsShankMap` and the probe type's electrode pitch. Compressed IBL files
+//! `µV = i * AiRangeMax / MaxInt / gain * 1e6`, with the probe's gains as neuro-io reads them
+//! ([`neuro_io::spikeglx::probe::Gains`]: `imroTbl`, `imChan0apGain`, the NP2.0 fixed gains) or
+//! `niMNGain` / `niMAGain` (nidq). Probe geometry ([`probe_layout`]) is neuro-io's
+//! ([`neuro_io::spikeglx::probe::sites`]): `snsGeomMap` when present, otherwise `snsShankMap` in
+//! SpikeGLX's layout of the probe type. Compressed IBL files
 //! (`.cbin` + `.ch`) are read through [`MtscompRecording`].
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::io::probe::{Position3D, SensorLayout, SensorSite};
+use crate::probe::{Position3D, SensorLayout, SensorSite};
 use dspk_ops::base::{
     ChannelInfo, DspError, DspResult, MICROVOLTS_PER_VOLT, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat,
     SignalUnit,
@@ -17,6 +19,8 @@ use dspk_ops::base::{
 
 use crate::io::mtscomp::MtscompRecording;
 use dspk::io::generic::raw::{RawParams, RawRecording};
+use neuro_io::spikeglx::meta::Meta;
+use neuro_io::spikeglx::probe::{Gains, sites};
 
 mod format;
 pub use format::SpikeGlx;
@@ -92,84 +96,16 @@ impl SpikeGlxMeta {
             self.counts("acqApLfSy").or_else(|| self.counts("snsApLfSy")).unwrap_or_else(|| vec![n_saved - 1, 0, 1]);
         (c[0], c[1])
     }
+}
 
-    /// Probe type: `imDatPrb_type`, else 0 (1.0 / 3B) — 3A probes have neither and act like 1.0.
-    fn probe_type(&self) -> u32 {
-        self.get("imDatPrb_type").and_then(|v| v.parse().ok()).unwrap_or(0)
+impl SpikeGlxMeta {
+    /// The same metadata as neuro-io reads it: its probe gains and site geometry are the ones
+    /// used here (SpikeGLX's own conventions: `readSGLX.py`, `SGLXMetaToCoords`).
+    fn neuro(&self) -> Meta {
+        Meta::parse(&self.0.iter().map(|(k, v)| format!("{k}={v}\n")).collect::<String>())
     }
 }
 
-/// Neuropixels 2.0 families (fixed gain 80, 15 µm rows, 32 µm columns, 250 µm between shanks).
-fn is_np2(probe_type: u32) -> bool {
-    matches!(probe_type, 21 | 24 | 2003 | 2004 | 2013 | 2014 | 2020 | 2021)
-}
-
-/// Splits `(a b c)(d e f)` tables into groups of fields.
-fn table(s: &str) -> Vec<Vec<&str>> {
-    s.trim_start_matches('(')
-        .trim_end_matches(')')
-        .split(")(")
-        .map(|g| g.split(|c: char| c == ' ' || c == ',' || c == ':').filter(|f| !f.is_empty()).collect())
-        .collect()
-}
-
-/// `(ap_gain, lf_gain)` per acquired AP channel, from `imroTbl`.
-fn imro_gains(meta: &SpikeGlxMeta, n_ap: usize) -> Vec<(f32, f32)> {
-    let default = if is_np2(meta.probe_type()) { (80.0, 80.0) } else { (500.0, 250.0) };
-    let mut gains = vec![default; n_ap];
-    let Some(imro) = meta.get("imroTbl") else { return gains };
-    let groups = table(imro);
-    // Header is (type,n) or (serial,type,n) for 3A probes
-    let header_type = groups.first().and_then(|h| h.get(h.len().saturating_sub(2))).and_then(|v| v.parse::<u32>().ok());
-    if header_type.is_some_and(is_np2) || is_np2(meta.probe_type()) {
-        return gains;
-    }
-    for (i, e) in groups.iter().skip(1).take(n_ap).enumerate() {
-        let ap = e.get(3).and_then(|v| v.parse().ok()).unwrap_or(default.0);
-        let lf = e.get(4).and_then(|v| v.parse().ok()).unwrap_or(default.1);
-        gains[i] = (ap, lf);
-    }
-    gains
-}
-
-/// Positions (µm) and shank of each saved neural channel, in file order.
-fn geometry(meta: &SpikeGlxMeta) -> Option<Vec<(f32, f32, usize)>> {
-    if let Some(geom) = meta.get("snsGeomMap") {
-        // (header)(shank:x:z:use)... — x/z already in µm; shanks are `shank_pitch` apart
-        let groups = table(geom);
-        let shank_pitch: f32 = groups.first()?.get(2).and_then(|v| v.parse().ok()).unwrap_or(0.0);
-        return groups
-            .iter()
-            .skip(1)
-            .map(|e| {
-                let shank: usize = e.first()?.parse().ok()?;
-                let x: f32 = e.get(1)?.parse().ok()?;
-                let z: f32 = e.get(2)?.parse().ok()?;
-                Some((x + shank as f32 * shank_pitch, z, shank))
-            })
-            .collect();
-    }
-    let shank_map = meta.get("snsShankMap")?;
-    let np2 = is_np2(meta.probe_type());
-    table(shank_map)
-        .iter()
-        .skip(1)
-        .map(|e| {
-            let shank: usize = e.first()?.parse().ok()?;
-            let col: usize = e.get(1)?.parse().ok()?;
-            let row: usize = e.get(2)?.parse().ok()?;
-            Some(if np2 {
-                (shank as f32 * 250.0 + col as f32 * 32.0, row as f32 * 15.0, shank)
-            } else {
-                // 1.0 staggered checkerboard: 43/11 µm on even rows, 59/27 µm on odd rows
-                const X: [f32; 4] = [43.0, 11.0, 59.0, 27.0];
-                (X[(row % 2) * 2 + col.min(1)], row as f32 * 20.0, shank)
-            })
-        })
-        .collect()
-}
-
-/// Applies SpikeGLX names, µV gains and metadata to `info` (samples unchanged).
 /// Sets a channel's scaling: `volts_per_bit` for neural and analog channels (reported in µV),
 /// none for sync and digital words (raw counts).
 fn set_gain(ch: &mut ChannelInfo, volts_per_bit: Option<f64>) {
@@ -179,6 +115,7 @@ fn set_gain(ch: &mut ChannelInfo, volts_per_bit: Option<f64>) {
     };
 }
 
+/// Applies SpikeGLX names, µV gains and metadata to `info` (samples unchanged).
 pub fn apply_meta(meta: &SpikeGlxMeta, mut info: RecordingInfo, lf_stream: bool) -> DspResult<RecordingInfo> {
     let n_saved = info.channels.len();
     let saved = meta.saved_channels(n_saved);
@@ -215,20 +152,20 @@ pub fn apply_meta(meta: &SpikeGlxMeta, mut info: RecordingInfo, lf_stream: bool)
         let (n_ap, n_lf) = meta.ap_lf_counts(n_saved);
         let range = meta.require_f64("imAiRangeMax")?;
         let max_int = meta.f64("imMaxInt").unwrap_or(512.0);
-        let gains = imro_gains(meta, n_ap);
+        let gains = Gains::from_meta(&meta.neuro());
         for (i, (ch, &id)) in info.channels.iter_mut().zip(&saved).enumerate() {
             let (name, gain) = if id < n_ap {
-                (format!("AP{id}"), Some(gains[id].0))
+                (format!("AP{id}"), gains.get(id, false))
             } else if id < n_ap + n_lf {
-                (format!("LF{}", id - n_ap), Some(gains[(id - n_ap) % n_ap.max(1)].1))
+                (format!("LF{}", id - n_ap), gains.get((id - n_ap) % n_ap.max(1), true))
             } else {
                 sync.push(i);
                 (format!("SY{}", id - n_ap - n_lf), None)
             };
             // An LF-only file's LF channels carry the LF gain even when numbered like AP
-            let gain = if lf_stream && id < n_ap { Some(gains[id].1) } else { gain };
+            let gain = if lf_stream && id < n_ap { gains.get(id, true) } else { gain };
             ch.name = name;
-            set_gain(ch, gain.map(|g| range / max_int / g as f64));
+            set_gain(ch, gain.map(|g| range / max_int / g));
         }
     }
 
@@ -261,14 +198,14 @@ pub fn probe_layout(meta: &SpikeGlxMeta) -> Option<SensorLayout> {
     }
     let n_saved = meta.f64("nSavedChans")? as usize;
     let (n_ap, n_lf) = meta.ap_lf_counts(n_saved);
-    let geom = geometry(meta)?;
+    let geom = sites(&meta.neuro())?;
     let contacts = meta
         .saved_channels(n_saved)
         .iter()
         .enumerate()
         .filter(|&(_, &id)| id < n_ap + n_lf)
         .zip(&geom)
-        .map(|((file_ch, _), &(x, y, shank))| SensorSite::new(file_ch, Position3D::new(x, y, 0.0), shank))
+        .map(|((file_ch, _), site)| SensorSite::new(file_ch, Position3D::new(site.x, site.z, 0.0), site.shank))
         .collect();
     let probe = meta.get("imDatPrb_pn").unwrap_or(if meta.get("imProbeOpt").is_some() { "3A" } else { "Neuropixels" });
     Some(SensorLayout::new(probe, contacts))
@@ -334,7 +271,8 @@ acqApLfSy=4,4,1\nsnsApLfSy=4,0,1\nsnsSaveChanSubset=0:3,8\n\
         let layout = probe_layout(&meta).unwrap();
         assert_eq!(layout.total_channels(), 4);
         let p: Vec<(f32, f32)> = layout.sites().iter().map(|s| (s.position.x_um, s.position.y_um)).collect();
-        assert_eq!(p, [(43.0, 0.0), (11.0, 0.0), (59.0, 20.0), (27.0, 20.0)]);
+        // SpikeGLX's NP1.0 layout (SGLXMetaToCoords): 27 / 59 µm on even rows, 11 / 43 µm on odd rows
+        assert_eq!(p, [(27.0, 0.0), (59.0, 0.0), (11.0, 20.0), (43.0, 20.0)]);
     }
 
     #[test]

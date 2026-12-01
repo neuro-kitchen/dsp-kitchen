@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use dspk_ops::base::{DspError, DspResult, RationalTime, RecordingSource, SampleFormat, SampleRate, SignalUnit};
 
 use super::{SpikeGlxMeta, probe_layout};
-use crate::io::probe::{ProbeSource, SensorLayout};
+use crate::probe::{ProbeSource, SensorLayout};
 use dspk::io::core::Format;
 use dspk::io::core::sources::{SourceEntry, SourceKind};
 

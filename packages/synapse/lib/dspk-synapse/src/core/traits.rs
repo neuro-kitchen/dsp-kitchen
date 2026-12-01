@@ -7,7 +7,7 @@
 use super::events::MatchedSpike;
 use super::snippets::SnippetBatch;
 use super::template::WaveformTemplate;
-use crate::io::probe::SensorLayout;
+use crate::probe::SensorLayout;
 use dspk_ops::base::DspResult;
 
 /// Stage 1, spike detection (threshold, NEO, a 1D-CNN): dspk-ops' detector.

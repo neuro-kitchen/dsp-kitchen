@@ -8,8 +8,8 @@
 //! carries EMUsort's composite score, whose SNR follows [`AmplitudeScale`].
 
 use crate::core::{SortedUnit, SortingOutput, WaveformTemplate};
-use crate::io::probe::SensorLayout;
 use crate::metrics::{CompositeScoreOptions, RefractoryOptions, compute_acg_refractory, compute_composite_score};
+use crate::probe::SensorLayout;
 use crate::{QualityCriteria, UnitQualityLabel};
 
 /// What the spike amplitudes (and templates) are measured in, which sets each unit's SNR.

@@ -1,4 +1,6 @@
-//! Physical probe geometry: contact positions, shanks, nominal presets, and nearest-site queries.
+//! Probes: neuro-io's geometry types (sites, layouts, as files record them) with what synapse
+//! adds: nominal presets, shank groups and labels, probe wiring files, nearest-site tables, and the
+//! formats that carry a probe ([`ProbeSource`]).
 
 pub mod groups;
 pub mod neighbors;

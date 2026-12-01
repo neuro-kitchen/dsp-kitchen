@@ -1,5 +1,5 @@
 pub use crate::core::{DeduplicatedSpike, SpikeEvent};
-use crate::io::probe::{Position3D, SensorLayout};
+use crate::probe::{Position3D, SensorLayout};
 
 /// Deduplicates multi-channel spike events across space and time ("locally exclusive" rule, as
 /// SpikeInterface's `locally_exclusive` peak detection).
@@ -306,7 +306,7 @@ pub fn deduplicate_spikes_spatial_device(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::probe::SensorSite;
+    use crate::probe::SensorSite;
 
     #[test]
     fn test_spatial_deduplication() {

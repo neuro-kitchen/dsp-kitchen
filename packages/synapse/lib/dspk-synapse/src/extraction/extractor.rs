@@ -1,5 +1,5 @@
 use crate::core::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
-use crate::io::probe::{SensorLayout, find_k_nearest_neighbors};
+use crate::probe::{SensorLayout, find_k_nearest_neighbors};
 use dspk_ops::base::RecordingSource;
 use dspk_ops::events::snippets::{cut_row, trough_offset, window_fits};
 
@@ -233,7 +233,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::io::probe::tetrode;
+    use crate::probe::tetrode;
 
     #[test]
     fn test_snippet_batch_extraction_and_indexing() {

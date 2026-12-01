@@ -9,7 +9,7 @@
 
 use super::center_of_mass::localize_spike_center_of_mass;
 use crate::core::{PeakLocalizer, SnippetBatch};
-use crate::io::probe::SensorLayout;
+use crate::probe::SensorLayout;
 use dspk_ops::math::peak_to_peak;
 use serde::{Deserialize, Serialize};
 
@@ -195,7 +195,7 @@ impl PeakLocalizer for DipoleLocalizer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::probe::neuropixels_2_0;
+    use crate::probe::neuropixels_2_0;
 
     #[test]
     fn test_dipole_localizer_recovers_3d_position_and_orientation() {

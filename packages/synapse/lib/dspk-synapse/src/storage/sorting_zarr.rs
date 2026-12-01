@@ -152,7 +152,7 @@ pub fn load_sorting_zarr(dir: &Path) -> DspResult<SortingOutput> {
 mod tests {
     use super::*;
     use crate::core::WaveformTemplate;
-    use crate::io::probe::{Position3D, SensorLayout, SensorSite};
+    use crate::probe::{Position3D, SensorLayout, SensorSite};
 
     #[test]
     fn test_sorting_zarr_roundtrip() {
