@@ -38,7 +38,8 @@ pub const HDBSCAN_MIN_CLUSTER_SIZE: usize = 20;
 /// (see its fields); EMUsort's own come last. Nothing here is a nested Kilosort4 config, so
 /// EMUsort can never silently run with Kilosort4's defaults: [`EmusortConfig::kilosort4`] builds the
 /// runner's settings from these fields.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct EmusortConfig {
     /// Waveform window (samples, odd); see [`Kilosort4Config::nt`].
     pub nt: usize,
@@ -61,6 +62,8 @@ pub struct EmusortConfig {
     /// Batch stride of fitting and learning. EMUsort: 2 (Kilosort4: 25).
     pub nskip: usize,
     /// Template positions; see [`Kilosort4Config::centres`].
+    #[serde(skip)]
+    #[schemars(skip)]
     pub centres: CentreOptions,
     /// Common average reference. EMUsort: off (signals span most channels of a muscle array).
     pub do_car: bool,
@@ -79,8 +82,12 @@ pub struct EmusortConfig {
     /// Samples per batch.
     pub batch_size: usize,
     /// Clustering; see [`Kilosort4Config::clustering`].
+    #[serde(skip)]
+    #[schemars(skip)]
     pub clustering: ClusteringOptions,
     /// Learned-template merging; see [`Kilosort4Config::template_merge`].
+    #[serde(skip)]
+    #[schemars(skip)]
     pub template_merge: TemplateMergeOptions,
     /// Matching pursuit rounds per window.
     pub max_peels: usize,

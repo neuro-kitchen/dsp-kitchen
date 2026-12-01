@@ -22,13 +22,16 @@ use crate::matching::lagged_pc_products;
 use crate::templates::UniversalTemplates;
 
 /// Settings of [`global_merges`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct GlobalMergeOptions {
     /// Off: the units of the clustering stand.
     pub enabled: bool,
     /// Candidates need at least this waveform similarity (correlation over lags).
     pub min_similarity: f64,
     /// Cross-correlogram test of a candidate pair.
+    #[serde(skip)]
+    #[schemars(skip)]
     pub refractory: RefractoryOptions,
 }
 

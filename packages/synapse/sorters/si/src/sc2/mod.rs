@@ -15,7 +15,8 @@ use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, Up
 
 /// SpyKING CIRCUS 2 settings: SpikeInterface's `_default_params` and the defaults of the components
 /// it calls (book: SpyKING CIRCUS 2 parameters).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct Spykingcircus2Config {
     /// Waveform window around a peak (ms).
     pub ms_before: f64,

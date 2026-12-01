@@ -5,6 +5,7 @@
 //! [`scheme1`]), then per-channel classifiers over the whole recording ([`scheme2`]), driven by
 //! [`runner`]. Stages, settings and our choices: the book's MountainSort 5 pages.
 
+pub mod contract;
 pub mod detect;
 pub mod isosplit6;
 pub mod runner;
@@ -26,7 +27,8 @@ use dspk_ops::linalg::TopComponentsOptions;
 use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, UpstreamCode};
 
 /// One pass (scheme 1) or train on a stretch and classify everything (scheme 2, the default).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Scheme {
     One,
     #[default]
@@ -34,7 +36,8 @@ pub enum Scheme {
 }
 
 /// Where scheme 2's training stretch comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum TrainingSampling {
     /// The first `training_duration_sec`.
     Initial,
@@ -45,7 +48,8 @@ pub enum TrainingSampling {
 
 /// MountainSort 5 settings: the package's defaults, and SpikeInterface's wrapper's where the
 /// package leaves them to the caller (book: MountainSort 5 parameters).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct Mountainsort5Config {
     pub scheme: Scheme,
     /// Common average reference first (not in the wrapper: off).

@@ -3750,6 +3750,9 @@ dependencies = [
  "dspk",
  "dspk-ops",
  "dspk-synapse",
+ "schemars",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 
@@ -3761,6 +3764,9 @@ dependencies = [
  "dspk-ops",
  "dspk-synapse",
  "rayon",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3771,6 +3777,8 @@ dependencies = [
  "dspk-ops",
  "dspk-synapse",
  "rayon",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 
@@ -3828,6 +3836,7 @@ dependencies = [
  "memmap2",
  "neuro-io",
  "rayon",
+ "schemars",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

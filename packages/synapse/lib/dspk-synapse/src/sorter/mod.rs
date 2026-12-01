@@ -1,6 +1,8 @@
 //! What every dspk spike sorter shares, so each sorter crate (`dspk-sorter-kilosort`,
 //! `dspk-sorter-ms5`, `dspk-sorter-si`) holds only its own algorithms, under its upstream's licence.
 //!
+//! - [`contract`]: the bridge every sorter crate implements ([`Sorter`]: `info` with its
+//!   parameters' JSON Schema, `run` with JSON parameters).
 //! - [`result`]: the common result of a sort ([`SorterResult`]) and its conversion to a
 //!   `SortingOutput`.
 //! - [`windows`]: recording windows streamed to the device and preprocessed there
@@ -10,8 +12,10 @@
 //!   templates.
 
 pub mod components;
+pub mod contract;
 pub mod result;
 pub mod windows;
 
+pub use contract::{Sorter, SorterInfo, describe_config, read_config};
 pub use result::{AmplitudeScale, SorterResult};
 pub use windows::{DeviceWindows, WindowAligner, snippet_fits, spread_windows};

@@ -153,7 +153,8 @@ pub struct LearnOptions {
 }
 
 /// How the universal templates (`wTEMP`) are found among the clips.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum TemplateClustering {
     /// Lloyd's k-means, k-means++ seeded, 10 restarts (Kilosort4's `KMeans(n_init = 10)`).
     KMeans,

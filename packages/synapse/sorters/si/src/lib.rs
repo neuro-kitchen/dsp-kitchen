@@ -3,6 +3,7 @@
 //! SpikeInterface's `sortingcomponents`, ported in `dspk_synapse::sorter::components`; what they
 //! share beyond those is in [`shared`]. MIT (SpikeInterface), distributed as MIT OR Apache-2.0.
 
+pub mod contract;
 pub mod shared;
 
 #[cfg(feature = "sc2")]

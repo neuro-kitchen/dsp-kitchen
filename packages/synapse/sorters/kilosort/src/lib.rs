@@ -14,6 +14,7 @@
 
 pub mod artifacts;
 pub mod clustering;
+pub mod contract;
 pub mod delays;
 pub mod detect;
 pub mod drift;
@@ -70,7 +71,8 @@ pub const NOTCH_Q: f64 = 30.0;
 pub const KILOSORT4_WTEMP_ID: &str = "kilosort4/wtemp-v1";
 
 /// Kilosort4 settings this crate uses, with upstream defaults (`kilosort/parameters.py`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct Kilosort4Config {
     /// Samples per waveform (odd). Used unless `nt_ms` is set.
     pub nt: usize,
@@ -91,6 +93,8 @@ pub struct Kilosort4Config {
     pub n_pcs: usize,
     /// Every `nskip`-th batch is used for template learning.
     pub nskip: usize,
+    #[serde(skip)]
+    #[schemars(skip)]
     pub centres: CentreOptions,
     /// Common average reference before filtering.
     pub do_car: bool,
@@ -113,8 +117,12 @@ pub struct Kilosort4Config {
     /// Samples per batch.
     pub batch_size: usize,
     /// Clustering of the detected spikes into units ([`clustering`]).
+    #[serde(skip)]
+    #[schemars(skip)]
     pub clustering: ClusteringOptions,
     /// Alignment and merging of the units' templates into the learned templates ([`learned`]).
+    #[serde(skip)]
+    #[schemars(skip)]
     pub template_merge: TemplateMergeOptions,
     /// Matching pursuit rounds per window of learned-template matching ([`matching`]).
     pub max_peels: usize,

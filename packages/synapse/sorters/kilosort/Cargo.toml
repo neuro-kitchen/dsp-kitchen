@@ -28,4 +28,8 @@ dspk-ops.workspace = true
 dspk = { workspace = true, features = ["zarr"] }
 dspk-synapse.workspace = true
 cubecl.workspace = true
+# Parameters as JSON with a JSON Schema (the sorter contract)
+serde.workspace = true
+schemars.workspace = true
+serde_json.workspace = true
 tracing.workspace = true

@@ -49,7 +49,8 @@ const KRIGING_RIDGE: f64 = 0.01;
 const AMP_MAX: f32 = 99.0;
 
 /// Drift-correction settings (upstream defaults, `kilosort/parameters.py`).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct DriftOptions {
     /// Non-overlapping depth blocks; `nblocks − 1` half-overlapping ones are added between them.
     /// 1: rigid correction (Kilosort4's default); 0: no drift correction (EMUsort's default).

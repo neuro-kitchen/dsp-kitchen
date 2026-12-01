@@ -15,7 +15,8 @@ use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, Up
 
 /// Tridesclous 2 settings: SpikeInterface's `_default_params` and the defaults of the components it
 /// calls (book: Tridesclous 2 parameters).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct Tridesclous2Config {
     pub do_bandpass: bool,
     pub bandpass_low_hz: f64,
