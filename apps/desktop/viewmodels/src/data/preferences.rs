@@ -193,6 +193,12 @@ impl Session {
         Some(Self::config_dir()?.join("dspk-app").join("people.json"))
     }
 
+    /// Which uv, ruff and ty the app uses (Settings › Python tools):
+    /// `<config>/dspk-app/python-tools.json`.
+    pub fn python_tools_path() -> Option<PathBuf> {
+        Some(Self::config_dir()?.join("dspk-app").join("python-tools.json"))
+    }
+
     /// The user's recipe library: `<config>/dspk-app/recipes/`.
     pub fn recipes_dir() -> Option<PathBuf> {
         Some(Self::config_dir()?.join("dspk-app").join("recipes"))

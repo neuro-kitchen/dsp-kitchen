@@ -759,7 +759,7 @@ impl DspApp {
             workspaces
         };
         let settings_view = cx.new(|cx| SettingsScreen::new(store.clone(), window, cx));
-        let sections = Section::ALL
+        let mut sections: Vec<SettingsSection> = Section::ALL
             .into_iter()
             .map(|sec| {
                 let view = settings_view.clone();
@@ -768,6 +768,13 @@ impl DspApp {
                 })
             })
             .collect();
+        // uv, ruff and ty (kitchen's section; loading it sets the choices for the process). A
+        // browser runs no programs.
+        if cfg!(not(target_family = "wasm"))
+            && let Some(file) = crate::data::preferences::Session::python_tools_path()
+        {
+            sections.push(kitchen_editor::python_tools::settings_section(file));
+        }
         let readings = cx.new(|cx| StatusReadings {
             store: store.clone(),
             _subs: vec![
