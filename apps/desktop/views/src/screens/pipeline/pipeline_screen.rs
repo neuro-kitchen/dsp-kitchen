@@ -364,6 +364,24 @@ impl PipelineView {
                         }));
                     }
                 }
+                // The user's scripts (the Code workspace's, `@dspk.op`), read as the menu opens
+                if families.contains(&"Transform") {
+                    let scripts = your_scripts();
+                    if !scripts.is_empty() {
+                        m = m.label("Your scripts");
+                    }
+                    for info in scripts {
+                        let item = if info.usable() {
+                            let (canvas, template) = (canvas.clone(), Template::Op(info.node()));
+                            PopupMenuItem::new(info.title.clone()).on_click(move |_, window, cx| {
+                                Self::canvas_do(&canvas, cx, |c, cx| c.add(&template, None, window, cx))
+                            })
+                        } else {
+                            PopupMenuItem::new(format!("{} · {}", info.title, info.problems.join("; "))).disabled(true)
+                        };
+                        m = m.item(item);
+                    }
+                }
                 m
             })
         };
@@ -686,7 +704,8 @@ impl PipelineView {
     }
 
     /// Hands the Pipeline the app's commands (its own bar, docked in Explore, draws them).
-    pub fn set_registry(&mut self, registry: Registry) {
+    pub fn set_registry(&mut self, registry: Registry, cx: &mut Context<Self>) {
+        self.inspector.update(cx, |i, _| i.registry = Some(registry.clone()));
         self.registry = Some(registry);
     }
 
@@ -853,6 +872,8 @@ pub struct Inspector {
     recipe_params: Vec<Entity<ParamEditor>>,
     /// Edits change the recipe itself (every use), not only this use.
     edit_recipe: bool,
+    /// The app's commands ("Open in Code" on a script node).
+    registry: Option<Registry>,
     _subs: Vec<Subscription>,
 }
 
@@ -903,6 +924,7 @@ impl Inspector {
             rinfo_for: String::new(),
             recipe_params: Vec::new(),
             edit_recipe: false,
+            registry: None,
             _subs: subs,
         }
     }
@@ -1269,9 +1291,38 @@ impl Inspector {
                         }),
                     )
                 });
+                // A script node: its file, opened in Code
+                let open_script = match op {
+                    dspk_pipeline::Node::Script { path, .. } => {
+                        let (registry, path) = (self.registry.clone(), path.clone());
+                        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        let this = cx.entity().downgrade();
+                        Some(row(
+                            "Script",
+                            h_flex().gap_2().child(div().text_sm().child(name)).child(
+                                Button::new("inspector-open-script")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::FileCode))
+                                    .label("Open in Code")
+                                    .on_click(move |_, window, cx| {
+                                        let Some(r) = &registry else { return };
+                                        if let Err(e) =
+                                            r.run("code.open", serde_json::json!({"path": path}), window, cx)
+                                        {
+                                            let _ = this
+                                                .update(cx, |i, cx| i.store.update(cx, |s, cx| s.set_status(e, cx)));
+                                        }
+                                    }),
+                            ),
+                        ))
+                    }
+                    _ => None,
+                };
                 v_flex()
                     .gap_2()
                     .children(preset)
+                    .children(open_script)
                     .child(Checkbox::new("inspector-enabled").checked(on).label("On").on_click(
                         move |v: &bool, _, cx| {
                             let v = *v;
@@ -1567,5 +1618,26 @@ impl Render for Inspector {
                     .child("INSPECTOR"),
             )
             .child(body)
+    }
+}
+
+/// The user's scripts that declare an operation: the scripts folder on a computer, the browser's
+/// storage on a page (the Code workspace's).
+fn your_scripts() -> Vec<dspk_pipeline::script_info::ScriptInfo> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        crate::data::preferences::Session::scripts_dir()
+            .map(|d| dspk_pipeline::script_info::scan(&d))
+            .unwrap_or_default()
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        let mut out: Vec<_> = crate::platform::kept_scripts()
+            .into_iter()
+            .filter(|(p, _)| p.extension().is_some_and(|e| e == "py" || e == "rs"))
+            .filter_map(|(p, t)| dspk_pipeline::script_info::describe(&p, &t))
+            .collect();
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        out
     }
 }

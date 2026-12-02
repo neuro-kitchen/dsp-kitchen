@@ -74,3 +74,34 @@ pub const LOCAL_FILES: bool = false;
 pub fn wgpu_device() -> crate::data::device::DeviceInfo {
     crate::data::device::DeviceInfo { label: "GPU · WebGPU (the browser's)".into(), adapters: Vec::new() }
 }
+
+/// The Code workspace's scripts on a page: kept in the browser's storage (`dspk.script:<path>`),
+/// under a folder of their own; a page from `dspk serve` keeps them the same way until the server
+/// keeps scripts.
+pub const SCRIPTS_DIR: &str = "/scripts";
+
+const SCRIPT_KEY: &str = "dspk.script:";
+
+fn local_storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok()?
+}
+
+/// Every script kept on this page (path, text).
+pub fn kept_scripts() -> Vec<(std::path::PathBuf, String)> {
+    let Some(s) = local_storage() else { return Vec::new() };
+    let n = s.length().unwrap_or(0);
+    (0..n)
+        .filter_map(|i| s.key(i).ok().flatten())
+        .filter_map(|k| {
+            let path = k.strip_prefix(SCRIPT_KEY)?.to_string();
+            Some((std::path::PathBuf::from(path), s.get_item(&k).ok().flatten()?))
+        })
+        .collect()
+}
+
+/// Keeps `text` as the script at `path`.
+pub fn keep_script(path: &std::path::Path, text: &str) {
+    if let Some(s) = local_storage() {
+        let _ = s.set_item(&format!("{SCRIPT_KEY}{}", path.display()), text);
+    }
+}

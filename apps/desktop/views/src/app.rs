@@ -589,7 +589,7 @@ impl DspApp {
         commands::register(&registry, &ctx);
         let open_browser = ctx.open_browser.clone();
         registry.extend(crate::screens::pipeline::PipelineView::commands(pipeline.downgrade(), store.clone()));
-        pipeline.update(cx, |p, _| p.set_registry(registry.clone()));
+        pipeline.update(cx, |p, cx| p.set_registry(registry.clone(), cx));
 
         let body = |w: Workspace, cx: &mut Context<Self>| {
             let (store, explore, pipeline, analytics, open_browser) =
@@ -624,18 +624,35 @@ impl DspApp {
             })
             .collect();
         // kitchen's Code workspace at the right, beside Pipeline (Ctrl/⌘+Alt+C): the user's scripts,
-        // dsp-kitchen's port types, and the open recording as the script's context
-        #[cfg(not(target_family = "wasm"))]
+        // dsp-kitchen's port types, and the open recording as the script's context. On a computer
+        // the scripts are files; on a page they are kept in the browser's storage and run on a
+        // computer or a server. A script marked `@dspk.op` is a pipeline step: "Add to pipeline"
+        // puts it on the canvas with its parameters' defaults.
         let workspaces = {
             let mut workspaces = workspaces;
             kitchen_editor::keys::bind_keys(cx);
-            let dir = crate::data::preferences::Session::scripts_dir()
-                .unwrap_or_else(|| std::env::temp_dir().join("dspk-scripts"));
+            #[cfg(not(target_family = "wasm"))]
+            let (dir, store_): (PathBuf, Rc<dyn kitchen_editor::ScriptStore>) = (
+                crate::data::preferences::Session::scripts_dir()
+                    .unwrap_or_else(|| std::env::temp_dir().join("dspk-scripts")),
+                Rc::new(kitchen_editor::FileStore),
+            );
+            #[cfg(target_family = "wasm")]
+            let (dir, store_): (PathBuf, Rc<dyn kitchen_editor::ScriptStore>) = (
+                PathBuf::from(crate::platform::SCRIPTS_DIR),
+                Rc::new(
+                    kitchen_editor::MemoryStore::new(crate::platform::kept_scripts())
+                        .on_save(|p, t| crate::platform::keep_script(p, t)),
+                ),
+            );
             let types = ["signal", "events", "table", "sorting"].map(String::from).to_vec();
             let st = store.clone();
             let code = cx.new(|cx| {
-                kitchen_editor::CodeWorkspace::new(
+                #[allow(unused_mut)]
+                let mut ws = kitchen_editor::CodeWorkspace::with_store(
                     dir,
+                    store_,
+                    Some(dspk_pipeline::script_info::options()),
                     types,
                     move |cx| {
                         let s = st.read(cx);
@@ -647,8 +664,95 @@ impl DspApp {
                     },
                     window,
                     cx,
-                )
+                );
+                // A page: a script runs on the server that served it (its `scripts` plugin, a page
+                // paired with control); a page on its own runs none
+                #[cfg(target_family = "wasm")]
+                ws.set_async_runner(Rc::new(|script, text, input| {
+                    let name = script.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    Box::pin(async move {
+                        if !crate::platform::remote::served() {
+                            return Err("Scripts run in the desktop app or on a server: open this page from \
+                                        `dspk serve` to run them; here they are written and kept"
+                                .to_string());
+                        }
+                        let body = serde_json::to_vec(&serde_json::json!({"name": name, "text": text, "input": input}))
+                            .map_err(|e| e.to_string())?;
+                        let reply = crate::platform::remote::plugin_call("scripts", "run", body)
+                            .await
+                            .map_err(|e| format!("{e:#}"))?;
+                        let v: serde_json::Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
+                        let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+                        Ok(kitchen_editor::RunOutput {
+                            ok: v["ok"].as_bool().unwrap_or(false),
+                            stdout: text("stdout"),
+                            stderr: text("stderr"),
+                            result: v.get("result").filter(|r| !r.is_null()).cloned(),
+                            errors: v["errors"]
+                                .as_array()
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|e| {
+                                            Some((e["line"].as_u64()? as usize, e["message"].as_str()?.to_string()))
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        })
+                    })
+                }));
+                ws
             });
+            let (st, pl) = (store.clone(), pipeline.clone());
+            cx.subscribe_in(&code, window, move |_, code, e: &kitchen_editor::CodeEvent, window, cx| {
+                if let kitchen_editor::CodeEvent::AddToPipeline(spec) = e {
+                    let text = code.read(cx).editor().map(|ed| ed.read(cx).text(cx)).unwrap_or_default();
+                    match dspk_pipeline::script_info::describe(&spec.script, &text) {
+                        Some(info) if info.usable() => {
+                            let template = crate::screens::pipeline::catalog::Template::Op(info.node());
+                            st.update(cx, |s, cx| s.set_workspace(Workspace::Pipeline, cx));
+                            pl.update(cx, |p, cx| p.add(&template, window, cx));
+                        }
+                        Some(info) => st.update(cx, |s, cx| {
+                            s.set_status(
+                                format!("{} is not a pipeline step: {}", info.title, info.problems.join("; ")),
+                                cx,
+                            )
+                        }),
+                        None => st.update(cx, |s, cx| {
+                            s.set_status("Not a pipeline step: mark the function with @dspk.op".to_string(), cx)
+                        }),
+                    }
+                }
+            })
+            .detach();
+            // "Open in Code" (a script node in the Pipeline): the script opened, Code shown
+            {
+                #[derive(serde::Deserialize, schemars::JsonSchema)]
+                struct OpenScript {
+                    /// The script's file.
+                    path: PathBuf,
+                }
+                let (code, shell) = (code.clone(), shell_cell.clone());
+                registry.add(
+                    kitchen_shell::CommandSpec::with_args::<OpenScript>(
+                        "code.open",
+                        "Open a script in Code",
+                        IconName::FileCode,
+                        move |a, window, cx| {
+                            if !code.update(cx, |c, cx| c.open_path(&a.path, window, cx)) {
+                                return Err(format!("{}: not in the scripts folder", a.path.display()));
+                            }
+                            if let Some(shell) = shell.get().and_then(|s| s.upgrade()) {
+                                shell.update(cx, |s, cx| s.set_workspace("code", cx));
+                            }
+                            Ok(serde_json::Value::Null)
+                        },
+                    )
+                    .group("Code")
+                    .hint("Opens the script in the Code workspace"),
+                );
+            }
             workspaces.push(WorkspaceSpec::code(code));
             workspaces
         };
