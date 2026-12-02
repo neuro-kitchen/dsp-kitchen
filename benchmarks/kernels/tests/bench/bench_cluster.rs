@@ -138,7 +138,7 @@ fn gmm_e_step() {
                 let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
                 gmm.max_iterations = 10;
                 gmm.tolerance = 0.0;
-                for e_step in [GmmEStep::Original, GmmEStep::Whitened] {
+                for e_step in [GmmEStep::Original, GmmEStep::Whitened, GmmEStep::Lifted] {
                     let gmm = gmm.clone().with_e_step(e_step);
                     let run = || gmm.fit_k(&client, &x, SPIKES, d, k, None).num_clusters;
                     run();

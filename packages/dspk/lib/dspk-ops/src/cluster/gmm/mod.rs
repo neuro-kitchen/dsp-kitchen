@@ -18,6 +18,7 @@ use cubecl::server::Handle;
 use super::kernels::{gmm_mean_sums_kernel, gmm_scatter_kernel};
 
 mod e_step;
+mod e_step_lifted;
 mod e_step_whitened;
 
 /// Default EM tolerance on the mean per-spike log-likelihood (sklearn `GaussianMixture.tol`).
@@ -89,12 +90,15 @@ pub enum GmmEStep {
     /// `‖xᵀL − μᵀL‖²` with `P = L Lᵀ`, every component's `xᵀL` from one batched matmul
     /// (`gmm/e_step_whitened.rs`); the original where a precision has no Cholesky factor.
     Whitened,
+    /// Log densities linear in the features and their products (Turbo-GMM), every spike and component
+    /// in one matmul (`gmm/e_step_lifted.rs`). Never picked by [`Self::Auto`] until measured.
+    Lifted,
 }
 
 impl GmmEStep {
-    /// Every variant and its name (`"auto"`, `"original"`, `"whitened"`).
-    pub const ALL: [(Self, &'static str); 3] =
-        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Whitened, "whitened")];
+    /// Every variant and its name (`"auto"`, `"original"`, `"whitened"`, `"turbo-gmm"`).
+    pub const ALL: [(Self, &'static str); 4] =
+        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Whitened, "whitened"), (Self::Lifted, "turbo-gmm")];
 
     /// The variant's name.
     pub fn name(self) -> &'static str {
@@ -366,9 +370,13 @@ fn fit_gmm_single_k(
             precisions[c * d * d..(c + 1) * d * d].copy_from_slice(&prec);
             log_norms[c] = ((weights[c].max(MIN_WEIGHT_LOG) as f64).ln() - 0.5 * (ln_2pi_d + log_det)) as f32;
         }
+        let lifted = way == GmmEStep::Lifted;
+        if lifted {
+            e_step_lifted::run(client, &bufs, means, &precisions, &log_norms);
+        }
         let whitened =
             way == GmmEStep::Whitened && e_step_whitened::run(client, &bufs, means, &precisions, &log_norms).is_some();
-        if !whitened {
+        if !whitened && !lifted {
             e_step::run(client, &bufs, means, &precisions, &log_norms);
         }
         reduce::row_mean_std::<f32>(client, &log_lik_h, &ll_mean_h, &ll_std_h, 1, n);
@@ -646,6 +654,11 @@ mod tests {
             assert!(same as f64 >= 0.99 * n as f64, "{}: {same} of {n} labels agree", target.name());
             let (a, b) = (direct.log_likelihood, whitened.log_likelihood);
             assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: log-likelihood {a} vs {b}", target.name());
+            let lifted = gmm.clone().with_e_step(GmmEStep::Lifted).fit_k(&client, &x, n, d, k, None);
+            let same = direct.labels.iter().zip(&lifted.labels).filter(|(a, b)| a == b).count();
+            assert!(same as f64 >= 0.99 * n as f64, "{}: lifted, {same} of {n} labels agree", target.name());
+            let b = lifted.log_likelihood;
+            assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: lifted log-likelihood {a} vs {b}", target.name());
         }
     }
 
