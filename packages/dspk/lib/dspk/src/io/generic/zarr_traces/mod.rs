@@ -597,3 +597,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.with_extension("short.zarr"));
     }
 }
+
+#[cfg(all(test, feature = "zarr", not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+    use zarrs::storage::store::MemoryStore;
+
+    /// An int16 recording stored time first: its frames are the rows' values, interleaved.
+    #[test]
+    fn stored_frames_are_the_stored_rows_interleaved() {
+        let (channels, samples) = (3usize, 100usize);
+        let store = Arc::new(MemoryStore::new());
+        let mut root = GroupBuilder::new().build(store.clone(), "/").unwrap();
+        root.attributes_mut().insert("sample_rate_hz".into(), json!(1000.0));
+        root.store_metadata().unwrap();
+        let shape = vec![samples as u64, channels as u64];
+        let array = ArrayBuilder::new(shape, vec![32, 2], data_type::int16(), 0i16)
+            .dimension_names(["samples", "channels"].into())
+            .build(store.clone(), ARRAY_PATH)
+            .unwrap();
+        array.store_metadata().unwrap();
+        let values: Vec<i16> = (0..samples * channels).map(|i| i as i16 * 37 - 4000).collect();
+        array.store_array_subset(&[0..samples as u64, 0..channels as u64], values.as_slice()).unwrap();
+
+        let recording = ZarrRecording::from_store("frames", store).unwrap();
+        let (range, n) = (10u64..75, 65usize);
+        let mut frames = vec![0u8; n * channels * 2];
+        assert!(recording.read_stored_frames(range.clone(), &mut frames).unwrap());
+        let want: Vec<u8> = values[10 * channels..75 * channels].iter().flat_map(|v| v.to_le_bytes()).collect();
+        assert_eq!(frames, want);
+        let mut rows = vec![0u8; n * channels * 2];
+        recording.read_stored(&[0, 1, 2], range, &mut rows).unwrap();
+        for c in 0..channels {
+            for t in 0..n {
+                assert_eq!(rows[(c * n + t) * 2..][..2], frames[(t * channels + c) * 2..][..2]);
+            }
+        }
+    }
+}
