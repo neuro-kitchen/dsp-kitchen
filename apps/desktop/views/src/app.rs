@@ -321,9 +321,7 @@ pub struct WorkspaceBody {
     store: Entity<Store>,
     workspace: Workspace,
     explore: Entity<ExploreView>,
-    pipeline: Entity<crate::screens::pipeline::PipelineView>,
-    /// The Pipeline on kitchen's canvas, shown instead when Settings' `[pipeline] kitchen` is on.
-    kitchen_pipeline: Entity<crate::screens::pipeline::kitchen_host::KitchenPipeline>,
+    pipeline: Entity<crate::screens::pipeline::kitchen_host::KitchenPipeline>,
     analytics: Entity<crate::screens::analytics::AnalyticsWorkspace>,
     plugin_view: Option<AnyView>,
     /// Opens "Open from server" (the start screen of a page offers only that).
@@ -471,9 +469,6 @@ impl Render for WorkspaceBody {
             }
         }
         match workspace {
-            Workspace::Pipeline if self.store.read(cx).session.pipeline_kitchen => {
-                return self.kitchen_pipeline.clone().into_any_element();
-            }
             Workspace::Pipeline => return self.pipeline.clone().into_any_element(),
             Workspace::Analysis => return self.analytics.clone().into_any_element(),
             _ => {}
@@ -500,7 +495,7 @@ pub struct DspApp {
     /// Every command (menus, keys, search, agents).
     pub registry: Registry,
     pub explore: Entity<ExploreView>,
-    pipeline: Entity<crate::screens::pipeline::PipelineView>,
+    pipeline: Entity<crate::screens::pipeline::kitchen_host::KitchenPipeline>,
     floating: Entity<crate::screens::floating::FloatingLayer>,
     _subs: Vec<Subscription>,
 }
@@ -533,8 +528,7 @@ impl DspApp {
             let _ = found.update(cx, |s, cx| s.set_device(device, cx));
         })
         .detach();
-        let pipeline = cx.new(|cx| crate::screens::pipeline::PipelineView::new(store.clone(), window, cx));
-        let kitchen_pipeline =
+        let pipeline =
             cx.new(|cx| crate::screens::pipeline::kitchen_host::KitchenPipeline::new(store.clone(), window, cx));
         let explore = cx.new(|cx| ExploreView::new(store.clone(), window, cx));
         let analytics = cx.new(|cx| crate::screens::analytics::AnalyticsWorkspace::new(store.clone(), window, cx));
@@ -595,24 +589,18 @@ impl DspApp {
         commands::open_dropped(&store, ctx.open_browser.clone(), window, cx);
         commands::register(&registry, &ctx);
         let open_browser = ctx.open_browser.clone();
-        registry.extend(crate::screens::pipeline::PipelineView::commands(pipeline.downgrade(), store.clone()));
-        pipeline.update(cx, |p, cx| p.set_registry(registry.clone(), cx));
+        registry.extend(crate::screens::pipeline::kitchen_host::KitchenPipeline::commands(pipeline.downgrade()));
+        let workspace = pipeline.read(cx).workspace().clone();
+        kitchen_pipeline::PipelineWorkspace::register(workspace.downgrade(), &registry);
 
         let body = |w: Workspace, cx: &mut Context<Self>| {
-            let (store, explore, pipeline, kitchen_pipeline, analytics, open_browser) = (
-                store.clone(),
-                explore.clone(),
-                pipeline.clone(),
-                kitchen_pipeline.clone(),
-                analytics.clone(),
-                open_browser.clone(),
-            );
+            let (store, explore, pipeline, analytics, open_browser) =
+                (store.clone(), explore.clone(), pipeline.clone(), analytics.clone(), open_browser.clone());
             cx.new(|cx| WorkspaceBody {
                 store: store.clone(),
                 workspace: w,
                 explore,
                 pipeline,
-                kitchen_pipeline,
                 analytics,
                 plugin_view: None,
                 open_browser,
@@ -624,7 +612,7 @@ impl DspApp {
             .map(|w| {
                 let menus = match w {
                     Workspace::Explore => commands::explore_menus(),
-                    Workspace::Pipeline => crate::screens::pipeline::PipelineView::menu_specs(),
+                    Workspace::Pipeline => crate::screens::pipeline::kitchen_host::KitchenPipeline::menu_specs(),
                     Workspace::Curation => commands::curation_menus(),
                     _ => commands::other_menus(),
                 };
@@ -1168,7 +1156,7 @@ mod tests {
         }
         let mut menus = crate::commands::explore_menus();
         menus.extend(crate::commands::other_menus());
-        menus.extend(crate::screens::pipeline::PipelineView::menu_specs());
+        menus.extend(crate::screens::pipeline::kitchen_host::KitchenPipeline::menu_specs());
         let mut ids = Vec::new();
         cx.update(|cx| {
             for m in &menus {
@@ -1624,21 +1612,23 @@ mod tests {
             })
         });
         cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
+            cx.run_until_parked();
+        }
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            assert!(
-                window.try_find("graph-canvas").is_some(),
-                "the Pipeline workspace is a canvas, recording open or not"
-            );
-            assert!(
-                window.try_find("node-s1").is_some() && window.try_find("node-v1").is_some(),
-                "the recording and its view are nodes"
-            );
-            assert!(window.try_find("layer-s1").is_some(), "the recording is a layer");
-            assert!(window.try_find("pipeline-toolbar").is_some(), "the floating toolbar");
+            assert!(window.try_find("pipeline-canvas-zoom-in").is_some(), "the Pipeline workspace is kitchen's canvas");
         })
         .unwrap();
-        // An operation from the catalogue (what the toolbar's menu does) goes into the graph
+        // The canvas draws kitchen's document: the recording a source, its view a shown output
+        let doc = cx.update(|cx| app.read(cx).pipeline.read(cx).workspace().read(cx).doc().clone());
+        cx.update(|cx| {
+            let p = doc.read(cx).pipeline();
+            assert!(p.sources.contains_key("s1"), "{:?}", p.sources);
+            assert!(p.outputs.contains_key("view:v1"), "{:?}", p.outputs);
+        });
+        // An operation from the catalogue (the Process menu) goes into the session's graph
         cx.update_window(window, |_, window, cx| {
             let pipeline = app.read(cx).pipeline.clone();
             let template = crate::screens::pipeline::catalog::catalog()
@@ -1654,10 +1644,16 @@ mod tests {
         cx.run_until_parked();
         cx.update(|cx| {
             let g = &store.read(cx).doc.graph;
-            assert_eq!(g.nodes.len(), 3);
+            assert_eq!(g.nodes.len(), 3, "{:?}", g.nodes.iter().map(|n| &n.id).collect::<Vec<_>>());
             assert!(g.node("iir").is_some(), "the band-pass went in as op `iir`");
         });
-        // A recipe (a group of ops) is one card with its tab
+        // Undo on the canvas is the session's
+        cx.update(|cx| doc.update(cx, |d, cx| d.undo(cx)));
+        cx.run_until_parked();
+        assert!(cx.update(|cx| store.read(cx).doc.graph.node("iir").is_none()), "undone in the session");
+        cx.update(|cx| store.update(cx, |s, cx| s.undo(true, cx)));
+        cx.run_until_parked();
+        // A built-in recipe (a group of ops) is one card: the session takes the recipe first
         cx.update(|cx| {
             let pipeline = app.read(cx).pipeline.clone();
             let recipe = dspk_session::recipe::builtin().into_iter().next().expect("a built-in recipe");
@@ -1675,14 +1671,10 @@ mod tests {
                 .map(|n| n.id.clone())
         });
         let recipe_node = recipe_node.expect("the recipe went into the graph as one node");
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(
-                window.try_find(gpui_kit::SharedString::from(format!("node-{recipe_node}"))).is_some(),
-                "drawn as one card"
-            );
-        })
-        .unwrap();
+        cx.update(|cx| {
+            let op = doc.read(cx).pipeline().nodes.get(&recipe_node).map(|n| n.op.clone());
+            assert!(op.is_some_and(|o| o.starts_with("recipe:")), "one card on the canvas, a recipe use");
+        });
     }
 
     #[gpui_kit::test]
@@ -2326,76 +2318,9 @@ mod tests {
         ops_on_a_second_source(cx, path, "/acquisition/EMG", 275.0, 15.0);
     }
 
-    /// Every button of the canvas' own bar does what it says (zoom, fit, dot grid, minimap).
-    #[gpui_kit::test]
-    fn pipeline_canvas_controls_respond(cx: &mut TestAppContext) {
-        use dspk_session::command::SessionCommand;
-        use dspk_session::session::RecordingRef;
-        let (window, store, app) = open(cx);
-        cx.update(|cx| {
-            store.update(cx, |s, cx| {
-                let recording = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None };
-                s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
-                s.set_workspace(Workspace::Pipeline, cx);
-            })
-        });
-        cx.run_until_parked();
-        let canvas = cx.update(|cx| app.read(cx).pipeline.read(cx).canvas());
-        let state = |cx: &mut TestAppContext| {
-            cx.update(|cx| {
-                let c = canvas.read(cx);
-                (c.zoom(), c.show_grid, c.show_minimap)
-            })
-        };
-        let click = |cx: &mut TestAppContext, id: &'static str| {
-            cx.update_window(window, |_, window, cx| {
-                window.render_frame(cx);
-                window.click(id, cx);
-                window.render_frame(cx);
-            })
-            .unwrap();
-            cx.run_until_parked();
-        };
-        // The floating tool bar covers none of the canvas' own buttons (it did: their clicks
-        // went to it), wherever it is placed
-        let pipeline = cx.update(|cx| app.read(cx).pipeline.clone());
-        use crate::screens::pipeline::ToolbarDock;
-        for dock in [ToolbarDock::Top, ToolbarDock::Bottom, ToolbarDock::Left, ToolbarDock::Right] {
-            cx.update(|cx| pipeline.update(cx, |p, cx| p.set_dock(dock, cx)));
-            cx.update_window(window, |_, window, cx| {
-                window.render_frame(cx);
-                let pill = window.find("pipeline-toolbar-pill").bounds();
-                for id in ["canvas-zoom-out", "canvas-zoom-in", "canvas-fit", "canvas-grid", "canvas-minimap"] {
-                    assert!(!pill.intersects(&window.find(id).bounds()), "{dock:?}: the tool bar covers {id}");
-                }
-            })
-            .unwrap();
-        }
-        let (zoom, grid, minimap) = state(cx);
-        click(cx, "canvas-zoom-in");
-        assert!(state(cx).0 > zoom, "zoom in");
-        click(cx, "canvas-zoom-out");
-        click(cx, "canvas-zoom-out");
-        assert!(state(cx).0 < zoom, "zoom out");
-        click(cx, "canvas-grid");
-        assert_eq!(state(cx).1, !grid, "the dot grid toggles");
-        click(cx, "canvas-minimap");
-        assert_eq!(state(cx).2, !minimap, "the minimap toggles off");
-        click(cx, "canvas-minimap");
-        assert_eq!(state(cx).2, minimap, "and on again");
-        // While the view moves the tool bar steps aside, and comes back once it is still
-        cx.update(|cx| canvas.update(cx, |c, cx| c.zoom_by(1.1, None, cx)));
-        assert!(cx.update(|cx| canvas.read(cx).moving()), "moving after a zoom");
-        cx.executor().advance_clock(Duration::from_millis(1_000));
-        cx.run_until_parked();
-        assert!(!cx.update(|cx| canvas.read(cx).moving()), "still a second after: settled");
-    }
-
-    /// An operation's card lists its parameters: a number dragged steps it (one undo step for the
-    /// drag), clicked it is typed; the card has its help.
+    /// A value stepped on kitchen's card lands on the session's node (one undo step).
     #[gpui_kit::test]
     fn a_node_card_edits_its_parameters(cx: &mut TestAppContext) {
-        use crate::screens::pipeline::node_params::{ParamValue, param_rows};
         use dspk_session::command::SessionCommand;
         use dspk_session::graph::NodeKind;
         use dspk_session::session::RecordingRef;
@@ -2408,84 +2333,36 @@ mod tests {
             })
         });
         cx.run_until_parked();
+        use crate::screens::pipeline::catalog::{Template, catalog};
+        let template = catalog()
+            .into_iter()
+            .flat_map(|c| c.items)
+            .map(|i| i.template)
+            .find(|t| matches!(t, Template::Op(v) if v["op"] == "notch"))
+            .expect("the notch in the catalogue");
         cx.update_window(window, |_, window, cx| {
             let pipeline = app.read(cx).pipeline.clone();
-            let template = crate::screens::pipeline::catalog::catalog()
-                .into_iter()
-                .find(|c| c.name == "Filter")
-                .expect("a Filter family")
-                .items[0]
-                .template
-                .clone();
             pipeline.update(cx, |p, cx| p.add(&template, window, cx));
         })
         .unwrap();
         cx.run_until_parked();
-        // The operation, and its first number
-        let op = |cx: &mut TestAppContext| {
+        let freq = |cx: &mut TestAppContext| {
             cx.update(|cx| {
                 store.read(cx).doc.graph.nodes.iter().find_map(|n| match &n.kind {
-                    NodeKind::Op { node, .. } => Some((n.id.clone(), node.clone())),
+                    NodeKind::Op { node: dspk_pipeline::Node::Notch { freq, .. }, .. } => Some(*freq),
                     _ => None,
                 })
             })
-            .expect("an operation node")
+            .expect("the notch node")
         };
-        let (id, node) = op(cx);
-        let row =
-            param_rows(&node).into_iter().find(|r| matches!(r.value, ParamValue::Number { .. })).expect("a number");
-        let value = |cx: &mut TestAppContext| {
-            let (_, node) = op(cx);
-            match param_rows(&node).into_iter().find(|r| r.field == row.field && r.index == row.index).unwrap().value {
-                ParamValue::Number { value, .. } => value,
-                _ => unreachable!(),
-            }
-        };
-        let before = value(cx);
-        let field = format!("param-{}", row.key(&id));
-        let centre = cx
-            .update_window(window, |_, window, cx| {
-                window.render_frame(cx);
-                assert!(window.try_find(format!("help-{id}")).is_some(), "the card's help");
-                window.find(field.clone()).bounds().center()
-            })
-            .unwrap();
-        // Dragged to the right: up, one undo step back to where it was
-        cx.update_window(window, |_, window, cx| {
-            window.drag(centre, gpui_kit::point(centre.x + px(40.), centre.y), cx)
-        })
-        .unwrap();
+        let before = freq(cx);
+        let canvas = cx.update(|cx| app.read(cx).pipeline.read(cx).workspace().read(cx).canvas().clone());
+        cx.update(|cx| canvas.update(cx, |c, cx| c.step_param("notch", "freq", 1.0, cx)));
         cx.run_until_parked();
-        assert!(value(cx) > before, "dragged up: {} → {}", before, value(cx));
+        assert!(freq(cx) > before, "stepped up: {} → {}", before, freq(cx));
         cx.update(|cx| store.update(cx, |s, cx| s.undo(false, cx)));
-        assert_eq!(value(cx), before, "the drag is one undo step");
-        // Clicked: typed, Enter applies
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.click(field.clone(), cx);
-            window.render_frame(cx);
-            window.press("ctrl-a", cx);
-            window.input("123", cx);
-            window.press("enter", cx);
-        })
-        .unwrap();
         cx.run_until_parked();
-        assert_eq!(value(cx), 123.0, "typed");
-    }
-
-    /// On a phone-wide window the Pipeline's side panels float over the canvas: it keeps most of
-    /// the width (beside them it would have almost none).
-    #[gpui_kit::test]
-    fn the_pipeline_canvas_keeps_the_width_of_a_narrow_window(cx: &mut TestAppContext) {
-        let (window, store, _) = open_at(cx, 390., 800.);
-        cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Pipeline, cx)));
-        cx.run_until_parked();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let canvas = window.find("graph-canvas").bounds();
-            assert!(canvas.size.width.as_f32() > 250., "the canvas keeps the width: {:?}", canvas.size);
-        })
-        .unwrap();
+        assert_eq!(freq(cx), before, "one undo step");
     }
 
     /// Who works shows in the title bar (a guest until someone is picked), and Settings has People

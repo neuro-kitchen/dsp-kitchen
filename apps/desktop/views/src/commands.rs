@@ -5,7 +5,7 @@
 //! Ids are dotted by area: `file.*`, `edit.*`, `view.*`, `timeline.*`, `process.*`, `help.*`,
 //! `remote.*`. Entries that follow what the session holds (recent files, recipes) are menu
 //! providers running a command with arguments. The Pipeline's own commands live with it
-//! ([`crate::screens::pipeline::PipelineView::commands`]).
+//! ([`crate::screens::pipeline::KitchenPipeline::commands`], kitchen's `PipelineWorkspace::register`).
 
 use std::rc::Rc;
 
@@ -21,8 +21,8 @@ use crate::data::store::{Store, file_label};
 use crate::navigation::route::Workspace;
 use crate::screens::explore::ExploreView;
 use crate::screens::explore::trace::renderer::TimeViewKind;
-use crate::screens::pipeline::PipelineView;
 use crate::screens::pipeline::catalog::catalog;
+use crate::screens::pipeline::kitchen_host::KitchenPipeline;
 use crate::ui::recording_picker::Pick;
 
 /// The synthetic recording of the start screen and the File menu: channels, sample rate, seconds.
@@ -35,7 +35,7 @@ pub struct Ctx {
     /// The frame (set once it exists: commands only run after).
     pub shell: Rc<std::cell::OnceCell<WeakEntity<Shell>>>,
     pub explore: WeakEntity<ExploreView>,
-    pub pipeline: WeakEntity<PipelineView>,
+    pub pipeline: WeakEntity<KitchenPipeline>,
     /// Shows or hides the Keyboard & mouse sheet, and About.
     pub toggle_help: Rc<dyn Fn(&mut Window, &mut App)>,
     pub toggle_about: Rc<dyn Fn(&mut Window, &mut App)>,
@@ -364,7 +364,6 @@ pub fn register(registry: &Registry, c: &Ctx) {
         }
     };
     let (d1, d2, f1, f2) = (s.clone(), s.clone(), s.clone(), s.clone());
-    let (k1, k2) = (s.clone(), s.clone());
     list.extend([
         CommandSpec::new("view.add_traces", "Add a traces view", IconName::AudioWaveform, add(TimeViewKind::Traces))
             .group("View")
@@ -395,13 +394,6 @@ pub fn register(registry: &Registry, c: &Ctx) {
             .hint("Show or hide the timeline")
             .key("secondary-j")
             .enabled(needs_recording(s)),
-        CommandSpec::new("view.kitchen_pipeline", "Pipeline on kitchen's canvas (trial)", IconName::Workflow, move |_, cx| {
-            let on = k1.read(cx).session.pipeline_kitchen;
-            k1.update(cx, |s, cx| s.set_pipeline_kitchen(!on, cx));
-        })
-        .group("View")
-        .hint("The Pipeline workspace on kitchen's canvas, shared with lucem and garnish; off: dsp-kitchen's own (Settings: [pipeline] kitchen)")
-        .checked(move |cx| k2.read(cx).session.pipeline_kitchen),
         CommandSpec::new("view.dark_plots", "Dark plots in the light theme", IconName::Moon, move |_, cx| {
             let on = d1.read(cx).session.dark_plots;
             d1.update(cx, |s, cx| s.set_dark_plots(!on, cx));

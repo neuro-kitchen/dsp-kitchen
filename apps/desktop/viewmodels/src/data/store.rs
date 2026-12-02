@@ -1415,13 +1415,6 @@ impl Store {
         cx.notify();
     }
 
-    /// The Pipeline workspace on kitchen's canvas, or dsp-kitchen's own.
-    pub fn set_pipeline_kitchen(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.session.pipeline_kitchen = on;
-        self.save_session();
-        cx.notify();
-    }
-
     pub fn set_dark_plots(&mut self, on: bool, cx: &mut Context<Self>) {
         let before = self.palette();
         self.session.dark_plots = on;

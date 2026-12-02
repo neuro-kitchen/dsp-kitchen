@@ -5,8 +5,9 @@
 //! ([`SessionCommand::SetGraph`]), so undo, saving and Explore's views work as with dsp-kitchen's
 //! own screen; a change made elsewhere (Explore, a command) is drawn again.
 //!
-//! Shown in place of dsp-kitchen's own screen when Settings' `[pipeline] kitchen` is on, so the
-//! two can be compared.
+//! The app's Pipeline workspace (plan 56, P4: dsp-kitchen's own canvas is gone). Its menus are
+//! kitchen's with dsp-kitchen's File (recordings) and View; the Process menu's operations and
+//! recipes land here ([`KitchenPipeline::add`], [`KitchenPipeline::add_recipe`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,7 +29,7 @@ use kitchen_pipeline::{
     SourceOption,
 };
 
-use super::catalog::{catalog, type_name};
+use super::catalog::{Template, catalog, type_name};
 use super::kitchen_catalog::{
     RECIPES_FAMILY, SCRIPTS_FAMILY, call_line, help, kitchen_catalog, kitchen_presets, template,
 };
@@ -37,9 +38,10 @@ use crate::ui::param_editor::{Commit, EditNode as _, ParamEditor};
 use crate::ui::widgets::{Section, row};
 use dspk_session::command::SessionCommand;
 use dspk_session::graph::{GraphDoc, GraphNode, NodeKind};
-use dspk_session::kitchen::{RECIPE_PREFIX, SIGNAL, to_graph, to_pipeline};
+use dspk_session::kitchen::{RECIPE_PREFIX, SIGNAL, VIEW_PREFIX, to_graph, to_pipeline};
 use dspk_session::recipe::{RecipeDoc, builtin};
 use dspk_session::session::RecordingRef;
+use kitchen_shell::{CommandSpec, MenuItem, MenuSpec};
 
 /// dsp-kitchen's part of kitchen's Pipeline workspace.
 pub struct DspkPipelineHost {
@@ -97,7 +99,7 @@ impl DspkPipelineHost {
 impl PipelineHost for DspkPipelineHost {
     fn catalog(&self, cx: &App) -> Arc<Catalog> {
         let recipes: Vec<RecipeDoc> = self.recipes_of(cx).into_iter().map(|(r, _)| r).collect();
-        Arc::new(kitchen_catalog(&super::pipeline_screen::your_scripts(), &recipes))
+        Arc::new(kitchen_catalog(&your_scripts(), &recipes))
     }
 
     fn describe_source(&self, name: &str, _ty: &kitchen_contract::Type, cx: &App) -> Option<SharedString> {
@@ -270,7 +272,7 @@ impl PipelineHost for DspkPipelineHost {
 
     /// An edit on the canvas: the session's graph follows, as one command.
     fn changed(&self, pipeline: &Pipeline, cx: &mut App) {
-        let scripts = super::pipeline_screen::your_scripts();
+        let scripts = your_scripts();
         // A built-in recipe used for the first time: the session takes it first (a step of its own)
         let missing: Vec<RecipeDoc> = {
             let have = &self.store.read(cx).doc.recipes;
@@ -332,6 +334,7 @@ fn same(a: &GraphDoc, b: &GraphDoc) -> bool {
 /// kitchen's Pipeline workspace over the session's graph.
 pub struct KitchenPipeline {
     workspace: Entity<PipelineWorkspace>,
+    store: Entity<Store>,
 }
 
 impl KitchenPipeline {
@@ -356,7 +359,146 @@ impl KitchenPipeline {
             });
         })
         .detach();
-        Self { workspace }
+        Self { workspace, store }
+    }
+
+    /// The canvas.
+    fn canvas(&self, cx: &App) -> Entity<kitchen_pipeline::GraphCanvas> {
+        self.workspace.read(cx).canvas().clone()
+    }
+
+    /// The session's id of the selected item (a node, a source, a view or a written output).
+    fn selected(&self, cx: &App) -> Option<String> {
+        Some(match self.canvas(cx).read(cx).single()? {
+            ItemId::Node(id) | ItemId::Source(id) => id.clone(),
+            ItemId::Output(name) => name.strip_prefix(VIEW_PREFIX).unwrap_or(name).to_string(),
+        })
+    }
+
+    /// Adds `template` after the selected item (the Process menu, the File menu): an operation on
+    /// kitchen's canvas; a source, a channel map, a view or a write as a session node.
+    pub fn add(&mut self, template: &Template, window: &mut Window, cx: &mut Context<Self>) {
+        let kind = match template {
+            Template::Op(v) => {
+                // kitchen's op id (a script: `script:<path>`); the operations read again first, a
+                // script may be new
+                let op = match serde_json::from_value::<dspk_pipeline::Node>(v.clone()) {
+                    Ok(node) => dspk_session::kitchen::op_params(&node).0,
+                    Err(e) => return self.store.update(cx, |s, cx| s.set_status(e.to_string(), cx)),
+                };
+                let doc = self.workspace.read(cx).doc().clone();
+                doc.update(cx, |d, cx| d.refresh_catalog(cx));
+                self.canvas(cx).update(cx, |c, cx| c.add_op(&op, None, cx));
+                return;
+            }
+            Template::RecordingFile => {
+                let picked = crate::ui::recording_picker::ask_and_pick("Add recording", false, window, cx);
+                let store = self.store.clone();
+                cx.spawn(async move |_, cx| {
+                    let Some(path) = picked.await.and_then(|p| p.into_iter().next()) else { return };
+                    let kind = NodeKind::Source { recording: RecordingRef { path, source: None, channels: None } };
+                    let _ = store.update(cx, |s, cx| {
+                        let _ = s.execute(SessionCommand::AddNode { kind, x: 0.0, y: 0.0, id: None, after: None }, cx);
+                    });
+                })
+                .detach();
+                return;
+            }
+            Template::OpenRecording => {
+                let s = self.store.read(cx);
+                let Some(path) = s.recording.as_ref().and_then(|r| r.path.clone()) else {
+                    self.store.update(cx, |s, cx| {
+                        s.set_status("No recording is open: File → Add a recording from file…", cx)
+                    });
+                    return;
+                };
+                let source = s.sources().map(|ss| ss.default_entry().id.clone());
+                NodeKind::Source { recording: RecordingRef { path, source, channels: None } }
+            }
+            Template::Remap => {
+                // Every channel of the input in order: of the open recording's default source
+                let channels = self.store.read(cx).sources().map(|ss| ss.default_entry().channels).unwrap_or(1);
+                NodeKind::Op { enabled: true, node: super::channel_table::Rows::identity(channels).node() }
+            }
+            Template::View | Template::EpochsView => {
+                let epochs = matches!(template, Template::EpochsView);
+                let g = &self.store.read(cx).doc.graph;
+                let n = g.nodes.iter().filter(|n| matches!(n.kind, NodeKind::View { .. })).count() + 1;
+                let mut kind =
+                    dspk_session::command::view_kind(if epochs { format!("Epochs {n}") } else { format!("View {n}") });
+                if epochs && let NodeKind::View { display, .. } = &mut kind {
+                    display.layout = dspk_session::session::ViewLayout::Epochs;
+                }
+                kind
+            }
+            Template::Write => NodeKind::Write {},
+        };
+        let after = if kind.has_input() { self.selected(cx) } else { None };
+        let (x, y) = after
+            .as_ref()
+            .and_then(|a| self.store.read(cx).doc.graph.node(a).map(|n| (n.x + 240.0, n.y)))
+            .unwrap_or((0.0, 0.0));
+        self.store.update(cx, |s, cx| {
+            if let Err(e) = s.execute(SessionCommand::AddNode { kind, x, y, id: None, after }, cx) {
+                s.set_status(format!("Not added: {e}"), cx);
+            }
+        });
+    }
+
+    /// Adds a use of `recipe` after the selected item (the session takes the recipe first when it
+    /// does not have it).
+    pub fn add_recipe(&mut self, recipe: RecipeDoc, cx: &mut Context<Self>) {
+        let name = recipe.name.clone();
+        if !self.store.read(cx).doc.recipes.contains_key(&name) {
+            let added = self.store.update(cx, |s, cx| s.execute(SessionCommand::AddRecipe { recipe }, cx));
+            if let Err(e) = added {
+                self.store.update(cx, |s, cx| s.set_status(format!("The recipe was not added: {e}"), cx));
+                return;
+            }
+        }
+        let op = format!("{RECIPE_PREFIX}{name}");
+        self.canvas(cx).update(cx, |c, cx| c.add_op(&op, None, cx));
+    }
+
+    /// dsp-kitchen's commands of the Pipeline: recordings as sources (kitchen's own are registered
+    /// by [`PipelineWorkspace::register`]).
+    pub fn commands(this: WeakEntity<Self>) -> Vec<CommandSpec> {
+        let add = |template: Template| {
+            let this = this.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |p, cx| p.add(&template, window, cx));
+            }
+        };
+        vec![
+            CommandSpec::new(
+                "pipeline.add_open_recording",
+                "Add the open recording",
+                IconName::AudioWaveform,
+                add(Template::OpenRecording),
+            )
+            .group("Pipeline")
+            .hint("The recording open in Explore, as a source"),
+            CommandSpec::new(
+                "pipeline.add_recording_file",
+                "Add a recording from file…",
+                IconName::FolderOpen,
+                add(Template::RecordingFile),
+            )
+            .group("Pipeline")
+            .hint("SpikeGLX, raw .bin + .meta, NWB Zarr, as a source"),
+        ]
+    }
+
+    /// The Pipeline's menus: File (recordings), kitchen's (Sources, Operations, Pipeline), Edit
+    /// (the session's undo) and View.
+    pub fn menu_specs() -> Vec<MenuSpec> {
+        let c = |id: &str| MenuItem::command(id.to_string());
+        let mut menus =
+            vec![MenuSpec::new("File", vec![c("pipeline.add_open_recording"), c("pipeline.add_recording_file")])];
+        menus.extend(PipelineWorkspace::menu_specs());
+        menus.push(MenuSpec::new("Edit", vec![c("edit.undo"), c("edit.redo")]));
+        menus.push(MenuSpec::new("View", vec![c("view.dark_plots"), c("view.follow_system"), c("shell.theme")]));
+        menus
     }
 
     /// The workspace (its commands, its document).
@@ -521,5 +663,27 @@ impl Render for RecipeSection {
             .child(div().text_xs().text_color(muted).child(uses_line))
             .children(sections)
             .into_any_element()
+    }
+}
+
+/// The user's scripts that declare an operation: the scripts folder on a computer, the browser's
+/// storage on a page (the Code workspace's).
+/// The Code workspace's scripts, read as pipeline steps.
+pub fn your_scripts() -> Vec<dspk_pipeline::script_info::ScriptInfo> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        crate::data::preferences::Session::scripts_dir()
+            .map(|d| dspk_pipeline::script_info::scan(&d))
+            .unwrap_or_default()
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        let mut out: Vec<_> = crate::platform::kept_scripts()
+            .into_iter()
+            .filter(|(p, _)| p.extension().is_some_and(|e| e == "py" || e == "rs"))
+            .filter_map(|(p, t)| dspk_pipeline::script_info::describe(&p, &t))
+            .collect();
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        out
     }
 }

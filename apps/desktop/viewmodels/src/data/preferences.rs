@@ -133,9 +133,6 @@ pub struct Session {
     /// Keep plots dark in the light theme.
     #[serde(default, skip_serializing)]
     pub dark_plots: bool,
-    /// The Pipeline workspace on kitchen's canvas ([`crate::data::settings::Settings::pipeline_kitchen`]).
-    #[serde(default, skip_serializing)]
-    pub pipeline_kitchen: bool,
     #[serde(default)]
     pub explore: ExploreSession,
     /// Widths (heights for bottom panels) of resizable panels, by key (`explore.left`, …).
