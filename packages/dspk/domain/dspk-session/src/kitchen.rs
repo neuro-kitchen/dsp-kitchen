@@ -18,7 +18,7 @@
 //! |---|---|
 //! | Source | `sources[id] = "signal"`, placed in `layout.sources` |
 //! | Op | `nodes[id] = {op: <dspk op>, params, enabled, at}`; port `signal` in and out |
-//! | Recipe use | `nodes[id] = {op: "recipe:<name>", params: overrides "<op>.<key>"}` |
+//! | Recipe use | `nodes[id] = {op: "recipe:<name>", params: overrides as `<op>__<key>`}` |
 //! | View | output `view:<id>` (shown, not written) |
 //! | Write | output `<id>` (written) |
 //!
@@ -46,6 +46,17 @@ pub const RECIPE_PREFIX: &str = "recipe:";
 /// The prefix of a script's op.
 pub const SCRIPT_PREFIX: &str = "script:";
 
+/// A recipe override's key (`bp.order`) as a kitchen parameter's name (`bp__order`: kitchen's
+/// names are letters, digits and `_`).
+pub fn recipe_param(key: &str) -> String {
+    key.replacen('.', "__", 1)
+}
+
+/// The override key of a recipe parameter (`bp__order` → `bp.order`).
+pub fn override_key(param: &str) -> String {
+    param.replacen("__", ".", 1)
+}
+
 /// `graph` as a kitchen pipeline.
 pub fn to_pipeline(graph: &GraphDoc) -> Pipeline {
     let mut p = Pipeline {
@@ -69,8 +80,7 @@ pub fn to_pipeline(graph: &GraphDoc) -> Pipeline {
                     .insert(n.id.clone(), KNode { op, params, enabled: *enabled, label: None, at: Some([n.x, n.y]) });
             }
             NodeKind::Recipe { recipe, enabled, overrides } => {
-                let params =
-                    overrides.iter().filter_map(|(k, v)| Some((k.clone(), ParamValue::from_json(v)?))).collect();
+                let params = overrides.iter().filter_map(|(k, v)| Some((recipe_param(k), scalar(v)?))).collect();
                 p.nodes.insert(
                     n.id.clone(),
                     KNode {
@@ -139,7 +149,14 @@ pub fn to_graph(
     for (id, k) in &pipeline.nodes {
         let [x, y] = k.at.unwrap_or_else(|| base.node(id).map_or([0.0, 0.0], |n| [n.x, n.y]));
         let kind = if let Some(recipe) = k.op.strip_prefix(RECIPE_PREFIX) {
-            let overrides = k.params.iter().map(|(key, v)| (key.clone(), v.to_json())).collect();
+            // Overrides a parameter cannot hold (a list: `bp.cutoff`) stay as they were
+            let mut overrides: BTreeMap<String, Value> = match base.node(id).map(|n| &n.kind) {
+                Some(NodeKind::Recipe { recipe: r, overrides, .. }) if r == recipe => {
+                    overrides.iter().filter(|(_, v)| scalar(v).is_none()).map(|(k, v)| (k.clone(), v.clone())).collect()
+                }
+                _ => BTreeMap::new(),
+            };
+            overrides.extend(k.params.iter().map(|(key, v)| (override_key(key), v.to_json())));
             Ok(NodeKind::Recipe { recipe: recipe.to_string(), enabled: k.enabled, overrides })
         } else {
             let start = match base.node(id).map(|n| &n.kind) {
@@ -331,6 +348,7 @@ mod tests {
         add(&mut g, "clip", 780.0, NodeKind::Op { enabled: true, node: script });
         let mut overrides = BTreeMap::new();
         overrides.insert("bp.order".to_string(), Value::from(2));
+        overrides.insert("bp.cutoff".to_string(), serde_json::json!([250.0, 5000.0]));
         add(&mut g, "r1", 1040.0, NodeKind::Recipe { recipe: "spikes".into(), enabled: true, overrides });
         let view = NodeKind::View {
             name: "Spikes".into(),
@@ -361,6 +379,7 @@ mod tests {
         assert_eq!(p.nodes["clip"].op, "script:scripts/clip.py");
         assert_eq!(p.nodes["clip"].params["limit"], ParamValue::Number(3.5));
         assert_eq!(p.nodes["r1"].op, "recipe:spikes");
+        assert_eq!(p.nodes["r1"].params["bp__order"], ParamValue::Integer(2));
         assert_eq!(p.outputs["view:v1"], Endpoint::port("r1", "signal"));
         assert_eq!(p.outputs["w1"], Endpoint::port("bp", "signal"));
         assert!(p.edges.contains(&Edge(Endpoint::source("s1"), Endpoint::port("bp", "signal"))));

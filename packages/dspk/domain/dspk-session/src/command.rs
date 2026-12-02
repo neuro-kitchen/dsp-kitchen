@@ -14,7 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::epoch::{EpochDoc, EventSetDoc, Placement};
-use crate::graph::{COLUMN, GraphNode, NodeKind};
+use crate::graph::{COLUMN, GraphDoc, GraphNode, NodeKind};
 use crate::recipe::RecipeDoc;
 use crate::session::{DisplayDoc, RecordingRef, SessionDoc, op_name};
 
@@ -101,6 +101,13 @@ pub enum SessionCommand {
         id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+    },
+    /// Replaces the whole graph (kitchen's Pipeline workspace hands over each edit as a new
+    /// pipeline, [`crate::kitchen::to_graph`]): one undo step. Ids are unique, every edge joins
+    /// two nodes, a node has at most one input and a source none, and every recipe used is
+    /// defined.
+    SetGraph {
+        graph: GraphDoc,
     },
     /// Removes nodes and their edges.
     RemoveNodes {
@@ -233,6 +240,35 @@ pub enum CommandError {
     NoNode(String),
     #[error("{0}")]
     Invalid(String),
+}
+
+/// Whether `graph` is one the commands could have made (see [`SessionCommand::SetGraph`]).
+fn check_graph(graph: &GraphDoc, recipes: &crate::graph::Recipes) -> Result<(), CommandError> {
+    let bad = |m: String| Err(CommandError::Invalid(m));
+    let mut ids = std::collections::BTreeSet::new();
+    for n in &graph.nodes {
+        if !ids.insert(n.id.as_str()) {
+            return bad(format!("two nodes are called {}", n.id));
+        }
+        if let NodeKind::Recipe { recipe, .. } = &n.kind
+            && !recipes.contains_key(recipe)
+        {
+            return bad(format!("{}: no recipe {recipe}", n.id));
+        }
+    }
+    let mut fed = std::collections::BTreeSet::new();
+    for e in &graph.edges {
+        let (Some(from), Some(to)) = (graph.node(&e.from), graph.node(&e.to)) else {
+            return bad(format!("{} → {}: not two nodes of the graph", e.from, e.to));
+        };
+        if !from.kind.has_output() || !to.kind.has_input() {
+            return bad(format!("{} cannot feed {}", e.from, e.to));
+        }
+        if !fed.insert(e.to.as_str()) {
+            return bad(format!("{} has two inputs", e.to));
+        }
+    }
+    Ok(())
 }
 
 /// Applies `cmd` to `doc`; on an error `doc` is unchanged.
@@ -439,6 +475,11 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
             if let Some(from) = after {
                 doc.graph.connect(&from, &id).map_err(CommandError::Invalid)?;
             }
+            Ok(Changed::Graph)
+        }
+        C::SetGraph { graph } => {
+            check_graph(&graph, &doc.recipes)?;
+            doc.graph = graph;
             Ok(Changed::Graph)
         }
         C::RemoveNodes { nodes } => {
@@ -1031,6 +1072,24 @@ mod tests {
         assert_eq!((d.graph.node("v2").unwrap().x, d.graph.node("v2").unwrap().y), (10.0, 20.0));
         apply(&mut d, SessionCommand::RemoveNodes { nodes: vec!["v2".into(), "lfp_band".into()] }).unwrap();
         assert_eq!(d.graph.nodes.len(), 3);
+    }
+
+    #[test]
+    fn a_whole_graph_from_kitchen_is_one_step_and_checked() {
+        let mut d = opened();
+        let mut g = d.graph.clone();
+        let p = crate::kitchen::to_pipeline(&g);
+        let (back, errors) = crate::kitchen::to_graph(&p, &g, &|_| None);
+        assert!(errors.is_empty());
+        assert_eq!(apply(&mut d, SessionCommand::SetGraph { graph: back }), Ok(Changed::Graph));
+        // Two inputs into one node
+        let (s, v) = (g.nodes[0].id.clone(), g.nodes[1].id.clone());
+        g.edges.push(crate::graph::EdgeDoc { from: s.clone(), to: v });
+        assert!(apply(&mut d, SessionCommand::SetGraph { graph: g.clone() }).is_err());
+        // An edge to a node that is not there
+        g.edges.pop();
+        g.edges.push(crate::graph::EdgeDoc { from: s, to: "nowhere".into() });
+        assert!(apply(&mut d, SessionCommand::SetGraph { graph: g }).is_err());
     }
 
     #[test]
