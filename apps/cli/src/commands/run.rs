@@ -55,7 +55,7 @@ pub struct RunArgs {
 }
 
 /// Opens every format dspk reads, the neural ones included.
-fn open(path: &Path, source: Option<&str>) -> DspResult<Box<dyn RecordingSource>> {
+pub(crate) fn open(path: &Path, source: Option<&str>) -> DspResult<Box<dyn RecordingSource>> {
     match source {
         Some(id) => dspk_synapse::io::open_source(path, id),
         None => dspk_synapse::io::open(path),

@@ -4,6 +4,7 @@
 pub mod clients;
 pub mod jobs;
 pub mod pair;
+pub mod pipeline_plugin;
 pub mod receive;
 pub mod remote;
 pub mod serve;

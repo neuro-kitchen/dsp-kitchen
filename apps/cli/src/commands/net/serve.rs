@@ -503,6 +503,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         }
         None => None,
     };
+    let pipeline_root = files.as_ref().map(|(root, _)| root.clone());
     let device = Arc::new(Device {
         name: args.names.first().cloned().unwrap_or_else(|| LOCALHOST.to_string()),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -511,11 +512,13 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         jobs: jobs.clone(),
         runtime: if jobs.is_some() { runtime } else { String::new() },
         options,
-        // Curation of the sortings under the data root, computed here for the pages it serves
-        // and Code's Run for them (a script run here, by a page paired with control)
+        // Curation of the sortings under the data root, computed here for the pages it serves;
+        // Code's Run for them (a script run here, by a page paired with control); a page's writes
+        // (its chains, script nodes included, run here into the data root)
         plugins: vec![
             Arc::new(SynapsePlugin(dspk_electrophysiology::curation::service::Service::default(), Default::default())),
             Arc::new(ScriptsPlugin),
+            Arc::new(super::pipeline_plugin::PipelinePlugin(pipeline_root)),
         ],
     });
     println!("Listening on {} (Ctrl+C to stop)", server.local_addr()?);
