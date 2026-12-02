@@ -530,6 +530,56 @@ pub async fn fetch(_profile: ServerProfile, _path: String, _results: PathBuf) ->
     anyhow::bail!(NOT_YET)
 }
 
+/// Writes `spec`'s output on the page's server (`dspk serve`'s `pipeline` plugin): `output` is the
+/// new file (a `dspk://` path of the server, or one under its data root), and the text of each script node goes along (the
+/// page keeps its scripts in the browser's storage). The server answers once the file is written;
+/// cancelling stops waiting for it, not the server's run.
+pub fn write_on_server(
+    mut spec: dspk_pipeline::PipelineSpec,
+    output: PathBuf,
+    send: impl Fn(JobMessage) + Send + Sync + 'static,
+) -> Cancel {
+    let cancel = Cancel::default();
+    let kept: std::collections::BTreeMap<String, String> =
+        crate::platform::kept_scripts().into_iter().map(|(p, text)| (p.to_string_lossy().into_owned(), text)).collect();
+    let scripts: std::collections::BTreeMap<String, String> = spec
+        .nodes
+        .values()
+        .filter_map(|n| match n {
+            dspk_pipeline::Node::Script { path, .. } => {
+                let key = path.to_string_lossy().into_owned();
+                kept.get(&key).map(|text| (key, text.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    // The server's files by their path under its root (a page names them `dspk://<server>/<path>`)
+    let on_server = |p: &Path| parse_uri(p).map_or_else(|| p.to_string_lossy().into_owned(), |(_, rel)| rel);
+    for node in spec.nodes.values_mut() {
+        match node {
+            dspk_pipeline::Node::Read { path: Some(p), .. } | dspk_pipeline::Node::Remap { path: Some(p), .. } => {
+                *p = PathBuf::from(on_server(p));
+            }
+            _ => {}
+        }
+    }
+    let name = on_server(&output);
+    let body = serde_json::to_vec(&serde_json::json!({ "spec": spec, "output": name, "scripts": scripts }));
+    let c = cancel.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        send(JobMessage::Progress(format!("Writing {name} on the server"), None));
+        let outcome = async { plugin_call("pipeline", "write", body?).await }.await;
+        if c.cancelled() {
+            return send(JobMessage::Failed("Cancelled (the server may still finish the file)".into()));
+        }
+        send(match outcome {
+            Ok(_) => JobMessage::Done(output),
+            Err(e) => JobMessage::Failed(format!("Write failed: {e}")),
+        });
+    });
+    cancel
+}
+
 /// A sort on the page's server: configured, started and followed (its status every second) as
 /// the desktop does; the result stays on the server (`Done` with its path under the data root,
 /// which the page reads from there: it has no disk to fetch it to).

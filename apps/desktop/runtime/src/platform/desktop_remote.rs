@@ -205,6 +205,16 @@ pub fn connected() -> bool {
     true
 }
 
+/// A page's write on its server; the desktop writes its own files (`jobs::write_view`).
+pub fn write_on_server(
+    _spec: dspk_pipeline::PipelineSpec,
+    _output: PathBuf,
+    send: impl Fn(JobMessage) + Send + Sync + 'static,
+) -> Cancel {
+    send(JobMessage::Failed("the desktop app writes its own files".into()));
+    Cancel::default()
+}
+
 /// A page's call to its server's plugin; the desktop computes itself.
 pub async fn plugin_call(_plugin: &str, _method: &str, _body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
     anyhow::bail!("the desktop app computes itself")

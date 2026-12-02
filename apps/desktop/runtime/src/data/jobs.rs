@@ -53,8 +53,18 @@ impl Cancel {
 }
 
 /// The processed recording of `view` written to `output` (Zarr: compressed, parallel; float32).
-pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + Send + 'static) -> Cancel {
+///
+/// A page served by `dspk serve` writes on its server (under its data root, the chain's scripts
+/// sent along); a page on its own writes no files yet.
+pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
     let spec: PipelineSpec = view.pipeline(output.clone(), OutputFormat::Zarr);
+    if crate::platform::remote::served() {
+        return crate::platform::remote::write_on_server(spec, output, send);
+    }
+    if crate::platform::remote::runs_alone() {
+        send(JobMessage::Failed("A page on its own writes no files yet: open it from dspk serve".into()));
+        return Cancel::default();
+    }
     let cancel = Cancel::default();
     let c = cancel.clone();
     std::thread::spawn(move || {
