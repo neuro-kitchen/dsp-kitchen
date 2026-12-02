@@ -19,6 +19,97 @@ macro_rules! with_format {
     };
 }
 
+/// Channels a time-major decoder writes together: each frame gives one short read for the
+/// group, written to `GROUP` sequential row streams (measured fastest of 8, 16, 32 and of
+/// square tiles: 385 int16 channels × 30 000 frames, 25 ms against 78 ms frame by frame).
+const GROUP: usize = 16;
+
+/// Frames per block of the time-major decoders: about 256 KiB, so a block stays in L2 while each
+/// channel group reads it (at least 16 frames).
+fn block_frames(frame_bytes: usize) -> usize {
+    ((256 << 10) / frame_bytes.max(1)).max(16)
+}
+
+/// Transposes `n` interleaved frames of `frame_bytes` into channel-major rows of `out`
+/// (`out[i · n + s]`, `cols.len()` rows): `put(dst, frame, c)` writes column `c` of `frame` to
+/// `dst`. Large reads are split by time across rayon's threads (each thread reads its own frames
+/// and writes its own piece of every row), where there are threads: not in a browser, whose
+/// rayon has none.
+#[inline(always)]
+fn transpose<T: Send, C: Copy + Sync>(
+    frames: &[u8],
+    frame_bytes: usize,
+    cols: &[C],
+    n: usize,
+    out: &mut [T],
+    put: impl Fn(&mut T, &[u8], C) + Sync,
+) {
+    if n == 0 || cols.is_empty() {
+        return;
+    }
+    let mut rows: Vec<&mut [T]> = out.chunks_mut(n).take(cols.len()).collect();
+    #[cfg(all(any(feature = "view", feature = "zarr"), not(target_family = "wasm")))]
+    {
+        use rayon::prelude::*;
+        // Below about a million samples a split costs more than it saves
+        let parts = if n * cols.len() < 1 << 20 { 1 } else { rayon::current_num_threads().min(n / 1024).max(1) };
+        if parts > 1 {
+            let step = n.div_ceil(parts);
+            let mut pieces: Vec<Vec<&mut [T]>> =
+                (0..n.div_ceil(step)).map(|_| Vec::with_capacity(cols.len())).collect();
+            for row in rows {
+                for (k, piece) in row.chunks_mut(step).enumerate() {
+                    pieces[k].push(piece);
+                }
+            }
+            pieces.into_par_iter().enumerate().for_each(|(k, mut rows)| {
+                let t0 = k * step;
+                let t1 = (t0 + step).min(n);
+                transpose_rows(&frames[t0 * frame_bytes..t1 * frame_bytes], frame_bytes, cols, &mut rows, &put);
+            });
+            return;
+        }
+    }
+    transpose_rows(&frames[..n * frame_bytes], frame_bytes, cols, &mut rows, &put);
+}
+
+/// [`transpose`] on one thread: every frame of `frames` into `rows` (one per column, each as
+/// long as there are frames). Block by block (L2), [`GROUP`] channels at a time.
+#[inline(always)]
+fn transpose_rows<T, C: Copy>(
+    frames: &[u8],
+    frame_bytes: usize,
+    cols: &[C],
+    rows: &mut [&mut [T]],
+    put: &impl Fn(&mut T, &[u8], C),
+) {
+    let mut t0 = 0;
+    for block in frames.chunks(block_frames(frame_bytes) * frame_bytes) {
+        let m = block.len() / frame_bytes;
+        for (group, rows) in cols.chunks(GROUP).zip(rows.chunks_mut(GROUP)) {
+            if let Ok(group) = <&[C; GROUP]>::try_from(group) {
+                let mut each = rows.iter_mut();
+                let dst: [&mut [T]; GROUP] = std::array::from_fn(|_| {
+                    let row = each.next().expect("a row per column");
+                    &mut row[t0..t0 + m]
+                });
+                for (s, frame) in block.chunks_exact(frame_bytes).enumerate() {
+                    for j in 0..GROUP {
+                        put(&mut dst[j][s], frame, group[j]);
+                    }
+                }
+            } else {
+                for (&c, row) in group.iter().zip(rows.iter_mut()) {
+                    for (d, frame) in row[t0..t0 + m].iter_mut().zip(block.chunks_exact(frame_bytes)) {
+                        put(d, frame, c);
+                    }
+                }
+            }
+        }
+        t0 += m;
+    }
+}
+
 /// Applies each channel's gain and offset to time-major stored values (`out[t · channels + c]`)
 /// of `info`'s channels, giving µV.
 pub fn scale_frames(info: &RecordingInfo, out: &mut [f32]) {
@@ -42,8 +133,7 @@ pub fn scale_frames(info: &RecordingInfo, out: &mut [f32]) {
 }
 
 /// Decodes `channels` (`(stored channel, gain, offset)`) of `n` interleaved frames of `frame_bytes`
-/// each into channel-major µV rows of `out` (`out[i · n + s]`). Every frame is read once for all
-/// requested channels.
+/// each into channel-major µV rows of `out` (`out[i · n + s]`) ([`transpose`]).
 pub fn decode_frames(
     format: SampleFormat,
     frames: &[u8],
@@ -58,14 +148,12 @@ pub fn decode_frames(
         channels: &[(usize, f32, f32)],
         n: usize,
         out: &mut [f32],
-        value: impl Fn([u8; B]) -> f32,
+        value: impl Fn([u8; B]) -> f32 + Sync,
     ) {
-        for (s, frame) in frames.chunks_exact(frame_bytes).take(n).enumerate() {
-            for (i, &(ch, gain, offset)) in channels.iter().enumerate() {
-                let b: [u8; B] = frame[ch * B..ch * B + B].try_into().expect("sample inside frame");
-                out[i * n + s] = value(b) * gain + offset;
-            }
-        }
+        transpose(frames, frame_bytes, channels, n, out, |d, frame, (ch, gain, offset)| {
+            let b: [u8; B] = frame[ch * B..ch * B + B].try_into().expect("sample inside frame");
+            *d = value(b) * gain + offset;
+        });
     }
     with_format!(format, run(frames, frame_bytes, channels, n, out))
 }
@@ -82,18 +170,16 @@ pub fn select_stored(
     out: &mut [u8],
 ) {
     fn frames<const B: usize>(block: &[u8], width: usize, n: usize, cols: &[usize], out: &mut [u8]) {
-        let (block, _) = block.as_chunks::<B>();
         let (out, _) = out.as_chunks_mut::<B>();
-        for (t, frame) in block.chunks_exact(width).take(n).enumerate() {
-            for (i, &c) in cols.iter().enumerate() {
-                out[i * n + t] = frame[c];
-            }
-        }
+        transpose(block, width * B, cols, n, out, |d, frame, c| {
+            *d = frame[c * B..c * B + B].try_into().expect("sample inside frame");
+        });
     }
     if time_major {
         match bytes {
             1 => frames::<1>(block, width, n, cols, out),
             2 => frames::<2>(block, width, n, cols, out),
+            3 => frames::<3>(block, width, n, cols, out),
             4 => frames::<4>(block, width, n, cols, out),
             8 => frames::<8>(block, width, n, cols, out),
             other => unreachable!("{other}-byte samples"),
@@ -136,6 +222,53 @@ pub fn encode(format: SampleFormat, value_uv: f32, gain: f32, offset: f32, dst: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The grouped decoders give, for every format, exactly the per-sample result (sizes not a
+    /// multiple of the group or block, channels out of order and repeated, serial and threaded).
+    #[test]
+    fn grouped_decoders_match_sample_by_sample() {
+        let formats = [
+            SampleFormat::I8,
+            SampleFormat::U8,
+            SampleFormat::I16,
+            SampleFormat::U16,
+            SampleFormat::I24,
+            SampleFormat::I32,
+            SampleFormat::F16,
+            SampleFormat::F32,
+            SampleFormat::F64,
+        ];
+        let width = 70usize;
+        let cols: Vec<usize> = (0..width).rev().chain([3, 3, 69]).collect();
+        let picked: Vec<(usize, f32, f32)> = cols.iter().map(|&c| (c, 0.5 + c as f32 * 0.01, c as f32 - 7.0)).collect();
+        // Serial, then split across threads (≥ 2²⁰ samples)
+        for (format, n) in formats.into_iter().flat_map(|f| [(f, 1_500usize), (f, 16_000)]) {
+            let b = format.bytes();
+            let bytes: Vec<u8> = (0..n * width * b).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+            let mut want = vec![0.0f32; cols.len() * n];
+            let mut one = [0.0f32; 1];
+            for (i, &(c, g, o)) in picked.iter().enumerate() {
+                for s in 0..n {
+                    let at = (s * width + c) * b;
+                    format.decode(&bytes[at..at + b], &mut one, g, o);
+                    want[i * n + s] = one[0];
+                }
+            }
+            let mut got = vec![0.0f32; cols.len() * n];
+            decode_frames(format, &bytes, width * b, &picked, n, &mut got);
+            for (k, (g, w)) in got.iter().zip(&want).enumerate() {
+                assert!(g.to_bits() == w.to_bits() || (g.is_nan() && w.is_nan()), "{format:?} value {k}: {g} != {w}");
+            }
+            let mut stored = vec![0u8; cols.len() * n * b];
+            select_stored(&bytes, true, width, n, &cols, b, &mut stored);
+            for (i, &c) in cols.iter().enumerate() {
+                for s in 0..n {
+                    let at = (s * width + c) * b;
+                    assert_eq!(stored[(i * n + s) * b..(i * n + s + 1) * b], bytes[at..at + b], "{format:?} stored");
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_roundtrip_and_saturation() {
