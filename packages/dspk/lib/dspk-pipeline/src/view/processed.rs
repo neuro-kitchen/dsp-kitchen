@@ -229,7 +229,8 @@ impl SignalBackend for ProcessedSignal {
         if !self.preview.fits_one_block(samples.end - samples.start) {
             return self.raw.read(channels, samples, out);
         }
-        self.fill(channels, samples, true, out)
+        let slack = self.preview.is_pan(&samples);
+        self.fill(channels, samples, slack, out)
     }
 
     fn focus(&self, sample: u64) {

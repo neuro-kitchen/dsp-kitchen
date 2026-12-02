@@ -219,6 +219,9 @@ struct State {
     /// Whether the last columns answered were all known (false: a pyramid still being built).
     columns_complete: bool,
     timings: PreviewTimings,
+    /// The host samples of the block last replaced, kept so the next readback writes into mapped
+    /// pages instead of a fresh allocation ([`buffer::download_prefix_into_async`]).
+    spare: Vec<f32>,
 }
 
 impl State {
@@ -347,6 +350,7 @@ impl Preview {
             trailing: None,
             columns_complete: true,
             timings: PreviewTimings::default(),
+            spare: Vec::new(),
         };
         // A branch shares its prefix's budget; its recipe is the prefix's then its own stages
         let (budget, recipe) = match &input {
@@ -774,6 +778,19 @@ impl Preview {
         self.block_values(samples) <= self.max_values
     }
 
+    /// Whether reading `range` is a pan from the kept block (overlapping it, or within one
+    /// window of it): only then is half a window of slack on each side worth computing. Windows
+    /// far apart (curation's waveform windows, a jump) are made exactly.
+    pub fn is_pan(&self, range: &Range<u64>) -> bool {
+        let len = range.end - range.start;
+        self.state
+            .lock()
+            .unwrap()
+            .block
+            .as_ref()
+            .is_some_and(|b| range.start < b.range.end + len && b.range.start < range.end + len)
+    }
+
     /// Interior samples of one tile (a tile holds them, the chain's halo and the read grid's
     /// rounding within [`PREVIEW_MAX_VALUES`]), or `None` when those alone fill a tile.
     fn tile_samples(&self) -> Option<usize> {
@@ -1073,7 +1090,15 @@ impl Preview {
             }
             let (want, read) = self.plan(range, slack);
             // The block this replaces goes first (its memory is free for the new one)
-            let client = state.block.take().map(|b| b.client);
+            let client = match state.block.take() {
+                Some(b) => {
+                    if let Some((_, data)) = b.data {
+                        state.spare = data;
+                    }
+                    Some(b.client)
+                }
+                None => None,
+            };
             self.charge(&mut state);
             (want, read, client)
         };
@@ -1125,7 +1150,8 @@ impl Preview {
             range.clone()
         };
         let t = Instant::now();
-        let data = self.download_region(&client, &handle, &read, &region).await?;
+        let host = std::mem::take(&mut self.state.lock().unwrap().spare);
+        let data = self.download_region(&client, &handle, &read, &region, host).await?;
         let mut state = self.state.lock().unwrap();
         state.timings.readback = ms(t);
         // Still the block read back (not replaced meanwhile)
@@ -1144,6 +1170,7 @@ impl Preview {
         rows: &Handle,
         read: &Range<u64>,
         region: &Range<u64>,
+        mut host: Vec<f32>,
     ) -> DspResult<Vec<f32>> {
         let (nch, n) = (self.group.len(), (read.end - read.start) as usize);
         let m = (region.end - region.start) as usize;
@@ -1168,7 +1195,10 @@ impl Preview {
             }
             None => cropped,
         };
-        buffer::download_prefix_async::<f32>(client, out, nch * m).await.map_err(DspError::ComputeError)
+        buffer::download_prefix_into_async::<f32>(client, out, nch * m, &mut host)
+            .await
+            .map_err(DspError::ComputeError)?;
+        Ok(host)
     }
 
     /// Reduces rows over `read` (`rows`, on `client`) to `columns` over the interior `valid`, the
@@ -1548,6 +1578,9 @@ impl Holder for Preview {
         let mut state = self.state.try_lock().ok()?;
         let ws = state.workspace.take().map_or(0, |(ws, _)| ws.device_bytes());
         let block = if full { state.block.take().map_or(0, |b| self.block_bytes(&b.read)) } else { 0 };
+        if full {
+            state.spare = Vec::new();
+        }
         Some(ws + block)
     }
 }
