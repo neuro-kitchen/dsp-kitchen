@@ -340,10 +340,6 @@ impl ProcessedChains {
                     id.channels = rows;
                     id.with_signature(sig)
                 });
-                if let Ok(id) = &id {
-                    let path = dspk::view::drv_pyramid_path(rec_path, source_key, drv_id).with_extension("windows");
-                    built.keep_windows(super::WindowsFile::new(path, format!("{id:?}")));
-                }
                 match id.and_then(|id| Pyramid::open_or_create_drv(rec_path, source_key, drv_id, &id, FILE_BASE)) {
                     Ok(p) => Some(Arc::new(p)),
                     Err(e) => {

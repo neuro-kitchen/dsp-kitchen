@@ -201,19 +201,12 @@ pub enum WindowsWay {
     Ahead,
     /// Windows stay on the device; only the pieces shown come back.
     Device,
-    /// As the original, kept on disk and read from there the next time.
-    Saved,
 }
 
 impl WindowsWay {
     /// Every variant and its name.
-    pub const ALL: [(Self, &'static str); 5] = [
-        (Self::Auto, "auto"),
-        (Self::Original, "original"),
-        (Self::Ahead, "ahead"),
-        (Self::Device, "device"),
-        (Self::Saved, "saved"),
-    ];
+    pub const ALL: [(Self, &'static str); 4] =
+        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Ahead, "ahead"), (Self::Device, "device")];
 }
 
 impl std::str::FromStr for WindowsWay {
@@ -282,20 +275,6 @@ impl Windows {
                     units: Self::units_of(info),
                     data: Data::Device(signal.clone()),
                 }
-            }
-            WindowsWay::Saved => {
-                let (starts, len) = Self::layout(info, span.clone());
-                let channels = info.channels.len();
-                if let Some(data) = signal.load_windows(channels, len, &starts) {
-                    return Self { starts, len, channels, units: Self::units_of(info), data: Data::Host(data) };
-                }
-                let made = Self::read_with(info, span, read);
-                if let Data::Host(data) = &made.data
-                    && made.starts == starts
-                {
-                    signal.save_windows(channels, len, &starts, data);
-                }
-                made
             }
         }
     }

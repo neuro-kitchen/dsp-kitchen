@@ -19,8 +19,6 @@ pub mod cached;
 mod chains;
 pub mod preview;
 pub mod processed;
-#[cfg(not(target_family = "wasm"))]
-mod windows;
 
 pub use budget::{DeviceBudget, device_limit, size_class};
 pub use cached::{CacheWay, CachedSource};
@@ -29,8 +27,6 @@ pub use preview::{
     BlockOutput, InputCache, Preview, PreviewInput, PreviewTimings, SUMMARY_BUCKET, ViewPlan, view_plan,
 };
 pub use processed::{PreviewSource, ProcessedSignal};
-#[cfg(not(target_family = "wasm"))]
-pub use windows::WindowsFile;
 
 /// Values (channels × samples, the chain's halo and margin included) one block processes on a
 /// computer's GPU (`dspk serve`, the desktop app): 16 Mi float32 = 64 MiB per buffer (32 channels:

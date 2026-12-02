@@ -18,9 +18,6 @@ use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
 pub struct ProcessedSignal {
     raw: Arc<dyn SignalBackend>,
     preview: Arc<Preview>,
-    /// Where curation's windows are kept ([`Self::keep_windows`]).
-    #[cfg(not(target_family = "wasm"))]
-    windows: std::sync::OnceLock<super::WindowsFile>,
 }
 
 /// `preview` shared, entered in its device budget.
@@ -32,12 +29,7 @@ fn shared(preview: Preview) -> Arc<Preview> {
 
 impl ProcessedSignal {
     fn from_parts(raw: Arc<dyn SignalBackend>, preview: Arc<Preview>) -> Self {
-        Self {
-            raw,
-            preview,
-            #[cfg(not(target_family = "wasm"))]
-            windows: std::sync::OnceLock::new(),
-        }
+        Self { raw, preview }
     }
 
     /// The preview of `stages` over `group` (the view's channels) of `source`; `raw` answers what
@@ -70,12 +62,6 @@ impl ProcessedSignal {
     /// in-memory) to hold the final op's zoomed-out overview.
     pub fn attach_pyramid(&self, pyramid: Arc<Pyramid>) {
         self.preview.attach_pyramid(pyramid);
-    }
-
-    /// Keeps the windows curation reads in `file`.
-    #[cfg(not(target_family = "wasm"))]
-    pub fn keep_windows(&self, file: super::WindowsFile) {
-        let _ = self.windows.set(file);
     }
 
     /// Whether this chain's processed pyramid is built completely.
@@ -274,20 +260,6 @@ impl SignalBackend for ProcessedSignal {
         out: &mut Vec<f32>,
     ) -> DspResult<bool> {
         self.preview.read_pieces(channel, window, starts, len, out)
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn load_windows(&self, channels: usize, len: u64, starts: &[u64]) -> Option<Vec<Vec<f32>>> {
-        self.windows.get()?.load(channels, len, starts)
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn save_windows(&self, channels: usize, len: u64, starts: &[u64], windows: &[Vec<f32>]) {
-        if let Some(file) = self.windows.get()
-            && let Err(e) = file.save(channels, len, starts, windows)
-        {
-            tracing::warn!("keeping the processed windows: {e}");
-        }
     }
 
     fn read_ahead(&self, samples: Range<u64>) {
