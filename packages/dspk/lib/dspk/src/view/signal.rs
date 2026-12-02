@@ -44,6 +44,29 @@ pub trait SignalBackend: Send + Sync {
     /// recording meanwhile. A hint; the default does nothing.
     fn read_ahead(&self, _samples: Range<u64>) {}
 
+    /// Pieces of one channel, `len` samples from each of `starts`, all inside `window`, one after
+    /// another into `out`: a signal computed on the device cuts them there and keeps the window, so
+    /// the next channel's are quick. `Ok(false)` (nothing written): read the window instead.
+    fn read_pieces(
+        &self,
+        _channel: usize,
+        _window: Range<u64>,
+        _starts: &[u64],
+        _len: usize,
+        _out: &mut Vec<f32>,
+    ) -> DspResult<bool> {
+        Ok(false)
+    }
+
+    /// The whole windows of every channel kept on disk from an earlier time, when they are exactly
+    /// these.
+    fn load_windows(&self, _channels: usize, _len: u64, _starts: &[u64]) -> Option<Vec<Vec<f32>>> {
+        None
+    }
+
+    /// Keeps whole windows for [`Self::load_windows`]; a signal without a place for them does not.
+    fn save_windows(&self, _channels: usize, _len: u64, _starts: &[u64], _windows: &[Vec<f32>]) {}
+
     /// The viewer looks at sample `sample`: zoomed-out data there is prepared first.
     fn focus(&self, sample: u64);
 

@@ -1129,6 +1129,17 @@ fn curation_window_reads() {
     let frames = variant(false, PreviewInput::Frames);
     let cached = variant(true, PreviewInput::Original);
     let cached_frames = variant(true, PreviewInput::Frames);
+    let build = |source: Arc<dyn dspk_ops::base::RecordingSource>, output| -> Arc<dyn SignalBackend> {
+        let stages = vec![Stage::bandpass(300.0, 6000.0), Stage::Scale { alpha: 1.0, beta: 0.0 }];
+        let signal = ProcessedSignal::new(raw.clone(), source, (0..channels).collect(), stages).unwrap();
+        Arc::new(signal.with_output_way(output))
+    };
+    use dspk_pipeline::view::{BlockOutput, CacheWay, CachedSource};
+    let direct = CachedSource::new(source.clone(), "timing-direct".into()).with_way(CacheWay::ChunkedOnly);
+    let direct = build(Arc::new(direct), BlockOutput::Original);
+    let taken = build(source.clone(), BlockOutput::Taken);
+    let ahead = build(source.clone(), BlockOutput::Original);
+    let pieces = build(source.clone(), BlockOutput::Original);
     let len = fs as u64;
     // As the curation view: as many one-second windows as its RAM budget holds (≤ 64)
     let count = ((512usize << 20) / (channels * len as usize * 4)).clamp(2, 64).min(samples / len as usize) as u64;
@@ -1139,6 +1150,20 @@ fn curation_window_reads() {
     processed.read(&all, starts[0]..starts[0] + len, &mut a).unwrap();
     frames.read(&all, starts[0]..starts[0] + len, &mut b).unwrap();
     assert!(a == b, "frames and rows give different samples");
+    for (name, signal) in [("taken", &taken), ("direct", &direct)] {
+        signal.read(&all, starts[0]..starts[0] + len, &mut b).unwrap();
+        assert!(a == b, "{name}: different samples");
+    }
+    ahead.read_ahead(starts[0]..starts[0] + len);
+    ahead.read(&all, starts[0]..starts[0] + len, &mut b).unwrap();
+    assert!(a == b, "read ahead: different samples");
+    let (n, ch) = (len as usize, channels / 2);
+    let at = [starts[0] + 5, starts[0] + len / 2];
+    let mut cut = Vec::new();
+    assert!(pieces.read_pieces(ch, starts[0]..starts[0] + len, &at, 60, &mut cut).unwrap());
+    let row = &a[ch * n..(ch + 1) * n];
+    let want: Vec<f32> = at.iter().flat_map(|&s| row[(s - starts[0]) as usize..][..60].to_vec()).collect();
+    assert_eq!(cut, want, "pieces cut on the device");
     // The recording itself (decode only), then the view layers above it
     let t = Instant::now();
     for &s0 in &starts {
@@ -1162,11 +1187,19 @@ fn curation_window_reads() {
         ("cached", &cached),
         ("cached again", &cached),
         ("cached frames", &cached_frames),
+        ("direct", &direct),
+        ("taken", &taken),
+        ("ahead", &ahead),
     ] {
         let t = Instant::now();
         let mut ok = 0;
         let mut first = None;
-        for &s0 in &starts {
+        for (i, &s0) in starts.iter().enumerate() {
+            if name == "ahead"
+                && let Some(&next) = starts.get(i + 1)
+            {
+                signal.read_ahead(next..next + len);
+            }
             let mut block = vec![0.0f32; channels * len as usize];
             let w = Instant::now();
             if signal.read(&all, s0..s0 + len, &mut block).is_ok() {
@@ -1194,5 +1227,15 @@ fn curation_window_reads() {
             total.as_secs_f64() * 1e3 / count as f64,
             first.unwrap().as_secs_f64() * 1e3
         );
+    }
+    // What a click costs when windows stay on the device: 20 pieces of 60 samples of one channel
+    for name in ["pieces", "pieces again", "pieces, another channel"] {
+        let channel = if name == "pieces, another channel" { ch + 1 } else { ch };
+        let t = Instant::now();
+        for &s0 in &starts {
+            let at: Vec<u64> = (0..20).map(|i| s0 + i * (len - 60) / 19).collect();
+            assert!(pieces.read_pieces(channel, s0..s0 + len, &at, 60, &mut cut).unwrap());
+        }
+        println!("{name:24} {count} windows  {:8.1} ms total", t.elapsed().as_secs_f64() * 1e3);
     }
 }

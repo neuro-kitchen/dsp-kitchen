@@ -22,11 +22,25 @@ const BLOCK_SAMPLES: u64 = 1 << 16;
 /// about 31 MiB; tiles of a wide window and a frozen summary's segments are larger).
 pub const MAX_CACHED_BYTES: u64 = 32 << 20;
 
+/// Which recordings go through the RAM cache. Both give the same samples.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CacheWay {
+    /// [`Self::Original`] until [`Self::ChunkedOnly`] is measured faster.
+    #[default]
+    Auto,
+    /// Every recording.
+    Original,
+    /// Only those stored in chunks (decoded as a whole): others are read straight, only the samples
+    /// asked for (the system keeps a file's pages in memory itself).
+    ChunkedOnly,
+}
+
 /// `inner` read through the RAM cache, under `prefix` (one per recording).
 pub struct CachedSource {
     inner: Arc<dyn RecordingSource>,
     prefix: String,
     block: u64,
+    way: CacheWay,
 }
 
 impl CachedSource {
@@ -35,7 +49,13 @@ impl CachedSource {
             Some(c) if c > 0 => BLOCK_SAMPLES.div_ceil(c) * c,
             _ => BLOCK_SAMPLES,
         };
-        Self { inner, prefix, block }
+        Self { inner, prefix, block, way: CacheWay::Auto }
+    }
+
+    /// The same, cached as `way`.
+    pub fn with_way(mut self, way: CacheWay) -> Self {
+        self.way = way;
+        self
     }
 
     /// `samples` of `channels` (channel-major, `bytes` per value) through the cache: `read` reads
@@ -57,7 +77,9 @@ impl CachedSource {
         if n == 0 || channels.is_empty() {
             return Ok(());
         }
-        if (channels.len() * n * bytes) as u64 > MAX_CACHED_BYTES
+        let direct = self.way == CacheWay::ChunkedOnly && self.inner.chunk_samples().is_none();
+        if direct
+            || (channels.len() * n * bytes) as u64 > MAX_CACHED_BYTES
             || samples.end > total
             || channels.iter().any(|&c| c >= total_ch)
         {

@@ -18,6 +18,9 @@ use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
 pub struct ProcessedSignal {
     raw: Arc<dyn SignalBackend>,
     preview: Arc<Preview>,
+    /// Where curation's windows are kept ([`Self::keep_windows`]).
+    #[cfg(not(target_family = "wasm"))]
+    windows: std::sync::OnceLock<super::WindowsFile>,
 }
 
 /// `preview` shared, entered in its device budget.
@@ -28,6 +31,15 @@ fn shared(preview: Preview) -> Arc<Preview> {
 }
 
 impl ProcessedSignal {
+    fn from_parts(raw: Arc<dyn SignalBackend>, preview: Arc<Preview>) -> Self {
+        Self {
+            raw,
+            preview,
+            #[cfg(not(target_family = "wasm"))]
+            windows: std::sync::OnceLock::new(),
+        }
+    }
+
     /// The preview of `stages` over `group` (the view's channels) of `source`; `raw` answers what
     /// is not processed (outside the group, or zoomed out past [`PREVIEW_MAX_VALUES`](super::PREVIEW_MAX_VALUES)).
     pub fn new(
@@ -36,7 +48,7 @@ impl ProcessedSignal {
         group: Vec<usize>,
         stages: Vec<Stage>,
     ) -> DspResult<Self> {
-        Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?) })
+        Ok(Self::from_parts(raw, shared(Preview::new(source, group, stages)?)))
     }
 
     /// [`Self::new`] charged to `budget` instead of the process's device budget.
@@ -48,16 +60,22 @@ impl ProcessedSignal {
         cache: Arc<InputCache>,
         budget: Arc<DeviceBudget>,
     ) -> DspResult<Self> {
-        Ok(Self {
+        Ok(Self::from_parts(
             raw,
-            preview: shared(Preview::new(source, group, stages)?.with_input_cache(cache).with_budget(budget)),
-        })
+            shared(Preview::new(source, group, stages)?.with_input_cache(cache).with_budget(budget)),
+        ))
     }
 
     /// Attaches a resumable min/max [`Pyramid`] (mmapped `drv/<drv_uuid>_drv_<source>.minmax` or
     /// in-memory) to hold the final op's zoomed-out overview.
     pub fn attach_pyramid(&self, pyramid: Arc<Pyramid>) {
         self.preview.attach_pyramid(pyramid);
+    }
+
+    /// Keeps the windows curation reads in `file`.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn keep_windows(&self, file: super::WindowsFile) {
+        let _ = self.windows.set(file);
     }
 
     /// Whether this chain's processed pyramid is built completely.
@@ -79,13 +97,13 @@ impl ProcessedSignal {
         stages: Vec<Stage>,
         cache: Arc<InputCache>,
     ) -> DspResult<Self> {
-        Ok(Self { raw, preview: shared(Preview::new(source, group, stages)?.with_input_cache(cache)) })
+        Ok(Self::from_parts(raw, shared(Preview::new(source, group, stages)?.with_input_cache(cache))))
     }
 
     /// A branch: `stages` run on `prefix`'s output on the device (the prefix is computed once for
     /// both, and nothing is read back in between). Its rows are the prefix's output rows.
     pub fn after(prefix: &ProcessedSignal, stages: Vec<Stage>) -> DspResult<Self> {
-        Ok(Self { raw: prefix.raw.clone(), preview: shared(Preview::after(prefix.preview.clone(), stages)?) })
+        Ok(Self::from_parts(prefix.raw.clone(), shared(Preview::after(prefix.preview.clone(), stages)?)))
     }
 
     /// Where the last view's time went (read, upload, chain, read back; per step in measuring
@@ -98,14 +116,21 @@ impl ProcessedSignal {
     pub fn with_max_values(self, max_values: usize) -> Self {
         let preview =
             Arc::try_unwrap(self.preview).unwrap_or_else(|_| panic!("with_max_values before the signal is shared"));
-        Self { raw: self.raw, preview: shared(preview.with_max_values(max_values)) }
+        Self::from_parts(self.raw, shared(preview.with_max_values(max_values)))
     }
 
     /// The same, its samples sent to the device as `way` ([`PreviewInput`](super::PreviewInput)).
     pub fn with_input_way(self, way: super::PreviewInput) -> Self {
         let preview =
             Arc::try_unwrap(self.preview).unwrap_or_else(|_| panic!("with_input_way before the signal is shared"));
-        Self { raw: self.raw, preview: shared(preview.with_input_way(way)) }
+        Self::from_parts(self.raw, shared(preview.with_input_way(way)))
+    }
+
+    /// The same, its blocks leaving the workspace as `way` ([`BlockOutput`](super::BlockOutput)).
+    pub fn with_output_way(self, way: super::BlockOutput) -> Self {
+        let preview =
+            Arc::try_unwrap(self.preview).unwrap_or_else(|_| panic!("with_output_way before the signal is shared"));
+        Self::from_parts(self.raw, shared(preview.with_output_way(way)))
     }
 
     /// The source channel each output row stands for (the read channels through the reorders).
@@ -238,6 +263,31 @@ impl SignalBackend for ProcessedSignal {
         }
         let slack = self.preview.is_pan(&samples);
         self.fill(channels, samples, slack, out)
+    }
+
+    fn read_pieces(
+        &self,
+        channel: usize,
+        window: Range<u64>,
+        starts: &[u64],
+        len: usize,
+        out: &mut Vec<f32>,
+    ) -> DspResult<bool> {
+        self.preview.read_pieces(channel, window, starts, len, out)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn load_windows(&self, channels: usize, len: u64, starts: &[u64]) -> Option<Vec<Vec<f32>>> {
+        self.windows.get()?.load(channels, len, starts)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn save_windows(&self, channels: usize, len: u64, starts: &[u64], windows: &[Vec<f32>]) {
+        if let Some(file) = self.windows.get()
+            && let Err(e) = file.save(channels, len, starts, windows)
+        {
+            tracing::warn!("keeping the processed windows: {e}");
+        }
     }
 
     fn read_ahead(&self, samples: Range<u64>) {

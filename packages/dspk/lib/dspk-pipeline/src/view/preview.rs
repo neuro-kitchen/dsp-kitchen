@@ -99,6 +99,18 @@ impl std::str::FromStr for PreviewInput {
     }
 }
 
+/// How a processed block leaves the workspace's buffers. Both give the same values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BlockOutput {
+    /// [`Self::Original`] until [`Self::Taken`] is measured faster on cuda and wgpu.
+    #[default]
+    Auto,
+    /// Copied on the device into a buffer of its own.
+    Original,
+    /// The workspace's buffer itself, the workspace taking a new one.
+    Taken,
+}
+
 /// What is read on the host for the device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HostForm {
@@ -266,6 +278,8 @@ struct State {
     /// The host samples of the block last replaced, kept so the next readback writes into mapped
     /// pages instead of a fresh allocation ([`buffer::download_prefix_into_async`]).
     spare: Vec<f32>,
+    /// Processed windows kept on the device for [`Preview::read_pieces`], oldest first.
+    windows: Vec<(Range<u64>, Handle)>,
 }
 
 impl State {
@@ -287,6 +301,7 @@ pub struct Preview {
     source: Arc<dyn RecordingSource>,
     input: Input,
     input_way: PreviewInput,
+    output_way: BlockOutput,
     /// Channels processed together, in the order they are read (indices of the source).
     group: Vec<usize>,
     /// The source channel each output row stands for: `group` through the chain's reorders.
@@ -399,6 +414,7 @@ impl Preview {
             columns_complete: true,
             timings: PreviewTimings::default(),
             spare: Vec::new(),
+            windows: Vec::new(),
         };
         // A branch shares its prefix's budget; its recipe is the prefix's then its own stages
         let (budget, recipe) = match &input {
@@ -412,6 +428,7 @@ impl Preview {
             source,
             input,
             input_way: PreviewInput::Auto,
+            output_way: BlockOutput::Auto,
             group,
             out_channels,
             pipeline,
@@ -751,7 +768,13 @@ impl Preview {
     fn kept(&self, state: &State) -> (u64, u64) {
         let ws = state.workspace.as_ref().map_or(0, |(ws, _)| ws.device_bytes());
         let block = state.block.as_ref().map_or(0, |b| self.block_bytes(&b.read));
-        (ws + block, ws)
+        (ws + block + self.windows_bytes(state), ws)
+    }
+
+    /// The bytes of the windows kept for [`Self::read_pieces`].
+    fn windows_bytes(&self, state: &State) -> u64 {
+        let rows = self.out_channels.len() as u64;
+        state.windows.iter().map(|(r, _)| rows * (r.end - r.start) * 4).sum()
     }
 
     /// The bytes of a processed block over `read` (allocated in a size class).
@@ -976,6 +999,12 @@ impl Preview {
         self
     }
 
+    /// The same, its blocks leaving the workspace as `way` (set before it is shared).
+    pub fn with_output_way(mut self, way: BlockOutput) -> Self {
+        self.output_way = way;
+        self
+    }
+
     /// The group's samples over `read` as the device takes them.
     fn host_input(&self, read: &Range<u64>) -> DspResult<HostInput> {
         Self::read_host_input(self.source.as_ref(), &self.group, self.host_form(), read)
@@ -1014,6 +1043,63 @@ impl Preview {
         }
         #[cfg(target_family = "wasm")]
         let _ = range;
+    }
+
+    /// Pieces of `channel`'s processed row, `len` samples from each of `starts` (inside `window`),
+    /// cut on the device into `out`; the processed window stays there (charged to the budget, the
+    /// oldest let go, all of them when others need room). `false`: this chain does not give
+    /// `channel`, the window is too large, or this is a browser (which cannot wait for the device).
+    pub fn read_pieces(
+        &self,
+        channel: usize,
+        window: Range<u64>,
+        starts: &[u64],
+        len: usize,
+        out: &mut Vec<f32>,
+    ) -> DspResult<bool> {
+        let Some(row) = self.out_channels.iter().position(|&c| c == channel) else { return Ok(false) };
+        if cfg!(target_family = "wasm") || !self.fits_one_block(window.end - window.start) {
+            return Ok(false);
+        }
+        if starts.iter().any(|&s| s < window.start || s + len as u64 > window.end) {
+            return Err(DspError::InvalidConfig("a piece outside its window".into()));
+        }
+        let (rows, samples) = (self.out_channels.len(), (window.end - window.start) as usize);
+        let client = Self::client()?;
+        let bytes = (rows * samples * 4) as u64;
+        // One at a time: two readers of one window make it once
+        let _making = self.making.lock().unwrap();
+        let kept = {
+            let state = self.state.lock().unwrap();
+            state.windows.iter().find(|(r, _)| *r == window).map(|(_, h)| h.clone())
+        };
+        let handle = match kept {
+            Some(h) => h,
+            None => {
+                *VIEW_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+                let Some(made) = cubecl::future::reader::try_read_sync(self.rows_on_device(window.clone())) else {
+                    return Ok(false);
+                };
+                let h = made?;
+                let mut state = self.state.lock().unwrap();
+                // At most a quarter of the budget for windows
+                while !state.windows.is_empty() && (state.windows.len() as u64 + 1) * bytes > self.budget.limit() / 4 {
+                    state.windows.remove(0);
+                }
+                state.windows.push((window.clone(), h.clone()));
+                self.charge(&mut state);
+                h
+            }
+        };
+        out.clear();
+        let at: Vec<u32> = starts
+            .iter()
+            .flat_map(|&s| (0..len as u64).map(move |k| s + k))
+            .map(|s| (s - window.start) as u32)
+            .collect();
+        let of = vec![row as u32; at.len()];
+        out.extend(dspk_ops::core::layout::gather_points(&client, &handle, &of, &at, rows * samples, samples));
+        Ok(true)
     }
 
     /// What [`Self::read_ahead`] read, when it is `read`.
@@ -1114,8 +1200,15 @@ impl Preview {
         } else {
             ws.process_handle(&input, n)
         };
-        let own = buffer::empty::<f32>(ws.client(), nch * size_class(n));
-        buffer::copy::<f32>(ws.client(), &out, &own, nch * n);
+        let taken = match self.output_way {
+            BlockOutput::Taken => ws.take_output(size_class(n)),
+            BlockOutput::Auto | BlockOutput::Original => None,
+        };
+        let own = taken.unwrap_or_else(|| {
+            let own = buffer::empty::<f32>(ws.client(), nch * size_class(n));
+            buffer::copy::<f32>(ws.client(), &out, &own, nch * n);
+            own
+        });
         timings.process += ms(t);
         Ok(own)
     }
@@ -1693,7 +1786,11 @@ impl Holder for Preview {
         if full {
             state.spare = Vec::new();
         }
-        Some(ws + block)
+        let windows = if full { self.windows_bytes(&state) } else { 0 };
+        if full {
+            state.windows = Vec::new();
+        }
+        Some(ws + block + windows)
     }
 }
 

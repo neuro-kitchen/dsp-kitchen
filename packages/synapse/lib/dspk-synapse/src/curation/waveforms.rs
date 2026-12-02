@@ -3,7 +3,9 @@
 //! from them, and their first principal components are the features the views plot.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use dspk::view::SignalBackend;
 use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource};
 
 use super::sorting::{DEFAULT_HALF_WIDTH_MS, SortingData};
@@ -64,14 +66,14 @@ impl Snippets {
                     by_unit.entry(sorting.unit_of[k]).or_default().push(sorting.times[k]);
                 }
             }
-            let block = windows.block(w, channel);
-            for (u, times) in by_unit {
-                for t in spread(&times, cap) {
-                    let a = (t - before - s0) as usize;
-                    if a + n <= block.len() {
-                        rows.push((u, t, block[a..a + n].to_vec()));
-                    }
-                }
+            let picked: Vec<(Option<u32>, u64)> = by_unit
+                .into_iter()
+                .flat_map(|(u, times)| spread(&times, cap).into_iter().map(move |t| (u, t)))
+                .filter(|(_, t)| t - before + n as u64 <= s1)
+                .collect();
+            let starts: Vec<u64> = picked.iter().map(|(_, t)| t - before).collect();
+            if let Some(pieces) = windows.pieces(w, channel, &starts, n) {
+                rows.extend(picked.into_iter().zip(pieces).map(|((u, t), piece)| (u, t, piece)));
             }
         }
         rows.sort_by_key(|r| (r.0.is_some(), r.1));
@@ -187,6 +189,51 @@ impl PcaBasis {
     }
 }
 
+/// How curation's windows are read. All give the same pieces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WindowsWay {
+    /// [`Self::Original`] until another is measured faster on cuda and wgpu.
+    #[default]
+    Auto,
+    /// Every window of every channel to the host, one after another.
+    Original,
+    /// The same, the next window's recording read while the device works on this one.
+    Ahead,
+    /// Windows stay on the device; only the pieces shown come back.
+    Device,
+    /// As the original, kept on disk and read from there the next time.
+    Saved,
+}
+
+impl WindowsWay {
+    /// Every variant and its name.
+    pub const ALL: [(Self, &'static str); 5] = [
+        (Self::Auto, "auto"),
+        (Self::Original, "original"),
+        (Self::Ahead, "ahead"),
+        (Self::Device, "device"),
+        (Self::Saved, "saved"),
+    ];
+}
+
+impl std::str::FromStr for WindowsWay {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        Self::ALL
+            .iter()
+            .find(|(_, n)| *n == s)
+            .map(|(v, _)| *v)
+            .ok_or_else(|| format!("unknown windows way {s:?}: {}", Self::ALL.map(|(_, n)| n).join(", ")))
+    }
+}
+
+/// Where the windows' values are.
+enum Data {
+    /// Per window: `channels × len` values, channel-major.
+    Host(Vec<Vec<f32>>),
+    Device(Arc<dyn SignalBackend>),
+}
+
 /// Windows of every channel of a signal, read once (see [`WINDOW_SEC`]).
 pub struct Windows {
     /// First sample of each window.
@@ -196,8 +243,7 @@ pub struct Windows {
     pub channels: usize,
     /// Unit symbol of each channel's values (empty when dimensionless).
     pub units: Vec<String>,
-    /// Per window: `channels × len` values, channel-major.
-    data: Vec<Vec<f32>>,
+    data: Data,
 }
 
 impl Windows {
@@ -220,6 +266,44 @@ impl Windows {
         Self::read_with_ahead(info, span, read, |_| {})
     }
 
+    /// [`Self::read_with`] of `signal`, the way `way` says.
+    pub fn read_signal(signal: &Arc<dyn SignalBackend>, span: Option<std::ops::Range<u64>>, way: WindowsWay) -> Self {
+        let info = signal.info();
+        let read = |c: &[usize], s: std::ops::Range<u64>, out: &mut [f32]| signal.read(c, s, out);
+        match way {
+            WindowsWay::Auto | WindowsWay::Original => Self::read_with(info, span, read),
+            WindowsWay::Ahead => Self::read_with_ahead(info, span, read, |next| signal.read_ahead(next)),
+            WindowsWay::Device => {
+                let (starts, len) = Self::layout(info, span);
+                Self {
+                    starts,
+                    len,
+                    channels: info.channels.len(),
+                    units: Self::units_of(info),
+                    data: Data::Device(signal.clone()),
+                }
+            }
+            WindowsWay::Saved => {
+                let (starts, len) = Self::layout(info, span.clone());
+                let channels = info.channels.len();
+                if let Some(data) = signal.load_windows(channels, len, &starts) {
+                    return Self { starts, len, channels, units: Self::units_of(info), data: Data::Host(data) };
+                }
+                let made = Self::read_with(info, span, read);
+                if let Data::Host(data) = &made.data
+                    && made.starts == starts
+                {
+                    signal.save_windows(channels, len, &starts, data);
+                }
+                made
+            }
+        }
+    }
+
+    fn units_of(info: &RecordingInfo) -> Vec<String> {
+        info.channels.iter().map(|c| c.unit.symbol().to_string()).collect()
+    }
+
     /// [`Self::read_with`], telling `ahead` each window that comes after the one about to be read.
     pub fn read_with_ahead(
         info: &RecordingInfo,
@@ -228,19 +312,7 @@ impl Windows {
         ahead: impl Fn(std::ops::Range<u64>),
     ) -> Self {
         let (total, channels) = (info.samples, info.channels.len());
-        let span = span.map_or(0..total, |s| s.start.min(total)..s.end.min(total).max(s.start.min(total)));
-        let (first, extent) = (span.start, span.end - span.start);
-        let rate = info.sample_rate_hz();
-        let len = ((WINDOW_SEC * rate) as u64).clamp(1, total.max(1));
-        let per_window = channels.max(1) * len as usize * 4;
-        // As many as fit, but no more than the span holds side by side
-        let fit = (extent / len.max(1)).max(1) as usize;
-        let count = (window_budget_bytes() / per_window.max(1)).clamp(MIN_WINDOWS, MAX_WINDOWS).min(fit.max(1));
-        let starts: Vec<u64> = if extent <= len || count < 2 {
-            vec![first.min(total.saturating_sub(len))]
-        } else {
-            (0..count).map(|i| first + (extent - len) * i as u64 / (count - 1) as u64).collect()
-        };
+        let (starts, len) = Self::layout(info, span);
         let all: Vec<usize> = (0..channels).collect();
         let mut data = Vec::with_capacity(starts.len());
         let mut kept = Vec::with_capacity(starts.len());
@@ -255,14 +327,50 @@ impl Windows {
                 kept.push(s0);
             }
         }
-        let units = info.channels.iter().map(|c| c.unit.symbol().to_string()).collect();
-        Self { starts: kept, len, channels, units, data }
+        Self { starts: kept, len, channels, units: Self::units_of(info), data: Data::Host(data) }
     }
 
-    /// Window `w` of `channel`.
-    pub fn block(&self, w: usize, channel: usize) -> &[f32] {
+    /// The windows' first samples and length.
+    fn layout(info: &RecordingInfo, span: Option<std::ops::Range<u64>>) -> (Vec<u64>, u64) {
+        let (total, channels) = (info.samples, info.channels.len());
+        let span = span.map_or(0..total, |s| s.start.min(total)..s.end.min(total).max(s.start.min(total)));
+        let (first, extent) = (span.start, span.end - span.start);
+        let rate = info.sample_rate_hz();
+        let len = ((WINDOW_SEC * rate) as u64).clamp(1, total.max(1));
+        let per_window = channels.max(1) * len as usize * 4;
+        // As many as fit, but no more than the span holds side by side
+        let fit = (extent / len.max(1)).max(1) as usize;
+        let count = (window_budget_bytes() / per_window.max(1)).clamp(MIN_WINDOWS, MAX_WINDOWS).min(fit.max(1));
+        let starts: Vec<u64> = if extent <= len || count < 2 {
+            vec![first.min(total.saturating_sub(len))]
+        } else {
+            (0..count).map(|i| first + (extent - len) * i as u64 / (count - 1) as u64).collect()
+        };
+        (starts, len)
+    }
+
+    /// Pieces of window `w` of `channel`, `len` samples from each of `starts` (in the recording;
+    /// all inside the window). `None` when the signal cannot be read.
+    fn pieces(&self, w: usize, channel: usize, starts: &[u64], len: usize) -> Option<Vec<Vec<f32>>> {
         let n = self.len as usize;
-        &self.data[w][channel * n..(channel + 1) * n]
+        let s0 = self.starts[w];
+        let cut = |row: &[f32]| starts.iter().map(|&s| row[(s - s0) as usize..][..len].to_vec()).collect();
+        match &self.data {
+            Data::Host(data) => Some(cut(&data[w][channel * n..(channel + 1) * n])),
+            Data::Device(signal) => {
+                if starts.is_empty() {
+                    return Some(Vec::new());
+                }
+                let window = s0..s0 + self.len;
+                let mut flat = Vec::new();
+                if signal.read_pieces(channel, window.clone(), starts, len, &mut flat).ok()? {
+                    return Some(flat.chunks_exact(len).map(<[f32]>::to_vec).collect());
+                }
+                let mut row = vec![0.0f32; n];
+                signal.read(&[channel], window, &mut row).ok()?;
+                Some(cut(&row))
+            }
+        }
     }
 }
 

@@ -19,12 +19,9 @@ pub fn windows_of(signal: &Arc<dyn SignalBackend>, sorting: &SortingData) -> Arc
     if let Some(w) = CACHE.lock().ok().and_then(|c| c.iter().find(|(k, _)| *k == key).map(|(_, w)| w.clone())) {
         return w;
     }
-    let w = Arc::new(Windows::read_with_ahead(
-        signal.info(),
-        span,
-        |channels, samples, out| signal.read(channels, samples, out),
-        |next| signal.read_ahead(next),
-    ));
+    // `DSPK_CURATION_WINDOWS` picks a way (to compare them); else the default
+    let way = std::env::var("DSPK_CURATION_WINDOWS").ok().and_then(|v| v.parse().ok()).unwrap_or_default();
+    let w = Arc::new(Windows::read_signal(signal, span, way));
     if let Ok(mut c) = CACHE.lock() {
         c.retain(|(k, _)| *k != key);
         c.push((key, w.clone()));
