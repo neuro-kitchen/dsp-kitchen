@@ -8,6 +8,8 @@
 //! - [`layout`]: transposes between channel-major and time-major buffers.
 //! - [`reduce`]: per-row reductions; their kernels live in [`kernels`].
 
-pub use kitchen_math::core::{EdgeMode, Scratch, buffer, cast, cast_all, cast_f32, edge, kernels, layout, reduce, to_f64};
-pub use kitchen_math::core::{read_extended, read_extended_strided};
 pub use kitchen_math::core::DeviceFloat as DspFloat;
+pub use kitchen_math::core::{
+    EdgeMode, Scratch, buffer, cast, cast_all, cast_f32, edge, kernels, layout, reduce, to_f64,
+};
+pub use kitchen_math::core::{read_extended, read_extended_strided};
