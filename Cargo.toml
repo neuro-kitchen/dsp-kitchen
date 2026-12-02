@@ -62,7 +62,7 @@ categories = ["science", "algorithms", "concurrency"]
 
 [workspace.dependencies]
 # Recording and sorting files: every vendor format is read by neuro-io (plan 52, rule 5)
-neuro-io = { version = "0.0.2", default-features = false }
+neuro-io = { version = "0.0.3", default-features = false }
 dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.14", default-features = false }
 dspk = { path = "packages/dspk/lib/dspk", version = "0.0.14", default-features = false }
 dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.14", default-features = false }
@@ -236,3 +236,6 @@ debug-assertions = false
 # opt-in through cubecl-wgpu's `vulkan-validate` feature.
 [profile.dev.package.wgpu-types]
 debug-assertions = false
+
+[patch.crates-io]
+neuro-io = { git = "https://github.com/neuro-kitchen/neuro-io", branch = "versions/v0.0.3" }
