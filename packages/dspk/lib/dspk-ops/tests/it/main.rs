@@ -10,3 +10,4 @@ mod filter_runtimes;
 mod filter_scipy;
 mod kernel_runtimes;
 mod properties;
+mod pursuit;

@@ -26,7 +26,7 @@ pub use covariance::{SecondMomentAccumulator, covariance, covariance_of_host};
 pub use eigen::{EigenOptions, SymmetricEigen, symmetric_eigen, symmetric_eigen_batched, symmetric_eigen_host};
 pub use ica::{FastIcaModel, IcaContrast};
 pub use local_svd::{ChannelNeighbourhoods, LocalSvd, LocalSvdOptions, NO_CHANNEL};
-pub use matching_pursuit::{Atom, Match, MatchingPursuitOptions, matching_pursuit};
+pub use matching_pursuit::{Atom, Match, MatchingPursuitOptions, MpScore, matching_pursuit, matching_pursuit_with};
 pub use matmul::{MatrixView, matmul};
 pub use omp::{CircusOmp, OmpOptions, OmpSpike};
 pub use pca::PcaModel;

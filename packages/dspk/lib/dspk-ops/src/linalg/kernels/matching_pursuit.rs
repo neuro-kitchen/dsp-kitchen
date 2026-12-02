@@ -119,3 +119,56 @@ pub fn mp_gather_picks_kernel(
         out_gain_next[i as usize] = best_gain[(s + 1u32) as usize];
     }
 }
+
+/// [`mp_score_kernel`] from products already made: `prods` (`[channels, chunk, rmax]`) holds, for
+/// start `s0 + s` and the atom row in slot `slot` of channel `c`, the row's dot with the residual
+/// window (one batched matmul of the windows by the rows). One unit per start of the chunk sums
+/// each atom's rows and keeps the best fit, as [`mp_score_kernel`] does.
+#[cube(launch)]
+pub fn mp_score_rows_kernel(
+    prods: &[f32],
+    row_offsets: &[u32],
+    row_channels: &[u32],
+    row_slots: &[u32],
+    energies: &[f32],
+    best_unit: &mut [u32],
+    best_scale: &mut [f32],
+    best_gain: &mut [f32],
+    s0: u32,
+    chunk: u32,
+    num_units: u32,
+    rmax: u32,
+    min_scale: f32,
+    max_scale: f32,
+) {
+    let s = element_position() as u32;
+    if s < chunk {
+        let mut gain_best = 0.0f32;
+        let mut unit_best = 0u32;
+        let mut scale_best = 0.0f32;
+        let mut u = 0u32;
+        while u < num_units {
+            let mut dot = 0.0f32;
+            let mut k = row_offsets[u as usize];
+            let k_end = row_offsets[(u + 1u32) as usize];
+            while k < k_end {
+                dot += prods[((row_channels[k as usize] * chunk + s) * rmax + row_slots[k as usize]) as usize];
+                k += 1u32;
+            }
+            let energy = energies[u as usize];
+            let a = dot / energy;
+            if a >= min_scale && a <= max_scale {
+                let gain = 2.0f32 * a * dot - a * a * energy;
+                if gain > gain_best {
+                    gain_best = gain;
+                    unit_best = u;
+                    scale_best = a;
+                }
+            }
+            u += 1u32;
+        }
+        best_unit[(s0 + s) as usize] = unit_best;
+        best_scale[(s0 + s) as usize] = scale_best;
+        best_gain[(s0 + s) as usize] = gain_best;
+    }
+}

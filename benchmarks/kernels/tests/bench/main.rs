@@ -7,6 +7,7 @@ mod bench_eigen;
 mod bench_hdbscan;
 mod bench_kernels;
 mod bench_linalg;
+mod bench_pursuit;
 mod bench_reduce;
 mod bench_upload;
 mod bench_vector;
