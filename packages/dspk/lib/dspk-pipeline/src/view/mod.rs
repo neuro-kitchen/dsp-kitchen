@@ -23,7 +23,7 @@ pub mod processed;
 pub use budget::{DeviceBudget, device_limit, size_class};
 pub use cached::CachedSource;
 pub use chains::{FitJob, Made, ProcessedChains};
-pub use preview::{InputCache, Preview, PreviewTimings, SUMMARY_BUCKET, ViewPlan, view_plan};
+pub use preview::{InputCache, Preview, PreviewInput, PreviewTimings, SUMMARY_BUCKET, ViewPlan, view_plan};
 pub use processed::{PreviewSource, ProcessedSignal};
 
 /// Values (channels × samples, the chain's halo and margin included) one block processes on a

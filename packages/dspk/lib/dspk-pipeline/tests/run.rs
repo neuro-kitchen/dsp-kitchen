@@ -1108,11 +1108,37 @@ fn curation_window_reads() {
         .unwrap(),
     );
     let processed: Arc<dyn SignalBackend> = concrete.clone();
+    // The same chain with its input sent as the file's bytes, and through the app's RAM cache
+    let variant = |cached: bool, way| -> Arc<dyn SignalBackend> {
+        let source: Arc<dyn dspk_ops::base::RecordingSource> = match cached {
+            true => Arc::new(dspk_pipeline::view::CachedSource::new(source.clone(), format!("timing-{way:?}"))),
+            false => source.clone(),
+        };
+        Arc::new(
+            ProcessedSignal::new(
+                raw.clone(),
+                source,
+                (0..channels).collect(),
+                vec![Stage::bandpass(300.0, 6000.0), Stage::Scale { alpha: 1.0, beta: 0.0 }],
+            )
+            .unwrap()
+            .with_input_way(way),
+        )
+    };
+    use dspk_pipeline::view::PreviewInput;
+    let frames = variant(false, PreviewInput::Frames);
+    let cached = variant(true, PreviewInput::Original);
+    let cached_frames = variant(true, PreviewInput::Frames);
     let len = fs as u64;
     // As the curation view: as many one-second windows as its RAM budget holds (≤ 64)
     let count = ((512usize << 20) / (channels * len as usize * 4)).clamp(2, 64).min(samples / len as usize) as u64;
     let starts: Vec<u64> = (0..count).map(|i| (samples as u64 - len) * i / (count - 1)).collect();
     let all: Vec<usize> = (0..channels).collect();
+    // Both inputs give the same samples
+    let (mut a, mut b) = (vec![0.0f32; channels * len as usize], vec![0.0f32; channels * len as usize]);
+    processed.read(&all, starts[0]..starts[0] + len, &mut a).unwrap();
+    frames.read(&all, starts[0]..starts[0] + len, &mut b).unwrap();
+    assert!(a == b, "frames and rows give different samples");
     // The recording itself (decode only), then the view layers above it
     let t = Instant::now();
     for &s0 in &starts {
@@ -1126,9 +1152,17 @@ fn curation_window_reads() {
         t.elapsed().as_secs_f64() * 1e3,
         t.elapsed().as_secs_f64() * 1e3 / count as f64
     );
-    for (name, signal) in
-        [("raw", &raw), ("raw again", &raw), ("processed", &processed), ("processed again", &processed)]
-    {
+    for (name, signal) in [
+        ("raw", &raw),
+        ("raw again", &raw),
+        ("processed", &processed),
+        ("processed again", &processed),
+        ("frames", &frames),
+        ("frames again", &frames),
+        ("cached", &cached),
+        ("cached again", &cached),
+        ("cached frames", &cached_frames),
+    ] {
         let t = Instant::now();
         let mut ok = 0;
         let mut first = None;

@@ -151,6 +151,11 @@ impl RecordingSource for CachedSource {
         self.cached("stored", channels, samples, bytes, out, |chs, r, buf| self.inner.read_stored(chs, r, buf))
     }
 
+    /// Straight from the recording: the file's bytes as they are need no decoding to keep.
+    fn read_stored_frames(&self, samples: Range<u64>, out: &mut [u8]) -> DspResult<bool> {
+        self.inner.read_stored_frames(samples, out)
+    }
+
     fn chunk_samples(&self) -> Option<u64> {
         self.inner.chunk_samples()
     }

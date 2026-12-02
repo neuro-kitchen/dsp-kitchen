@@ -101,6 +101,13 @@ impl ProcessedSignal {
         Self { raw: self.raw, preview: shared(preview.with_max_values(max_values)) }
     }
 
+    /// The same, its samples sent to the device as `way` ([`PreviewInput`](super::PreviewInput)).
+    pub fn with_input_way(self, way: super::PreviewInput) -> Self {
+        let preview =
+            Arc::try_unwrap(self.preview).unwrap_or_else(|_| panic!("with_input_way before the signal is shared"));
+        Self { raw: self.raw, preview: shared(preview.with_input_way(way)) }
+    }
+
     /// The source channel each output row stands for (the read channels through the reorders).
     pub fn out_channels(&self) -> &[usize] {
         self.preview.out_channels()
