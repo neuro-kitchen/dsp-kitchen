@@ -23,6 +23,8 @@ hip = ["dspk/hip", "dspk-ops/hip", "dspk-pipeline/hip"]
 # A view's processing is a chain of dspk-pipeline nodes; the graph compiles to pipeline specs
 dspk.workspace = true
 dspk-pipeline.workspace = true
+# The graph as a kitchen pipeline (kitchen's Pipeline workspace; plan 56)
+kitchen-contract.workspace = true
 # The event rows a `crossings` chain writes (the layout of an event set)
 dspk-ops.workspace = true
 schemars.workspace = true

@@ -3725,6 +3725,7 @@ dependencies = [
  "dspk-ops",
  "dspk-pipeline",
  "getrandom 0.4.3",
+ "kitchen-contract",
  "schemars",
  "serde",
  "serde_json",
