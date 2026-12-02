@@ -137,6 +137,22 @@ pub fn download<E: CubeElement>(client: &Client, handle: Handle) -> Vec<E> {
     E::from_bytes(&client.read_one_unchecked(handle)).to_vec()
 }
 
+/// Device copies of several host buffers, made in one call (one allocation and one transfer instead
+/// of one per buffer), in order.
+pub fn upload_many<E: CubeElement>(client: &Client, data: Vec<Vec<E>>) -> Vec<Handle> {
+    use cubecl::server::{MemoryLayoutDescriptor, MemoryLayoutStrategy};
+    let described = data
+        .into_iter()
+        .map(|d| {
+            bytes::<E>(d.len());
+            let shape = cubecl::zspace::Shape::new([d.len()]);
+            let layout = MemoryLayoutDescriptor::new(MemoryLayoutStrategy::Contiguous, shape, size_of::<E>());
+            (layout, Bytes::from_elems(d))
+        })
+        .collect();
+    client.create_tensors(described).into_iter().map(|l| l.memory).collect()
+}
+
 /// Host copies of several device buffers of `E`, asked for in one call (one wait for the queued
 /// work instead of one per buffer), in order.
 pub fn download_many<E: CubeElement>(client: &Client, handles: Vec<Handle>) -> Vec<Vec<E>> {

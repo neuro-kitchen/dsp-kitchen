@@ -662,6 +662,39 @@ mod tests {
         }
     }
 
+    /// Where the lifted form loses digits: narrow clusters, far apart, stretched 100:1, away from 0.
+    #[test]
+    fn lifted_e_step_on_narrow_stretched_clusters() {
+        use crate::base::compute::ComputeTarget;
+        let (k, d, per) = (8usize, 16usize, 200usize);
+        let n = k * per;
+        let mut state = 0x2468_ACE1u64;
+        let mut uniform = || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            ((state >> 40) as f32 + 0.5) / (1u64 << 24) as f32
+        };
+        let mut x = Vec::with_capacity(n * d);
+        for i in 0..n {
+            for f in 0..d {
+                let noise = (-2.0 * uniform().ln()).sqrt() * (std::f32::consts::TAU * uniform()).cos();
+                let width = if f == 0 { 5.0 } else { 0.05 };
+                x.push(50.0 + ((i / per) * (f + 3) % 8) as f32 * 2.0 + width * noise);
+            }
+        }
+        let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
+        gmm.max_iterations = 20;
+        for target in ComputeTarget::for_tests() {
+            let Ok(client) = target.client() else { continue };
+            let direct = gmm.clone().with_e_step(GmmEStep::Original).fit_k(&client, &x, n, d, k, None);
+            let lifted = gmm.clone().with_e_step(GmmEStep::Lifted).fit_k(&client, &x, n, d, k, None);
+            let same = direct.labels.iter().zip(&lifted.labels).filter(|(a, b)| a == b).count();
+            let (a, b) = (direct.log_likelihood, lifted.log_likelihood);
+            println!("{}: {same} of {n} labels agree, log-likelihood {a} vs {b}", target.name());
+            assert!(same as f64 >= 0.99 * n as f64, "{}: {same} of {n} labels agree", target.name());
+            assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: log-likelihood {a} vs {b}", target.name());
+        }
+    }
+
     #[test]
     fn test_gmm_bic_selects_three_clusters_and_recovers_labels() {
         let centers = [[-8.0f32, -6.0], [0.0, 7.0], [9.0, -4.0]];

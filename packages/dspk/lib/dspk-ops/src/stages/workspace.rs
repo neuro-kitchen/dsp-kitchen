@@ -398,6 +398,18 @@ impl<F: DspFloat> ChainWorkspace<F> {
         buffer::truncate::<F>(current_in, (self.capacity_samples - samples) * channels)
     }
 
+    /// The buffer holding the last result ([`Self::process_handle`]), given away instead of copied:
+    /// the workspace takes a new one in its place. `None` when the result is the input itself (no
+    /// steps) or the buffer is not `samples` long (it would hold more memory than its result).
+    pub fn take_output(&mut self, samples: usize) -> Option<Handle> {
+        if self.plan.is_empty() || samples != self.capacity_samples {
+            return None;
+        }
+        let new = buffer::empty::<F>(&self.client, self.channels * self.capacity_samples);
+        let last = if self.plan.len() % 2 == 1 { &mut self.buf_ping } else { &mut self.buf_pong };
+        Some(std::mem::replace(last, new))
+    }
+
     /// Uploads a `[channels, samples]` host chunk, runs the pipeline and returns the device result
     /// **without** downloading it (see [`Self::process_handle`]).
     pub fn process_chunk_in_vram(&mut self, input: &[F], samples: usize) -> Handle {
