@@ -240,6 +240,10 @@ impl SignalBackend for ProcessedSignal {
         self.fill(channels, samples, slack, out)
     }
 
+    fn read_ahead(&self, samples: Range<u64>) {
+        self.preview.read_ahead(samples);
+    }
+
     fn focus(&self, sample: u64) {
         self.raw.focus(sample);
         self.preview.focus_pyramid(sample);

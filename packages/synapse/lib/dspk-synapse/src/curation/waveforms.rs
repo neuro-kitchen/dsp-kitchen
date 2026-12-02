@@ -217,6 +217,16 @@ impl Windows {
         span: Option<std::ops::Range<u64>>,
         read: impl Fn(&[usize], std::ops::Range<u64>, &mut [f32]) -> DspResult<()>,
     ) -> Self {
+        Self::read_with_ahead(info, span, read, |_| {})
+    }
+
+    /// [`Self::read_with`], telling `ahead` each window that comes after the one about to be read.
+    pub fn read_with_ahead(
+        info: &RecordingInfo,
+        span: Option<std::ops::Range<u64>>,
+        read: impl Fn(&[usize], std::ops::Range<u64>, &mut [f32]) -> DspResult<()>,
+        ahead: impl Fn(std::ops::Range<u64>),
+    ) -> Self {
         let (total, channels) = (info.samples, info.channels.len());
         let span = span.map_or(0..total, |s| s.start.min(total)..s.end.min(total).max(s.start.min(total)));
         let (first, extent) = (span.start, span.end - span.start);
@@ -234,8 +244,11 @@ impl Windows {
         let all: Vec<usize> = (0..channels).collect();
         let mut data = Vec::with_capacity(starts.len());
         let mut kept = Vec::with_capacity(starts.len());
-        for &s0 in &starts {
+        for (w, &s0) in starts.iter().enumerate() {
             let n = len.min(total - s0);
+            if let Some(&next) = starts.get(w + 1) {
+                ahead(next..next + len.min(total - next));
+            }
             let mut block = vec![0.0f32; channels * n as usize];
             if read(&all, s0..s0 + n, &mut block).is_ok() && n == len {
                 data.push(block);

@@ -19,8 +19,12 @@ pub fn windows_of(signal: &Arc<dyn SignalBackend>, sorting: &SortingData) -> Arc
     if let Some(w) = CACHE.lock().ok().and_then(|c| c.iter().find(|(k, _)| *k == key).map(|(_, w)| w.clone())) {
         return w;
     }
-    let w =
-        Arc::new(Windows::read_with(signal.info(), span, |channels, samples, out| signal.read(channels, samples, out)));
+    let w = Arc::new(Windows::read_with_ahead(
+        signal.info(),
+        span,
+        |channels, samples, out| signal.read(channels, samples, out),
+        |next| signal.read_ahead(next),
+    ));
     if let Ok(mut c) = CACHE.lock() {
         c.retain(|(k, _)| *k != key);
         c.push((key, w.clone()));

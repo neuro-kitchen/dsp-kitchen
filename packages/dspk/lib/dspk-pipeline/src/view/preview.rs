@@ -301,6 +301,9 @@ pub struct Preview {
     /// ([`Self::with_max_values`]).
     max_values: usize,
     state: Mutex<State>,
+    /// The recording read ahead for the window a reader said comes next ([`Self::read_ahead`]).
+    #[cfg(not(target_family = "wasm"))]
+    ahead: Mutex<Option<(Range<u64>, std::thread::JoinHandle<DspResult<HostInput>>)>>,
     /// Held while a block is made for a reader that waits ([`Self::read`]).
     making: Mutex<()>,
     /// This preview in the device budget (charged what it keeps; released when others need room).
@@ -416,6 +419,8 @@ impl Preview {
             halo,
             max_values: PREVIEW_MAX_VALUES,
             state: Mutex::new(state),
+            #[cfg(not(target_family = "wasm"))]
+            ahead: Mutex::new(None),
             making: Mutex::new(()),
             id: next_id(),
             budget,
@@ -995,6 +1000,37 @@ impl Preview {
         Some((next_after, handle))
     }
 
+    /// Reads the recording for the window `range` on a thread of its own, for a reader that goes
+    /// through windows in order (the device works on one while the next is read). Only the newest
+    /// is kept, and nothing is read that the device already holds. Nothing in a browser.
+    pub fn read_ahead(&self, range: Range<u64>) {
+        #[cfg(not(target_family = "wasm"))]
+        if self.fits_one_block(range.end - range.start) {
+            let (_, read) = self.plan(range, false);
+            let mut ahead = self.ahead.lock().unwrap_or_else(|e| e.into_inner());
+            if ahead.as_ref().is_none_or(|(r, _)| *r != read) {
+                *ahead = self.spawn_prefetch(read);
+            }
+        }
+        #[cfg(target_family = "wasm")]
+        let _ = range;
+    }
+
+    /// What [`Self::read_ahead`] read, when it is `read`.
+    fn take_ahead(&self, read: &Range<u64>) -> Option<DspResult<HostInput>> {
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let (_, handle) = self.ahead.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(r, _)| r == read)?;
+            // A reader that panicked: read it here
+            handle.join().ok()
+        }
+        #[cfg(target_family = "wasm")]
+        {
+            let _ = read;
+            None
+        }
+    }
+
     /// The chain's input rows over `read` on the device (`[group, read]`): a prefix's output
     /// cropped there, the cached upload of this window, or the recording read (or taken from
     /// `preread`) and uploaded now (kept in the cache when the preview has one, `keep`).
@@ -1021,7 +1057,7 @@ impl Preview {
                     return Ok(input);
                 }
                 let t = Instant::now();
-                let (bytes, format, form) = match preread {
+                let (bytes, format, form) = match preread.or_else(|| self.take_ahead(read)) {
                     Some(res) => res?,
                     None => self.host_input(read)?,
                 };

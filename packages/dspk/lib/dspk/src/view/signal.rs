@@ -40,6 +40,10 @@ pub trait SignalBackend: Send + Sync {
     /// Samples `samples` of `channels`, channel-major (e.g. the value under the cursor).
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()>;
 
+    /// The reader will ask for `samples` next ([`Self::read`]): a signal that computes may read its
+    /// recording meanwhile. A hint; the default does nothing.
+    fn read_ahead(&self, _samples: Range<u64>) {}
+
     /// The viewer looks at sample `sample`: zoomed-out data there is prepared first.
     fn focus(&self, sample: u64);
 
