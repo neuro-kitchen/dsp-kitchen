@@ -10,6 +10,7 @@ pub mod adaptive;
 mod adaptive_device;
 mod device;
 mod event;
+mod flat_peaks;
 mod kernels;
 pub mod locally_exclusive;
 pub mod matched_filter;

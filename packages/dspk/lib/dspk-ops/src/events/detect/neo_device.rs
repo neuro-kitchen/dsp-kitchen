@@ -1,10 +1,10 @@
 //! [`super::neo`] on a trace already in device memory: energy, noise level and candidate peaks on the
-//! device; only candidates and the voltages around them come back. Flat energy peaks (equal
-//! neighbours) are taken at their first sample, the host's at their middle one.
+//! device; only candidates and the voltages around them come back.
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
+use super::flat_peaks::settle_flat_peaks;
 use super::kernels::neo_energy::neo_energy_kernel;
 use super::neo::{NeoSpikeDetector, TROUGH_SEARCH_SAMPLES};
 use super::spacing::SpikeSpacing;
@@ -49,13 +49,16 @@ pub fn execute_detect_spikes_neo(
     let found =
         find_peak_candidates::<f32>(client, &psi, &heights, channels, samples, 1..samples - 1, Polarity::Positive);
 
+    let found = settle_flat_peaks(client, &psi, channels, samples, &found, Polarity::Positive);
+
     // The voltages around every candidate, clamped to the trace
     let side = TROUGH_SEARCH_SAMPLES as i64;
     let width = 2 * TROUGH_SEARCH_SAMPLES + 1;
     let near = |t: u32, k: i64| (t as i64 + k).clamp(0, samples as i64 - 1) as u32;
     let (mut rows, mut at) = (Vec::new(), Vec::new());
     for ch in 0..channels {
-        for &t in found.channel(ch).0 {
+        for &(t, _) in &found[ch] {
+            let t = t as u32;
             for k in -side..=side {
                 rows.push(ch as u32);
                 at.push(near(t, k));
@@ -67,9 +70,9 @@ pub fn execute_detect_spikes_neo(
     let mut events = Vec::new();
     let mut next = 0;
     for ch in 0..channels {
-        let (times, energies) = found.channel(ch);
         let mut candidates = Vec::new();
-        for (&t, &energy) in times.iter().zip(energies) {
+        for &(t, energy) in &found[ch] {
+            let t = t as u32;
             let v = &volts[next..next + width];
             next += width;
             if v[TROUGH_SEARCH_SAMPLES] < 0.0 {
@@ -96,15 +99,19 @@ mod tests {
     #[test]
     fn device_neo_finds_the_host_spikes() {
         let (channels, samples) = (3usize, 6_000usize);
-        let x = super::super::test_trace(channels, samples);
-        let settings = NeoSpikeDetector::default();
-        let want = super::super::detect_spikes_neo(&x, channels, samples, 30_000.0, &settings);
-        assert!(!want.is_empty());
-        for target in ComputeTarget::for_tests() {
-            let Ok(client) = target.client() else { continue };
-            let trace = buffer::upload(&client, &x);
-            let got = execute_detect_spikes_neo(&client, &trace, channels, samples, 30_000.0, &settings);
-            assert_eq!(got, want, "{}", target.name());
+        // As they are, and coarse whole numbers (flat peaks of every length)
+        let fine = super::super::test_trace(channels, samples);
+        let coarse: Vec<f32> = fine.iter().map(|v| (v / 4.0).round()).collect();
+        for x in [fine, coarse] {
+            let settings = NeoSpikeDetector::default();
+            let want = super::super::detect_spikes_neo(&x, channels, samples, 30_000.0, &settings);
+            assert!(!want.is_empty());
+            for target in ComputeTarget::for_tests() {
+                let Ok(client) = target.client() else { continue };
+                let trace = buffer::upload(&client, &x);
+                let got = execute_detect_spikes_neo(&client, &trace, channels, samples, 30_000.0, &settings);
+                assert_eq!(got, want, "{}", target.name());
+            }
         }
     }
 }
