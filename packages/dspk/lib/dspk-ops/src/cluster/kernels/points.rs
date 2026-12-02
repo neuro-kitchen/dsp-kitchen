@@ -166,3 +166,54 @@ pub fn gather_columns_kernel<F: Float>(x: &[F], index: &[u32], out: &mut [F], n:
         out[unit as usize] = x[(f * n + index[j as usize]) as usize];
     }
 }
+
+/// `out[i] = Σ_f x[f, i]²` of feature-major points (`[d, n]`). One unit per point.
+#[cube(launch)]
+pub fn point_sq_norms_kernel<F: Float>(x: &[F], out: &mut [F], n: u32, d: u32) {
+    let i = element_position() as u32;
+    if i < n {
+        let mut acc = F::new(0.0f32);
+        let mut f = 0u32;
+        while f < d {
+            let v = x[(f * n + i) as usize];
+            acc += v * v;
+            f += 1u32;
+        }
+        out[i as usize] = acc;
+    }
+}
+
+/// [`nearest_centre_kernel`] from products made by a matmul: for points `r0 + r` of a block,
+/// `‖x‖² + ‖c‖² − 2 · dots[r, c]` (clamped at 0) over the `k` centres; the first on ties. One unit
+/// per point of the block.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn nearest_from_dots_kernel<F: Float>(
+    dots: &[F],
+    x_norms: &[F],
+    c_norms: &[F],
+    label: &mut [u32],
+    dist: &mut [F],
+    r0: u32,
+    rows: u32,
+    k: u32,
+) {
+    let r = element_position() as u32;
+    if r < rows {
+        let i = r0 + r;
+        let xn = x_norms[i as usize];
+        let mut best = F::max_value();
+        let mut best_c = 0u32;
+        let mut c = 0u32;
+        while c < k {
+            let v = xn + c_norms[c as usize] - F::new(2.0f32) * dots[(r * k + c) as usize];
+            if v < best {
+                best = v;
+                best_c = c;
+            }
+            c += 1u32;
+        }
+        label[i as usize] = best_c;
+        dist[i as usize] = F::max(best, F::new(0.0f32));
+    }
+}

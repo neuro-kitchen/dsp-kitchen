@@ -45,8 +45,11 @@ use crate::core::{buffer, reduce};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
-use super::kernels::points::{closest_update_kernel, cluster_sums_kernel, nearest_centre_kernel};
+use super::kernels::points::{
+    closest_update_kernel, cluster_sums_kernel, nearest_centre_kernel, nearest_from_dots_kernel, point_sq_norms_kernel,
+};
 use super::points::{DevicePoints, SUM_BLOCK, block_sums, device_sum};
+use crate::linalg::{MatrixView, matmul};
 
 /// Points each unit of the cluster sums adds before the host adds the splits in `f64`.
 const SUM_SPLIT: usize = 4096;
@@ -168,8 +171,25 @@ struct Assignment {
     dist: Handle,
 }
 
-/// Nearest centre and its squared distance for every point.
+/// Nearest centre and its squared distance for every point: by the norm identity where it was
+/// faster on both cuda and wgpu (`bench_cluster`: `d ≥ 48`, or `d ≥ 32` with `k ≥ 128`; 3–13×
+/// at `d = 64`), else element by element, and always element by element when tuned choices are
+/// pinned (reproducible runs).
 fn assign(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment) {
+    if !crate::base::compute::tuned_choices_pinned() && prefers_norm_identity(points.d, k) {
+        assign_by_norms(client, points, centers, k, out);
+    } else {
+        assign_direct(client, points, centers, k, out);
+    }
+}
+
+/// Whether the norm identity beat the direct kernel on both runtimes at this size.
+fn prefers_norm_identity(d: usize, k: usize) -> bool {
+    d >= 48 || (d >= 32 && k >= 128)
+}
+
+/// [`AssignKernel::Direct`].
+fn assign_direct(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment) {
     let (n, d) = (points.n, points.d);
     let geom = LaunchGeometry::elementwise(client, n);
     // SAFETY: `points` holds `d · n`, the centres `k · d`, `label` and `dist` `n` values
@@ -186,6 +206,91 @@ fn assign(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out
             d as u32,
             k as u32,
         );
+    }
+}
+
+/// How [`execute_assign_with`] finds each point's nearest centre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssignKernel {
+    /// One unit per point, `‖x − c‖²` element by element for every centre.
+    Direct,
+    /// `‖x‖² + ‖c‖² − 2 x·c` with the dots from one matmul per block of points, then an argmin
+    /// pass. Cancels when a point lies close to a centre (distances clamped at 0); ties may resolve
+    /// differently from [`Self::Direct`].
+    NormIdentity,
+}
+
+/// Bytes of dots a [`AssignKernel::NormIdentity`] block may hold.
+const DOTS_BLOCK_BYTES: usize = 64 << 20;
+
+/// Each point's nearest of the `k` `centers` (`[k, d]`) and its squared distance: `(label, dist)`
+/// device buffers of `n` values, by `how`; for benchmarks and tests (Lloyd picks by size).
+pub fn execute_assign_with(
+    client: &Client,
+    points: &DevicePoints,
+    centers: &[f32],
+    k: usize,
+    how: AssignKernel,
+) -> (Handle, Handle) {
+    let n = points.n;
+    let out =
+        Assignment { label: buffer::empty::<u32>(client, n.max(1)), dist: buffer::empty::<f32>(client, n.max(1)) };
+    match how {
+        AssignKernel::Direct => assign_direct(client, points, centers, k, &out),
+        AssignKernel::NormIdentity => assign_by_norms(client, points, centers, k, &out),
+    }
+    (out.label, out.dist)
+}
+
+/// [`AssignKernel::NormIdentity`].
+fn assign_by_norms(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment) {
+    let (n, d) = (points.n, points.d);
+    if n == 0 || k == 0 {
+        return;
+    }
+    let x_norms = buffer::empty::<f32>(client, n);
+    let geom = LaunchGeometry::elementwise(client, n);
+    // SAFETY: `points` holds `d · n`, `x_norms` `n`
+    unsafe {
+        point_sq_norms_kernel::launch::<f32>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(points.handle.clone(), d * n),
+            BufferArg::from_raw_parts(x_norms.clone(), n),
+            n as u32,
+            d as u32,
+        );
+    }
+    let c_norms: Vec<f32> = centers.chunks_exact(d.max(1)).map(|c| c.iter().map(|v| v * v).sum()).collect();
+    let c_norms = buffer::upload(client, &c_norms);
+    let c = buffer::upload(client, centers);
+    // Cᵀ `[d, k]`; a block of points as rows `[rows, d]` (feature-major: a transposed view)
+    let ct = MatrixView::row_major(&c, k * d, k, d).transposed();
+    let block = (DOTS_BLOCK_BYTES / 4 / k).max(64) / 64 * 64;
+    let block = block.min(n.div_ceil(64) * 64);
+    let dots = buffer::empty::<f32>(client, block * k);
+    for r0 in (0..n).step_by(block) {
+        let rows = block.min(n - r0);
+        let x = MatrixView::strided(&points.handle, d * n, r0, [1, rows, d], [rows * d, 1, n]);
+        matmul::<f32>(client, &x, &ct, &dots, block * k);
+        let geom = LaunchGeometry::elementwise(client, rows);
+        // SAFETY: `dots` holds `rows · k`; the norms `n` and `k`; `label` and `dist` `n`
+        unsafe {
+            nearest_from_dots_kernel::launch::<f32>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                BufferArg::from_raw_parts(dots.clone(), block * k),
+                BufferArg::from_raw_parts(x_norms.clone(), n),
+                BufferArg::from_raw_parts(c_norms.clone(), k),
+                BufferArg::from_raw_parts(out.label.clone(), n),
+                BufferArg::from_raw_parts(out.dist.clone(), n),
+                r0 as u32,
+                rows as u32,
+                k as u32,
+            );
+        }
     }
 }
 
@@ -337,6 +442,47 @@ pub fn execute_kmeans_with_progress(
 mod tests {
     use super::*;
     use crate::base::compute::{ComputeTarget, ComputeTask};
+
+    /// The norm-identity assignment agrees with the direct one: same label wherever the best two
+    /// centres are not near-tied, distances within float rounding.
+    #[test]
+    fn norm_identity_assignment_matches_the_direct_one() {
+        let (n, d, k) = (5_000usize, 12usize, 40usize);
+        let v = |i: usize| ((i.wrapping_mul(2_654_435_761) >> 9) % 10_000) as f32 / 1_000.0 - 5.0;
+        let x: Vec<f32> = (0..n * d).map(v).collect();
+        let centers: Vec<f32> = (0..k * d).map(|i| v(i * 7 + 3)).collect();
+        for target in ComputeTarget::for_tests() {
+            let Ok(client) = target.client() else { continue };
+            let points = DevicePoints::upload(&client, &x, n, d);
+            let read =
+                |h: (Handle, Handle)| (buffer::download::<u32>(&client, h.0), buffer::download::<f32>(&client, h.1));
+            let (la, da) = read(execute_assign_with(&client, &points, &centers, k, AssignKernel::Direct));
+            let (lb, db) = read(execute_assign_with(&client, &points, &centers, k, AssignKernel::NormIdentity));
+            for i in 0..n {
+                assert!(
+                    (da[i] - db[i]).abs() <= 1e-3 * da[i].max(1.0),
+                    "{} point {i}: {} vs {}",
+                    target.name(),
+                    da[i],
+                    db[i]
+                );
+                if la[i] != lb[i] {
+                    let p = &x[i * d..(i + 1) * d];
+                    let (a, b) = (
+                        sq_dist(p, &centers[la[i] as usize * d..][..d]),
+                        sq_dist(p, &centers[lb[i] as usize * d..][..d]),
+                    );
+                    assert!(
+                        (a - b).abs() <= 1e-3 * a.max(1.0),
+                        "{} point {i}: labels {} {} not tied",
+                        target.name(),
+                        la[i],
+                        lb[i]
+                    );
+                }
+            }
+        }
+    }
 
     // The reference (host, `f64`) the device path is checked against
     fn sq_dist(a: &[f32], b: &[f32]) -> f64 {

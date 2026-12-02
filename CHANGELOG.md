@@ -87,10 +87,19 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
 
 ### Performance
 
+- k-means assigns points by `‖x‖² + ‖c‖² − 2 x·c` with one matmul where that was faster on both
+  cuda and wgpu (`d ≥ 48`, or `d ≥ 32` with `k ≥ 128`): 3–13× at 64 features
+  (`benchmarks/kernels` `bench_cluster`). Measured and not adopted (slower on at least one runtime;
+  kept as options with their benchmarks): the matched filter's correlation through the FIR set,
+  matching pursuit and local SVD features by matmul.
 - Session and settings reads, watches and writes, and the channel-map export, run off the UI
   thread; writes are debounced and flushed when the app quits.
 
 ### Behaviour changes
+
+- **k-means at 32+ features** sums distances in another order (the norm identity above): labels
+  can differ where two centres are near-tied. `pin_tuned_choices` keeps the element-by-element
+  assignment for reproducible runs.
 
 - **Template similarity is L1 everywhere** (SpikeInterface's, support union): curation, the Phy
   export's `similar_templates` and Python's `template_similarity` (was the largest lagged cosine).

@@ -30,7 +30,8 @@ pub use kde_merge::{
     DEFAULT_DIP_THRESHOLD, DEFAULT_KDE_MIN_CLUSTER_SIZE, KdeMergeOptions, KdeMergeResult, cluster_kde_merge,
 };
 pub use kmeans::{
-    KMeansOptions, KMeansResult, cluster_kmeans, execute_cluster_sums, execute_kmeans, execute_kmeans_with_progress,
+    AssignKernel, KMeansOptions, KMeansResult, cluster_kmeans, execute_assign_with, execute_cluster_sums,
+    execute_kmeans, execute_kmeans_with_progress,
 };
 pub use points::DevicePoints;
 pub use subsample::{SubsampleOptions, subsample_peaks};
