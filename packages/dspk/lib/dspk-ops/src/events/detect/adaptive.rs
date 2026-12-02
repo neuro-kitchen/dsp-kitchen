@@ -6,10 +6,10 @@ use super::threshold::SpikePolarity;
 use super::{SpikeDetector, SpikeEvent};
 
 /// Shortest noise block (samples) and smallest EMA weight of a new block's σ.
-const MIN_BLOCK_SAMPLES: usize = 32;
-const MIN_SMOOTHING_ALPHA: f32 = 0.01;
+pub(super) const MIN_BLOCK_SAMPLES: usize = 32;
+pub(super) const MIN_SMOOTHING_ALPHA: f32 = 0.01;
 /// σ floor of the first block (a constant block would otherwise give a zero threshold).
-const MIN_SIGMA: f32 = 1e-6;
+pub(super) const MIN_SIGMA: f32 = 1e-6;
 
 /// Adaptive Exponential-Moving-Average (EMA) MAD threshold detector for non-stationary recordings
 /// (e.g., respiratory bursts, posture shifts, or dynamic isometric/isotonic HD-EMG contractions).

@@ -12,7 +12,7 @@ use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
 
 /// Samples on each side of an energy peak searched for the voltage trough.
-const TROUGH_SEARCH_SAMPLES: usize = 2;
+pub(super) const TROUGH_SEARCH_SAMPLES: usize = 2;
 
 /// Computes the 1D Teager-Kaiser Nonlinear Energy Operator `ψ[n] = x²[n] − x[n−1]·x[n+1]`.
 pub fn compute_neo_energy(signal: &[f32]) -> Vec<f32> {
