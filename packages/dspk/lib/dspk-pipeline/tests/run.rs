@@ -1069,3 +1069,96 @@ def smooth(x: dspk.Signal, width: int = {w}) -> dspk.Signal:
     assert!(err.contains("widht") && err.contains("width"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Timing (ignored; plan 61): the curation view's window reads — 64 one-second windows of every
+/// channel spread over the recording, read one after another as `Windows::read_with` does —
+/// through a processed chain (`ProcessedSignal`, bandpass + scale) and through the raw signal.
+///
+/// ```text
+/// cargo test -p dspk-pipeline --profile validate --test run -- --ignored --nocapture curation_window_reads
+/// ```
+#[test]
+#[ignore = "timing: run with --ignored --nocapture"]
+fn curation_window_reads() {
+    use dspk::view::{LocalSignal, SignalBackend};
+    use dspk_ops::Stage;
+    use dspk_pipeline::view::ProcessedSignal;
+    use std::sync::Arc;
+    use std::time::Instant;
+    // A real recording with DSPK_TIMING_RECORDING (e.g. a Neuropixels .bin), else 32 synthetic channels
+    let source: Arc<dyn dspk_ops::base::RecordingSource> = match std::env::var("DSPK_TIMING_RECORDING") {
+        Ok(path) => Arc::from(dspk::io::open(std::path::Path::new(&path)).unwrap()),
+        Err(_) => {
+            let (channels, samples) = (32usize, 200 * FS as usize);
+            let data: Vec<f32> = (0..channels * samples).map(|i| ((i % 9973) as f32 * 0.37).sin() * 20.0).collect();
+            Arc::new(MemoryRecording::new("timing", data, channels, FS).unwrap())
+        }
+    };
+    let (channels, samples) = (source.info().channels.len(), source.info().samples as usize);
+    let fs = source.info().sample_rate_hz();
+    println!("{channels} channels, {:.1} s, {:?}", samples as f64 / fs, source.info().format);
+    let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
+    let concrete = Arc::new(
+        ProcessedSignal::new(
+            raw.clone(),
+            source.clone(),
+            (0..channels).collect(),
+            vec![Stage::bandpass(300.0, 6000.0), Stage::Scale { alpha: 1.0, beta: 0.0 }],
+        )
+        .unwrap(),
+    );
+    let processed: Arc<dyn SignalBackend> = concrete.clone();
+    let len = fs as u64;
+    // As the curation view: as many one-second windows as its RAM budget holds (≤ 64)
+    let count = ((512usize << 20) / (channels * len as usize * 4)).clamp(2, 64).min(samples / len as usize) as u64;
+    let starts: Vec<u64> = (0..count).map(|i| (samples as u64 - len) * i / (count - 1)).collect();
+    let all: Vec<usize> = (0..channels).collect();
+    // The recording itself (decode only), then the view layers above it
+    let t = Instant::now();
+    for &s0 in &starts {
+        let mut block = vec![0.0f32; channels * len as usize];
+        source.read(&all, s0..s0 + len, &mut block).unwrap();
+    }
+    println!(
+        "{:16} {:>5} windows  {:8.1} ms total  {:6.1} ms per window",
+        "source",
+        count,
+        t.elapsed().as_secs_f64() * 1e3,
+        t.elapsed().as_secs_f64() * 1e3 / count as f64
+    );
+    for (name, signal) in
+        [("raw", &raw), ("raw again", &raw), ("processed", &processed), ("processed again", &processed)]
+    {
+        let t = Instant::now();
+        let mut ok = 0;
+        let mut first = None;
+        for &s0 in &starts {
+            let mut block = vec![0.0f32; channels * len as usize];
+            let w = Instant::now();
+            if signal.read(&all, s0..s0 + len, &mut block).is_ok() {
+                ok += 1;
+            }
+            // With DSPK_PREVIEW_TIMING: where a processed window's time goes
+            if name.starts_with("processed") && std::env::var_os("DSPK_PREVIEW_TIMING").is_some() {
+                let t = concrete.last_timings();
+                println!(
+                    "    window {:6.1} ms: read {:5.1} upload {:5.1} process {:5.1} readback {:5.1} steps {:?}",
+                    w.elapsed().as_secs_f64() * 1e3,
+                    t.read,
+                    t.upload,
+                    t.process,
+                    t.readback,
+                    t.steps.iter().map(|v| (v * 10.0).round() / 10.0).collect::<Vec<_>>()
+                );
+            }
+            first.get_or_insert(t.elapsed());
+        }
+        let total = t.elapsed();
+        println!(
+            "{name:16} {ok}/{count} windows  {:8.1} ms total  {:6.1} ms per window  (first {:6.1} ms)",
+            total.as_secs_f64() * 1e3,
+            total.as_secs_f64() * 1e3 / count as f64,
+            first.unwrap().as_secs_f64() * 1e3
+        );
+    }
+}
