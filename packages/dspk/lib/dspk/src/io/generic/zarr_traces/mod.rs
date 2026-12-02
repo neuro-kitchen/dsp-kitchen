@@ -599,7 +599,7 @@ mod tests {
 }
 
 #[cfg(all(test, feature = "zarr", not(target_family = "wasm")))]
-mod tests {
+mod frames_tests {
     use super::*;
     use zarrs::storage::store::MemoryStore;
 
