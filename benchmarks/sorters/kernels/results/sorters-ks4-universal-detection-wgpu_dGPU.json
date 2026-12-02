@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "benchmark": "sorters/ks4-universal-detection",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "d083e89d",
+    "runtime": "wgpu dGPU"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "Kilosort4 universal-template detection, mean per window over 8 windows after a warm-up",
+  "cases": [
+    {
+      "name": "upload, one window",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 28.610962999999998,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "host_call_ms": 0.002030625
+      }
+    },
+    {
+      "name": "detect, one window",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 94.51068599999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes_total": 4944.0,
+        "centres": 1149.0
+      }
+    }
+  ]
+}

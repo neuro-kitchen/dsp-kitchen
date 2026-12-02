@@ -1,0 +1,663 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/emeans-quality",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "d083e89d",
+    "runtime": "cuda"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "k-means and e-means on 200000 points of Gaussian blobs: inertia and the time of one fit",
+  "cases": [
+    {
+      "name": "d 16 k   16 far   k-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 162.71651,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 3198696.6245117188
+      }
+    },
+    {
+      "name": "d 16 k   16 far   e-means++",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 77.65846499999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 4161357.5390625
+      }
+    },
+    {
+      "name": "d 16 k   16 far   e-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 71.531536,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 10140444.64453125
+      }
+    },
+    {
+      "name": "d 16 k   16 close k-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 396.03511299999997,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 3042730.2392578125
+      }
+    },
+    {
+      "name": "d 16 k   16 close e-means++",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 79.144501,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 3042750.3818359375
+      }
+    },
+    {
+      "name": "d 16 k   16 close e-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 66.688847,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 3042747.8110351562
+      }
+    },
+    {
+      "name": "d 16 k   16 noise k-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1736.736363,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 2524336.6181640625
+      }
+    },
+    {
+      "name": "d 16 k   16 noise e-means++",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 79.68151800000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 2524358.4252929688
+      }
+    },
+    {
+      "name": "d 16 k   16 noise e-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 68.181826,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 2524009.3754882812
+      }
+    },
+    {
+      "name": "d 16 k  128 far   k-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 2223.8968950000003,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 3431264.2270507812
+      }
+    },
+    {
+      "name": "d 16 k  128 far   e-means++",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 265.60296500000004,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 3604116.5268554688
+      }
+    },
+    {
+      "name": "d 16 k  128 far   e-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 118.886152,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 6152716.0380859375
+      }
+    },
+    {
+      "name": "d 16 k  128 close k-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 9315.726573,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 2721504.37890625
+      }
+    },
+    {
+      "name": "d 16 k  128 close e-means++",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 263.060112,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 2723671.7802734375
+      }
+    },
+    {
+      "name": "d 16 k  128 close e-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 118.021434,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 2723108.5874023438
+      }
+    },
+    {
+      "name": "d 16 k  128 noise k-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 9888.028491000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 1981705.2763671875
+      }
+    },
+    {
+      "name": "d 16 k  128 noise e-means++",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 264.533091,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 1982355.1447753906
+      }
+    },
+    {
+      "name": "d 16 k  128 noise e-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 122.464753,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 1982849.0983886719
+      }
+    },
+    {
+      "name": "d 64 k   16 far   k-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 284.430045,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12795405.31640625
+      }
+    },
+    {
+      "name": "d 64 k   16 far   e-means++",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 96.51257000000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12795412.142578125
+      }
+    },
+    {
+      "name": "d 64 k   16 far   e-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 78.22881299999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 41634474.46875
+      }
+    },
+    {
+      "name": "d 64 k   16 close k-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1382.704465,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12794644.794921875
+      }
+    },
+    {
+      "name": "d 64 k   16 close e-means++",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 98.80253,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 13420212.654296875
+      }
+    },
+    {
+      "name": "d 64 k   16 close e-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 78.140928,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 13439608.845703125
+      }
+    },
+    {
+      "name": "d 64 k   16 noise k-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 8395.031612,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12099717.181640625
+      }
+    },
+    {
+      "name": "d 64 k   16 noise e-means++",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 97.834531,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12101626.501953125
+      }
+    },
+    {
+      "name": "d 64 k   16 noise e-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 78.013432,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12102424.810546875
+      }
+    },
+    {
+      "name": "d 64 k  128 far   k-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 3853.796518,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 13525959.146484375
+      }
+    },
+    {
+      "name": "d 64 k  128 far   e-means++",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 334.591064,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 13727689.705078125
+      }
+    },
+    {
+      "name": "d 64 k  128 far   e-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 98.619402,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 29821035.546875
+      }
+    },
+    {
+      "name": "d 64 k  128 close k-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 6319.638807,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12872301.453125
+      }
+    },
+    {
+      "name": "d 64 k  128 close e-means++",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 350.313139,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12990673.1171875
+      }
+    },
+    {
+      "name": "d 64 k  128 close e-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 99.43843199999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 12973759.91796875
+      }
+    },
+    {
+      "name": "d 64 k  128 noise k-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 26853.413302,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 11365173.32421875
+      }
+    },
+    {
+      "name": "d 64 k  128 noise e-means++",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 331.80768700000004,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 11374895.94140625
+      }
+    },
+    {
+      "name": "d 64 k  128 noise e-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 97.69502100000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "inertia": 11375177.341796875
+      }
+    }
+  ]
+}
