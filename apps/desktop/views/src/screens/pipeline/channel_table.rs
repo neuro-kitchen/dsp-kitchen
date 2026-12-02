@@ -318,3 +318,97 @@ mod tests {
         }
     }
 }
+
+/// The channel section of Remap node `id` (both Pipeline screens' inspectors): the inline table
+/// over the input's channels (labelled from the node's recording when it is loaded), or, for a
+/// node reading a map file, "Edit here"; a map that cannot be read says why and offers to start
+/// over. `None`: `id` is not a Remap node.
+pub fn remap_section(store: &Entity<Store>, id: &str, danger: Hsla, muted: Hsla, cx: &App) -> Option<AnyElement> {
+    let s = store.read(cx);
+    let g = &s.doc.graph;
+    let Some(dspk_session::graph::NodeKind::Op { node: op @ Node::Remap { path: map_path, .. }, .. }) =
+        g.node(id).map(|n| &n.kind)
+    else {
+        return None;
+    };
+    // The input's channels: of the chain's recording, when it is loaded
+    let recording = g.ancestors(id).into_iter().find_map(|a| match g.node(&a).map(|n| &n.kind) {
+        Some(dspk_session::graph::NodeKind::Source { recording }) => Some(recording.clone()),
+        _ => None,
+    });
+    let input = recording.and_then(|recording| {
+        s.recordings().find(|r| r.path.as_ref() == Some(&recording.path)).map(|r| {
+            let src = recording.source.clone().unwrap_or_else(|| r.sources.default_entry().id.clone());
+            let ds = r.sources.get(&src);
+            let read: Vec<usize> =
+                recording.channels.clone().unwrap_or_else(|| (0..r.sources.entry(&src).channels).collect());
+            let labels: Vec<Option<String>> = read.iter().map(|&c| ds.channel_label(c).map(str::to_string)).collect();
+            (read.len(), labels)
+        })
+    });
+    let (channels, labels) = match input {
+        Some((n, l)) => (Some(n), l),
+        None => (None, Vec::new()),
+    };
+    let id = id.to_string();
+    Some(match map_path {
+        Some(file) => {
+            let (store, file) = (store.clone(), file.clone());
+            v_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(format!("Reads the map file {}", dspk_session::paths::short_path(&file))),
+                )
+                .child(
+                    Button::new("remap-edit-here")
+                        .outline()
+                        .small()
+                        .label("Edit here (copy the file's map into the node)")
+                        .on_click(move |_, _, cx| {
+                            match dspk::io::read_channel_map(&file)
+                                .map_err(|e| e.to_string())
+                                .and_then(|m| Rows::of(&m))
+                            {
+                                Ok(rows) => {
+                                    let _ = store.update(cx, |s, cx| {
+                                        s.execute(SessionCommand::SetNode { id: id.clone(), node: rows.node() }, cx)
+                                    });
+                                }
+                                Err(e) => store.update(cx, |s, cx| {
+                                    s.set_status(format!("{}: {e}", dspk_session::paths::short_path(&file)), cx)
+                                }),
+                            }
+                        }),
+                )
+                .into_any_element()
+        }
+        None => match op.channel_map(None).map_err(|e| e.to_string()).and_then(|m| m.map(|m| Rows::of(&m)).transpose())
+        {
+            Ok(Some(rows)) => editor(store, &id, rows, channels, |c| labels.get(c).cloned().flatten(), muted),
+            Ok(None) => div().into_any_element(),
+            Err(e) => v_flex()
+                .gap_1()
+                .child(div().text_xs().text_color(danger).child(e))
+                .children(channels.map(|c| {
+                    let store = store.clone();
+                    Button::new("remap-fix").outline().small().label("Start over: every channel in order").on_click(
+                        move |_, _, cx| {
+                            let _ = store.update(cx, |s, cx| {
+                                s.execute(
+                                    SessionCommand::SetNode { id: id.clone(), node: Rows::identity(c).node() },
+                                    cx,
+                                )
+                            });
+                        },
+                    )
+                }))
+                .into_any_element(),
+        },
+    })
+}
+
+/// What the channel section's note says (both inspectors).
+pub const REMAP_NOTE: &str = "Explore shows the new order. First in the chain it folds into the read and may drop channels; between processing steps it reorders on the device and keeps them all; last, it may drop again.";
