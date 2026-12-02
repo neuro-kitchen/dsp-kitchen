@@ -18,7 +18,6 @@ use cubecl::server::Handle;
 use super::kernels::{gmm_mean_sums_kernel, gmm_scatter_kernel};
 
 mod e_step;
-mod e_step_lifted;
 mod e_step_whitened;
 
 /// Default EM tolerance on the mean per-spike log-likelihood (sklearn `GaussianMixture.tol`).
@@ -90,15 +89,12 @@ pub enum GmmEStep {
     /// `‖xᵀL − μᵀL‖²` with `P = L Lᵀ`, every component's `xᵀL` from one batched matmul
     /// (`gmm/e_step_whitened.rs`); the original where a precision has no Cholesky factor.
     Whitened,
-    /// Log densities linear in the features and their products (Turbo-GMM), every spike and component
-    /// in one matmul (`gmm/e_step_lifted.rs`). Never picked by [`Self::Auto`] until measured.
-    Lifted,
 }
 
 impl GmmEStep {
-    /// Every variant and its name (`"auto"`, `"original"`, `"whitened"`, `"turbo-gmm"`).
-    pub const ALL: [(Self, &'static str); 4] =
-        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Whitened, "whitened"), (Self::Lifted, "turbo-gmm")];
+    /// Every variant and its name (`"auto"`, `"original"`, `"whitened"`).
+    pub const ALL: [(Self, &'static str); 3] =
+        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Whitened, "whitened")];
 
     /// The variant's name.
     pub fn name(self) -> &'static str {
@@ -370,13 +366,9 @@ fn fit_gmm_single_k(
             precisions[c * d * d..(c + 1) * d * d].copy_from_slice(&prec);
             log_norms[c] = ((weights[c].max(MIN_WEIGHT_LOG) as f64).ln() - 0.5 * (ln_2pi_d + log_det)) as f32;
         }
-        let lifted = way == GmmEStep::Lifted;
-        if lifted {
-            e_step_lifted::run(client, &bufs, means, &precisions, &log_norms);
-        }
         let whitened =
             way == GmmEStep::Whitened && e_step_whitened::run(client, &bufs, means, &precisions, &log_norms).is_some();
-        if !whitened && !lifted {
+        if !whitened {
             e_step::run(client, &bufs, means, &precisions, &log_norms);
         }
         reduce::row_mean_std::<f32>(client, &log_lik_h, &ll_mean_h, &ll_std_h, 1, n);
@@ -416,9 +408,9 @@ fn fit_gmm_single_k(
                 u32::from(masked),
             );
         }
-        let mut read = buffer::download_many::<f32>(client, vec![sums_h, mask_sums_h, resp_sums_h]).into_iter();
-        let mut next = || read.next().expect("one copy per buffer asked for");
-        let (sums, mask_sums, nk) = (next(), next(), next());
+        let sums = buffer::download::<f32>(client, sums_h);
+        let mask_sums = buffer::download::<f32>(client, mask_sums_h);
+        let nk = buffer::download::<f32>(client, resp_sums_h);
         for c in 0..k {
             let nk_safe = nk[c].max(MIN_COMPONENT_MASS);
             weights[c] = (nk[c] / n as f32).clamp(MIN_WEIGHT, 1.0);
@@ -653,44 +645,6 @@ mod tests {
             let same = direct.labels.iter().zip(&whitened.labels).filter(|(a, b)| a == b).count();
             assert!(same as f64 >= 0.99 * n as f64, "{}: {same} of {n} labels agree", target.name());
             let (a, b) = (direct.log_likelihood, whitened.log_likelihood);
-            assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: log-likelihood {a} vs {b}", target.name());
-            let lifted = gmm.clone().with_e_step(GmmEStep::Lifted).fit_k(&client, &x, n, d, k, None);
-            let same = direct.labels.iter().zip(&lifted.labels).filter(|(a, b)| a == b).count();
-            assert!(same as f64 >= 0.99 * n as f64, "{}: lifted, {same} of {n} labels agree", target.name());
-            let b = lifted.log_likelihood;
-            assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: lifted log-likelihood {a} vs {b}", target.name());
-        }
-    }
-
-    /// Where the lifted form loses digits: narrow clusters, far apart, stretched 100:1, away from 0.
-    #[test]
-    fn lifted_e_step_on_narrow_stretched_clusters() {
-        use crate::base::compute::ComputeTarget;
-        let (k, d, per) = (8usize, 16usize, 200usize);
-        let n = k * per;
-        let mut state = 0x2468_ACE1u64;
-        let mut uniform = || {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            ((state >> 40) as f32 + 0.5) / (1u64 << 24) as f32
-        };
-        let mut x = Vec::with_capacity(n * d);
-        for i in 0..n {
-            for f in 0..d {
-                let noise = (-2.0 * uniform().ln()).sqrt() * (std::f32::consts::TAU * uniform()).cos();
-                let width = if f == 0 { 5.0 } else { 0.05 };
-                x.push(50.0 + ((i / per) * (f + 3) % 8) as f32 * 2.0 + width * noise);
-            }
-        }
-        let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
-        gmm.max_iterations = 20;
-        for target in ComputeTarget::for_tests() {
-            let Ok(client) = target.client() else { continue };
-            let direct = gmm.clone().with_e_step(GmmEStep::Original).fit_k(&client, &x, n, d, k, None);
-            let lifted = gmm.clone().with_e_step(GmmEStep::Lifted).fit_k(&client, &x, n, d, k, None);
-            let same = direct.labels.iter().zip(&lifted.labels).filter(|(a, b)| a == b).count();
-            let (a, b) = (direct.log_likelihood, lifted.log_likelihood);
-            println!("{}: {same} of {n} labels agree, log-likelihood {a} vs {b}", target.name());
-            assert!(same as f64 >= 0.99 * n as f64, "{}: {same} of {n} labels agree", target.name());
             assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: log-likelihood {a} vs {b}", target.name());
         }
     }
