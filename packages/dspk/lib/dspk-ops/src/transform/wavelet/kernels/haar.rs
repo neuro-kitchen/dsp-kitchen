@@ -1,5 +1,3 @@
-//! Kernels of the Haar wavelet transform ([`super::execute_haar_dwt`]).
-
 use cubecl::prelude::*;
 
 use crate::base::compute::element_position;
