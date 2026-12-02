@@ -3648,6 +3648,7 @@ dependencies = [
  "cubek-matmul",
  "cubek-std",
  "kitchen-compute",
+ "kitchen-math",
  "neuro-io",
  "num-complex",
  "num-rational",
@@ -7024,6 +7025,24 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kitchen-math"
+version = "0.0.1"
+source = "git+https://github.com/neuro-kitchen/kitchen-math?branch=versions%2Fv0.0.1#244a212d4aa0a1778f3050881eb8b23d4986fe55"
+dependencies = [
+ "cubecl",
+ "cubek-fft",
+ "cubek-matmul",
+ "cubek-std",
+ "kitchen-compute",
+ "num-complex",
+ "num-traits",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+ "web-time",
 ]
 
 [[package]]
