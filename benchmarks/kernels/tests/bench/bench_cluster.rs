@@ -44,7 +44,7 @@ fn blobs(n: usize, d: usize, clusters: usize, spread: f32) -> Vec<f32> {
 #[test]
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn emeans_quality() {
-    use dspk_ops::cluster::{EMeansOptions, KMeansOptions, execute_emeans, execute_kmeans};
+    use dspk_ops::cluster::{EMeansInit, EMeansOptions, KMeansOptions, execute_emeans, execute_kmeans};
     for target in ComputeTarget::for_tests() {
         let Ok(client) = target.client() else { continue };
         println!("\n{} — e-means quality, {N} points", target.name());
@@ -54,7 +54,7 @@ fn emeans_quality() {
             &format!("k-means and e-means on {N} points of Gaussian blobs: inertia and the time of one fit"),
         );
         for d in [16usize, 64] {
-            for k in [16usize, 128, 1024] {
+            for k in [16usize, 128] {
                 for (data, spread) in [("far", 4.0f32), ("close", 0.7), ("noise", 0.0)] {
                     let points = DevicePoints::upload(&client, &blobs(N, d, k, spread), N, d);
                     let mut fit = |name: &str, f: &dyn Fn() -> f64| {
@@ -67,6 +67,8 @@ fn emeans_quality() {
                         record.case(&label, &[N, d, k], ms, &[("inertia", inertia)]);
                     };
                     fit("k-means", &|| execute_kmeans(&client, &points, k, &KMeansOptions::default()).inertia as f64);
+                    let plus = EMeansOptions { init: EMeansInit::PlusPlus, ..Default::default() };
+                    fit("e-means++", &|| execute_emeans(&client, &points, k, &plus).kmeans.inertia as f64);
                     fit("e-means", &|| {
                         execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia as f64
                     });
@@ -196,7 +198,7 @@ fn gmm_e_step() {
                 let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
                 gmm.max_iterations = 10;
                 gmm.tolerance = 0.0;
-                for e_step in [GmmEStep::Original, GmmEStep::Whitened, GmmEStep::Lifted] {
+                for e_step in [GmmEStep::Original, GmmEStep::Whitened] {
                     let gmm = gmm.clone().with_e_step(e_step);
                     let run = || gmm.fit_k(&client, &x, SPIKES, d, k, None).num_clusters;
                     run();

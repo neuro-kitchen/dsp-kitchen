@@ -60,6 +60,32 @@ fn neo_and_adaptive() {
             };
             case("neo host", &mut || detect_spikes_neo(&x, channels, samples, FS, &neo).len());
             case("neo device", &mut || execute_detect_spikes_neo(&client, &trace, channels, samples, FS, &neo).len());
+            let host = detect_spikes_neo(&x, channels, samples, FS, &neo);
+            let device = execute_detect_spikes_neo(&client, &trace, channels, samples, FS, &neo);
+            let missing = host.iter().filter(|s| !device.contains(s)).take(5).collect::<Vec<_>>();
+            let extra = device.iter().filter(|s| !host.contains(s)).take(5).collect::<Vec<_>>();
+            println!("    neo, first differences: host only {missing:?}, device only {extra:?}");
+            // Whole numbers, as an int16 recording holds: flat peaks are common
+            let whole: Vec<f32> = x.iter().map(|v| v.round()).collect();
+            let on_device = buffer::upload(&client, &whole);
+            let differ = |a: Vec<dspk_ops::events::detect::SpikeEvent>,
+                          b: Vec<dspk_ops::events::detect::SpikeEvent>| {
+                let key = |s: &dspk_ops::events::detect::SpikeEvent| (s.channel_id, s.sample_index);
+                let (a, b): (std::collections::HashSet<_>, std::collections::HashSet<_>) =
+                    (a.iter().map(key).collect(), b.iter().map(key).collect());
+                (a.len(), a.difference(&b).count(), b.difference(&a).count())
+            };
+            println!(
+                "    whole numbers (host spikes, host only, device only): neo {:?}, adaptive {:?}",
+                differ(
+                    detect_spikes_neo(&whole, channels, samples, FS, &neo),
+                    execute_detect_spikes_neo(&client, &on_device, channels, samples, FS, &neo)
+                ),
+                differ(
+                    adaptive.detect(&whole, channels, samples, FS).unwrap(),
+                    execute_detect_spikes_adaptive(&client, &on_device, channels, samples, FS, &adaptive)
+                ),
+            );
             case("adaptive host", &mut || adaptive.detect(&x, channels, samples, FS).unwrap().len());
             case("adaptive device", &mut || {
                 execute_detect_spikes_adaptive(&client, &trace, channels, samples, FS, &adaptive).len()

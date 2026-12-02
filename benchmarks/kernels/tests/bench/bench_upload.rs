@@ -113,6 +113,8 @@ fn bench_batches() {
                 parts.into_iter().for_each(|b| drop(client.create(b)));
             }),
         );
+        let from_file = client.create(Bytes::from_file(&path, size, 0));
+        assert_eq!(buffer::download::<f32>(&client, from_file), x, "file-backed bytes");
         let handles = buffer::upload_many(&client, vec![x.clone(); PARTS]);
         for (h, got) in handles.iter().zip(buffer::download_many::<f32>(&client, handles.clone())) {
             assert_eq!(buffer::download::<f32>(&client, h.clone()), got);
