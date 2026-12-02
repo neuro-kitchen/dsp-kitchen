@@ -14,7 +14,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, v_flex};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
 use gpui_kit::{
     AnyView, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _,
     WeakEntity, Window, div,
@@ -26,9 +28,13 @@ use kitchen_pipeline::{
     SourceOption,
 };
 
-use super::catalog::catalog;
-use super::kitchen_catalog::{RECIPES_FAMILY, SCRIPTS_FAMILY, help, kitchen_catalog, kitchen_presets, template};
+use super::catalog::{catalog, type_name};
+use super::kitchen_catalog::{
+    RECIPES_FAMILY, SCRIPTS_FAMILY, call_line, help, kitchen_catalog, kitchen_presets, template,
+};
 use crate::data::store::{AppEvent, Store};
+use crate::ui::param_editor::{Commit, EditNode as _, ParamEditor};
+use crate::ui::widgets::{Section, row};
 use dspk_session::command::SessionCommand;
 use dspk_session::graph::{GraphDoc, GraphNode, NodeKind};
 use dspk_session::kitchen::{RECIPE_PREFIX, SIGNAL, to_graph, to_pipeline};
@@ -40,11 +46,13 @@ pub struct DspkPipelineHost {
     store: Entity<Store>,
     /// The channel table of each Remap node shown in the inspector, by node id.
     tables: RefCell<HashMap<String, AnyView>>,
+    /// The recipe section of each recipe use shown in the inspector, by node id.
+    recipes: RefCell<HashMap<String, AnyView>>,
 }
 
 impl DspkPipelineHost {
     pub fn new(store: Entity<Store>) -> Self {
-        Self { store, tables: RefCell::default() }
+        Self { store, tables: RefCell::default(), recipes: RefCell::default() }
     }
 
     /// The recordings loaded in the app, each as a source the canvas may add: a name free in the
@@ -138,6 +146,42 @@ impl PipelineHost for DspkPipelineHost {
         Some(view.clone())
     }
 
+    /// A recipe use's definition: its name, labels, description and operations (edits change the
+    /// recipe, so every use).
+    fn node_editor(&self, id: &str, _doc: &Entity<PipelineDoc>, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+        if !matches!(self.store.read(cx).doc.graph.node(id).map(|n| &n.kind), Some(NodeKind::Recipe { .. })) {
+            return None;
+        }
+        let mut views = self.recipes.borrow_mut();
+        let view = views.entry(id.to_string()).or_insert_with(|| {
+            let (store, id) = (self.store.clone(), id.to_string());
+            cx.new(|cx| RecipeSection::new(store, id, window, cx)).into()
+        });
+        Some(view.clone())
+    }
+
+    /// The session keeps the history: the canvas's undo is Edit → Undo's.
+    fn owns_history(&self) -> bool {
+        true
+    }
+
+    fn undo(&self, cx: &mut App) {
+        self.store.update(cx, |s, cx| s.undo(false, cx));
+    }
+
+    fn redo(&self, cx: &mut App) {
+        self.store.update(cx, |s, cx| s.undo(true, cx));
+    }
+
+    /// The op as dsp-kitchen's cards say it (`.bandpass(300.0, 6000.0)`).
+    fn call_line(
+        &self,
+        op: &str,
+        params: &std::collections::BTreeMap<String, kitchen_contract::ParamValue>,
+    ) -> Option<SharedString> {
+        call_line(op, params).map(Into::into)
+    }
+
     fn makes_recipes(&self) -> bool {
         true
     }
@@ -227,6 +271,20 @@ impl PipelineHost for DspkPipelineHost {
     /// An edit on the canvas: the session's graph follows, as one command.
     fn changed(&self, pipeline: &Pipeline, cx: &mut App) {
         let scripts = super::pipeline_screen::your_scripts();
+        // A built-in recipe used for the first time: the session takes it first (a step of its own)
+        let missing: Vec<RecipeDoc> = {
+            let have = &self.store.read(cx).doc.recipes;
+            let used: std::collections::BTreeSet<&str> =
+                pipeline.nodes.values().filter_map(|n| n.op.strip_prefix(RECIPE_PREFIX)).collect();
+            builtin().into_iter().filter(|r| used.contains(r.name.as_str()) && !have.contains_key(&r.name)).collect()
+        };
+        for recipe in missing {
+            self.store.update(cx, |s, cx| {
+                if let Err(e) = s.execute(SessionCommand::AddRecipe { recipe }, cx) {
+                    s.set_status(format!("The recipe was not added: {e}"), cx);
+                }
+            });
+        }
         let mut base = self.store.read(cx).doc.graph.clone();
         // A source added on the canvas from the loaded recordings: its node, with its recording
         let offered = self.recording_sources(cx);
@@ -333,5 +391,135 @@ impl Render for RemapTable {
             .gap_2()
             .children(super::channel_table::remap_section(&self.store, &self.id, danger, muted, cx))
             .child(div().text_xs().text_color(muted).child(super::channel_table::REMAP_NOTE))
+    }
+}
+
+/// A recipe use's definition in kitchen's inspector: the recipe's name, labels and description
+/// (saved with the button), and one editor per operation. Edits change the recipe itself, so every
+/// use; this use's own values are kitchen's parameters above (`<op>__<key>`).
+struct RecipeSection {
+    store: Entity<Store>,
+    id: String,
+    name: Entity<InputState>,
+    labels: Entity<InputState>,
+    description: Entity<InputState>,
+    /// The recipe the inputs were filled from.
+    filled_for: String,
+    ops: Vec<Entity<ParamEditor>>,
+}
+
+impl RecipeSection {
+    fn new(store: Entity<Store>, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        Self {
+            store,
+            id,
+            name: cx.new(|cx| InputState::new(window, cx)),
+            labels: cx.new(|cx| InputState::new(window, cx).placeholder("spikes, ephys")),
+            description: cx.new(|cx| InputState::new(window, cx)),
+            filled_for: String::new(),
+            ops: Vec::new(),
+        }
+    }
+
+    /// The recipe this node uses.
+    fn recipe(&self, cx: &App) -> Option<RecipeDoc> {
+        let doc = &self.store.read(cx).doc;
+        match doc.graph.node(&self.id).map(|n| &n.kind) {
+            Some(NodeKind::Recipe { recipe, .. }) => doc.recipes.get(recipe).cloned(),
+            _ => None,
+        }
+    }
+
+    fn save_info(&mut self, cx: &mut Context<Self>) {
+        let Some(def) = self.recipe(cx) else { return };
+        let name = self.name.read(cx).value().trim().to_string();
+        let labels: Vec<String> = self
+            .labels
+            .read(cx)
+            .value()
+            .split(',')
+            .map(|l| l.trim().to_lowercase())
+            .filter(|l| !l.is_empty())
+            .collect();
+        let description = self.description.read(cx).value().trim().to_string();
+        if name == def.name && labels == def.labels && description == def.description {
+            return;
+        }
+        let cmd = SessionCommand::SetRecipeInfo { recipe: def.name.clone(), name: name.clone(), labels, description };
+        self.store.update(cx, |s, cx| match s.execute(cmd, cx) {
+            Ok(_) => self.filled_for = name,
+            Err(e) => s.set_status(format!("The recipe was not renamed: {e}"), cx),
+        });
+    }
+}
+
+impl Render for RecipeSection {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let Some(def) = self.recipe(cx) else {
+            return div().into_any_element();
+        };
+        if self.filled_for != def.name {
+            self.filled_for = def.name.clone();
+            let (n, l, d) = (def.name.clone(), def.labels.join(", "), def.description.clone());
+            self.name.update(cx, |i, cx| i.set_value(n, window, cx));
+            self.labels.update(cx, |i, cx| i.set_value(l, window, cx));
+            self.description.update(cx, |i, cx| i.set_value(d, window, cx));
+        }
+        let uses = self
+            .store
+            .read(cx)
+            .doc
+            .graph
+            .nodes
+            .iter()
+            .filter(|n| matches!(&n.kind, NodeKind::Recipe { recipe, .. } if *recipe == def.name))
+            .count();
+        while self.ops.len() < def.ops.len() {
+            self.ops.push(cx.new(|_| ParamEditor::new()));
+        }
+        let mut sections = Vec::new();
+        for (k, op) in def.ops.iter().enumerate() {
+            let commit: Commit = {
+                let (store, recipe, op_id) = (self.store.clone(), def.name.clone(), op.id.clone());
+                Rc::new(move |node, cx| {
+                    store
+                        .update(cx, |s, cx| {
+                            s.execute(
+                                SessionCommand::SetRecipeOp { recipe: recipe.clone(), op: op_id.clone(), node },
+                                cx,
+                            )
+                        })
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                })
+            };
+            let key = format!("{}/{}/recipe", self.id, op.id);
+            self.ops[k].update(cx, |p, cx| p.set_node(&key, &op.node, commit, window, cx));
+            sections.push(Section::new(format!("{} · {}", op.id, type_name(&op.node))).child(self.ops[k].clone()));
+        }
+        let me = cx.entity().downgrade();
+        let uses_line = if uses == 1 {
+            "Changes here change the recipe (one use).".to_string()
+        } else {
+            format!("Changes here change the recipe, so all {uses} uses.")
+        };
+        v_flex()
+            .gap_2()
+            .child(
+                Section::new(format!("Recipe · {}", def.name))
+                    .child(row("Name", div().w_full().child(Input::new(&self.name).small())))
+                    .child(row("Labels", div().w_full().child(Input::new(&self.labels).small())))
+                    .child(row("About", div().w_full().child(Input::new(&self.description).small())))
+                    .child(Button::new("recipe-save-info").outline().small().label("Save name and labels").on_click(
+                        move |_, _, cx| {
+                            let _ = me.update(cx, |r, cx| r.save_info(cx));
+                        },
+                    )),
+            )
+            .child(div().text_xs().text_color(muted).child(uses_line))
+            .children(sections)
+            .into_any_element()
     }
 }

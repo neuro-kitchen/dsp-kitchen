@@ -10,13 +10,13 @@ use std::collections::BTreeMap;
 
 use dspk_pipeline::script_info::ScriptInfo;
 use dspk_pipeline::{Band, Design, Direction, Edge as EdgeMode, Mode, Node, Start};
-use dspk_session::kitchen::{RECIPE_PREFIX, SCRIPT_PREFIX, SIGNAL, op_params, recipe_param, script_path};
+use dspk_session::kitchen::{RECIPE_PREFIX, SCRIPT_PREFIX, SIGNAL, op_params, recipe_param, script_path, with_params};
 use dspk_session::recipe::RecipeDoc;
 use kitchen_contract::{Catalog, OpSpec, ParamKind, ParamSpec, ParamValue, PortSpec, Type};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 
-use super::catalog::{Template, catalog, presets};
+use super::catalog::{Template, catalog, flow_call, presets};
 use super::node_params::{OpLinks, op_links};
 
 /// The family the Code workspace's scripts are listed under.
@@ -128,6 +128,13 @@ pub fn kitchen_presets(op: &str) -> Vec<(String, BTreeMap<String, ParamValue>)> 
         .collect()
 }
 
+/// How a card of `op` with `params` reads as a call (`.bandpass(300.0, 6000.0)`), as dsp-kitchen's
+/// own cards say it. `None`: a recipe (its title says it) or an op this app does not have.
+pub fn call_line(op: &str, params: &BTreeMap<String, ParamValue>) -> Option<String> {
+    let node = with_params(&template(op, &[])?, params).ok()?;
+    Some(flow_call(&node))
+}
+
 /// Where `op` is explained and written.
 pub fn help(op: &str) -> Option<OpLinks> {
     template(op, &[]).map(|n| op_links(&n))
@@ -229,6 +236,11 @@ mod tests {
         let c = kitchen_catalog(std::slice::from_ref(&script), &recipes);
         let r = c.get(&format!("recipe:{}", recipes[0].name)).expect("a built-in recipe");
         assert_eq!(r.family, RECIPES_FAMILY);
+        // A card's call line follows its values
+        let mut band = BTreeMap::new();
+        band.insert("low_hz".to_string(), ParamValue::Number(250.0));
+        assert!(call_line("iir", &band).is_some_and(|l| l.contains("250")), "{:?}", call_line("iir", &band));
+        assert!(call_line(&format!("recipe:{}", recipes[0].name), &BTreeMap::new()).is_none());
         assert!(r.params.iter().all(|p| p.name.contains("__")), "{:?}", r.params);
         let iir = c.get("iir").expect("iir");
         assert_eq!(iir.family, "Filter");
