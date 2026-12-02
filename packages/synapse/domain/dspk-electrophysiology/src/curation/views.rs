@@ -448,7 +448,7 @@ pub fn from_signal(
             ChartGrid::one(Chart {
                 layers,
                 x_label: "time (ms)".into(),
-                y_label: "µV".into(),
+                y_label: windows.units.get(request.channel).cloned().unwrap_or_default(),
                 x: (ms(0), ms(n.saturating_sub(1))),
                 y: (lo - pad, hi + pad),
                 y_fit: false,

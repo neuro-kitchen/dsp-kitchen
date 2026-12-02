@@ -194,6 +194,8 @@ pub struct Windows {
     /// Samples per window.
     pub len: u64,
     pub channels: usize,
+    /// Unit symbol of each channel's values (empty when dimensionless).
+    pub units: Vec<String>,
     /// Per window: `channels × len` values, channel-major.
     data: Vec<Vec<f32>>,
 }
@@ -240,7 +242,8 @@ impl Windows {
                 kept.push(s0);
             }
         }
-        Self { starts: kept, len, channels, data }
+        let units = info.channels.iter().map(|c| c.unit.symbol().to_string()).collect();
+        Self { starts: kept, len, channels, units, data }
     }
 
     /// Window `w` of `channel`.
