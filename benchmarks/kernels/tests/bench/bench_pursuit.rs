@@ -75,3 +75,58 @@ fn pursuit_scoring() {
         }
     }
 }
+
+/// Local SVD features (`LocalSvd::transform`): one unit per (peak, component, neighbour) against
+/// the windows gathered and one batched matmul (`.tasks/next/57_dspk-ops-kernels.md`, item 2).
+#[test]
+#[ignore = "benchmark: run with --ignored --nocapture"]
+fn local_svd_projection() {
+    use dspk_ops::core::buffer;
+    use dspk_ops::linalg::{ChannelNeighbourhoods, LocalProject, LocalSvd};
+    let (n_before, width, comps, peaks) = (20usize, 60usize, 5usize, 20_000usize);
+    // Rows with their peak at n_before, for a fit with `comps` components
+    let rows: Vec<f32> =
+        (0..200 * width).map(|e| if e % width == n_before { 10.0 + noise(e) } else { noise(e * 31) * 4.0 }).collect();
+    let svd = LocalSvd::fit_rows(&rows, width, n_before, comps);
+    // Four columns at 20 µm, 50 µm radius: about 20 neighbours
+    let pos: Vec<[f32; 2]> = (0..CHANNELS).map(|c| [(c % 4) as f32 * 20.0, (c / 4) as f32 * 20.0]).collect();
+    let nb = ChannelNeighbourhoods::within_radius(&pos, 50.0);
+    let peak_samples: Vec<u32> = (0..peaks).map(|p| (100 + p * 1_487 % (SAMPLES - 200)) as u32).collect();
+    let peak_channels: Vec<u32> = (0..peaks).map(|p| (p * 7 % CHANNELS) as u32).collect();
+    let data: Vec<f32> = (0..CHANNELS * SAMPLES).map(|i| noise(i) * 4.0).collect();
+    for target in ComputeTarget::for_tests() {
+        let Ok(client) = target.client() else {
+            continue;
+        };
+        println!("\n{} — {peaks} peaks, {comps} components × {width}, {} neighbours", target.name(), nb.max_neighbours);
+        let mut record = Report::new(
+            "kernels/local-svd-projection",
+            target.name(),
+            &format!(
+                "local SVD features of {peaks} peaks on {CHANNELS} × {SAMPLES} float32, {comps} components × {width} samples, {} neighbours; median of {ITERATIONS} calls",
+                nb.max_neighbours
+            ),
+        );
+        let handle = buffer::upload(&client, &data);
+        for how in [LocalProject::Direct, LocalProject::Matmul] {
+            let run = || {
+                let f =
+                    svd.transform_with(&client, &handle, CHANNELS, SAMPLES, &peak_samples, &peak_channels, &nb, how);
+                buffer::download::<f32>(&client, f).len()
+            };
+            run();
+            let mut times: Vec<f64> = (0..ITERATIONS)
+                .map(|_| {
+                    let t = Instant::now();
+                    run();
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            times.sort_by(f64::total_cmp);
+            let ms = times[ITERATIONS / 2];
+            println!("  {:32} {ms:8.2} ms", format!("{how:?}"));
+            record.case(&format!("{how:?}"), &[peaks, comps, width], ms, &[]);
+        }
+        record.write().expect("writing the record");
+    }
+}

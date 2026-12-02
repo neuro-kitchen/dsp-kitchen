@@ -106,3 +106,34 @@ pub fn project_local_kernel<F: Float>(
         features[q as usize] = acc;
     }
 }
+
+/// One unit per `(peak p, local channel w, sample t)`: `windows[(p · max_neighbours + w) · width +
+/// t]` = peak `p`'s sample `t` on neighbour `w` of its channel (0 where the row is padded): the
+/// windows [`project_local_kernel`] reads, gathered for one matmul.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn gather_local_windows_kernel<F: Float>(
+    data: &[F],
+    peak_samples: &[u32],
+    peak_channels: &[u32],
+    neighbours: &[u32],
+    windows: &mut [F],
+    n_peaks: u32,
+    samples: u32,
+    n_before: u32,
+    width: u32,
+    max_neighbours: u32,
+) {
+    let q = element_position() as u32;
+    if q < n_peaks * max_neighbours * width {
+        let t = q % width;
+        let w = (q / width) % max_neighbours;
+        let p = q / (width * max_neighbours);
+        let ch = neighbours[(peak_channels[p as usize] * max_neighbours + w) as usize];
+        let mut v = F::new(0.0f32);
+        if ch != NO_CHANNEL {
+            v = at::<F>(data, ch, peak_samples[p as usize] as i32 - n_before as i32 + t as i32, samples);
+        }
+        windows[q as usize] = v;
+    }
+}

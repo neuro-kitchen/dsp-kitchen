@@ -26,7 +26,7 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 pub use super::kernels::local_svd::NO_CHANNEL;
-use super::kernels::local_svd::{gather_fit_waveforms_kernel, project_local_kernel};
+use super::kernels::local_svd::{gather_fit_waveforms_kernel, gather_local_windows_kernel, project_local_kernel};
 use crate::cluster::subsample::{SubsampleOptions, subsample_peaks};
 
 /// Settings of [`LocalSvd`] (upstream's defaults).
@@ -247,6 +247,31 @@ impl LocalSvd {
         peak_channels: &[u32],
         neighbours: &ChannelNeighbourhoods,
     ) -> Handle {
+        self.transform_with(
+            client,
+            data,
+            channels,
+            samples,
+            peak_samples,
+            peak_channels,
+            neighbours,
+            LocalProject::Direct,
+        )
+    }
+
+    /// [`Self::transform`] by `how`; for benchmarks and tests.
+    #[allow(clippy::too_many_arguments)]
+    pub fn transform_with(
+        &self,
+        client: &Client,
+        data: &Handle,
+        channels: usize,
+        samples: usize,
+        peak_samples: &[u32],
+        peak_channels: &[u32],
+        neighbours: &ChannelNeighbourhoods,
+        how: LocalProject,
+    ) -> Handle {
         assert_eq!(peak_samples.len(), peak_channels.len(), "one channel per peak");
         let rows = neighbours.table.len() / neighbours.max_neighbours;
         assert!(peak_channels.iter().all(|&c| (c as usize) < rows), "a peak channel has no neighbourhood");
@@ -255,6 +280,18 @@ impl LocalSvd {
         let features = buffer::empty::<f32>(client, total);
         if total == 0 {
             return features;
+        }
+        if how == LocalProject::Matmul {
+            return self.project_by_matmul(
+                client,
+                data,
+                channels,
+                samples,
+                peak_samples,
+                peak_channels,
+                neighbours,
+                features,
+            );
         }
         let geom = LaunchGeometry::elementwise(client, total);
         // SAFETY: every array is passed with the length it was created with
@@ -279,6 +316,58 @@ impl LocalSvd {
         }
         features
     }
+
+    /// The windows gathered `[peaks, max_neighbours, width]`, then per peak `components ×
+    /// windowsᵀ` (`[n_components, width] × [width, max_neighbours]`, the components shared by
+    /// every batch through a zero batch stride): `features` in its own layout.
+    #[allow(clippy::too_many_arguments)]
+    fn project_by_matmul(
+        &self,
+        client: &Client,
+        data: &Handle,
+        channels: usize,
+        samples: usize,
+        peak_samples: &[u32],
+        peak_channels: &[u32],
+        neighbours: &ChannelNeighbourhoods,
+        features: Handle,
+    ) -> Handle {
+        let (n, m, w, k) = (peak_samples.len(), neighbours.max_neighbours, self.width, self.n_components);
+        let windows = buffer::empty::<f32>(client, n * m * w);
+        let geom = LaunchGeometry::elementwise(client, n * m * w);
+        // SAFETY: every array is passed with the length it was created with
+        unsafe {
+            gather_local_windows_kernel::launch::<f32>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                BufferArg::from_raw_parts(data.clone(), channels * samples),
+                BufferArg::from_raw_parts(buffer::upload(client, peak_samples), n),
+                BufferArg::from_raw_parts(buffer::upload(client, peak_channels), n),
+                BufferArg::from_raw_parts(buffer::upload(client, &neighbours.table), neighbours.table.len()),
+                BufferArg::from_raw_parts(windows.clone(), n * m * w),
+                n as u32,
+                samples as u32,
+                self.n_before as u32,
+                w as u32,
+                m as u32,
+            );
+        }
+        let comps = buffer::upload(client, &self.components);
+        let lhs = MatrixView::strided(&comps, k * w, 0, [n, k, w], [0, w, 1]);
+        let rhs = MatrixView::strided(&windows, n * m * w, 0, [n, w, m], [m * w, 1, w]);
+        matmul::<f32>(client, &lhs, &rhs, &features, n * k * m);
+        features
+    }
+}
+
+/// How [`LocalSvd::transform_with`] projects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalProject {
+    /// One unit per `(peak, component, neighbour)` looping over the window.
+    Direct,
+    /// The windows gathered, then one batched matmul by the components.
+    Matmul,
 }
 
 #[cfg(test)]
@@ -405,6 +494,23 @@ mod tests {
                     );
                 }
             }
+        }
+        // The matmul projection gives the same features
+        let by_matmul = buffer::download::<f32>(
+            &client,
+            svd.transform_with(
+                &client,
+                &handle,
+                channels,
+                samples,
+                &peak_samples,
+                &peak_channels,
+                &nb,
+                LocalProject::Matmul,
+            ),
+        );
+        for (a, b) in feats.iter().zip(&by_matmul) {
+            assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "matmul {b} vs direct {a}");
         }
     }
 
