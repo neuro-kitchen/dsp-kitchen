@@ -327,6 +327,9 @@ impl ProcessedChains {
     ) {
         // Attach a resumable mmapped pyramid (for named derived chains on disk, at `FILE_BASE`) or
         // an in-memory pyramid (for anonymous / wasm / synthetic chains)
+        // (In the browser there are no files: the source's key names none)
+        #[cfg(target_family = "wasm")]
+        let _ = source_key;
         let info = source.info();
         let rows = built.out_channels().len();
         let sig = chain_signature(key);
