@@ -72,7 +72,7 @@ pub fn kmeans<'py>(
         return Err(invalid(format!("k must be in 1..={n} (the number of points), got {k}")));
     }
     let client = client(runtime)?;
-    let options = KMeansOptions { n_init, max_iter, tol, seed, assign };
+    let options = KMeansOptions { n_init, max_iter, tol, seed, assign, ..Default::default() };
     let r = py.detach(|| srt::cluster_kmeans(&client, &x, n, d, k, &options));
     let out = PyDict::new(py);
     out.set_item("labels", r.labels.iter().map(|&l| l as i64).collect::<Vec<_>>().into_pyarray(py))?;
