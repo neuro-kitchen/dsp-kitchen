@@ -98,18 +98,13 @@ impl RecordingSource for NeuroRecording {
     }
 
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
-        self.inner.read(channels, samples.clone(), out)?;
-        let n = (samples.end - samples.start) as usize;
-        if n == 0 {
-            return Ok(());
+        // This info's units in the same pass where the format decodes its samples
+        if channels.iter().all(|&c| self.scale[c] == (1.0, 0.0)) {
+            return Ok(self.inner.read(channels, samples, out)?);
         }
-        for (row, &c) in out.chunks_mut(n).zip(channels) {
-            let (scale, offset) = self.scale[c];
-            if scale != 1.0 || offset != 0.0 {
-                row.iter_mut().for_each(|v| *v = *v * scale + offset);
-            }
-        }
-        Ok(())
+        let rescale: Vec<(f64, f64)> =
+            channels.iter().map(|&c| (f64::from(self.scale[c].0), f64::from(self.scale[c].1))).collect();
+        Ok(self.inner.read_rescaled(channels, samples, out, &rescale)?)
     }
 
     fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> DspResult<()> {
