@@ -4,10 +4,10 @@
 //! height of each snippet row. Spike templates (dspk-synapse), evoked potentials and averaged
 //! heartbeats are such averages.
 
+pub mod kernels;
 pub mod peak_to_peak;
 pub mod reduce;
-pub mod welford;
 
-pub use peak_to_peak::{execute_snippet_peak_to_peak, snippet_peak_to_peak_kernel};
+pub use kernels::{grouped_welford_kernel, snippet_peak_to_peak_kernel};
+pub use peak_to_peak::execute_snippet_peak_to_peak;
 pub use reduce::{BatchTemplateStats, execute_reduce_templates_in_vram};
-pub use welford::grouped_welford_kernel;

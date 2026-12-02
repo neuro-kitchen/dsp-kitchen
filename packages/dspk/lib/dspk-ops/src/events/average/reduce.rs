@@ -1,4 +1,4 @@
-use super::welford::grouped_welford_kernel;
+use super::kernels::grouped_welford_kernel;
 use crate::base::compute::LaunchGeometry;
 use cubecl::prelude::*;
 
@@ -10,7 +10,7 @@ pub struct BatchTemplateStats {
     pub m2: Vec<f32>,
 }
 
-/// The per-channel moments of extracted snippets ([`super::welford::grouped_welford_kernel`] on
+/// The per-channel moments of extracted snippets ([`super::kernels::grouped_welford_kernel`] on
 /// windows already cut), downloaded.
 /// `primary_channels[i]` is the primary channel of snippet `i`; snippets on channels
 /// `>= channels` are ignored.
