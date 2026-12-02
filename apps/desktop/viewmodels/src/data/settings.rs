@@ -33,6 +33,9 @@ pub struct Settings {
     /// RAM the app may keep (decoded recording chunks, frozen processed views, spike windows), in
     /// bytes; `None`: automatic ([`automatic_memory`]).
     pub memory: Option<u64>,
+    /// The Pipeline workspace is kitchen's (kitchen-pipeline) rather than dsp-kitchen's own (plan
+    /// 56: both, to compare).
+    pub pipeline_kitchen: bool,
 }
 
 /// The RAM limit when the setting is automatic: `DSPK_HOST_MEMORY` when set, else a quarter of the
@@ -90,6 +93,9 @@ memory = "automatic"    # RAM the app may keep to be fast, as "8GiB" or "512MiB"
 
 [remote]
 results_dir = ""        # where results fetched from servers go; "" is ~/dspk/remote
+
+[pipeline]
+kitchen = false         # the Pipeline workspace on kitchen's canvas (trial; dsp-kitchen's own when false)
 "##;
 
 /// What `settings.toml` may hold: (section, key).
@@ -98,6 +104,7 @@ const KNOWN: &[(&str, &[&str])] = &[
     ("start", &["reopen_last"]),
     ("compute", &["runtime", "memory"]),
     ("remote", &["results_dir"]),
+    ("pipeline", &["kitchen"]),
 ];
 
 impl Settings {
@@ -110,6 +117,7 @@ impl Settings {
             runtime: s.runtime.clone().filter(|r| !r.is_empty()),
             results_dir: s.results_dir.clone(),
             memory: s.memory,
+            pipeline_kitchen: s.pipeline_kitchen,
         }
     }
 
@@ -121,6 +129,7 @@ impl Settings {
         s.runtime = self.runtime.clone();
         s.results_dir = self.results_dir.clone();
         s.memory = self.memory;
+        s.pipeline_kitchen = self.pipeline_kitchen;
         apply_memory(self.memory);
     }
 
@@ -177,6 +186,7 @@ impl Settings {
         }
         out.dark_plots = flag("appearance", "dark_plots", &mut notices);
         out.reopen_last = flag("start", "reopen_last", &mut notices);
+        out.pipeline_kitchen = flag("pipeline", "kitchen", &mut notices);
         match text_of("compute", "runtime", &mut notices).as_deref() {
             None | Some("automatic") | Some("") => {}
             Some(name) => out.runtime = Some(name.to_string()),
@@ -219,6 +229,7 @@ impl Settings {
         );
         set(&mut doc, "appearance", "dark_plots", self.dark_plots.into());
         set(&mut doc, "start", "reopen_last", self.reopen_last.into());
+        set(&mut doc, "pipeline", "kitchen", self.pipeline_kitchen.into());
         set(&mut doc, "compute", "runtime", self.runtime.clone().unwrap_or_else(|| "automatic".into()).into());
         let memory = match self.memory {
             None => "automatic".to_string(),
@@ -473,6 +484,7 @@ mod tests {
             runtime: Some("cuda".into()),
             results_dir: Some("/data/results".into()),
             memory: Some(8 << 30),
+            pipeline_kitchen: true,
         };
         let text = s.write_into("");
         assert!(text.contains("theme = \"light\"        # \"system\" | \"dark\" | \"light\""), "{text}");

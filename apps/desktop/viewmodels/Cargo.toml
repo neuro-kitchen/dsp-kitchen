@@ -29,6 +29,10 @@ dspk-pipeline.workspace = true
 # Views' op chains are dspk-pipeline nodes; writing a view runs its pipeline
 # The session document, its commands and graph
 dspk-session.workspace = true
+# kitchen's Pipeline workspace: the catalog and parameters it reads (plan 56)
+kitchen-contract.workspace = true
+# The options of the spec's choices (its enums' schemas)
+schemars.workspace = true
 dirs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
