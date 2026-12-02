@@ -77,6 +77,15 @@ impl MatrixView {
         view
     }
 
+    /// A view with its own `offset`, `shape` (`[batches, rows, cols]`) and `strides` into `handle`
+    /// (`len` elements). Strides may overlap: `[samples, 1, 1]` over a `[channels, samples]` trace is
+    /// each channel's windows (a Hankel matrix per batch) without a copy.
+    pub fn strided(handle: &Handle, len: usize, offset: usize, shape: [usize; 3], strides: [usize; 3]) -> Self {
+        let view = Self { handle: handle.clone(), len, offset, shape, strides };
+        view.check();
+        view
+    }
+
     pub fn batches(&self) -> usize {
         self.shape[0]
     }
@@ -119,6 +128,12 @@ impl MatrixView {
         if self.is_aligned::<F>(client) {
             return self.clone();
         }
+        self.contiguous::<F>(client)
+    }
+
+    /// A contiguous row-major copy of the view (one gather pass): what the matmul routines need
+    /// from a view whose strides overlap (windows of a trace: im2col).
+    pub fn contiguous<F: DspFloat>(&self, client: &Client) -> Self {
         let [batches, rows, cols] = self.shape;
         let total = batches * rows * cols;
         let out = buffer::empty::<F>(client, total);
@@ -192,10 +207,14 @@ impl MatmulInputs {
         Ok(())
     }
 
-    /// [`fn@direct_matmul_kernel`] over the views (offsets applied in the kernel).
-    fn run_direct<F: DspFloat>(&self) {
+    /// [`fn@direct_matmul_kernel`] over the views (offsets applied in the kernel); an error when
+    /// the output has more rows (`b · m`) than one launch's grid holds.
+    fn run_direct<F: DspFloat>(&self) -> Result<(), String> {
         let [b, m, k] = self.lhs.shape;
         let n = self.rhs.cols();
+        if !LaunchGeometry::channels_fit(&self.client, b * m, n) {
+            return Err(format!("direct: {} output rows exceed the launch grid", b * m));
+        }
         let geom = LaunchGeometry::channels_samples(&self.client, b * m, n);
         let (l, r) = (&self.lhs, &self.rhs);
         // SAFETY: both views passed `check` (every element they reach lies in `len`); `matmul`
@@ -222,6 +241,7 @@ impl MatmulInputs {
                 r.strides[2] as u32,
             );
         }
+        Ok(())
     }
 }
 
@@ -276,7 +296,7 @@ pub fn matmul<F: DspFloat>(client: &Client, lhs: &MatrixView, rhs: &MatrixView, 
     // Routines sum in different orders: pinned runs use one fixed, exact routine
     if crate::base::compute::tuned_choices_pinned() {
         if inputs.run::<F>(&pinned_strategy()).is_err() {
-            inputs.run_direct::<F>();
+            inputs.run_direct::<F>().expect("no matmul routine for this shape");
         }
         return;
     }
@@ -298,10 +318,7 @@ pub fn matmul<F: DspFloat>(client: &Client, lhs: &MatrixView, rhs: &MatrixView, 
             )
         };
         let set: TunableSet<String, MatmulInputs, ()> =
-            TunableSet::new_cloning_inputs(key).with(Tunable::new("direct", |i: MatmulInputs| {
-                i.run_direct::<F>();
-                Ok::<_, String>(())
-            }));
+            TunableSet::new_cloning_inputs(key).with(Tunable::new("direct", |i: MatmulInputs| i.run_direct::<F>()));
         exact_strategies(cpu_lanes).into_iter().fold(set, |set, strategy| {
             set.with(Tunable::new(&strategy.to_string(), move |i: MatmulInputs| i.run::<F>(&strategy)))
         })

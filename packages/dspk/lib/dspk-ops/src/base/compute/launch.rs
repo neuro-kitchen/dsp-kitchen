@@ -93,6 +93,12 @@ impl LaunchGeometry {
     ///
     /// # Panics
     /// If the channels or samples need more cubes than the runtime's whole grid holds.
+    /// Whether [`Self::channels_samples`] can launch `channels` rows (they fit the grid's y).
+    pub fn channels_fit(client: &Client, channels: usize, samples: usize) -> bool {
+        let cube_dim = CubeDim::new(client, channels.max(1) * samples.max(1));
+        (channels.max(1) as u32).div_ceil(cube_dim.y) <= client.properties().hardware.max_cube_count.1
+    }
+
     pub fn channels_samples(client: &Client, channels: usize, samples: usize) -> Self {
         let cube_dim = CubeDim::new(client, channels.max(1) * samples.max(1));
         let (x, z) = Self::spill(client, samples, cube_dim.x);
