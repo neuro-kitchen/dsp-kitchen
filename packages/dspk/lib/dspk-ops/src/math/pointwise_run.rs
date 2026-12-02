@@ -4,8 +4,7 @@
 //! (`crate::base::compute::apply_pointwise`), so a fused run gives what its stages give one by one.
 
 use crate::base::compute::{
-    LaunchGeometry, POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT,
-    POINTWISE_SQUARE, apply_pointwise, element_position,
+    LaunchGeometry, POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT, POINTWISE_SQUARE,
 };
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -13,6 +12,8 @@ use cubecl::server::Handle;
 use crate::core::{DspFloat, buffer, cast};
 use crate::math::{Elementwise, LOG10_FLOOR};
 use crate::stages::Stage;
+
+use super::kernels::pointwise_run_kernel;
 
 /// A pointwise stage as `(code, a, b)` (`crate::base::compute::POINTWISE_*`), or `None` for any
 /// other stage.
@@ -90,20 +91,6 @@ impl PointwiseRun {
                 self.count as u32,
             );
         }
-    }
-}
-
-#[cube(launch)]
-fn pointwise_run_kernel<F: Float + CubeElement + LaunchArg>(
-    input: &[F],
-    output: &mut [F],
-    codes: &[u32],
-    params: &[F],
-    count: u32,
-) {
-    let i = element_position();
-    if i < input.len() {
-        output[i] = apply_pointwise::<F>(input[i], codes, params, count);
     }
 }
 
