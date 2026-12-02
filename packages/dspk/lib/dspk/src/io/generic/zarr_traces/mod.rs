@@ -256,6 +256,26 @@ impl RecordingSource for ZarrRecording {
         Ok(())
     }
 
+    fn read_stored_frames(&self, samples: Range<u64>, out: &mut [u8]) -> DspResult<bool> {
+        if self.info.order != MemoryOrder::TimeMajor {
+            return Ok(false);
+        }
+        let nch = self.info.channels.len();
+        let all: Vec<usize> = (0..nch).collect();
+        let n = check_read_stored(&self.info, &all, &samples, out.len())?;
+        if n > 0 && nch > 0 {
+            let block = self
+                .array
+                .retrieve_array_subset::<ArrayBytes<'static>>(&[samples, 0..nch as u64])
+                .map_err(|e| err("read")(e.to_string()))?
+                .into_fixed()
+                .map_err(|e| err("read")(e.to_string()))?;
+            out.copy_from_slice(&block);
+            native_to_le(out, self.info.format.bytes());
+        }
+        Ok(true)
+    }
+
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
         let n = check_read(&self.info, channels, &samples, out.len())?;
         if n == 0 || channels.is_empty() {
