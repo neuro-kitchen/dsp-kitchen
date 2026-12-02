@@ -1,0 +1,70 @@
+//! NEO and adaptive spike detection: the host's against the device's (trace already there).
+//!
+//! ```text
+//! cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_detect::
+//! ```
+
+use std::time::Instant;
+
+use dspk_benchmarks::Report;
+use dspk_ops::base::ComputeTarget;
+use dspk_ops::core::buffer;
+use dspk_ops::events::detect::{
+    AdaptiveThresholdDetector, NeoSpikeDetector, SpikeDetector, detect_spikes_neo, execute_detect_spikes_adaptive,
+    execute_detect_spikes_neo,
+};
+
+const ITERATIONS: usize = 5;
+const FS: f64 = 30_000.0;
+
+fn median_ms(mut f: impl FnMut() -> usize) -> (f64, usize) {
+    let found = f();
+    let mut t: Vec<f64> = (0..ITERATIONS)
+        .map(|_| {
+            let s = Instant::now();
+            f();
+            s.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    t.sort_by(f64::total_cmp);
+    (t[ITERATIONS / 2], found)
+}
+
+#[test]
+#[ignore = "benchmark: run with --ignored --nocapture"]
+fn neo_and_adaptive() {
+    for target in ComputeTarget::for_tests() {
+        let Ok(client) = target.client() else { continue };
+        let mut record = Report::new(
+            "kernels/detect",
+            target.name(),
+            &format!("NEO and adaptive detection, host against device; median of {ITERATIONS} calls"),
+        );
+        println!("\n{}", target.name());
+        for (channels, samples) in [(32usize, 60_000usize), (384, 60_000)] {
+            let mut noise = super::bench_cluster::gaussian();
+            let mut x: Vec<f32> = (0..channels * samples).map(|_| 5.0 * noise()).collect();
+            for ch in 0..channels {
+                for t in (200 + 37 * (ch % 16)..samples - 5).step_by(700) {
+                    x[ch * samples + t] -= 90.0;
+                    x[ch * samples + t + 1] += 35.0;
+                }
+            }
+            let trace = buffer::upload(&client, &x);
+            let (neo, adaptive) = (NeoSpikeDetector::default(), AdaptiveThresholdDetector::default());
+            let mut case = |name: &str, f: &mut dyn FnMut() -> usize| {
+                let (ms, found) = median_ms(f);
+                let label = format!("{channels} × {samples} {name}");
+                println!("  {label:34} {ms:9.2} ms  {found} spikes");
+                record.case(&label, &[channels, samples], ms, &[("spikes", found as f64)]);
+            };
+            case("neo host", &mut || detect_spikes_neo(&x, channels, samples, FS, &neo).len());
+            case("neo device", &mut || execute_detect_spikes_neo(&client, &trace, channels, samples, FS, &neo).len());
+            case("adaptive host", &mut || adaptive.detect(&x, channels, samples, FS).unwrap().len());
+            case("adaptive device", &mut || {
+                execute_detect_spikes_adaptive(&client, &trace, channels, samples, FS, &adaptive).len()
+            });
+        }
+        record.write().expect("writing the record");
+    }
+}

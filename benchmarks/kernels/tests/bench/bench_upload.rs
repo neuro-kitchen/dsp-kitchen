@@ -67,6 +67,67 @@ fn uploads(client: &Client, record: &mut Report) {
     );
 }
 
+/// Several buffers sent or read in one call against one call each, and a file's bytes sent through
+/// cubecl's file-backed `Bytes` (read into RAM when first used) and its staging (pinned) memory.
+#[test]
+#[ignore = "benchmark: run with --ignored --nocapture"]
+fn bench_batches() {
+    const PARTS: usize = 8;
+    const PART: usize = 32 * 60_000;
+    let path = std::env::temp_dir().join(format!("dspk-bench-upload-{}.bin", std::process::id()));
+    let x: Vec<f32> = (0..PART).map(|i| (i % 1013) as f32).collect();
+    std::fs::write(&path, f32::as_bytes(&x)).expect("writing the file");
+    for target in dspk_ops::base::ComputeTarget::for_tests() {
+        let client = target.client().expect("compiled-in runtime");
+        println!("{}:", target.name());
+        let mut record = Report::new(
+            "kernels/transfer-batches",
+            target.name(),
+            &format!(
+                "{PARTS} buffers of {PART} float32 sent and read, one call each or one for all; mean of {ITERATIONS}"
+            ),
+        );
+        let mut report = |name: &str, ms: f64| {
+            println!("{name:<38} | {ms:>8.2} ms");
+            record.case(name, &[PARTS, PART], ms, &[]);
+        };
+        use dspk_ops::core::buffer;
+        let size = size_of_val(x.as_slice()) as u64;
+        report("send, one call each", time(&client, || (0..PARTS).for_each(|_| drop(buffer::upload(&client, &x)))));
+        report("send, one call", time(&client, || drop(buffer::upload_many(&client, vec![x.clone(); PARTS]))));
+        report(
+            "send, read from a file first",
+            time(&client, || {
+                (0..PARTS).for_each(|_| drop(client.create(Bytes::from_elems(std::fs::read(&path).unwrap()))))
+            }),
+        );
+        report(
+            "send, file-backed Bytes",
+            time(&client, || (0..PARTS).for_each(|_| drop(client.create(Bytes::from_file(&path, size, 0))))),
+        );
+        report(
+            "send, file-backed Bytes, staged",
+            time(&client, || {
+                let mut parts: Vec<Bytes> = (0..PARTS).map(|_| Bytes::from_file(&path, size, 0)).collect();
+                client.staging(parts.iter_mut(), false);
+                parts.into_iter().for_each(|b| drop(client.create(b)));
+            }),
+        );
+        let handles = buffer::upload_many(&client, vec![x.clone(); PARTS]);
+        for (h, got) in handles.iter().zip(buffer::download_many::<f32>(&client, handles.clone())) {
+            assert_eq!(buffer::download::<f32>(&client, h.clone()), got);
+            assert_eq!(got, x);
+        }
+        report(
+            "read, one call each",
+            time(&client, || handles.iter().for_each(|h| drop(buffer::download::<f32>(&client, h.clone())))),
+        );
+        report("read, one call", time(&client, || drop(buffer::download_many::<f32>(&client, handles.clone()))));
+        record.write().expect("writing the record");
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
 /// Device → host: one processed curation window (385 × 30 000 `f32`, 46 MB) read back, as the
 /// preview does (`download_prefix_async`), the blocking `download`, and the runtime's read alone
 /// (no copy into a `Vec`).

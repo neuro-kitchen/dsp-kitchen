@@ -4,6 +4,7 @@
 
 mod bench_cluster;
 mod bench_correlate;
+mod bench_detect;
 mod bench_eigen;
 mod bench_hdbscan;
 mod bench_kernels;
