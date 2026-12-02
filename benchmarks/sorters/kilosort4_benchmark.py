@@ -5,7 +5,7 @@
 # the kernel cache has them already. Spikes are compared in time only, per Kilosort4 unit; for time
 # *and* place see `kilosort4_validation.py` (time alone matches by chance at this spike density).
 #
-#     uv run python benches/sorters/kilosort4_benchmark.py [--runtimes cuda wgpu cpu] [--repeats 2]
+#     uv run python benchmarks/sorters/kilosort4_benchmark.py [--runtimes cuda wgpu cpu] [--repeats 2]
 #
 # Writes `results/kilosort4_benchmark.json`. Needs a release build of the sorter program to mean
 # anything (see `sorter_cli.py`).

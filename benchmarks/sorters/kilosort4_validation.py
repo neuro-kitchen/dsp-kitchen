@@ -4,12 +4,12 @@
 #    and the Phy folder has the files Kilosort4 writes.
 # 2. **Spikes per channel** and **units**, against Kilosort4's saved results (`ks4_comparison.py`).
 #
-#     uv run python benches/sorters/kilosort4_validation.py [--rerun] [name=value ...]
+#     uv run python benchmarks/sorters/kilosort4_validation.py [--rerun] [name=value ...]
 #
 # Writes `results/kilosort4_validation.json`. Needs the sorter program (see `sorter_cli.py`).
 #
 # Data (local, git-ignored): `.datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`),
-# `.datasets/kilosort4/saved_results/` (see benches/README.md).
+# `.datasets/kilosort4/saved_results/` (see benchmarks/README.md).
 
 # %%
 import json

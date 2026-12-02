@@ -31,7 +31,7 @@ features = ["dspk-cli/device", "dspk-app-views/device"]
 #   packages/<package>/<part>/   libraries, never a screen or a main()
 #   apps/<app>/                  how people use the packages; apps/<app>/plugins/ and apps/<app>/api/
 #   tools/                       programs the apps run (own licence, own release)
-#   benches/, xtask/             never published: no rule
+#   benchmarks/, xtask/             never published: no rule
 #
 # 1. packages → packages: a package sees itself and the packages before it in `packages`; inside
 #    one, a part sees itself and the parts before it in `parts`. A package never knows an app.

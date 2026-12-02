@@ -43,8 +43,8 @@ members = [
     "tools/sorter-ms5",
     "tools/sorter-si",
     # Never published: kernel timings (the sorter's under its licence), the layer check and the build
-    "benches/kernels",
-    "benches/sorters/kernels",
+    "benchmarks/kernels",
+    "benchmarks/sorters/kernels",
     "xtask",
 ]
 

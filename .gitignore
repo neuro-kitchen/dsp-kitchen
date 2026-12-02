@@ -271,12 +271,12 @@ playground/output/
 /playground/datasets
 # Benchmark results: the JSON records and their PNGs are committed (plating.results); anything
 # else a run leaves there (sortings, folders, logs) is not
-benches/*/results/*
-benches/*/*/results/*
-!benches/*/results/*.json
-!benches/*/results/*.png
-!benches/*/*/results/*.json
-!benches/*/*/results/*.png
+benchmarks/*/results/*
+benchmarks/*/*/results/*
+!benchmarks/*/results/*.json
+!benchmarks/*/results/*.png
+!benchmarks/*/*/results/*.json
+!benchmarks/*/*/results/*.png
 
 # Python API reference build (Zensical); docs/build.sh copies it into target/site/
 docs/api/python/site/

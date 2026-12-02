@@ -8,7 +8,7 @@ the error and pass / fail). Records and the figures drawn from them (with
 versions and machines; anything else a run leaves in `results/` is not.
 
 ```text
-benches/
+benchmarks/
 ├── signal-operations/   dspk vs scipy / numpy, from Python: time and agreement per operation
 │   └── results/         scipy_timing-<runtime>.json + its figures
 ├── kernels/             Rust crate `dspk-benchmarks`: device-only timings of dspk-ops / dspk-synapse kernels
@@ -29,7 +29,7 @@ the most. Tolerances (relative to scipy's peak): 1e-5 for the filters and resamp
 device against float64), 1e-6 for median and CMR (exact).
 
 ```bash
-uv run python benches/signal-operations/scipy_timing.py [--repeats 5] [--channels 384] [--samples 60000]
+uv run python benchmarks/signal-operations/scipy_timing.py [--repeats 5] [--channels 384] [--samples 60000]
 ```
 
 Build the Python package with `maturin develop --release` before timing it (`--profile validate`

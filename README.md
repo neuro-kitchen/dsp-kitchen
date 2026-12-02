@@ -57,7 +57,7 @@ drawn from min/max pyramids built by `dspk`'s `view`.*
 | `apps/cli/` | `dspk-cli` | The `dspk` command line: `dspk run`, `dspk sort`, `dspk doctor`, … | built from source |
 | `tools/` | `dspk-sort-kilosort`, `dspk-sort-ms5`, `dspk-sort-si` | One program per sorter family, each under its upstream's licence, run by `dspk sort` | GitHub release |
 | `playground/` | | Worked examples as `# %%` cells and pipeline specs ([README](playground/README.md)) | |
-| `benches/` | | Timings and validations against scipy and other sorters ([README](benches/README.md)) | |
+| `benchmarks/` | | Timings and validations against scipy and other sorters ([README](benchmarks/README.md)) | |
 
 Every crate builds with wgpu, CUDA and the CPU runtime by default. Development and tests use one
 profile:
@@ -68,7 +68,7 @@ cargo test  --workspace --exclude dspk-app --exclude dspk-py --profile validate
 ```
 
 Each kernel is tested on every runtime compiled in (`DSPK_TEST_RUNTIMES=cuda` limits a run to one).
-Timings against scipy and kernel benchmarks: [benchmarks](benches/README.md).
+Timings against scipy and kernel benchmarks: [benchmarks](benchmarks/README.md).
 
 ## Runtimes
 
@@ -116,7 +116,7 @@ other alternatives (FIR tiles, IIR time blocks) agree to rounding;
 runs that must reproduce bit for bit. Reproduce with
 `cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_kernels::` (and
 `bench_vector` for every choice); timings against scipy from Python are in
-[benchmarks](benches/README.md).
+[benchmarks](benchmarks/README.md).
 
 ### Kernel and autotune cache
 

@@ -37,7 +37,7 @@ the Python package; tools: the sorter programs (dspk-sort-kilosort, -ms5, -si)
 | `apps/desktop/` | The workbench: runtime, view-models, the plugin API, views, the binaries, the browser build, `plugins/synapse` |
 | `apps/live/`, `apps/cli/` | The live app (and the `dspk-device` program), the command line |
 | `tools/` | Programs the apps run: one per sorter family, each under its upstream's licence (never linked) |
-| `playground/`, `benches/`, `plating/` | The course, the measurements, and their shared plots |
+| `playground/`, `benchmarks/`, `plating/` | The course, the measurements, and their shared plots |
 
 `cargo xtask check-layers` holds every crate to the rules of its folder: packages see packages,
 apps see packages, a plugin sees its app's `api/` only, tools see packages only.

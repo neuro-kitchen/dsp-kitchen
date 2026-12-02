@@ -5,9 +5,9 @@
 # sorter's process, peak GPU memory (`nvidia-smi`, minus the idle reading; NVIDIA only) and whether
 # every run gives the same spikes and units.
 #
-#     uv run python benches/sorters/sorter_resources.py emusort                 # whole recording
-#     uv run python benches/sorters/sorter_resources.py emusort --seconds 200
-#     uv run python benches/sorters/sorter_resources.py ks4
+#     uv run python benchmarks/sorters/sorter_resources.py emusort                 # whole recording
+#     uv run python benchmarks/sorters/sorter_resources.py emusort --seconds 200
+#     uv run python benchmarks/sorters/sorter_resources.py ks4
 #
 # Writes `results/sorter_resources_<sorter>.json`; `sorter_resources_table.py` draws them. Needs a
 # release build of the sorter programs to mean anything (see `sorter_cli.py`).

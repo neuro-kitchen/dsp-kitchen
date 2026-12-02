@@ -4,10 +4,10 @@
 # time, speed against real time, peak GPU memory and host RAM, spikes and units, reproducibility,
 # and the warm run's time per stage on one shared scale.
 #
-#     uv run python benches/sorters/sorter_resources_table.py
+#     uv run python benchmarks/sorters/sorter_resources_table.py
 #
-# Reads `benches/sorters/results/sorter_resources_{ks4,emusort}.json`, writes
-# `benches/sorters/results/sorter_resources.png`.
+# Reads `benchmarks/sorters/results/sorter_resources_{ks4,emusort}.json`, writes
+# `benchmarks/sorters/results/sorter_resources.png`.
 
 # %% [1] Reports
 import json

@@ -163,7 +163,7 @@ enum Home {
     App { app: String, plugin: bool, api: bool },
     /// `tools/…`
     Tool,
-    /// `benches/…`, `xtask/`: never published, no rule.
+    /// `benchmarks/…`, `xtask/`: never published, no rule.
     Free,
 }
 
@@ -196,7 +196,7 @@ fn home_of(layout: &Layout, root: &Path, package: &Package) -> Result<Home, Stri
             api: rest.first() == Some(&"api"),
         }),
         ["tools", ..] => Ok(Home::Tool),
-        ["benches", ..] | ["xtask"] => Ok(Home::Free),
+        ["benchmarks", ..] | ["xtask"] => Ok(Home::Free),
         _ => Err(bad()),
     }
 }

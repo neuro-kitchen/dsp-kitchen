@@ -83,7 +83,7 @@ a one-pass gather kernel that applies the offset itself).
 
 ## What it bought, and where it loses
 
-Release build, median of 5, ms (`bench_linalg` in `benches/kernels`). "cubek" = tuned exact cubek routines only;
+Release build, median of 5, ms (`bench_linalg` in `benchmarks/kernels`). "cubek" = tuned exact cubek routines only;
 "+ direct" = the same tuner with our direct kernel as one more candidate.
 
 | Case | RTX 2070: before → cubek → + direct | Intel UHD 630: before → + direct |

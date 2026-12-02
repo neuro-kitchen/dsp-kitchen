@@ -3,7 +3,7 @@
 # suite on wgpu and CUDA runs locally on a GPU machine before a release.
 #
 # The `changes` job reads which files changed and runs only the checks they can affect:
-# documentation alone (Markdown, CITATION.cff, assets/, playground/, benches/) runs nothing;
+# documentation alone (Markdown, CITATION.cff, assets/, playground/, benchmarks/) runs nothing;
 # the docs site (docs/) and the Python sources its API reference is generated from run the docs
 # build. When the changes cannot be listed (a new branch, a force push), everything runs.
 #
@@ -68,7 +68,7 @@ jobs:
           code=$(echo "$files" | grep -vE '\.md$|^CITATION\.cff$' || true)
           rust=false
           python=false
-          if echo "$code" | grep -qE '^(packages|tools|xtask|benches)/|^apps/(desktop|live|cli)/|^packages/python/bindings/|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
+          if echo "$code" | grep -qE '^(packages|tools|xtask|benchmarks)/|^apps/(desktop|live|cli)/|^packages/python/bindings/|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
             rust=true
             python=true
           fi
@@ -77,7 +77,7 @@ jobs:
           fi
           # The site, and the Python sources and stubs its API reference is generated from
           docs=false
-          if echo "$files" | grep -qE '^docs/|^packages/python/python/dspk/|^playground/|^benches/signal-operations/results/|^CHANGELOG\.md$|^\.github/workflows/ci\.yml$'; then
+          if echo "$files" | grep -qE '^docs/|^packages/python/python/dspk/|^playground/|^benchmarks/signal-operations/results/|^CHANGELOG\.md$|^\.github/workflows/ci\.yml$'; then
             docs=true
           fi
           echo "rust=$rust python=$python docs=$docs"

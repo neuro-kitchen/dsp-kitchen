@@ -4,11 +4,11 @@
 # through each operation, on every runtime compiled in, against scipy / numpy on the host:
 # zero-phase and causal band-pass, notch, FIR, median filter, polyphase resampling, common median
 # reference. dspk's time is end to end from a NumPy array (upload, kernel, download), the time a
-# Python caller sees; the kernel alone is in `benches/kernels/tests/bench_kernels.rs`.
+# Python caller sees; the kernel alone is in `benchmarks/kernels/tests/bench_kernels.rs`.
 #
-#     uv run python benches/signal-operations/scipy_timing.py [--repeats 5] [--channels 384] [--samples 60000]
+#     uv run python benchmarks/signal-operations/scipy_timing.py [--repeats 5] [--channels 384] [--samples 60000]
 #
-# Writes `benches/signal-operations/results/scipy_timing-<runtime>.json` (plating's record: machine,
+# Writes `benchmarks/signal-operations/results/scipy_timing-<runtime>.json` (plating's record: machine,
 # versions, per operation the times, the error and pass / fail) and its two figures.
 # Timings are medians after one warm-up (the warm-up compiles and autotunes the kernels).
 

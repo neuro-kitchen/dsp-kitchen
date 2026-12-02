@@ -4,7 +4,7 @@
 # a reference sorting: reproducibility, spikes per unit, refractory-period violations (motor units
 # fire at most every ~10 ms) and presence over the segment.
 #
-#     uv run python benches/sorters/emusort_checks.py [segment seconds, default 200] [name=value ...]
+#     uv run python benchmarks/sorters/emusort_checks.py [segment seconds, default 200] [name=value ...]
 #
 # Writes `results/emusort_checks.json`. Needs the sorter program (see `sorter_cli.py`).
 #

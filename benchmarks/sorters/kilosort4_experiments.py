@@ -4,7 +4,7 @@
 # - `ks4-templates`: our detection with Kilosort4's learned universal templates instead of ours. If
 #   the match improves, template learning is where we differ; if not, detection or preprocessing.
 #
-#     uv run python benches/sorters/kilosort4_experiments.py [learned] [ks4-templates] [--rerun]
+#     uv run python benchmarks/sorters/kilosort4_experiments.py [learned] [ks4-templates] [--rerun]
 #
 # Each run's sorting stays in `results/kilosort4_experiments/`. Needs the sorter program.
 

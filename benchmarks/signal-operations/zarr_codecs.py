@@ -4,7 +4,7 @@
 # kinds of float32 a pipeline writes), and records the size on disk, the write time and the read
 # time, the median of `REPEATS`. Every store is read back and compared with what was written.
 #
-#     uv run python benches/signal-operations/zarr_codecs.py
+#     uv run python benchmarks/signal-operations/zarr_codecs.py
 #
 # Writes `results/zarr_codecs.json`. Read times come from the page cache (the store was just
 # written): they measure decompression, not the disk.

@@ -16,7 +16,7 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 | desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |
 | live, cli | `apps/live/`, `apps/cli/` | dspk-live, dspk-cli | the packages, their own crates |
 | tools | `tools/` | dspk-sort-kilosort (GPL-3.0-only), dspk-sort-ms5 (Apache-2.0), dspk-sort-si: one program per sorter family, run as a process | the packages only |
-| never published | `benches/`, `xtask/` | dspk-benchmarks, dspk-benchmarks-sorters, xtask | anything |
+| never published | `benchmarks/`, `xtask/` | dspk-benchmarks, dspk-benchmarks-sorters, xtask | anything |
 
 1. packages → packages: synapse sees dspk, python sees both, never the other way; inside a package
    `lib → sorters → domain → bindings`, pointing down. A package never knows an app exists.

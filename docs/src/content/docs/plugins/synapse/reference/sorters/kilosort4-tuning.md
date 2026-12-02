@@ -35,7 +35,7 @@ phases as new spikes. Keep the duration, not the sample count, when the sampling
 sits) defaults to `int(20 · nt / 61)` ≈ `nt / 3` and follows `nt`.
 
 A quick check: the share of each unit template's energy in the outer 10% of the window (measured in
-`playground/benchmarks/emusort_checks.py`). A few percent or more means the window is too short.
+`benchmarks/sorters/emusort_checks.py`). A few percent or more means the window is too short.
 
 ## Probe geometry
 
@@ -82,7 +82,7 @@ Kilosort4's `acg_threshold` (0.2) and `ccg_threshold` (0.25), the refractory cri
 
 - **With a reference sorting** (simulated ground truth, or another sorter's curated output): per-unit
   accuracy, matching spikes in time **and** place (time alone matches by chance on dense probes);
-  `playground/benchmarks/kilosort4_validation.py` does this against Kilosort4's saved results.
+  `benchmarks/sorters/kilosort4_validation.py` does this against Kilosort4's saved results.
 - **Without one:** refractory-period violations per unit (fraction of inter-spike intervals under
   ~1.5–2 ms), presence across the recording, template truncation (above), the number of units with few
   spikes, and visual inspection (`playground/09_sorting/inspection.py`: a channel's trace with each unit's

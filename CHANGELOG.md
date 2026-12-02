@@ -14,7 +14,7 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
 
 - **Layout.** `packages/hub/`, `packages/dspk/`, `packages/synapse/` (`lib/`, `sorters/`,
   `domain/`) and `packages/python/` (the bindings in `bindings/`, the Python code, tests, wheels),
-  `apps/` (`desktop/`, `live/`, `cli/`), `tools/` (the sorter programs), `benches/`.
+  `apps/` (`desktop/`, `live/`, `cli/`), `tools/` (the sorter programs), `benchmarks/`.
   `cargo xtask check-layers` reads each crate's place from its folder: packages see packages
   (synapse sees dspk, never the other way), apps see packages, a plugin sees its app's `api/` only,
   tools see packages only (`kitchen.toml`).

@@ -42,7 +42,7 @@ feature sets or profiles recompile CubeCL and wgpu from scratch, so:
   test run by name (`cargo vt -- view:: budget::`), not by `-p`: `-p` takes other features and
   rebuilds. `DSPK_TEST_RUNTIMES=wgpu` runs the GPU suites on one runtime.
 - Timings: `cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_kernels::`
-  in a fresh process; see [benchmarks](benches/README.md).
+  in a fresh process; see [benchmarks](benchmarks/README.md).
 
 ## Code
 

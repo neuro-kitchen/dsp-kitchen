@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::note
-Measured on 2026-11-09 with the release build of `dspk-cli-sorter`, on the setup in the [overview](/dsp-kitchen/plugins/synapse/validation/). Spike counts and agreement come from one run each; the SpyKING CIRCUS 2 and Tridesclous 2 times were measured with the app open, so they may be a little slow. `benches/sorters` has the scripts, and their results are in `benches/sorters/results/`.
+Measured on 2026-11-09 with the release build of `dspk-cli-sorter`, on the setup in the [overview](/dsp-kitchen/plugins/synapse/validation/). Spike counts and agreement come from one run each; the SpyKING CIRCUS 2 and Tridesclous 2 times were measured with the app open, so they may be a little slow. `benchmarks/sorters` has the scripts, and their results are in `benchmarks/sorters/results/`.
 :::
 
 ## MountainSort 5: agreement with Kilosort4's results
