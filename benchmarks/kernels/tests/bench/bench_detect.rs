@@ -10,8 +10,8 @@ use dspk_benchmarks::Report;
 use dspk_ops::base::ComputeTarget;
 use dspk_ops::core::buffer;
 use dspk_ops::events::detect::{
-    AdaptiveThresholdDetector, NeoSpikeDetector, SpikeDetector, detect_spikes_neo, execute_detect_spikes_adaptive,
-    execute_detect_spikes_neo,
+    AdaptiveThresholdDetector, DetectPlace, NeoSpikeDetector, SpikeDetector, detect_spikes_adaptive_with,
+    detect_spikes_neo, detect_spikes_neo_with, execute_detect_spikes_adaptive, execute_detect_spikes_neo,
 };
 
 const ITERATIONS: usize = 5;
@@ -60,6 +60,9 @@ fn neo_and_adaptive() {
             };
             case("neo host", &mut || detect_spikes_neo(&x, channels, samples, FS, &neo).len());
             case("neo device", &mut || execute_detect_spikes_neo(&client, &trace, channels, samples, FS, &neo).len());
+            case("neo device, with upload", &mut || {
+                detect_spikes_neo_with(&client, &x, channels, samples, FS, &neo, DetectPlace::Device).len()
+            });
             let host = detect_spikes_neo(&x, channels, samples, FS, &neo);
             let device = execute_detect_spikes_neo(&client, &trace, channels, samples, FS, &neo);
             let missing = host.iter().filter(|s| !device.contains(s)).take(5).collect::<Vec<_>>();
@@ -89,6 +92,11 @@ fn neo_and_adaptive() {
             case("adaptive host", &mut || adaptive.detect(&x, channels, samples, FS).unwrap().len());
             case("adaptive device", &mut || {
                 execute_detect_spikes_adaptive(&client, &trace, channels, samples, FS, &adaptive).len()
+            });
+            case("adaptive device, with upload", &mut || {
+                detect_spikes_adaptive_with(&client, &x, channels, samples, FS, &adaptive, DetectPlace::Device)
+                    .unwrap()
+                    .len()
             });
         }
         record.write().expect("writing the record");

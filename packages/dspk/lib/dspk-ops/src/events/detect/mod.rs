@@ -17,6 +17,7 @@ pub mod matched_filter;
 pub mod neo;
 mod neo_device;
 pub mod noise;
+mod place;
 mod spacing;
 pub mod threshold;
 
@@ -30,6 +31,7 @@ pub use matched_filter::{MatchedFilterSpikeDetector, canonical_biphasic_prototyp
 pub use neo::{NeoSpikeDetector, compute_neo_energy, detect_spikes_neo};
 pub use neo_device::execute_detect_spikes_neo;
 pub use noise::{estimate_noise_rms, estimate_noise_std, estimate_noise_trimmed, interquartile_range, standard_error};
+pub use place::{DetectPlace, detect_spikes_adaptive_with, detect_spikes_neo_with};
 pub use spacing::SpikeSpacing;
 pub use threshold::{
     SpikePolarity, ThresholdSpikeDetector, detect_spikes_threshold, detect_spikes_threshold_with_sigma,

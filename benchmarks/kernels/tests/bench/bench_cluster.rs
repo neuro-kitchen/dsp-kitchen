@@ -70,7 +70,14 @@ fn emeans_quality() {
                     let plus = EMeansOptions { init: EMeansInit::PlusPlus, ..Default::default() };
                     fit("e-means++", &|| execute_emeans(&client, &points, k, &plus).kmeans.inertia as f64);
                     fit("e-means", &|| {
-                        execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia as f64
+                        execute_emeans(
+                            &client,
+                            &points,
+                            k,
+                            &EMeansOptions { init: EMeansInit::Random, ..Default::default() },
+                        )
+                        .kmeans
+                        .inertia as f64
                     });
                 }
             }
