@@ -42,7 +42,7 @@ use super::kernels::emeans::{
 };
 use super::kernels::points::nearest_centre_kernel;
 use super::kmeans::{KMeansResult, Rng, kmeans_plus_plus};
-use super::points::{DevicePoints, device_sum};
+use super::points::{DevicePoints, device_sum, nearest_by_norms};
 
 /// The reference's default epoch budget `T`.
 pub const DEFAULT_EPOCHS: f64 = 5.0;
@@ -335,6 +335,19 @@ impl DeviceRun {
     /// update the centres and masses with step `alpha` (and the closing sums when `close`).
     fn batch(&self, client: &Client, shuffled: &DevicePoints, start: usize, len: usize, alpha: f64, close: bool) {
         let (n, d, k) = (shuffled.n, self.d, self.k);
+        // The norm identity where it is faster on both runtimes; not when pinned
+        if !crate::base::compute::tuned_choices_pinned() && prefers_norm_identity_batches(d, k) {
+            let dist = buffer::empty::<f32>(client, n);
+            nearest_by_norms(client, shuffled, &self.centres, k, start..start + len, &self.label, &dist);
+        } else {
+            self.batch_nearest(client, shuffled, start, len);
+        }
+        self.batch_update(client, shuffled, start, len, alpha, close);
+    }
+
+    /// [`batch_nearest_kernel`] for `[start, start + len)`.
+    fn batch_nearest(&self, client: &Client, shuffled: &DevicePoints, start: usize, len: usize) {
+        let (n, d, k) = (shuffled.n, self.d, self.k);
         let geom = LaunchGeometry::elementwise(client, len);
         // SAFETY: `shuffled` holds `d · n`, `centres` `k · d`, `label` `n` values; `start + len ≤ n`
         unsafe {
@@ -352,6 +365,19 @@ impl DeviceRun {
                 k as u32,
             );
         }
+    }
+
+    /// The batch's per-cluster sums and the centre and mass update (the closing sums when `close`).
+    fn batch_update(
+        &self,
+        client: &Client,
+        shuffled: &DevicePoints,
+        start: usize,
+        len: usize,
+        alpha: f64,
+        close: bool,
+    ) {
+        let (n, d, k) = (shuffled.n, self.d, self.k);
         let splits = len.div_ceil(SUM_SPLIT).max(1);
         let geom = LaunchGeometry::elementwise(client, splits * k * d);
         // SAFETY: `shuffled` holds `d · n`, `label` `n`; `sums` and `counts` were allocated for at
@@ -532,6 +558,27 @@ pub fn execute_emeans_with_progress(
         );
     }
     let dist = buffer::empty::<f32>(client, n);
+    if !crate::base::compute::tuned_choices_pinned() && prefers_norm_identity_batches(d, k) {
+        nearest_by_norms(client, points, &run.centres, k, 0..n, &run.label, &dist);
+    } else {
+        nearest_all(client, points, &run.centres, k, &run.label, &dist);
+    }
+    let inertia = device_sum(client, &dist, n);
+    let labels = buffer::download_prefix::<u32>(client, run.label, n).into_iter().map(|l| l as usize).collect();
+    let centers = buffer::download_prefix::<f32>(client, run.centres, k * d);
+    EMeansResult { kmeans: KMeansResult { centers, labels, inertia }, recipe, splits }
+}
+
+/// Whether the norm identity made e-means faster on both cuda and wgpu at this size
+/// (`bench_cluster::emeans_assignment`, 200000 points): `d ≥ 32` with `k ≥ 128` (its mini-batches
+/// are smaller than k-means' passes, so fewer centres do not pay).
+fn prefers_norm_identity_batches(d: usize, k: usize) -> bool {
+    d >= 32 && k >= 128
+}
+
+/// [`nearest_centre_kernel`] over every point.
+fn nearest_all(client: &Client, points: &DevicePoints, centres: &Handle, k: usize, label: &Handle, dist: &Handle) {
+    let (n, d) = (points.n, points.d);
     let geom = LaunchGeometry::elementwise(client, n);
     // SAFETY: `points` holds `d · n`, `centres` `k · d`, `label` and `dist` `n` values
     unsafe {
@@ -540,18 +587,14 @@ pub fn execute_emeans_with_progress(
             geom.cube_count,
             geom.cube_dim,
             BufferArg::from_raw_parts(points.handle.clone(), d * n),
-            BufferArg::from_raw_parts(run.centres.clone(), k * d),
-            BufferArg::from_raw_parts(run.label.clone(), n),
+            BufferArg::from_raw_parts(centres.clone(), k * d),
+            BufferArg::from_raw_parts(label.clone(), n),
             BufferArg::from_raw_parts(dist.clone(), n),
             n as u32,
             d as u32,
             k as u32,
         );
     }
-    let inertia = device_sum(client, &dist, n);
-    let labels = buffer::download_prefix::<u32>(client, run.label, n).into_iter().map(|l| l as usize).collect();
-    let centers = buffer::download_prefix::<f32>(client, run.centres, k * d);
-    EMeansResult { kmeans: KMeansResult { centers, labels, inertia }, recipe, splits }
 }
 
 #[cfg(test)]
@@ -559,6 +602,31 @@ mod tests {
     use super::*;
     use crate::base::compute::{ComputeTarget, ComputeTask};
     use crate::cluster::kmeans::{KMeansOptions, cluster_kmeans};
+
+    /// e-means through the norm identity (unpinned, `d = 32`, `k = 128`: mini-batches at any
+    /// offset) reaches the inertia of the element-by-element run (pinned) within rounding.
+    #[test]
+    fn norm_identity_batches_give_the_direct_run() {
+        use crate::base::compute::pin_tuned_choices;
+        let (n, d, k) = (20_000usize, 32usize, 128usize);
+        assert!(prefers_norm_identity_batches(d, k));
+        let v = |i: usize| ((i.wrapping_mul(2_654_435_761) >> 9) % 10_000) as f32 / 1_000.0 - 5.0;
+        let x: Vec<f32> = (0..n * d).map(|e| v(e) + (e / d % 40) as f32 * 4.0).collect();
+        for target in ComputeTarget::for_tests() {
+            let Ok(client) = target.client() else { continue };
+            let points = DevicePoints::upload(&client, &x, n, d);
+            let direct = {
+                let _pin = pin_tuned_choices();
+                execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia
+            };
+            let norms = execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia;
+            assert!(
+                (direct - norms).abs() <= 1e-2 * direct.abs().max(1.0),
+                "{}: inertia {direct} vs {norms}",
+                target.name()
+            );
+        }
+    }
 
     fn sq_dist(a: &[f32], b: &[f64]) -> f64 {
         a.iter().zip(b).map(|(x, y)| (*x as f64 - y).powi(2)).sum()

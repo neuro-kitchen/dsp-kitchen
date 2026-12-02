@@ -14,7 +14,9 @@ use crate::core::{buffer, reduce};
 use crate::linalg::spd_inverse_logdet;
 use cubecl::prelude::*;
 
+use super::kernels::gmm::gmm_e_step_whitened_kernel;
 use super::kernels::{gmm_e_step_kernel, gmm_mean_sums_kernel, gmm_scatter_kernel};
+use crate::linalg::{MatrixView, cholesky, matmul};
 
 /// Default EM tolerance on the mean per-spike log-likelihood (sklearn `GaussianMixture.tol`).
 pub const DEFAULT_TOLERANCE: f64 = 1e-3;
@@ -275,6 +277,44 @@ fn fit_gmm_single_k(
             precisions[c * d * d..(c + 1) * d * d].copy_from_slice(&prec);
             log_norms[c] = ((weights[c].max(MIN_WEIGHT_LOG) as f64).ln() - 0.5 * (ln_2pi_d + log_det)) as f32;
         }
+        // Whitened (one batched matmul per block) where it is faster; never when pinned
+        if !crate::base::compute::tuned_choices_pinned()
+            && prefers_whitened(d, k)
+            && let Some((l, b)) = whitening(means, &precisions, k, d)
+        {
+            let block = ((E_STEP_BLOCK_BYTES / 4 / (k * d).max(1)).max(64) / 64 * 64).min(n.div_ceil(64) * 64);
+            let y = buffer::empty::<f32>(client, k * block * d);
+            let (l, b, norms) =
+                (buffer::upload(client, &l), buffer::upload(client, &b), buffer::upload(client, &log_norms));
+            let rhs = MatrixView::batched_row_major(&l, k * d * d, k, d, d);
+            for r0 in (0..n).step_by(block) {
+                let rows = block.min(n - r0);
+                // Every component's batch reads the same block of features (batch stride 0)
+                let x = MatrixView::strided(&features_h, n * d, r0 * d, [k, rows, d], [0, d, 1]);
+                matmul::<f32>(client, &x, &rhs, &y, k * block * d);
+                let geom = LaunchGeometry::elementwise(client, rows);
+                // SAFETY: `y` holds `k · rows · d`; every array its creation length
+                unsafe {
+                    gmm_e_step_whitened_kernel::launch::<f32>(
+                        client,
+                        geom.cube_count,
+                        geom.cube_dim,
+                        BufferArg::from_raw_parts(y.clone(), k * block * d),
+                        BufferArg::from_raw_parts(b.clone(), k * d),
+                        BufferArg::from_raw_parts(norms.clone(), k),
+                        BufferArg::from_raw_parts(resp_h.clone(), n * k),
+                        BufferArg::from_raw_parts(log_lik_h.clone(), n),
+                        BufferArg::from_raw_parts(mahal_h.clone(), n),
+                        r0 as u32,
+                        rows as u32,
+                        d as u32,
+                        k as u32,
+                    );
+                }
+            }
+            reduce::row_mean_std::<f32>(client, &log_lik_h, &ll_mean_h, &ll_std_h, 1, n);
+            return buffer::download::<f32>(client, ll_mean_h.clone())[0] as f64;
+        }
         // SAFETY: every array is passed with the length it was created with
         unsafe {
             gmm_e_step_kernel::launch::<f32>(
@@ -511,6 +551,31 @@ const CHOLESKY_JITTER_ATTEMPTS: usize = 6;
 /// Precision matrix and `ln det` of covariance `cov` (`[d, d]`) by Cholesky (exact). A covariance
 /// that is not positive definite gets `reg`, `10·reg`, … added to its diagonal until it is; if
 /// none works, the diagonal alone (each variance at least `reg`) is used.
+/// Bytes of whitened features a block of the whitened E-step may hold.
+const E_STEP_BLOCK_BYTES: usize = 64 << 20;
+
+/// Whether the whitened E-step was faster on both cuda and wgpu at this size
+/// (`bench_cluster::gmm_e_step`, 50000 spikes): `d ≥ 32` (up to 1.7×), or `d ≥ 16` with `k ≥ 16`.
+fn prefers_whitened(d: usize, k: usize) -> bool {
+    d >= 32 || (d >= 16 && k >= 16)
+}
+
+/// Per component the lower Cholesky factor `L_c` of its precision (`P_c = L_c L_cᵀ`, `[k, d, d]`)
+/// and `b_c = μ_cᵀ L_c` (`[k, d]`); `None` when a precision is not positive definite.
+fn whitening(means: &[f32], precisions: &[f32], k: usize, d: usize) -> Option<(Vec<f32>, Vec<f32>)> {
+    let mut l_all = Vec::with_capacity(k * d * d);
+    let mut b = vec![0.0f32; k * d];
+    for c in 0..k {
+        let p: Vec<f64> = precisions[c * d * d..(c + 1) * d * d].iter().map(|&v| v as f64).collect();
+        let l = cholesky(&p, d)?;
+        for j in 0..d {
+            b[c * d + j] = (0..d).map(|r| means[c * d + r] as f64 * l[r * d + j]).sum::<f64>() as f32;
+        }
+        l_all.extend(l.iter().map(|&v| v as f32));
+    }
+    Some((l_all, b))
+}
+
 fn invert_spd_and_logdet(cov: &[f32], d: usize, reg: f32) -> (Vec<f32>, f64) {
     let mut a: Vec<f64> = cov.iter().map(|&v| v as f64).collect();
     let mut jitter = 0.0f64;
@@ -537,6 +602,32 @@ fn invert_spd_and_logdet(cov: &[f32], d: usize, reg: f32) -> (Vec<f32>, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The whitened E-step (unpinned, `d = 16`, `k = 16`) gives the fit of the element-by-element
+    /// one (pinned): the same labels on separated clusters, the log-likelihood within rounding.
+    #[test]
+    fn whitened_e_step_gives_the_direct_fit() {
+        use crate::base::compute::{ComputeTarget, pin_tuned_choices};
+        let (k, d, per) = (16usize, 16usize, 80usize);
+        let n = k * per;
+        let v = |i: usize| ((i.wrapping_mul(2_654_435_761) >> 9) % 10_000) as f32 / 10_000.0 - 0.5;
+        let x: Vec<f32> = (0..n * d).map(|e| (e / d / per * 7 + e % d) as f32 % 11.0 * 3.0 + v(e)).collect();
+        assert!(prefers_whitened(d, k));
+        let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
+        gmm.max_iterations = 20;
+        for target in ComputeTarget::for_tests() {
+            let Ok(client) = target.client() else { continue };
+            let direct = {
+                let _pin = pin_tuned_choices();
+                gmm.fit_k(&client, &x, n, d, k, None)
+            };
+            let whitened = gmm.fit_k(&client, &x, n, d, k, None);
+            let same = direct.labels.iter().zip(&whitened.labels).filter(|(a, b)| a == b).count();
+            assert!(same as f64 >= 0.99 * n as f64, "{}: {same} of {n} labels agree", target.name());
+            let (a, b) = (direct.log_likelihood, whitened.log_likelihood);
+            assert!((a - b).abs() <= 1e-3 * a.abs().max(1.0), "{}: log-likelihood {a} vs {b}", target.name());
+        }
+    }
 
     #[test]
     fn test_gmm_bic_selects_three_clusters_and_recovers_labels() {

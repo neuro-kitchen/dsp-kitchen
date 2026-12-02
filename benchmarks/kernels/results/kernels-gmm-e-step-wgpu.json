@@ -1,0 +1,303 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/gmm-e-step",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "e9235a49",
+    "runtime": "wgpu"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "10 EM iterations of a full-covariance GMM on 50000 float32 spikes: pinned (element by element) against unpinned (whitened, matmul); median of 7 fits",
+  "cases": [
+    {
+      "name": "d  8 k  4 Direct",
+      "shape": [
+        50000,
+        8,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 231.589246,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k  4 Whitened",
+      "shape": [
+        50000,
+        8,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 266.10186899999997,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k 16 Direct",
+      "shape": [
+        50000,
+        8,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 406.834932,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k 16 Whitened",
+      "shape": [
+        50000,
+        8,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 445.955178,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k 32 Direct",
+      "shape": [
+        50000,
+        8,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 512.8249959999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k 32 Whitened",
+      "shape": [
+        50000,
+        8,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 501.28672900000004,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k  4 Direct",
+      "shape": [
+        50000,
+        16,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 307.661056,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k  4 Whitened",
+      "shape": [
+        50000,
+        16,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 362.267283,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 16 Direct",
+      "shape": [
+        50000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 556.984277,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 16 Whitened",
+      "shape": [
+        50000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 526.524532,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 32 Direct",
+      "shape": [
+        50000,
+        16,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 739.212388,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 32 Whitened",
+      "shape": [
+        50000,
+        16,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 656.1785060000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k  4 Direct",
+      "shape": [
+        50000,
+        32,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 703.653904,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k  4 Whitened",
+      "shape": [
+        50000,
+        32,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 646.486314,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 16 Direct",
+      "shape": [
+        50000,
+        32,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1214.213311,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 16 Whitened",
+      "shape": [
+        50000,
+        32,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 836.721175,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 32 Direct",
+      "shape": [
+        50000,
+        32,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1920.466984,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 32 Whitened",
+      "shape": [
+        50000,
+        32,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1180.924165,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}

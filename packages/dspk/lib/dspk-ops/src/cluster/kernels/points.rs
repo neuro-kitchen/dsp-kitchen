@@ -167,11 +167,13 @@ pub fn gather_columns_kernel<F: Float>(x: &[F], index: &[u32], out: &mut [F], n:
     }
 }
 
-/// `out[i] = Σ_f x[f, i]²` of feature-major points (`[d, n]`). One unit per point.
+/// `out[r] = Σ_f x[f, r0 + r]²` for the `rows` points from `r0` of feature-major points
+/// (`[d, n]`). One unit per point.
 #[cube(launch)]
-pub fn point_sq_norms_kernel<F: Float>(x: &[F], out: &mut [F], n: u32, d: u32) {
-    let i = element_position() as u32;
-    if i < n {
+pub fn point_sq_norms_kernel<F: Float>(x: &[F], out: &mut [F], n: u32, d: u32, r0: u32, rows: u32) {
+    let r = element_position() as u32;
+    if r < rows {
+        let i = r0 + r;
         let mut acc = F::new(0.0f32);
         let mut f = 0u32;
         while f < d {
@@ -179,12 +181,12 @@ pub fn point_sq_norms_kernel<F: Float>(x: &[F], out: &mut [F], n: u32, d: u32) {
             acc += v * v;
             f += 1u32;
         }
-        out[i as usize] = acc;
+        out[r as usize] = acc;
     }
 }
 
 /// [`nearest_centre_kernel`] from products made by a matmul: for points `r0 + r` of a block,
-/// `‖x‖² + ‖c‖² − 2 · dots[r, c]` (clamped at 0) over the `k` centres; the first on ties. One unit
+/// `x_norms[r] + ‖c‖² − 2 · dots[r, c]` (clamped at 0) over the `k` centres; the first on ties. One unit
 /// per point of the block.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
@@ -201,7 +203,7 @@ pub fn nearest_from_dots_kernel<F: Float>(
     let r = element_position() as u32;
     if r < rows {
         let i = r0 + r;
-        let xn = x_norms[i as usize];
+        let xn = x_norms[r as usize];
         let mut best = F::max_value();
         let mut best_c = 0u32;
         let mut c = 0u32;
@@ -215,5 +217,21 @@ pub fn nearest_from_dots_kernel<F: Float>(
         }
         label[i as usize] = best_c;
         dist[i as usize] = F::max(best, F::new(0.0f32));
+    }
+}
+
+/// `out[c] = Σ_f centres[c, f]²` of row-major `[k, d]` centres. One unit per centre.
+#[cube(launch)]
+pub fn centre_sq_norms_kernel<F: Float>(centres: &[F], out: &mut [F], k: u32, d: u32) {
+    let c = element_position() as u32;
+    if c < k {
+        let mut acc = F::new(0.0f32);
+        let mut f = 0u32;
+        while f < d {
+            let v = centres[(c * d + f) as usize];
+            acc += v * v;
+            f += 1u32;
+        }
+        out[c as usize] = acc;
     }
 }

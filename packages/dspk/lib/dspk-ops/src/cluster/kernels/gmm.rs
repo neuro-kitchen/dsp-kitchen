@@ -148,3 +148,62 @@ pub fn gmm_scatter_kernel<F: Float>(
         scatter[unit as usize] = s;
     }
 }
+
+/// [`gmm_e_step_kernel`] from whitened features: for spike `r0 + r` of a block, `y[c, r, ·] = xᵀ L_c`
+/// (`P_c = L_c L_cᵀ`, one batched matmul) and `b[c, ·] = μ_cᵀ L_c`, so the Mahalanobis term is
+/// `‖y[c, r] − b[c]‖²`. The rest as [`gmm_e_step_kernel`]. One unit per spike of the block.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn gmm_e_step_whitened_kernel<F: Float>(
+    y: &[F],
+    b: &[F],
+    log_norms: &[F],
+    resp: &mut [F],
+    log_lik: &mut [F],
+    mahalanobis_sq: &mut [F],
+    r0: u32,
+    rows: u32,
+    d: u32,
+    k: u32,
+) {
+    let r = element_position() as u32;
+    if r < rows {
+        let i = r0 + r;
+        let mut best = negative_infinity::<F>();
+        let mut best_q = F::new(0.0f32);
+        let mut c = 0u32;
+        while c < k {
+            let base = (c * rows + r) * d;
+            let mut q = F::new(0.0f32);
+            let mut j = 0u32;
+            while j < d {
+                let v = y[(base + j) as usize] - b[(c * d + j) as usize];
+                q += v * v;
+                j += 1u32;
+            }
+            let lp = log_norms[c as usize] - F::new(0.5f32) * q;
+            resp[(i * k + c) as usize] = lp;
+            if lp > best {
+                best = lp;
+                best_q = q;
+            }
+            c += 1u32;
+        }
+        let mut sum = F::new(0.0f32);
+        let mut c = 0u32;
+        while c < k {
+            let e = F::exp(resp[(i * k + c) as usize] - best);
+            resp[(i * k + c) as usize] = e;
+            sum += e;
+            c += 1u32;
+        }
+        let mut c = 0u32;
+        while c < k {
+            let v = resp[(i * k + c) as usize];
+            resp[(i * k + c) as usize] = v / sum;
+            c += 1u32;
+        }
+        log_lik[i as usize] = best + F::ln(sum);
+        mahalanobis_sq[i as usize] = best_q;
+    }
+}
