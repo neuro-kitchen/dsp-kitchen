@@ -10,7 +10,34 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use super::DspFloat;
-use super::kernels::{KEY_ABS, KEY_ABS_DEV, KEY_SIGNED, row_kth_radix_kernel, row_mean_std_kernel};
+use super::kernels::{
+    KEY_ABS, KEY_ABS_DEV, KEY_SIGNED, row_kth_radix_kernel, row_mean_std_kernel, row_mean_std_plane_kernel,
+};
+
+/// How a cube merges its units' partial moments in [`row_mean_std_with`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowReduce {
+    /// Pairwise in shared memory, a barrier per level.
+    Tree,
+    /// By plane shuffles within each plane, then across the planes' totals; needs plane
+    /// operations at a fixed plane size (otherwise [`RowReduce::Tree`] runs).
+    Plane,
+}
+
+impl RowReduce {
+    /// Whether `client`'s runtime can run [`RowReduce::Plane`].
+    pub fn supported(self, client: &Client) -> bool {
+        match self {
+            Self::Tree => true,
+            Self::Plane => {
+                let hw = &client.properties().hardware;
+                client.properties().features.plane.contains(cubecl::ir::features::Plane::Ops)
+                    && hw.plane_size_min == hw.plane_size_max
+                    && hw.plane_size_max > 1
+            }
+        }
+    }
+}
 
 /// Per-row mean and population standard deviation of a `[rows, cols]` buffer of `F` into `out_mean`
 /// and `out_std` (`rows` values each).
@@ -22,15 +49,51 @@ pub fn row_mean_std<F: DspFloat>(
     rows: usize,
     cols: usize,
 ) {
+    row_mean_std_with::<F>(client, RowReduce::Tree, input, out_mean, out_std, rows, cols);
+}
+
+/// [`row_mean_std`] merging the partial moments the given way.
+pub fn row_mean_std_with<F: DspFloat>(
+    client: &Client,
+    way: RowReduce,
+    input: &Handle,
+    out_mean: &Handle,
+    out_std: &Handle,
+    rows: usize,
+    cols: usize,
+) {
     let geom = LaunchGeometry::per_row(client, rows, cols);
-    unsafe {
+    let plane = way == RowReduce::Plane
+        && way.supported(client)
+        && geom.cube_dim.x >= client.properties().hardware.plane_size_max;
+    // SAFETY: the handles hold `rows * cols` and `rows` values of `F`
+    let args = unsafe {
+        (
+            BufferArg::from_raw_parts(input.clone(), rows * cols),
+            BufferArg::from_raw_parts(out_mean.clone(), rows),
+            BufferArg::from_raw_parts(out_std.clone(), rows),
+        )
+    };
+    if plane {
+        row_mean_std_plane_kernel::launch::<F>(
+            client,
+            geom.cube_count,
+            geom.cube_dim.clone(),
+            args.0,
+            args.1,
+            args.2,
+            rows as u32,
+            cols as u32,
+            geom.cube_dim.x,
+        );
+    } else {
         row_mean_std_kernel::launch::<F>(
             client,
             geom.cube_count,
             geom.cube_dim.clone(),
-            BufferArg::from_raw_parts(input.clone(), rows * cols),
-            BufferArg::from_raw_parts(out_mean.clone(), rows),
-            BufferArg::from_raw_parts(out_std.clone(), rows),
+            args.0,
+            args.1,
+            args.2,
             rows as u32,
             cols as u32,
             geom.cube_dim.x,
@@ -43,15 +106,19 @@ mod tests {
     use super::*;
     use crate::core::buffer;
 
+    /// Both merges (the plane one where the runtime has plane operations) match the host.
     fn reductions(client: &Client) {
         // Rows longer and shorter than a cube, one empty-ish row of a single value
-        for cols in [1usize, 5, 1_000, 70_001] {
+        for (way, cols) in [RowReduce::Tree, RowReduce::Plane]
+            .into_iter()
+            .flat_map(|way| [1usize, 5, 1_000, 70_001].map(|cols| (way, cols)))
+        {
             let rows = 3;
             let data: Vec<f32> =
                 (0..rows * cols).map(|i| ((i * 7919) % 1013) as f32 * 0.1 - 40.0 + (i / cols) as f32 * 100.0).collect();
             let input = buffer::upload(client, &data);
             let (mean, std) = (buffer::empty::<f32>(client, rows), buffer::empty::<f32>(client, rows));
-            row_mean_std::<f32>(client, &input, &mean, &std, rows, cols);
+            row_mean_std_with::<f32>(client, way, &input, &mean, &std, rows, cols);
             let (mean, std) = (buffer::download::<f32>(client, mean), buffer::download::<f32>(client, std));
             for r in 0..rows {
                 let row: Vec<f64> = data[r * cols..(r + 1) * cols].iter().map(|v| *v as f64).collect();
@@ -59,13 +126,13 @@ mod tests {
                 let s = (row.iter().map(|v| (v - m).powi(2)).sum::<f64>() / cols as f64).sqrt();
                 assert!(
                     (mean[r] as f64 - m).abs() < 1e-3 * m.abs().max(1.0),
-                    "{} cols {cols} row {r}: mean {} vs {m}",
+                    "{} {way:?} cols {cols} row {r}: mean {} vs {m}",
                     client.name(),
                     mean[r]
                 );
                 assert!(
                     (std[r] as f64 - s).abs() < 1e-3 * s.max(1.0),
-                    "{} cols {cols} row {r}: std {} vs {s}",
+                    "{} {way:?} cols {cols} row {r}: std {} vs {s}",
                     client.name(),
                     std[r]
                 );

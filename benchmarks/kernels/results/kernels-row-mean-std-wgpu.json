@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/row-mean-std",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "ae0c66b8",
+    "runtime": "wgpu"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "row_mean_std, shared-memory tree against plane shuffles; median of 5 launches after a warm-up",
+  "cases": [
+    {
+      "name": " 384 x 60000    Tree",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.75297,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": " 384 x 60000    Plane",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.62557,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "  64 x 60000    Tree",
+      "shape": [
+        64,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.24760899999999997,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "  64 x 60000    Plane",
+      "shape": [
+        64,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.237,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "   4 x 60000    Tree",
+      "shape": [
+        4,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.147095,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "   4 x 60000    Plane",
+      "shape": [
+        4,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.144014,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "  32 x 200000   Tree",
+      "shape": [
+        32,
+        200000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.5591269999999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "  32 x 200000   Plane",
+      "shape": [
+        32,
+        200000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.535261,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "   1 x 50000    Tree",
+      "shape": [
+        1,
+        50000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.135279,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "   1 x 50000    Plane",
+      "shape": [
+        1,
+        50000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.13400700000000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "   1 x 1000000  Tree",
+      "shape": [
+        1,
+        1000000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1.3902,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "   1 x 1000000  Plane",
+      "shape": [
+        1,
+        1000000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1.425334,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}
