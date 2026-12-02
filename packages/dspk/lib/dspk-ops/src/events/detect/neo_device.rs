@@ -5,12 +5,13 @@
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
+use super::kernels::neo_energy::neo_energy_kernel;
 use super::neo::{NeoSpikeDetector, TROUGH_SEARCH_SAMPLES};
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
+use crate::base::compute::LaunchGeometry;
 use crate::core::{buffer, layout::gather_points};
-use crate::filter::{execute_teager_kaiser, non_linear::TEAGER_KAISER_DEFAULT_EDGE};
-use crate::math::{execute_channel_noise_std, execute_clamp};
+use crate::math::execute_channel_noise_std;
 use crate::peaks::{Polarity, find_peak_candidates};
 
 /// [`super::detect_spikes_neo`] of the `[channels, samples]` float32 device trace `trace`.
@@ -26,9 +27,20 @@ pub fn execute_detect_spikes_neo(
         return Vec::new();
     }
     let total = channels * samples;
-    let (raw, psi) = (buffer::empty::<f32>(client, total), buffer::empty::<f32>(client, total));
-    execute_teager_kaiser::<f32>(client, trace, &raw, channels, samples, TEAGER_KAISER_DEFAULT_EDGE);
-    execute_clamp::<f32>(client, &raw, &psi, total, 0.0, f32::MAX);
+    let psi = buffer::empty::<f32>(client, total);
+    let geom = LaunchGeometry::channels_samples(client, channels, samples);
+    // SAFETY: both buffers hold `channels · samples` values
+    unsafe {
+        neo_energy_kernel::launch::<f32>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(trace.clone(), total),
+            BufferArg::from_raw_parts(psi.clone(), total),
+            channels as u32,
+            samples as u32,
+        );
+    }
     let sigma = execute_channel_noise_std::<f32>(client, &psi, channels, samples, 0..samples);
     // A channel without noise gives no spikes: no energy reaches its height
     let heights: Vec<f32> =
