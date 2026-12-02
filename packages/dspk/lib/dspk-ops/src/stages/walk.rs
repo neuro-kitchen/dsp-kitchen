@@ -9,8 +9,11 @@
 //! ```text
 //! source ─► [window + halo] ─► stages ─► sink
 //!   spike detection (dspk-synapse): crossings → dedup → snippets → running averages
-//!   export / RMS / overview:        write or reduce the window's own range
+//!   live view (dspk-live):          draw the window's own range
 //! ```
+//!
+//! Writing a processed recording is not a sink: `dspk-pipeline`'s run has its own loop (channel
+//! subsets, sources joined end to end, a writer thread).
 //!
 //! A sink sees the halo too: it keeps what lies in [`HaloWindow::valid_global`] (or looks past it,
 //! as detection does to space events across window edges).
