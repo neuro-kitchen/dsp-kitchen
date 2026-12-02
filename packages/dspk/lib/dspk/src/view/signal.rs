@@ -44,6 +44,12 @@ pub trait SignalBackend: Send + Sync {
     /// recording meanwhile. A hint; the default does nothing.
     fn read_ahead(&self, _samples: Range<u64>) {}
 
+    /// Whether `count` windows of `len` samples of every channel can stay where this signal is
+    /// computed, for [`Self::read_pieces`] to cut again and again.
+    fn keeps_windows(&self, _len: u64, _count: usize) -> bool {
+        false
+    }
+
     /// Pieces of one channel, `len` samples from each of `starts`, all inside `window`, one after
     /// another into `out`: a signal computed on the device cuts them there and keeps the window, so
     /// the next channel's are quick. `Ok(false)` (nothing written): read the window instead.

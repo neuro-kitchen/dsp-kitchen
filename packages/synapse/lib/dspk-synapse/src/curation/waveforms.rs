@@ -199,7 +199,8 @@ pub enum WindowsWay {
     Original,
     /// The same, the next window's recording read while the device works on this one.
     Ahead,
-    /// Windows stay on the device; only the pieces shown come back.
+    /// Windows stay on the device; only the pieces shown come back. [`Self::Original`] for a signal
+    /// that cannot keep them.
     Device,
 }
 
@@ -263,19 +264,22 @@ impl Windows {
     pub fn read_signal(signal: &Arc<dyn SignalBackend>, span: Option<std::ops::Range<u64>>, way: WindowsWay) -> Self {
         let info = signal.info();
         let read = |c: &[usize], s: std::ops::Range<u64>, out: &mut [f32]| signal.read(c, s, out);
+        // Windows the signal cannot keep (a raw one, a small device) would be read again at each click
+        let (starts, len) = Self::layout(info, span.clone());
+        let way = match way {
+            WindowsWay::Device if !signal.keeps_windows(len, starts.len()) => WindowsWay::Original,
+            way => way,
+        };
         match way {
             WindowsWay::Auto | WindowsWay::Original => Self::read_with(info, span, read),
             WindowsWay::Ahead => Self::read_with_ahead(info, span, read, |next| signal.read_ahead(next)),
-            WindowsWay::Device => {
-                let (starts, len) = Self::layout(info, span);
-                Self {
-                    starts,
-                    len,
-                    channels: info.channels.len(),
-                    units: Self::units_of(info),
-                    data: Data::Device(signal.clone()),
-                }
-            }
+            WindowsWay::Device => Self {
+                starts,
+                len,
+                channels: info.channels.len(),
+                units: Self::units_of(info),
+                data: Data::Device(signal.clone()),
+            },
         }
     }
 

@@ -251,6 +251,10 @@ impl SignalBackend for ProcessedSignal {
         self.fill(channels, samples, slack, out)
     }
 
+    fn keeps_windows(&self, len: u64, count: usize) -> bool {
+        self.preview.keeps_windows(len, count) && self.info().channels.len() == self.preview.out_channels().len()
+    }
+
     fn read_pieces(
         &self,
         channel: usize,

@@ -1045,6 +1045,17 @@ impl Preview {
         let _ = range;
     }
 
+    /// Whether `count` windows of `len` samples fit what [`Self::read_pieces`] may keep.
+    pub fn keeps_windows(&self, len: u64, count: usize) -> bool {
+        let bytes = (self.out_channels.len() as u64 * len * 4).saturating_mul(count as u64);
+        !cfg!(target_family = "wasm") && self.fits_one_block(len) && bytes <= self.windows_limit()
+    }
+
+    /// Bytes of windows kept at most: a quarter of the device budget.
+    fn windows_limit(&self) -> u64 {
+        self.budget.limit() / 4
+    }
+
     /// Pieces of `channel`'s processed row, `len` samples from each of `starts` (inside `window`),
     /// cut on the device into `out`; the processed window stays there (charged to the budget, the
     /// oldest let go, all of them when others need room). `false`: this chain does not give
@@ -1082,8 +1093,7 @@ impl Preview {
                 };
                 let h = made?;
                 let mut state = self.state.lock().unwrap();
-                // At most a quarter of the budget for windows
-                while !state.windows.is_empty() && (state.windows.len() as u64 + 1) * bytes > self.budget.limit() / 4 {
+                while !state.windows.is_empty() && (state.windows.len() as u64 + 1) * bytes > self.windows_limit() {
                     state.windows.remove(0);
                 }
                 state.windows.push((window.clone(), h.clone()));
