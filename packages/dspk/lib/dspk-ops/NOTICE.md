@@ -5,6 +5,8 @@ licensed under the MIT License, "Copyright (c) 2019 SpikeInterface". Its licence
 accompany these ports, is in `LICENSE-SPIKEINTERFACE` (an exact copy of upstream's `LICENSE`):
 
 - `src/peaks/exclusive.rs` — locally exclusive peak selection (`sortingcomponents/peak_detection`)
+- `src/events/detect/locally_exclusive.rs` — locally exclusive detection on the device (the same
+  module)
 - `src/linalg/omp.rs`, `src/linalg/kernels/omp.rs` — the circus-omp peeler
   (`sortingcomponents/matching/circus.py`)
 - `src/linalg/local_svd.rs`, `src/linalg/kernels/local_svd.rs` — features of peaks on neighbouring

@@ -1,11 +1,11 @@
 //! Spike detection: the per-channel detectors are dspk-ops' ([`dspk_ops::events::detect`],
 //! re-exported here); what needs a probe stays: spatial deduplication, one spike seen on
 //! neighbouring contacts; and the detectors of SpyKING CIRCUS 2 and Tridesclous 2, ported from
-//! SpikeInterface (MIT, see `NOTICE.md`): locally exclusive peaks ([`exclusive`]) and matched
-//! filtering with a prototype waveform ([`matched`]).
+//! SpikeInterface (MIT, see `NOTICE.md`): locally exclusive detection (dspk-ops'
+//! [`dspk_ops::events::detect::locally_exclusive`], re-exported) and matched filtering with a
+//! prototype waveform ([`matched`]).
 
 pub mod dedup;
-pub mod exclusive;
 pub(crate) mod kernels;
 pub mod matched;
 pub mod recording;
@@ -13,6 +13,7 @@ pub mod recording;
 pub use dedup::{
     DedupNeighbours, DeduplicatedSpike, StreamingDedup, deduplicate_spikes_spatial, deduplicate_spikes_spatial_device,
 };
+pub use dspk_ops::events::detect::LocallyExclusiveDetector;
 pub use dspk_ops::events::detect::{
     AdaptiveThresholdDetector, DistanceRule, MatchedFilterSpikeDetector, NeoSpikeDetector, SpikeEvent, SpikePolarity,
     SpikeSpacing, ThresholdSpikeDetector, adaptive, canonical_biphasic_prototype, compute_neo_energy,
@@ -22,5 +23,4 @@ pub use dspk_ops::events::detect::{
 };
 /// Locally exclusive peaks among neighbouring channels: dspk-ops' ([`dspk_ops::peaks::exclusive`]).
 pub use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
-pub use exclusive::LocallyExclusiveDetector;
 pub use matched::{MatchedFilter, MatchedFilterOptions, MatchedPeak, convolution_weights};

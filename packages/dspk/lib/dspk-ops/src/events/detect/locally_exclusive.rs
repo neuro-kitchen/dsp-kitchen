@@ -1,19 +1,34 @@
-//! SpikeInterface's `locally_exclusive` peak detection on a device trace: per channel, samples
-//! beyond `detect_threshold · noise` that are local extrema (strictly beyond the previous sample, at
-//! least the next: [`dspk_ops::peaks::find_peak_candidates`] on the device), then
-//! [`dspk_ops::peaks::exclusive::locally_exclusive`] among channels within `radius_um` and `±exclude_sweep` samples.
+//! Locally exclusive detection: SpikeInterface's `locally_exclusive` peak detection (MIT, see
+//! `NOTICE.md`), the detector of SpyKING CIRCUS 2 and Tridesclous 2. One pass over every channel
+//! together:
+//!
+//! 1. Per channel, the samples beyond `detect_threshold · noise` that are local extrema (strictly
+//!    beyond the previous sample, at least the next): [`crate::peaks::find_peak_candidates`] on the
+//!    device, the same candidate kernel as [`super::threshold`].
+//! 2. Every candidate competes with every other on a channel within `radius_um` and within
+//!    `±exclude_sweep` samples ([`crate::peaks::exclusive::locally_exclusive`]); it survives only if
+//!    none of them is larger, relative to its own channel's threshold (`|v| / threshold`).
+//!
 //! Polarity both: extrema of `|x|` (upstream tests the negative and positive conditions
 //! separately; they differ only where a sample is a negative and a positive extremum at once).
+//!
+//! **How it differs from [`super::threshold`]** (the classical detector, used by `dspk detect`, the
+//! app's extraction and Python): threshold detection works in two stages, first spacing peaks on
+//! each channel by the refractory period, then grouping one spike seen on neighbouring contacts
+//! (dspk-synapse's spatial dedup, which needs the probe). Here both happen in one pass among all
+//! candidates, so a candidate beaten only by a neighbour that its own channel's spacing would have
+//! removed is lost here and kept there. Each matches its upstream; both are kept (the user's
+//! choice, 2026-12-02). Channels are given by their positions, not a probe.
 
 use std::ops::Range;
 
+use super::{SpikeEvent, SpikePolarity};
+use crate::core::buffer;
+use crate::peaks::{Polarity, find_peak_candidates};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::core::buffer;
-use dspk_ops::events::detect::{SpikeEvent, SpikePolarity};
-use dspk_ops::peaks::{Polarity, find_peak_candidates};
 
-use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
+use crate::peaks::exclusive::{Candidate, locally_exclusive};
 
 /// The detector of one probe and noise estimate.
 pub struct LocallyExclusiveDetector {
@@ -115,7 +130,7 @@ impl LocallyExclusiveDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dspk_ops::base::compute::ComputeTarget;
+    use crate::base::compute::ComputeTarget;
 
     /// Two windows with margins give the same peaks as one buffer; peaks are exclusive.
     #[test]

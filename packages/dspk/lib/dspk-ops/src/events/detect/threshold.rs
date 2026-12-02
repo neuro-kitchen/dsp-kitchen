@@ -1,3 +1,16 @@
+//! Threshold detection, the classical detector (`dspk detect`, the streaming detector, the app's
+//! extraction, Python): per channel, local extrema beyond `threshold_factor · σ` (σ from the MAD,
+//! [`super::noise::estimate_noise_std`]), spaced by the refractory period on that channel
+//! ([`SpikeSpacing`]; the device path is [`super::execute_detect_spikes_in_vram`] on the shared
+//! candidate kernel, [`crate::peaks`]). It gives events per channel; one spike seen on neighbouring
+//! contacts is grouped afterwards by dspk-synapse's spatial dedup (it needs the probe).
+//!
+//! **How it differs from [`super::locally_exclusive`]** (SpyKING CIRCUS 2's and Tridesclous 2's
+//! detector): two stages (spacing per channel, then grouping across channels) where that one does
+//! a single pass among every channel's candidates, so the two disagree on a candidate beaten only by
+//! a neighbour that its own channel's spacing removes. Both are kept (the user's choice,
+//! 2026-12-02); merging them changes the results of `dspk detect`, the app and Python.
+
 pub use super::SpikeEvent;
 use crate::peaks::{DistanceRule, Interval, PeakOptions, find_peaks};
 use serde::{Deserialize, Serialize};

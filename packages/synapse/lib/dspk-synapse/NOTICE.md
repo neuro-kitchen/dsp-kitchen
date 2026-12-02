@@ -4,7 +4,7 @@ These files are ported from SpikeInterface, <https://github.com/SpikeInterface/s
 licensed under the MIT License, "Copyright (c) 2019 SpikeInterface". Its licence text, which must
 accompany these ports, is in `LICENSE-SPIKEINTERFACE` (an exact copy of upstream's `LICENSE`):
 
-- `src/detection/exclusive.rs`, `src/detection/matched.rs` — locally exclusive and matched-filter
+- `src/detection/matched.rs` — matched-filter
   peak detection (`sortingcomponents/peak_detection`)
 - `src/extraction/prototype.rs` — the detection prototype (`sortingcomponents/tools.py`)
 - `src/clustering/split.rs`, `src/clustering/automerge.rs` — the iterative cluster split
