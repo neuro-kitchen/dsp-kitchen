@@ -88,6 +88,20 @@ pub fn param_rows(node: &Node) -> Vec<ParamRow> {
                 }
             }
             Value::Array(a) => rows.push(row(None, label_of(&field), ParamValue::Text(format!("{} values", a.len())))),
+            // A script's parameters: one row each (`params/limit`), as its function names them
+            Value::Object(o) if field == "params" && matches!(node, Node::Script { .. }) => {
+                for (name, pv) in o {
+                    let value = match pv {
+                        Value::Number(n) => {
+                            ParamValue::Number { value: n.as_f64().unwrap_or(0.0), integer: n.is_i64() || n.is_u64() }
+                        }
+                        Value::Bool(b) => ParamValue::Flag(b),
+                        Value::String(t) => ParamValue::Text(t),
+                        other => ParamValue::Text(other.to_string()),
+                    };
+                    rows.push(ParamRow { field: format!("params/{name}"), index: None, label: label_of(&name), value });
+                }
+            }
             Value::Object(o) => {
                 rows.push(row(None, label_of(&field), ParamValue::Text(format!("{} entries", o.len()))))
             }
@@ -109,9 +123,11 @@ pub fn param_rows(node: &Node) -> Vec<ParamRow> {
 pub fn with_value(node: &Node, field: &str, index: Option<usize>, value: Value) -> Option<Node> {
     let mut v = serde_json::to_value(node).ok()?;
     let choice = value.as_str().map(str::to_string);
+    // `field` is a path for a script's parameters (`params/limit`)
+    let at = v.pointer_mut(&format!("/{field}"))?;
     match index {
-        None => *v.get_mut(field)? = value,
-        Some(i) => *v.get_mut(field)?.get_mut(i)? = value,
+        None => *at = value,
+        Some(i) => *at.get_mut(i)? = value,
     }
     if let Some(choice) = choice {
         NodeParams::on_choice(&mut v, field, &choice);
@@ -217,6 +233,22 @@ pub fn op_links(node: &Node) -> OpLinks {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_scripts_parameters_are_rows_and_set_by_name() {
+        let node: Node = serde_json::from_value(
+            serde_json::json!({"op": "script", "path": "/s/clip.py", "params": {"limit": 50.0, "sharp": true}}),
+        )
+        .unwrap();
+        let rows = param_rows(&node);
+        let limit = rows.iter().find(|r| r.field == "params/limit").expect("a row per parameter");
+        assert!(matches!(limit.value, ParamValue::Number { value, .. } if value == 50.0));
+        assert!(rows.iter().any(|r| r.field == "params/sharp" && r.value == ParamValue::Flag(true)));
+        let set = with_value(&node, "params/limit", None, serde_json::json!(80.0)).unwrap();
+        let Node::Script { params, .. } = set else { panic!() };
+        assert_eq!(params["limit"], serde_json::json!(80.0));
+    }
+
     use super::*;
     use serde_json::json;
 
