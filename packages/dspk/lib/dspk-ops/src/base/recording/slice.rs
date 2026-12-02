@@ -76,6 +76,10 @@ impl RecordingSource for SlicedRecording {
         self.parent.chunk_samples()
     }
 
+    fn uncompressed(&self) -> bool {
+        self.parent.uncompressed()
+    }
+
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
         let _ = check_read(&self.info, channels, &samples, out.len())?;
         let mapped_ch: Vec<usize> = channels.iter().map(|&c| self.channel_map[c]).collect();

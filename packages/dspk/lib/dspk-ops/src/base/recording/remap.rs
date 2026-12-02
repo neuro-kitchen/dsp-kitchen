@@ -193,6 +193,10 @@ impl RecordingSource for RemappedSource {
         self.parent.chunk_samples()
     }
 
+    fn uncompressed(&self) -> bool {
+        self.parent.uncompressed()
+    }
+
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
         check_read(&self.info, channels, &samples, out.len())?;
         self.parent.read(&self.parent_channels(channels), samples, out)

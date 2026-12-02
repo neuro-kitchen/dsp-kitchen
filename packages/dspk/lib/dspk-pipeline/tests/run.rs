@@ -1111,7 +1111,10 @@ fn curation_window_reads() {
     // The same chain with its input sent as the file's bytes, and through the app's RAM cache
     let variant = |cached: bool, way| -> Arc<dyn SignalBackend> {
         let source: Arc<dyn dspk_ops::base::RecordingSource> = match cached {
-            true => Arc::new(dspk_pipeline::view::CachedSource::new(source.clone(), format!("timing-{way:?}"))),
+            true => Arc::new(
+                dspk_pipeline::view::CachedSource::new(source.clone(), format!("timing-{way:?}"))
+                    .with_way(dspk_pipeline::view::CacheWay::Original),
+            ),
             false => source.clone(),
         };
         Arc::new(
@@ -1135,7 +1138,7 @@ fn curation_window_reads() {
         Arc::new(signal.with_output_way(output))
     };
     use dspk_pipeline::view::{BlockOutput, CacheWay, CachedSource};
-    let direct = CachedSource::new(source.clone(), "timing-direct".into()).with_way(CacheWay::ChunkedOnly);
+    let direct = CachedSource::new(source.clone(), "timing-direct".into()).with_way(CacheWay::SkipUncompressed);
     let direct = build(Arc::new(direct), BlockOutput::Original);
     let taken = build(source.clone(), BlockOutput::Taken);
     let ahead = build(source.clone(), BlockOutput::Original);

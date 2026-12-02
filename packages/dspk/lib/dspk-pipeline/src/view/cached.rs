@@ -25,14 +25,15 @@ pub const MAX_CACHED_BYTES: u64 = 32 << 20;
 /// Which recordings go through the RAM cache. Both give the same samples.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CacheWay {
-    /// [`Self::Original`] until [`Self::ChunkedOnly`] is measured faster.
+    /// [`Self::SkipUncompressed`]: about 2× faster windows of a 385-channel `.bin` on cuda and wgpu
+    /// (`curation_window_reads`).
     #[default]
     Auto,
     /// Every recording.
     Original,
-    /// Only those stored in chunks (decoded as a whole): others are read straight, only the samples
-    /// asked for (the system keeps a file's pages in memory itself).
-    ChunkedOnly,
+    /// All but the uncompressed ones ([`RecordingSource::uncompressed`]), read straight, only the
+    /// samples asked for (the system keeps a file's pages in memory itself).
+    SkipUncompressed,
 }
 
 /// `inner` read through the RAM cache, under `prefix` (one per recording).
@@ -77,7 +78,7 @@ impl CachedSource {
         if n == 0 || channels.is_empty() {
             return Ok(());
         }
-        let direct = self.way == CacheWay::ChunkedOnly && self.inner.chunk_samples().is_none();
+        let direct = self.way != CacheWay::Original && self.inner.uncompressed();
         if direct
             || (channels.len() * n * bytes) as u64 > MAX_CACHED_BYTES
             || samples.end > total
@@ -181,6 +182,10 @@ impl RecordingSource for CachedSource {
     fn chunk_samples(&self) -> Option<u64> {
         self.inner.chunk_samples()
     }
+
+    fn uncompressed(&self) -> bool {
+        self.inner.uncompressed()
+    }
 }
 
 /// `out` as bytes (native order, as the f32 blocks are kept).
@@ -216,6 +221,35 @@ mod tests {
         }
         assert!(host_cache().used() > 0, "blocks were kept");
         host_cache().forget_prefix("test-cached-1");
+    }
+
+    /// An uncompressed recording is read straight unless told otherwise, with the same samples.
+    #[test]
+    fn uncompressed_recordings_skip_the_cache() {
+        struct Plain(MemoryRecording);
+        impl RecordingSource for Plain {
+            fn info(&self) -> &RecordingInfo {
+                self.0.info()
+            }
+            fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
+                self.0.read(channels, samples, out)
+            }
+            fn uncompressed(&self) -> bool {
+                true
+            }
+        }
+        let data: Vec<f32> = (0..2 * 1000).map(|i| i as f32).collect();
+        let inner: Arc<dyn RecordingSource> = Arc::new(Plain(MemoryRecording::new("p", data, 2, 1000.0).unwrap()));
+        let read = |way, prefix: &str| {
+            let mut out = vec![0f32; 2 * 100];
+            CachedSource::new(inner.clone(), prefix.into()).with_way(way).read(&[1, 0], 50..150, &mut out).unwrap();
+            (out, host_cache().get::<Vec<u8>>(&format!("{prefix}:f32:all:0")).is_some())
+        };
+        let (a, kept) = read(CacheWay::Auto, "test-plain-auto");
+        let (b, kept_original) = read(CacheWay::Original, "test-plain-original");
+        assert_eq!(a, b);
+        assert!(!kept && kept_original);
+        host_cache().forget_prefix("test-plain-original");
     }
 
     #[test]

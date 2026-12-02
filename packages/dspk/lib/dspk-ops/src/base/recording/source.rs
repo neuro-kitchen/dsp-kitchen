@@ -69,6 +69,12 @@ pub trait RecordingSource: Send + Sync {
         None
     }
 
+    /// Whether any range is read straight from uncompressed samples on disk, at no cost but its own
+    /// bytes. `false` when not known.
+    fn uncompressed(&self) -> bool {
+        false
+    }
+
     fn read_channel(&self, channel: usize, samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
         self.read(&[channel], samples, out)
     }

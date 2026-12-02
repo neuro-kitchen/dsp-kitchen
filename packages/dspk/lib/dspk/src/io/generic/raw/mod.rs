@@ -264,6 +264,11 @@ impl RecordingSource for RawRecording {
         Ok(())
     }
 
+    fn uncompressed(&self) -> bool {
+        // (A browser reads a picked file piece by piece)
+        !cfg!(target_family = "wasm")
+    }
+
     fn read_stored_frames(&self, samples: Range<u64>, out: &mut [u8]) -> DspResult<bool> {
         if self.info.order != MemoryOrder::TimeMajor {
             return Ok(false);
