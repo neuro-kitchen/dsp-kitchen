@@ -96,16 +96,14 @@ pub(crate) fn read_pipelined(
     }
 }
 
-/// Runs `a` and `b`, on two threads of the rayon pool where there is one. In a browser rayon has
-/// no way to start threads: left alone it adopts the first thread that calls it as its only
-/// worker, and every other thread then waits on that one for ever; there the two run in turn
-/// (a view's work already runs on a worker of its own).
-#[cfg(not(target_family = "wasm"))]
+/// Runs `a` and `b`, on two threads where there are ([`super::pool`]), else in turn.
 fn join<A: Send, B: Send>(a: impl FnOnce() -> A + Send, b: impl FnOnce() -> B + Send) -> (A, B) {
-    rayon::join(a, b)
-}
-
-#[cfg(target_family = "wasm")]
-fn join<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
-    (a(), b())
+    if super::pool::threads() < 2 {
+        return (a(), b());
+    }
+    // `join` runs one of the two where it was called, so a browser's page thread never gets here
+    let (a, b) = (std::sync::Mutex::new(Some(a)), std::sync::Mutex::new(Some(b)));
+    let first = || a.lock().unwrap_or_else(|e| e.into_inner()).take().expect("run once")();
+    let second = || b.lock().unwrap_or_else(|e| e.into_inner()).take().expect("run once")();
+    super::pool::run(|| rayon::join(first, second), || (first(), second()))
 }

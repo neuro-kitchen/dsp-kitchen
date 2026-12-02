@@ -95,6 +95,8 @@ pub fn start() {
         unsafe { __wasm_call_ctors() };
     }
     gpui_kit::platform::web_init();
+    // Web workers for the views' host work (usable once they all run)
+    dspk::view::pool::start_browser_pool();
     // The plugins of the desktop app, registered before anything opens a file
     dspk_app_views::plugin::register(vec![std::sync::Arc::new(dspk_app_synapse::SynapsePlugin::new())
         as std::sync::Arc<dyn dspk_app_views::plugin::AppPlugin>]);

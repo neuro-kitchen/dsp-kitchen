@@ -9,7 +9,6 @@
 use std::ops::Range;
 
 use dspk_ops::base::MemoryOrder;
-#[cfg(not(target_family = "wasm"))]
 use rayon::prelude::*;
 
 /// The empty accumulator: folding any sample into it gives that sample.
@@ -146,17 +145,23 @@ pub fn fold_block(block: &Block, range: Range<usize>, columns: Columns, acc: &mu
     let first = block.first + range.start as u64;
     match block.order {
         MemoryOrder::ChannelMajor => {
-            // In a browser: in turn (rayon cannot start threads there, see `crate::view::read`)
-            #[cfg(not(target_family = "wasm"))]
-            acc.par_chunks_mut(count).zip(block.data.par_chunks(block.samples)).take(block.channels).for_each(
-                |(acc, row)| {
-                    fold_row(&row[range.clone()], first, columns, acc);
+            let cell = std::sync::Mutex::new(acc);
+            let lock = || cell.lock().unwrap_or_else(|e| e.into_inner());
+            crate::view::pool::run(
+                || {
+                    let mut acc = lock();
+                    acc.par_chunks_mut(count).zip(block.data.par_chunks(block.samples)).take(block.channels).for_each(
+                        |(acc, row)| {
+                            fold_row(&row[range.clone()], first, columns, acc);
+                        },
+                    );
+                },
+                || {
+                    let mut acc = lock();
+                    let rows = acc.chunks_mut(count).zip(block.data.chunks(block.samples)).take(block.channels);
+                    rows.for_each(|(acc, row)| fold_row(&row[range.clone()], first, columns, acc));
                 },
             );
-            #[cfg(target_family = "wasm")]
-            acc.chunks_mut(count).zip(block.data.chunks(block.samples)).take(block.channels).for_each(|(acc, row)| {
-                fold_row(&row[range.clone()], first, columns, acc);
-            });
         }
         MemoryOrder::TimeMajor => {
             let frames = &block.data[range.start * block.channels..range.end * block.channels];
@@ -186,38 +191,31 @@ fn fold_frames(frames: &[f32], channels: usize, first: u64, columns: Columns, ac
     let n = frames.len() / channels;
     let end = first + n as u64;
     let (x0, x1) = (columns.column_of(first), columns.column_of(end - 1) + 1);
-    #[cfg(not(target_family = "wasm"))]
-    let tasks = rayon::current_num_threads().min(x1 - x0).max(1);
-    #[cfg(target_family = "wasm")]
-    let tasks = 1usize;
-    #[cfg(not(target_family = "wasm"))]
-    let range = (0..tasks).into_par_iter();
-    #[cfg(target_family = "wasm")]
-    let range = 0..tasks;
-    let parts: Vec<(usize, Vec<f32>, Vec<f32>)> = range
-        .map(|k| {
-            let (xa, xb) = (x0 + k * (x1 - x0) / tasks, x0 + (k + 1) * (x1 - x0) / tasks);
-            let s0 = if xa == x0 { first } else { columns.start(xa) };
-            let s1 = if xb == x1 { end } else { columns.start(xb) };
-            let mut lo = vec![f32::INFINITY; (xb - xa) * channels];
-            let mut hi = vec![f32::NEG_INFINITY; (xb - xa) * channels];
-            let (mut x, mut next) = (xa, columns.next_start(xa));
-            for s in s0..s1 {
-                while s >= next {
-                    x += 1;
-                    next = columns.next_start(x);
-                }
-                let frame = &frames[(s - first) as usize * channels..][..channels];
-                let l = &mut lo[(x - xa) * channels..][..channels];
-                let h = &mut hi[(x - xa) * channels..][..channels];
-                for ((&v, l), h) in frame.iter().zip(l.iter_mut()).zip(h.iter_mut()) {
-                    *l = if v < *l { v } else { *l };
-                    *h = if v > *h { v } else { *h };
-                }
+    let tasks = crate::view::pool::threads().min(x1 - x0).max(1);
+    let part = |k: usize| {
+        let (xa, xb) = (x0 + k * (x1 - x0) / tasks, x0 + (k + 1) * (x1 - x0) / tasks);
+        let s0 = if xa == x0 { first } else { columns.start(xa) };
+        let s1 = if xb == x1 { end } else { columns.start(xb) };
+        let mut lo = vec![f32::INFINITY; (xb - xa) * channels];
+        let mut hi = vec![f32::NEG_INFINITY; (xb - xa) * channels];
+        let (mut x, mut next) = (xa, columns.next_start(xa));
+        for s in s0..s1 {
+            while s >= next {
+                x += 1;
+                next = columns.next_start(x);
             }
-            (xa, lo, hi)
-        })
-        .collect();
+            let frame = &frames[(s - first) as usize * channels..][..channels];
+            let l = &mut lo[(x - xa) * channels..][..channels];
+            let h = &mut hi[(x - xa) * channels..][..channels];
+            for ((&v, l), h) in frame.iter().zip(l.iter_mut()).zip(h.iter_mut()) {
+                *l = if v < *l { v } else { *l };
+                *h = if v > *h { v } else { *h };
+            }
+        }
+        (xa, lo, hi)
+    };
+    let parts: Vec<(usize, Vec<f32>, Vec<f32>)> =
+        crate::view::pool::run(|| (0..tasks).into_par_iter().map(part).collect(), || (0..tasks).map(part).collect());
     let count = columns.count();
     for (xa, lo, hi) in parts {
         for (i, (l, h)) in lo.chunks_exact(channels).zip(hi.chunks_exact(channels)).enumerate() {

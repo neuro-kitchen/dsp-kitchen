@@ -14,6 +14,7 @@
 //! Rendering and UI belong to the app; transport to dspk-stream; file formats to dspk-io.
 
 pub mod envelope;
+pub mod pool;
 pub mod pyramid;
 mod read;
 pub mod signal;
