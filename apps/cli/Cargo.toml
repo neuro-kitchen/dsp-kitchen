@@ -31,6 +31,9 @@ dspk = { workspace = true, features = ["zarr", "view"] }
 # Verified downloads: the artifact catalog, the sorter program
 dspk-hub.workspace = true
 dspk-pipeline.workspace = true
+# Code's Run for the pages it serves (the `scripts` plugin): a script run out of process
+kitchen-scripts.workspace = true
+kitchen-contract.workspace = true
 dspk-stream = { workspace = true, features = ["pipeline"] }
 dspk-session.workspace = true
 dspk-synapse = { workspace = true, features = ["hub"] }

@@ -512,10 +512,11 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         runtime: if jobs.is_some() { runtime } else { String::new() },
         options,
         // Curation of the sortings under the data root, computed here for the pages it serves
-        plugins: vec![Arc::new(SynapsePlugin(
-            dspk_electrophysiology::curation::service::Service::default(),
-            Default::default(),
-        ))],
+        // and Code's Run for them (a script run here, by a page paired with control)
+        plugins: vec![
+            Arc::new(SynapsePlugin(dspk_electrophysiology::curation::service::Service::default(), Default::default())),
+            Arc::new(ScriptsPlugin),
+        ],
     });
     println!("Listening on {} (Ctrl+C to stop)", server.local_addr()?);
     if let Some(folder) = &args.web {
@@ -588,4 +589,66 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
     }
     server.close();
     Ok(())
+}
+
+/// Code's Run for the pages this server serves: `run` takes `{name, text, input}`, writes the script
+/// to the server's scratch folder (one per paired page) and runs it once, as the desktop's Code does
+/// (JSON in on stdin, its result as JSON on its last line). Running code changes things, so only a
+/// page paired with control may.
+struct ScriptsPlugin;
+
+#[derive(serde::Deserialize)]
+struct ScriptRun {
+    name: String,
+    text: String,
+    #[serde(default)]
+    input: serde_json::Value,
+}
+
+impl dspk_stream::ServerPlugin for ScriptsPlugin {
+    fn id(&self) -> &'static str {
+        "scripts"
+    }
+
+    fn writes(&self, method: &str, body: &[u8]) -> Option<String> {
+        let run: ScriptRun = (method == "run").then(|| serde_json::from_slice(body).ok()).flatten()?;
+        Some(format!("ran the script {}", run.name))
+    }
+
+    fn call(&self, method: &str, body: &[u8], context: &dspk_stream::PluginContext) -> StreamResult<Vec<u8>> {
+        let server = |m: String| StreamError::Server(m);
+        if method != "run" {
+            return Err(server(format!("scripts: no method {method:?} (run)")));
+        }
+        if !context.may_write {
+            return Err(server("running a script needs a page paired with control".into()));
+        }
+        let run: ScriptRun = serde_json::from_slice(body).map_err(|e| server(format!("scripts: {e}")))?;
+        // A file name only (no folders), .py or .rs
+        let name = std::path::Path::new(&run.name)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".py") || n.ends_with(".rs"))
+            .ok_or_else(|| server(format!("{:?}: a .py or .rs file name", run.name)))?;
+        let language = kitchen_contract::Language::of(std::path::Path::new(&name))
+            .ok_or_else(|| server(format!("{name}: not a Python or Rust script")))?;
+        let peer: String =
+            context.peer.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+        let dir =
+            kitchen_scripts::worker::scratch_root().join("served").join(if peer.is_empty() { "page" } else { &peer });
+        std::fs::create_dir_all(&dir).map_err(|e| server(format!("{}: {e}", dir.display())))?;
+        let path = dir.join(&name);
+        std::fs::write(&path, &run.text).map_err(|e| server(format!("{}: {e}", path.display())))?;
+        let out = kitchen_scripts::run::run_file(&path, language, &run.input).map_err(server)?;
+        let errors: Vec<serde_json::Value> =
+            out.errors.iter().map(|(line, m)| serde_json::json!({"line": line, "message": m})).collect();
+        serde_json::to_vec(&serde_json::json!({
+            "ok": out.ok,
+            "stdout": out.stdout,
+            "stderr": out.stderr,
+            "result": out.result,
+            "errors": errors,
+        }))
+        .map_err(|e| server(e.to_string()))
+    }
 }
