@@ -35,9 +35,12 @@ toml.workspace = true
 sha2.workspace = true
 # Event tables (Arrow; Parquet off the browser)
 kitchen-table.workspace = true
+# The `script` node: a script's text read everywhere (the catalog, the inspector); Python and Rust
+# functions run out of process off the browser (batch runs)
+kitchen-scripts.workspace = true
+# A script's parameters (ParamSpec)
+kitchen-contract.workspace = true
 
 # Zarr outputs and events: off the browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["view-gpu", "zarr"] }
-# The `script` node: Python and Rust functions run out of process (batch runs)
-kitchen-scripts.workspace = true

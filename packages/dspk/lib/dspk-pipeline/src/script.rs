@@ -16,15 +16,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use kitchen_scripts::{Options, PythonWorker, RustBuild, Script, Tools};
+use kitchen_scripts::{PythonWorker, RustBuild, Script, Tools};
 use serde_json::{Value, json};
 
 use crate::PipelineError;
 
-/// The names a dsp-kitchen script's decorators and headers go by, and its port types.
-pub fn options() -> Options {
-    Options::new("dspk", &["signal", "events", "table", "sorting"], "signal")
-}
+pub use crate::script_info::options;
 
 /// How the script runs.
 enum Runner {
