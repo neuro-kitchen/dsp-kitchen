@@ -698,6 +698,8 @@ impl PipelineView {
                 MenuItem::Separator,
                 c("pipeline.grid"),
                 c("pipeline.minimap"),
+                MenuItem::Separator,
+                c("view.kitchen_pipeline"),
             ],
         ));
         menus
@@ -1623,7 +1625,8 @@ impl Render for Inspector {
 
 /// The user's scripts that declare an operation: the scripts folder on a computer, the browser's
 /// storage on a page (the Code workspace's).
-fn your_scripts() -> Vec<dspk_pipeline::script_info::ScriptInfo> {
+/// The Code workspace's scripts, read as pipeline steps.
+pub(crate) fn your_scripts() -> Vec<dspk_pipeline::script_info::ScriptInfo> {
     #[cfg(not(target_family = "wasm"))]
     {
         crate::data::preferences::Session::scripts_dir()

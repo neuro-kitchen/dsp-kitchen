@@ -53,6 +53,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # kitchen's Code workspace: scripts as files on a computer, in the browser's storage on a page
 # (run on a computer or a server)
 kitchen-editor.workspace = true
+# kitchen's Pipeline workspace, beside dsp-kitchen's own while the two are compared (plan 56)
+kitchen-pipeline.workspace = true
+kitchen-contract.workspace = true
 
 # Files on disk, the network runtime: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

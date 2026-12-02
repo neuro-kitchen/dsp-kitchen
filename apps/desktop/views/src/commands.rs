@@ -364,6 +364,7 @@ pub fn register(registry: &Registry, c: &Ctx) {
         }
     };
     let (d1, d2, f1, f2) = (s.clone(), s.clone(), s.clone(), s.clone());
+    let (k1, k2) = (s.clone(), s.clone());
     list.extend([
         CommandSpec::new("view.add_traces", "Add a traces view", IconName::AudioWaveform, add(TimeViewKind::Traces))
             .group("View")
@@ -394,6 +395,13 @@ pub fn register(registry: &Registry, c: &Ctx) {
             .hint("Show or hide the timeline")
             .key("secondary-j")
             .enabled(needs_recording(s)),
+        CommandSpec::new("view.kitchen_pipeline", "Pipeline on kitchen's canvas (trial)", IconName::Workflow, move |_, cx| {
+            let on = k1.read(cx).session.pipeline_kitchen;
+            k1.update(cx, |s, cx| s.set_pipeline_kitchen(!on, cx));
+        })
+        .group("View")
+        .hint("The Pipeline workspace on kitchen's canvas, shared with lucem and garnish; off: dsp-kitchen's own (Settings: [pipeline] kitchen)")
+        .checked(move |cx| k2.read(cx).session.pipeline_kitchen),
         CommandSpec::new("view.dark_plots", "Dark plots in the light theme", IconName::Moon, move |_, cx| {
             let on = d1.read(cx).session.dark_plots;
             d1.update(cx, |s, cx| s.set_dark_plots(!on, cx));

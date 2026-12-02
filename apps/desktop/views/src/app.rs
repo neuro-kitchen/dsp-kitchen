@@ -322,6 +322,8 @@ pub struct WorkspaceBody {
     workspace: Workspace,
     explore: Entity<ExploreView>,
     pipeline: Entity<crate::screens::pipeline::PipelineView>,
+    /// The Pipeline on kitchen's canvas, shown instead when Settings' `[pipeline] kitchen` is on.
+    kitchen_pipeline: Entity<crate::screens::pipeline::kitchen_host::KitchenPipeline>,
     analytics: Entity<crate::screens::analytics::AnalyticsWorkspace>,
     plugin_view: Option<AnyView>,
     /// Opens "Open from server" (the start screen of a page offers only that).
@@ -469,6 +471,9 @@ impl Render for WorkspaceBody {
             }
         }
         match workspace {
+            Workspace::Pipeline if self.store.read(cx).session.pipeline_kitchen => {
+                return self.kitchen_pipeline.clone().into_any_element();
+            }
             Workspace::Pipeline => return self.pipeline.clone().into_any_element(),
             Workspace::Analysis => return self.analytics.clone().into_any_element(),
             _ => {}
@@ -529,6 +534,8 @@ impl DspApp {
         })
         .detach();
         let pipeline = cx.new(|cx| crate::screens::pipeline::PipelineView::new(store.clone(), window, cx));
+        let kitchen_pipeline =
+            cx.new(|cx| crate::screens::pipeline::kitchen_host::KitchenPipeline::new(store.clone(), window, cx));
         let explore = cx.new(|cx| ExploreView::new(store.clone(), window, cx));
         let analytics = cx.new(|cx| crate::screens::analytics::AnalyticsWorkspace::new(store.clone(), window, cx));
         let floating = cx.new(|cx| crate::screens::floating::FloatingLayer::new(store.clone(), window, cx));
@@ -592,13 +599,20 @@ impl DspApp {
         pipeline.update(cx, |p, cx| p.set_registry(registry.clone(), cx));
 
         let body = |w: Workspace, cx: &mut Context<Self>| {
-            let (store, explore, pipeline, analytics, open_browser) =
-                (store.clone(), explore.clone(), pipeline.clone(), analytics.clone(), open_browser.clone());
+            let (store, explore, pipeline, kitchen_pipeline, analytics, open_browser) = (
+                store.clone(),
+                explore.clone(),
+                pipeline.clone(),
+                kitchen_pipeline.clone(),
+                analytics.clone(),
+                open_browser.clone(),
+            );
             cx.new(|cx| WorkspaceBody {
                 store: store.clone(),
                 workspace: w,
                 explore,
                 pipeline,
+                kitchen_pipeline,
                 analytics,
                 plugin_view: None,
                 open_browser,

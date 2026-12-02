@@ -134,6 +134,8 @@ kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versi
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
 kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+# The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
 kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
 # Ops described as data (a script's parameters: ParamSpec)
