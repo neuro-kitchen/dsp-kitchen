@@ -192,7 +192,8 @@ impl PcaBasis {
 /// How curation's windows are read. All give the same pieces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WindowsWay {
-    /// [`Self::Original`] until another is measured faster on cuda and wgpu.
+    /// [`Self::Device`] where the signal keeps its windows (first click 2–3× sooner on cuda and wgpu,
+    /// `curation_window_reads`), else [`Self::Original`].
     #[default]
     Auto,
     /// Every window of every channel to the host, one after another.
@@ -267,6 +268,7 @@ impl Windows {
         // Windows the signal cannot keep (a raw one, a small device) would be read again at each click
         let (starts, len) = Self::layout(info, span.clone());
         let way = match way {
+            WindowsWay::Auto if signal.keeps_windows(len, starts.len()) => WindowsWay::Device,
             WindowsWay::Device if !signal.keeps_windows(len, starts.len()) => WindowsWay::Original,
             way => way,
         };

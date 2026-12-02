@@ -1070,6 +1070,44 @@ def smooth(x: dspk.Signal, width: int = {w}) -> dspk.Signal:
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Pieces cut on the device equal the same samples of the window read whole, on every channel, again
+/// from the windows kept, and a channel the chain does not give is refused.
+#[test]
+fn pieces_equal_the_windows_they_are_cut_from() {
+    use dspk::view::{LocalSignal, SignalBackend};
+    use dspk_ops::Stage;
+    use dspk_pipeline::view::ProcessedSignal;
+    use std::sync::Arc;
+    let (channels, samples) = (5usize, 4 * FS as usize);
+    let data: Vec<f32> = (0..channels * samples).map(|i| ((i * 7919 % 10_007) as f32 * 0.37).sin() * 20.0).collect();
+    let source: Arc<dyn dspk_ops::base::RecordingSource> =
+        Arc::new(MemoryRecording::new("pieces", data, channels, FS).unwrap());
+    let raw: Arc<dyn SignalBackend> = Arc::new(LocalSignal::open(source.clone(), None).unwrap());
+    let stages = vec![
+        Stage::bandpass(300.0, 6000.0),
+        Stage::ReorderChannels { order: vec![4, 2, 0, 1, 3] },
+        Stage::Scale { alpha: 2.0, beta: 1.0 },
+    ];
+    let signal = ProcessedSignal::new(raw, source, (0..channels).collect(), stages).unwrap();
+    assert!(signal.keeps_windows(FS as u64, 3));
+    assert!(!signal.keeps_windows(FS as u64, usize::MAX));
+    let n = FS as usize;
+    let all: Vec<usize> = (0..channels).collect();
+    for s0 in [0u64, FS as u64, 3 * FS as u64, FS as u64] {
+        let mut whole = vec![0.0f32; channels * n];
+        signal.read(&all, s0..s0 + n as u64, &mut whole).unwrap();
+        let starts = [s0, s0 + 17, s0 + n as u64 - 60];
+        for ch in 0..channels {
+            let mut cut = Vec::new();
+            assert!(signal.read_pieces(ch, s0..s0 + n as u64, &starts, 60, &mut cut).unwrap());
+            let want: Vec<f32> =
+                starts.iter().flat_map(|&s| whole[ch * n + (s - s0) as usize..][..60].to_vec()).collect();
+            assert_eq!(cut, want, "window at {s0}, channel {ch}");
+        }
+        assert!(!signal.read_pieces(channels, s0..s0 + n as u64, &starts, 60, &mut Vec::new()).unwrap());
+    }
+}
+
 /// Timing (ignored; plan 61): the curation view's window reads — 64 one-second windows of every
 /// channel spread over the recording, read one after another as `Windows::read_with` does —
 /// through a processed chain (`ProcessedSignal`, bandpass + scale) and through the raw signal.
