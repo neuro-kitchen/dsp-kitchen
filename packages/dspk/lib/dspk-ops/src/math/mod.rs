@@ -18,7 +18,7 @@ pub mod xcorr;
 pub use binomial::{binom_sf, binom_sf_interp};
 pub use clamp::execute_clamp;
 pub use elementwise::{Elementwise, LOG10_FLOOR, execute_elementwise};
-pub use histogram::{bin_centers, histogram, percentile};
+pub use histogram::{bin_centers, percentile};
 pub use moments::RunningMoments;
 pub use pointwise_run::{PointwiseRun, pointwise_op};
 pub use scaling::execute_scaling;
