@@ -423,6 +423,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::erasing_op, clippy::identity_op)] // `row * 3 + col` indices, written out
     fn similarity_finds_the_lag_and_merges() {
         let (w, m) = (30, 2);
         // Unit 1 is unit 0 one sample earlier (the direction upstream's fill can align); unit 2 is

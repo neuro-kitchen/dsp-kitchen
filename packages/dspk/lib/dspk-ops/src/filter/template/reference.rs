@@ -265,16 +265,16 @@ mod tests {
 
         let event = 10u64;
         let center = 1;
-        // Inject at sample 10 on both channels
-        signal[0 * samples + 10] = 10.0;
-        signal[1 * samples + 10] = 5.0;
+        // Inject at sample 10 on both channels (channel 0 at 10, channel 1 at samples + 10)
+        signal[10] = 10.0;
+        signal[samples + 10] = 5.0;
 
         let filter =
             TemplateFilter::new_multichannel(template, channels, 3, center).with_max_lag(2).with_dynamic_scaling(true);
 
         filter.apply_multichannel(&mut signal, channels, samples, &[event]);
 
-        assert!(signal[0 * samples + 10].abs() < 1e-5);
-        assert!(signal[1 * samples + 10].abs() < 1e-5);
+        assert!(signal[10].abs() < 1e-5);
+        assert!(signal[samples + 10].abs() < 1e-5);
     }
 }
