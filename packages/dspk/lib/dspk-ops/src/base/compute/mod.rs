@@ -31,7 +31,13 @@ pub use kitchen_compute::{PinnedChoices, pin_tuned_choices, tuned_choices_pinned
 pub use launch::{
     LaunchGeometry, RowShare, channel_position, element_position, row_position, row_share, sample_position,
 };
-pub use limits::{MAX_DEVICE_ELEMENTS, device_elements};
+pub use limits::MAX_DEVICE_ELEMENTS;
+
+/// The element count of a device buffer of shape `dims`, or an error naming `what` if it overflows
+/// or passes [`MAX_DEVICE_ELEMENTS`] (kitchen-math's check, with dspk's error type).
+pub fn device_elements(what: &str, dims: &[usize]) -> crate::base::DspResult<usize> {
+    Ok(limits::device_elements(what, dims)?)
+}
 pub use pointwise::{
     POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT, POINTWISE_SQUARE,
     apply_pointwise,
