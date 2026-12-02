@@ -11,8 +11,9 @@ use crate::core::buffer;
 
 kitchen_math::way! {
     /// Where a detector runs; both places find the same spikes. `Auto` is the device on a GPU
-    /// (measured 2026-12-02, trace already there: NEO 4 to 6 times faster, adaptive 3 to 24 times,
-    /// cuda and wgpu) and the host on the CPU runtime (the device code is about twice as slow there).
+    /// (measured 2026-12-02 on cuda and wgpu, upload included: NEO 2.2 to 3.4 times faster,
+    /// adaptive 2.8 to 5.5 times) and the host on the CPU runtime (the device code is more than
+    /// twice as slow there).
     pub enum DetectPlace {
         /// On the host, channel by channel.
         Host = "host",
