@@ -330,6 +330,8 @@ fn execute(
         // head is known (its context), so it is one window behind
         #[cfg(not(target_family = "wasm"))]
         let script = &mut script;
+        // `mut` for the script stage it borrows (none in a browser)
+        #[cfg_attr(target_family = "wasm", allow(unused_mut))]
         let mut forward = |block: Block, timings: &mut StageTimings| -> DspResult<()> {
             #[cfg(not(target_family = "wasm"))]
             if let Some(s) = script.as_mut() {
@@ -422,6 +424,7 @@ fn execute(
                 Ok(!cancelled)
             })
         };
+        #[cfg(not(target_family = "wasm"))]
         drop(forward);
         // The script's last window (no context after it)
         #[cfg(not(target_family = "wasm"))]
