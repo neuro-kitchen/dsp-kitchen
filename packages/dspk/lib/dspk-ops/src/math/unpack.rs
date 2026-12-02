@@ -12,7 +12,7 @@ use cubecl::server::Handle;
 use crate::error::OpsResult;
 
 use super::kernels::unpack::{FLOAT, SIGNED, UNSIGNED};
-use super::kernels::unpack_stored_kernel;
+use super::kernels::{unpack_frames_kernel, unpack_stored_kernel};
 use crate::core::DspFloat;
 
 /// Bytes per upload word (WGSL has no 8- or 16-bit integers).
@@ -83,22 +83,7 @@ pub fn execute_unpack_stored<F: DspFloat>(
     channels: usize,
     samples: usize,
 ) -> OpsResult<()> {
-    let (bytes, kind) = match format {
-        SampleFormat::I8 => (1, SIGNED),
-        SampleFormat::U8 => (1, UNSIGNED),
-        SampleFormat::I16 => (2, SIGNED),
-        SampleFormat::U16 => (2, UNSIGNED),
-        SampleFormat::I24 => (3, SIGNED),
-        SampleFormat::I32 => (4, SIGNED),
-        SampleFormat::F32 => (4, FLOAT),
-        SampleFormat::F16 => {
-            return Err(DspError::UnsupportedFormat(
-                "float16 samples on the device (they are scaled on the host)".into(),
-            )
-            .into());
-        }
-        SampleFormat::F64 => return Err(DspError::UnsupportedFormat("float64 samples on the device".into()).into()),
-    };
+    let (bytes, kind) = layout_of(format)?;
     let total = channels * samples;
     if total == 0 {
         return Ok(());
@@ -114,6 +99,73 @@ pub fn execute_unpack_stored<F: DspFloat>(
             BufferArg::from_raw_parts(offsets.clone(), channels),
             BufferArg::from_raw_parts(output.clone(), total),
             samples as u32,
+            total as u32,
+            bytes,
+            kind,
+        );
+    }
+    Ok(())
+}
+
+/// Bytes of a stored value and how its bits are read; an error for formats scaled on the host.
+fn layout_of(format: SampleFormat) -> OpsResult<(u32, u32)> {
+    Ok(match format {
+        SampleFormat::I8 => (1, SIGNED),
+        SampleFormat::U8 => (1, UNSIGNED),
+        SampleFormat::I16 => (2, SIGNED),
+        SampleFormat::U16 => (2, UNSIGNED),
+        SampleFormat::I24 => (3, SIGNED),
+        SampleFormat::I32 => (4, SIGNED),
+        SampleFormat::F32 => (4, FLOAT),
+        SampleFormat::F16 => {
+            return Err(DspError::UnsupportedFormat(
+                "float16 samples on the device (they are scaled on the host)".into(),
+            )
+            .into());
+        }
+        SampleFormat::F64 => return Err(DspError::UnsupportedFormat("float64 samples on the device".into()).into()),
+    })
+}
+
+/// [`execute_unpack_stored`] from time-major frames (a `.bin` file's bytes as they are): `words`
+/// holds `samples` frames of `width` values, and output row `r` is frame value `cols[r]`. The
+/// transpose happens here instead of on the host (`cols` a device buffer of `rows` `u32`).
+///
+/// # Errors
+///
+/// As [`execute_unpack_stored`].
+#[allow(clippy::too_many_arguments)]
+pub fn execute_unpack_frames<F: DspFloat>(
+    client: &Client,
+    words: &Handle,
+    format: SampleFormat,
+    cols: &Handle,
+    gains: &Handle,
+    offsets: &Handle,
+    output: &Handle,
+    rows: usize,
+    width: usize,
+    samples: usize,
+) -> OpsResult<()> {
+    let (bytes, kind) = layout_of(format)?;
+    let total = rows * samples;
+    if total == 0 {
+        return Ok(());
+    }
+    let geom = LaunchGeometry::elementwise(client, total);
+    // SAFETY: `words` holds `width · samples` values, `output` `total`, the rest `rows`
+    unsafe {
+        unpack_frames_kernel::launch::<F>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(words.clone(), (width * samples * bytes as usize).div_ceil(WORD_BYTES)),
+            BufferArg::from_raw_parts(cols.clone(), rows),
+            BufferArg::from_raw_parts(gains.clone(), rows),
+            BufferArg::from_raw_parts(offsets.clone(), rows),
+            BufferArg::from_raw_parts(output.clone(), total),
+            samples as u32,
+            width as u32,
             total as u32,
             bytes,
             kind,

@@ -264,6 +264,19 @@ impl RecordingSource for RawRecording {
         Ok(())
     }
 
+    fn read_stored_frames(&self, samples: Range<u64>, out: &mut [u8]) -> DspResult<bool> {
+        if self.info.order != MemoryOrder::TimeMajor {
+            return Ok(false);
+        }
+        let all: Vec<usize> = (0..self.info.channels.len()).collect();
+        let n = check_read_stored(&self.info, &all, &samples, out.len())?;
+        if n > 0 {
+            let (frame, start) = (all.len() * self.info.format.bytes(), samples.start as usize);
+            self.with_bytes_at(start * frame..(start + n) * frame, |b| out.copy_from_slice(b))?;
+        }
+        Ok(true)
+    }
+
     fn read_native(&self, samples: Range<u64>, out: &mut [f32]) -> DspResult<MemoryOrder> {
         let nch = self.info.channels.len();
         if self.info.order == MemoryOrder::ChannelMajor {

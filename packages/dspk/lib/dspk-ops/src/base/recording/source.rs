@@ -42,6 +42,14 @@ pub trait RecordingSource: Send + Sync {
         Ok(())
     }
 
+    /// Reads the stored frames of `samples` exactly as the file holds them: every channel,
+    /// interleaved (`out[(t · channels + c) · format.bytes()..]`), little-endian, unscaled. `Ok(false)`
+    /// (nothing written) when the source does not store them so; callers then use
+    /// [`Self::read_stored`]. An empty range asks whether it can.
+    fn read_stored_frames(&self, _samples: Range<u64>, _out: &mut [u8]) -> DspResult<bool> {
+        Ok(false)
+    }
+
     /// Reads `samples` of every channel, scaled, in the order the source stores them, and returns
     /// that order: [`MemoryOrder::ChannelMajor`] fills `out` as [`Self::read`] of all channels;
     /// [`MemoryOrder::TimeMajor`] fills `out[t * channels + c]`. Whole-recording passes (min/max

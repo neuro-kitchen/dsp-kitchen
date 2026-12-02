@@ -31,7 +31,8 @@ pub use stats::{
     execute_channel_noise_std, interquartile_range, peak_to_peak, standard_error,
 };
 pub use unpack::{
-    execute_unpack_stored, stored_word_bytes, stored_words, upload_stored, write_stored, write_stored_owned,
+    execute_unpack_frames, execute_unpack_stored, stored_word_bytes, stored_words, upload_stored, write_stored,
+    write_stored_owned,
 };
 pub use windows::{bessel_i0, blackman_window, gaussian_window, hamming_window, hann_window, kaiser_window, sinc};
 pub use xcorr::{LagPeak, cross_correlation, lagged_dot, parabolic_vertex_offset, peak_lag};

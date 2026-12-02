@@ -520,6 +520,54 @@ impl<F: DspFloat> ChainWorkspace<F> {
         Ok(unpacked)
     }
 
+    /// [`Self::upload_stored_owned`] from time-major frames of `width` values, row `r` taken from
+    /// frame value `cols[r]`: the file's bytes as they are, transposed on the device.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::upload_stored_owned`].
+    pub fn upload_frames_owned(
+        &mut self,
+        frames: Vec<u8>,
+        format: SampleFormat,
+        cols: &[usize],
+        width: usize,
+        samples: usize,
+    ) -> OpsResult<Handle> {
+        if frames.len() != width * samples * format.bytes() || cols.len() != self.channels {
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.channels, samples, width, format.bytes()],
+                actual: vec![cols.len(), frames.len()],
+            }
+            .into());
+        }
+        if let Some(&channel) = cols.iter().find(|&&c| c >= width) {
+            return Err(DspError::InvalidChannel { channel, total: width }.into());
+        }
+        let (gains, offsets) = self
+            .stored_scaling
+            .clone()
+            .ok_or_else(|| DspError::InvalidConfig("set_stored_scaling before processing stored chunks".into()))?;
+        let words = self.client.empty(stored_word_bytes(frames.len()));
+        write_stored_owned(&self.client, &words, frames);
+        let cols: Vec<u32> = cols.iter().map(|&c| c as u32).collect();
+        let cols = buffer::upload(&self.client, &cols);
+        let unpacked = buffer::empty::<F>(&self.client, self.channels * self.capacity_samples.max(samples));
+        crate::math::execute_unpack_frames::<F>(
+            &self.client,
+            &words,
+            format,
+            &cols,
+            &gains,
+            &offsets,
+            &unpacked,
+            self.channels,
+            width,
+            samples,
+        )?;
+        Ok(unpacked)
+    }
+
     /// Records the pipeline over `input` (`[channels, samples]` on the device) as a CubeCL graph,
     /// replayed as one submission (CUDA, HIP: a hardware graph; wgpu: a software graph). For work
     /// of one shape repeated (same-size windows, live blocks): write the next input into `input` in

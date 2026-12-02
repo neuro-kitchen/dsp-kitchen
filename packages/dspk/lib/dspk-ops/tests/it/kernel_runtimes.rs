@@ -7,7 +7,7 @@ use dspk_ops::base::SampleFormat;
 use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 use dspk_ops::filter::non_linear::TEAGER_KAISER_DEFAULT_EDGE;
 use dspk_ops::filter::{FIR_DEFAULT_EDGE, execute_fir, execute_median_9p, execute_teager_kaiser};
-use dspk_ops::math::{execute_clamp, execute_scaling, execute_unpack_stored, upload_stored};
+use dspk_ops::math::{execute_clamp, execute_scaling, execute_unpack_frames, execute_unpack_stored, upload_stored};
 use dspk_ops::spatial::execute_direct_car;
 use dspk_ops::stages::{Stage, StageChain};
 
@@ -159,6 +159,57 @@ impl ComputeTask for Check {
                 let want = (*v as f32) * gains[i / n] + offsets[i / n];
                 assert_eq!(got[i], want, "{name}: {format:?} value {i} ({v})");
             }
+        }
+        // Interleaved frames unpacked on the device equal the transposed values: every format, rows
+        // reversed, one repeated
+        for format in [
+            SampleFormat::I8,
+            SampleFormat::U8,
+            SampleFormat::I16,
+            SampleFormat::U16,
+            SampleFormat::I24,
+            SampleFormat::I32,
+            SampleFormat::F32,
+        ] {
+            let (width, frames) = (5usize, 7usize);
+            let b = format.bytes();
+            let stored: Vec<u8> = (0..width * frames)
+                .flat_map(|i| {
+                    let v = (i as i64 * 37 % 120)
+                        - if format == SampleFormat::U8 || format == SampleFormat::U16 { 0 } else { 60 };
+                    match format {
+                        SampleFormat::F32 => (v as f32 + 0.5).to_le_bytes().to_vec(),
+                        _ => v.to_le_bytes()[..b].to_vec(),
+                    }
+                })
+                .collect();
+            let cols = [4u32, 2, 0, 2];
+            let rows = cols.len();
+            let planar: Vec<u8> = cols
+                .iter()
+                .flat_map(|&c| (0..frames).flat_map(move |t| (0..b).map(move |k| ((t * width + c as usize) * b + k))))
+                .map(|at| stored[at])
+                .collect();
+            let g = client.create_from_slice(f32::as_bytes(&[2.0f32, 0.5, 3.0, 1.0]));
+            let o = client.create_from_slice(f32::as_bytes(&[1.0f32, -2.0, 0.0, 4.0]));
+            let c = client.create_from_slice(u32::as_bytes(&cols));
+            let (a, e) = (client.empty(rows * frames * 4), client.empty(rows * frames * 4));
+            execute_unpack_frames::<f32>(
+                &client,
+                &upload_stored(&client, &stored),
+                format,
+                &c,
+                &g,
+                &o,
+                &a,
+                rows,
+                width,
+                frames,
+            )
+            .unwrap();
+            execute_unpack_stored::<f32>(&client, &upload_stored(&client, &planar), format, &g, &o, &e, rows, frames)
+                .unwrap();
+            assert_eq!(read(&a), read(&e), "{name}: {format:?} frames");
         }
         assert!(
             execute_unpack_stored::<f32>(&client, &input, SampleFormat::F64, &gains_h, &offsets_h, &output, ch, n)
