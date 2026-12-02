@@ -1,7 +1,5 @@
-pub mod clamp;
-pub mod elementwise;
+pub use kitchen_math::core::kernels::{clamp, elementwise, scale};
 pub mod pointwise_run;
-pub mod scale;
 pub mod unpack;
 pub mod unpack_frames;
 

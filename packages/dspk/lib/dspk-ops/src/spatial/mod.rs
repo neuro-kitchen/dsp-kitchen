@@ -12,8 +12,8 @@ pub mod car;
 pub mod kernels;
 pub mod kriging;
 pub mod laplacian;
-pub mod sparse;
-pub mod whitening;
+pub use kitchen_math::linalg::components::whitening;
+pub use kitchen_math::linalg::product::sparse;
 
 pub use car::{
     CarKernel, CmrKernel, common_median_bitonic_kernel, common_median_kernel, direct_car_kernel, execute_common_median,

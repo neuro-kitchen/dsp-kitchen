@@ -43,12 +43,12 @@ features = ["dspk-cli/device", "dspk-app-views/device"]
 packages = ["hub", "dspk", "synapse", "python"]
 parts = ["lib", "sorters", "domain", "bindings"]
 
-# packages/*/lib: published crates only (kitchen-compute, kitchen-contract, kitchen-table, neuro-io;
+# packages/*/lib: published crates only (kitchen-compute, kitchen-math, kitchen-contract, kitchen-table, neuro-io;
 # kitchen-scripts for the pipeline's script node, which runs Python and Rust out of process. It
 # brings kitchen-engine with it; the check reads direct dependencies only)
 [places.lib]
 forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute", "kitchen-contract", "kitchen-table", "kitchen-downloads", "kitchen-scripts"]
+allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-table", "kitchen-downloads", "kitchen-scripts"]
 
 [places.sorters]
 forbid = ["kitchen-", "gpui"]

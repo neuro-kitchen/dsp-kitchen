@@ -44,3 +44,20 @@ impl From<OpsError> for DspError {
         }
     }
 }
+
+impl From<kitchen_math::MathError> for OpsError {
+    fn from(e: kitchen_math::MathError) -> Self {
+        use kitchen_math::MathError as M;
+        match e {
+            M::InvalidSampleRate(fs) => OpsError::InvalidSampleRate(fs),
+            M::InvalidOrder => OpsError::InvalidOrder,
+            M::CutoffOutOfRange { cutoff_hz, nyquist_hz } => OpsError::CutoffOutOfRange { cutoff_hz, nyquist_hz },
+            M::InvalidBand { low_hz, high_hz } => OpsError::InvalidBand { low_hz, high_hz },
+            M::InvalidQ(q) => OpsError::InvalidQ(q),
+            M::InvalidRipple(r) => OpsError::InvalidRipple(r),
+            M::InvalidSections => OpsError::InvalidSections,
+            M::ForwardBackwardOnLiveStream => OpsError::ForwardBackwardOnLiveStream,
+            other => OpsError::Core(other.into()),
+        }
+    }
+}

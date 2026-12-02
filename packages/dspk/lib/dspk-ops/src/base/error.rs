@@ -49,6 +49,15 @@ impl From<neuro_io::Error> for DspError {
     }
 }
 
+impl From<kitchen_math::MathError> for DspError {
+    fn from(e: kitchen_math::MathError) -> Self {
+        match e {
+            kitchen_math::MathError::InvalidConfig(text) => DspError::InvalidConfig(text),
+            other => DspError::InvalidConfig(other.to_string()),
+        }
+    }
+}
+
 impl From<std::io::Error> for DspError {
     fn from(e: std::io::Error) -> Self {
         DspError::Io(e.to_string())

@@ -4,22 +4,16 @@
 //! (probabilistic PCA), [`FastIcaModel`] (independent components), and [`DeviceProjection`]
 //! (applying a fitted projection to device buffers).
 
-pub mod cholesky;
-pub mod covariance;
-pub mod eigen;
-pub mod ica;
 pub mod kernels;
 pub mod local_svd;
 pub mod matching_pursuit;
-pub mod matmul;
 pub mod omp;
-pub mod pca;
-pub mod ppca;
-pub mod projection;
-pub mod similarity;
-pub mod subspace;
-pub mod tridiagonal;
-pub mod truncated_svd;
+
+// Moved to kitchen-math; kept at their old paths
+pub use kitchen_math::linalg::components::{ica, pca, ppca, projection, top as subspace};
+pub use kitchen_math::linalg::factor::{cholesky, eigen, svd as truncated_svd, tridiagonal};
+pub use kitchen_math::linalg::product::{covariance, matmul};
+pub use kitchen_math::linalg::similarity;
 
 pub use cholesky::{cholesky, cholesky_solve, spd_inverse_logdet};
 pub use covariance::{SecondMomentAccumulator, covariance, covariance_of_host};

@@ -145,6 +145,8 @@ kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch =
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU. Its `versions/v0.0.2` branch until v0.0.2 is tagged.
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
+# Math shared with lucem, garnish and kitchen-table (on its branch until 0.0.1 is tagged)
+kitchen-math = { git = "https://github.com/neuro-kitchen/kitchen-math", branch = "versions/v0.0.1", version = "0.0.1", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"

@@ -15,9 +15,7 @@
 //! Algorithm crates (`dspk-ops`, `dspk-synapse`, …) take a `Client` and use these; they never
 //! inspect or special-case the device.
 
-pub mod launch;
-pub mod limits;
-pub mod pointwise;
+pub use kitchen_math::compute::{launch, limits, pointwise};
 
 pub use kitchen_compute::{bench, budget, pinning, tune};
 
