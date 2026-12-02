@@ -78,7 +78,7 @@ pub fn row_mean_std_with<F: DspFloat>(
         row_mean_std_plane_kernel::launch::<F>(
             client,
             geom.cube_count,
-            geom.cube_dim.clone(),
+            geom.cube_dim,
             args.0,
             args.1,
             args.2,
@@ -90,7 +90,7 @@ pub fn row_mean_std_with<F: DspFloat>(
         row_mean_std_kernel::launch::<F>(
             client,
             geom.cube_count,
-            geom.cube_dim.clone(),
+            geom.cube_dim,
             args.0,
             args.1,
             args.2,

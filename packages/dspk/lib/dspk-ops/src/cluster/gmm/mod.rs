@@ -13,10 +13,12 @@ use crate::base::compute::LaunchGeometry;
 use crate::core::{buffer, reduce};
 use crate::linalg::spd_inverse_logdet;
 use cubecl::prelude::*;
+use cubecl::server::Handle;
 
-use super::kernels::gmm::gmm_e_step_whitened_kernel;
-use super::kernels::{gmm_e_step_kernel, gmm_mean_sums_kernel, gmm_scatter_kernel};
-use crate::linalg::{MatrixView, cholesky, matmul};
+use super::kernels::{gmm_mean_sums_kernel, gmm_scatter_kernel};
+
+mod e_step;
+mod e_step_whitened;
 
 /// Default EM tolerance on the mean per-spike log-likelihood (sklearn `GaussianMixture.tol`).
 pub const DEFAULT_TOLERANCE: f64 = 1e-3;
@@ -72,6 +74,73 @@ pub struct GmmResult {
     pub bic: f64,
 }
 
+/// How the E-step computes each spike's Mahalanobis distances to the components
+/// ([`GmmClusterer::e_step`]). All give the same fit within rounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GmmEStep {
+    /// [`Self::Whitened`] where it was measured faster on cuda and wgpu with the same fit
+    /// (`d ≥ 32`, or `d ≥ 16` with `k ≥ 16`), else [`Self::Original`]; always
+    /// [`Self::Original`] while tuned choices are pinned.
+    #[default]
+    Auto,
+    /// One unit per spike, `(x − μ)ᵀ P (x − μ)` element by element (`gmm/e_step.rs`).
+    Original,
+    /// `‖xᵀL − μᵀL‖²` with `P = L Lᵀ`, every component's `xᵀL` from one batched matmul
+    /// (`gmm/e_step_whitened.rs`); the original where a precision has no Cholesky factor.
+    Whitened,
+}
+
+impl GmmEStep {
+    /// Every variant and its name (`"auto"`, `"original"`, `"whitened"`).
+    pub const ALL: [(Self, &'static str); 3] =
+        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Whitened, "whitened")];
+
+    /// The variant's name.
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(v, _)| *v == self).map_or("auto", |(_, n)| n)
+    }
+
+    /// The variant that runs at `d` features and `k` components.
+    fn resolve(self, d: usize, k: usize) -> Self {
+        match self {
+            Self::Auto if crate::base::compute::tuned_choices_pinned() => Self::Original,
+            Self::Auto if e_step_whitened::prefers(d, k) => Self::Whitened,
+            Self::Auto => Self::Original,
+            other => other,
+        }
+    }
+}
+
+impl std::str::FromStr for GmmEStep {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        Self::ALL
+            .iter()
+            .find(|(_, n)| *n == s)
+            .map(|(v, _)| *v)
+            .ok_or_else(|| format!("unknown GMM E-step {s:?}: {}", Self::ALL.map(|(_, n)| n).join(", ")))
+    }
+}
+
+impl std::fmt::Display for GmmEStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// The E-step's device buffers: features in, responsibilities, log-likelihoods and Mahalanobis
+/// distances out (`[n, d]`, `[n, k]`, `[n]`, `[n]`).
+struct EStepBuffers {
+    features: Handle,
+    resp: Handle,
+    log_lik: Handle,
+    mahal: Handle,
+    n: usize,
+    d: usize,
+    k: usize,
+}
+
 /// Configurable Gaussian Mixture Model (GMM) spike clusterer.
 #[derive(Debug, Clone)]
 pub struct GmmClusterer {
@@ -84,6 +153,8 @@ pub struct GmmClusterer {
     pub regularization: f32,
     /// Optional squared Mahalanobis outlier threshold (e.g. `Some(25.0)` labels spikes with $d_M > 5\sigma$ as `-1`).
     pub outlier_mahalanobis_sq: Option<f32>,
+    /// How the E-step runs ([`GmmEStep::Auto`] by default).
+    pub e_step: GmmEStep,
 }
 
 impl Default for GmmClusterer {
@@ -96,6 +167,7 @@ impl Default for GmmClusterer {
             tolerance: DEFAULT_TOLERANCE,
             regularization: 1e-4,
             outlier_mahalanobis_sq: None,
+            e_step: GmmEStep::Auto,
         }
     }
 }
@@ -103,6 +175,12 @@ impl Default for GmmClusterer {
 impl GmmClusterer {
     pub fn new(k_min: usize, k_max: usize, covariance_kind: GmmCovarianceKind) -> Self {
         Self { k_min: k_min.max(1), k_max: k_max.max(k_min.max(1)), covariance_kind, ..Self::default() }
+    }
+
+    /// The same clusterer with the E-step run as `e_step`.
+    pub fn with_e_step(mut self, e_step: GmmEStep) -> Self {
+        self.e_step = e_step;
+        self
     }
 
     /// Fits GMM for a fixed cluster count `k` (EM on `client`'s device).
@@ -127,6 +205,7 @@ impl GmmClusterer {
             self.regularization,
             self.outlier_mahalanobis_sq,
             feature_mask,
+            self.e_step,
         )
     }
 
@@ -191,6 +270,7 @@ fn fit_gmm_single_k(
     reg: f32,
     outlier_mahal_sq: Option<f32>,
     feature_mask: Option<&[f32]>,
+    e_step_way: GmmEStep,
 ) -> GmmResult {
     assert_eq!(features.len(), n * d);
     let k = k.clamp(1, n);
@@ -261,7 +341,16 @@ fn fit_gmm_single_k(
     let log_lik_h = buffer::empty::<f32>(client, n);
     let mahal_h = buffer::empty::<f32>(client, n);
     let (ll_mean_h, ll_std_h) = (buffer::empty::<f32>(client, 1), buffer::empty::<f32>(client, 1));
-    let per_spike = LaunchGeometry::elementwise(client, n);
+    let bufs = EStepBuffers {
+        features: features_h.clone(),
+        resp: resp_h.clone(),
+        log_lik: log_lik_h.clone(),
+        mahal: mahal_h.clone(),
+        n,
+        d,
+        k,
+    };
+    let way = e_step_way.resolve(d, k);
 
     // E-step with the current parameters; returns the mean per-spike log-likelihood
     let e_step = |means: &[f32], covariances: &[f32], weights: &[f32]| -> f64 {
@@ -277,61 +366,10 @@ fn fit_gmm_single_k(
             precisions[c * d * d..(c + 1) * d * d].copy_from_slice(&prec);
             log_norms[c] = ((weights[c].max(MIN_WEIGHT_LOG) as f64).ln() - 0.5 * (ln_2pi_d + log_det)) as f32;
         }
-        // Whitened (one batched matmul per block) where it is faster; never when pinned
-        if !crate::base::compute::tuned_choices_pinned()
-            && prefers_whitened(d, k)
-            && let Some((l, b)) = whitening(means, &precisions, k, d)
-        {
-            let block = ((E_STEP_BLOCK_BYTES / 4 / (k * d).max(1)).max(64) / 64 * 64).min(n.div_ceil(64) * 64);
-            let y = buffer::empty::<f32>(client, k * block * d);
-            let (l, b, norms) =
-                (buffer::upload(client, &l), buffer::upload(client, &b), buffer::upload(client, &log_norms));
-            let rhs = MatrixView::batched_row_major(&l, k * d * d, k, d, d);
-            for r0 in (0..n).step_by(block) {
-                let rows = block.min(n - r0);
-                // Every component's batch reads the same block of features (batch stride 0)
-                let x = MatrixView::strided(&features_h, n * d, r0 * d, [k, rows, d], [0, d, 1]);
-                matmul::<f32>(client, &x, &rhs, &y, k * block * d);
-                let geom = LaunchGeometry::elementwise(client, rows);
-                // SAFETY: `y` holds `k · rows · d`; every array its creation length
-                unsafe {
-                    gmm_e_step_whitened_kernel::launch::<f32>(
-                        client,
-                        geom.cube_count,
-                        geom.cube_dim,
-                        BufferArg::from_raw_parts(y.clone(), k * block * d),
-                        BufferArg::from_raw_parts(b.clone(), k * d),
-                        BufferArg::from_raw_parts(norms.clone(), k),
-                        BufferArg::from_raw_parts(resp_h.clone(), n * k),
-                        BufferArg::from_raw_parts(log_lik_h.clone(), n),
-                        BufferArg::from_raw_parts(mahal_h.clone(), n),
-                        r0 as u32,
-                        rows as u32,
-                        d as u32,
-                        k as u32,
-                    );
-                }
-            }
-            reduce::row_mean_std::<f32>(client, &log_lik_h, &ll_mean_h, &ll_std_h, 1, n);
-            return buffer::download::<f32>(client, ll_mean_h.clone())[0] as f64;
-        }
-        // SAFETY: every array is passed with the length it was created with
-        unsafe {
-            gmm_e_step_kernel::launch::<f32>(
-                client,
-                per_spike.cube_count.clone(),
-                per_spike.cube_dim.clone(),
-                BufferArg::from_raw_parts(features_h.clone(), n * d),
-                BufferArg::from_raw_parts(buffer::upload(client, means), k * d),
-                BufferArg::from_raw_parts(buffer::upload(client, &precisions), k * d * d),
-                BufferArg::from_raw_parts(buffer::upload(client, &log_norms), k),
-                BufferArg::from_raw_parts(resp_h.clone(), n * k),
-                BufferArg::from_raw_parts(log_lik_h.clone(), n),
-                BufferArg::from_raw_parts(mahal_h.clone(), n),
-                n as u32,
-                d as u32,
-                k as u32,
-            );
+        let whitened =
+            way == GmmEStep::Whitened && e_step_whitened::run(client, &bufs, means, &precisions, &log_norms).is_some();
+        if !whitened {
+            e_step::run(client, &bufs, means, &precisions, &log_norms);
         }
         reduce::row_mean_std::<f32>(client, &log_lik_h, &ll_mean_h, &ll_std_h, 1, n);
         buffer::download::<f32>(client, ll_mean_h.clone())[0] as f64
@@ -552,30 +590,6 @@ const CHOLESKY_JITTER_ATTEMPTS: usize = 6;
 /// that is not positive definite gets `reg`, `10·reg`, … added to its diagonal until it is; if
 /// none works, the diagonal alone (each variance at least `reg`) is used.
 /// Bytes of whitened features a block of the whitened E-step may hold.
-const E_STEP_BLOCK_BYTES: usize = 64 << 20;
-
-/// Whether the whitened E-step was faster on both cuda and wgpu at this size
-/// (`bench_cluster::gmm_e_step`, 50000 spikes): `d ≥ 32` (up to 1.7×), or `d ≥ 16` with `k ≥ 16`.
-fn prefers_whitened(d: usize, k: usize) -> bool {
-    d >= 32 || (d >= 16 && k >= 16)
-}
-
-/// Per component the lower Cholesky factor `L_c` of its precision (`P_c = L_c L_cᵀ`, `[k, d, d]`)
-/// and `b_c = μ_cᵀ L_c` (`[k, d]`); `None` when a precision is not positive definite.
-fn whitening(means: &[f32], precisions: &[f32], k: usize, d: usize) -> Option<(Vec<f32>, Vec<f32>)> {
-    let mut l_all = Vec::with_capacity(k * d * d);
-    let mut b = vec![0.0f32; k * d];
-    for c in 0..k {
-        let p: Vec<f64> = precisions[c * d * d..(c + 1) * d * d].iter().map(|&v| v as f64).collect();
-        let l = cholesky(&p, d)?;
-        for j in 0..d {
-            b[c * d + j] = (0..d).map(|r| means[c * d + r] as f64 * l[r * d + j]).sum::<f64>() as f32;
-        }
-        l_all.extend(l.iter().map(|&v| v as f32));
-    }
-    Some((l_all, b))
-}
-
 fn invert_spd_and_logdet(cov: &[f32], d: usize, reg: f32) -> (Vec<f32>, f64) {
     let mut a: Vec<f64> = cov.iter().map(|&v| v as f64).collect();
     let mut jitter = 0.0f64;
@@ -603,25 +617,31 @@ fn invert_spd_and_logdet(cov: &[f32], d: usize, reg: f32) -> (Vec<f32>, f64) {
 mod tests {
     use super::*;
 
-    /// The whitened E-step (unpinned, `d = 16`, `k = 16`) gives the fit of the element-by-element
-    /// one (pinned): the same labels on separated clusters, the log-likelihood within rounding.
+    /// The whitened E-step gives the original's fit (`d = 16`, `k = 16`, where `Auto` picks it):
+    /// the same labels on separated clusters, the log-likelihood within rounding.
+    #[test]
+    fn e_step_names_round_trip() {
+        for (way, name) in GmmEStep::ALL {
+            assert_eq!(name.parse::<GmmEStep>(), Ok(way));
+            assert_eq!(way.to_string(), name);
+        }
+        assert!("turbo".parse::<GmmEStep>().is_err());
+    }
+
     #[test]
     fn whitened_e_step_gives_the_direct_fit() {
-        use crate::base::compute::{ComputeTarget, pin_tuned_choices};
+        use crate::base::compute::ComputeTarget;
         let (k, d, per) = (16usize, 16usize, 80usize);
         let n = k * per;
         let v = |i: usize| ((i.wrapping_mul(2_654_435_761) >> 9) % 10_000) as f32 / 10_000.0 - 0.5;
         let x: Vec<f32> = (0..n * d).map(|e| (e / d / per * 7 + e % d) as f32 % 11.0 * 3.0 + v(e)).collect();
-        assert!(prefers_whitened(d, k));
+        assert_eq!(GmmEStep::Auto.resolve(d, k), GmmEStep::Whitened);
         let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
         gmm.max_iterations = 20;
         for target in ComputeTarget::for_tests() {
             let Ok(client) = target.client() else { continue };
-            let direct = {
-                let _pin = pin_tuned_choices();
-                gmm.fit_k(&client, &x, n, d, k, None)
-            };
-            let whitened = gmm.fit_k(&client, &x, n, d, k, None);
+            let direct = gmm.clone().with_e_step(GmmEStep::Original).fit_k(&client, &x, n, d, k, None);
+            let whitened = gmm.clone().with_e_step(GmmEStep::Whitened).fit_k(&client, &x, n, d, k, None);
             let same = direct.labels.iter().zip(&whitened.labels).filter(|(a, b)| a == b).count();
             assert!(same as f64 >= 0.99 * n as f64, "{}: {same} of {n} labels agree", target.name());
             let (a, b) = (direct.log_likelihood, whitened.log_likelihood);

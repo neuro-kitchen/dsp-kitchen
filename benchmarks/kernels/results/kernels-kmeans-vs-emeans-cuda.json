@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/kmeans-vs-emeans",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "d0f79ac9",
+    "runtime": "cuda"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "whole k-means and e-means fits of 200000 float32 points, default options; median of 3 runs",
+  "cases": [
+    {
+      "name": "d 16 k   16 k-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 155.664025,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k   16 e-means",
+      "shape": [
+        200000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 66.022601,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k  128 k-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1799.6427339999998,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k  128 e-means",
+      "shape": [
+        200000,
+        16,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 121.25958800000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 1024 k-means",
+      "shape": [
+        200000,
+        16,
+        1024
+      ],
+      "dtype": "float32",
+      "dspk_ms": 16124.539375000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 1024 e-means",
+      "shape": [
+        200000,
+        16,
+        1024
+      ],
+      "dtype": "float32",
+      "dspk_ms": 312.790322,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k   16 k-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 466.02396600000003,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k   16 e-means",
+      "shape": [
+        200000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 82.239794,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k  128 k-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 4984.05721,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k  128 e-means",
+      "shape": [
+        200000,
+        64,
+        128
+      ],
+      "dtype": "float32",
+      "dspk_ms": 98.83617,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 1024 k-means",
+      "shape": [
+        200000,
+        64,
+        1024
+      ],
+      "dtype": "float32",
+      "dspk_ms": 35282.936856,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 1024 e-means",
+      "shape": [
+        200000,
+        64,
+        1024
+      ],
+      "dtype": "float32",
+      "dspk_ms": 347.286025,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}

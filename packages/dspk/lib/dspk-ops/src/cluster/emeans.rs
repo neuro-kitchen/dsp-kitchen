@@ -36,13 +36,12 @@ use crate::core::buffer;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
+use super::assign::{Assign, norm_identity, original};
 use super::kernels::emeans::{
-    batch_nearest_kernel, batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_centres_kernel,
-    gather_shuffled_kernel,
+    batch_sums_kernel, close_centres_kernel, ema_update_kernel, gather_centres_kernel, gather_shuffled_kernel,
 };
-use super::kernels::points::nearest_centre_kernel;
 use super::kmeans::{KMeansResult, Rng, kmeans_plus_plus};
-use super::points::{DevicePoints, device_sum, nearest_by_norms};
+use super::points::{DevicePoints, device_sum};
 
 /// The reference's default epoch budget `T`.
 pub const DEFAULT_EPOCHS: f64 = 5.0;
@@ -103,6 +102,8 @@ pub struct EMeansOptions {
     pub revival: Option<f64>,
     pub init: EMeansInit,
     pub seed: u64,
+    /// How each point's nearest centre is found ([`Assign::Auto`] by default).
+    pub assign: Assign,
 }
 
 impl Default for EMeansOptions {
@@ -115,6 +116,7 @@ impl Default for EMeansOptions {
             revival: None,
             init: EMeansInit::Random,
             seed: 0,
+            assign: Assign::Auto,
         }
     }
 }
@@ -333,38 +335,25 @@ impl DeviceRun {
 
     /// One batch, all on the device: assign `[start, start + len)` of `shuffled`, sum per cluster,
     /// update the centres and masses with step `alpha` (and the closing sums when `close`).
-    fn batch(&self, client: &Client, shuffled: &DevicePoints, start: usize, len: usize, alpha: f64, close: bool) {
+    #[allow(clippy::too_many_arguments)]
+    fn batch(
+        &self,
+        client: &Client,
+        shuffled: &DevicePoints,
+        start: usize,
+        len: usize,
+        alpha: f64,
+        close: bool,
+        way: Assign,
+    ) {
         let (n, d, k) = (shuffled.n, self.d, self.k);
-        // The norm identity where it is faster on both runtimes; not when pinned
-        if !crate::base::compute::tuned_choices_pinned() && prefers_norm_identity_batches(d, k) {
+        if way.norm_identity(norm_identity::prefers_emeans(d, k)) {
             let dist = buffer::empty::<f32>(client, n);
-            nearest_by_norms(client, shuffled, &self.centres, k, start..start + len, &self.label, &dist);
+            norm_identity::nearest(client, shuffled, &self.centres, k, start..start + len, &self.label, &dist);
         } else {
-            self.batch_nearest(client, shuffled, start, len);
+            original::batch_labels(client, shuffled, &self.centres, k, start, len, &self.label);
         }
         self.batch_update(client, shuffled, start, len, alpha, close);
-    }
-
-    /// [`batch_nearest_kernel`] for `[start, start + len)`.
-    fn batch_nearest(&self, client: &Client, shuffled: &DevicePoints, start: usize, len: usize) {
-        let (n, d, k) = (shuffled.n, self.d, self.k);
-        let geom = LaunchGeometry::elementwise(client, len);
-        // SAFETY: `shuffled` holds `d · n`, `centres` `k · d`, `label` `n` values; `start + len ≤ n`
-        unsafe {
-            batch_nearest_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(shuffled.handle.clone(), d * n),
-                BufferArg::from_raw_parts(self.centres.clone(), k * d),
-                BufferArg::from_raw_parts(self.label.clone(), n),
-                n as u32,
-                start as u32,
-                len as u32,
-                d as u32,
-                k as u32,
-            );
-        }
     }
 
     /// The batch's per-cluster sums and the centre and mass update (the closing sums when `close`).
@@ -533,7 +522,15 @@ pub fn execute_emeans_with_progress(
         let mut start = 0;
         while start < rows {
             let len = recipe.batch_size.min(rows - start);
-            run.batch(client, &shuffled, start, len, scheduled_alpha(recipe.alpha0, t, recipe.total_batches), last);
+            run.batch(
+                client,
+                &shuffled,
+                start,
+                len,
+                scheduled_alpha(recipe.alpha0, t, recipe.total_batches),
+                last,
+                options.assign,
+            );
             t += 1;
             if t % REVIVAL_EVERY == 0 {
                 splits += run.revive(client, tau, &mut split_rng);
@@ -558,43 +555,15 @@ pub fn execute_emeans_with_progress(
         );
     }
     let dist = buffer::empty::<f32>(client, n);
-    if !crate::base::compute::tuned_choices_pinned() && prefers_norm_identity_batches(d, k) {
-        nearest_by_norms(client, points, &run.centres, k, 0..n, &run.label, &dist);
+    if options.assign.norm_identity(norm_identity::prefers_emeans(d, k)) {
+        norm_identity::nearest(client, points, &run.centres, k, 0..n, &run.label, &dist);
     } else {
-        nearest_all(client, points, &run.centres, k, &run.label, &dist);
+        original::nearest(client, points, &run.centres, k, &run.label, &dist);
     }
     let inertia = device_sum(client, &dist, n);
     let labels = buffer::download_prefix::<u32>(client, run.label, n).into_iter().map(|l| l as usize).collect();
     let centers = buffer::download_prefix::<f32>(client, run.centres, k * d);
     EMeansResult { kmeans: KMeansResult { centers, labels, inertia }, recipe, splits }
-}
-
-/// Whether the norm identity made e-means faster on both cuda and wgpu at this size
-/// (`bench_cluster::emeans_assignment`, 200000 points): `d ≥ 32` with `k ≥ 128` (its mini-batches
-/// are smaller than k-means' passes, so fewer centres do not pay).
-fn prefers_norm_identity_batches(d: usize, k: usize) -> bool {
-    d >= 32 && k >= 128
-}
-
-/// [`nearest_centre_kernel`] over every point.
-fn nearest_all(client: &Client, points: &DevicePoints, centres: &Handle, k: usize, label: &Handle, dist: &Handle) {
-    let (n, d) = (points.n, points.d);
-    let geom = LaunchGeometry::elementwise(client, n);
-    // SAFETY: `points` holds `d · n`, `centres` `k · d`, `label` and `dist` `n` values
-    unsafe {
-        nearest_centre_kernel::launch::<f32>(
-            client,
-            geom.cube_count,
-            geom.cube_dim,
-            BufferArg::from_raw_parts(points.handle.clone(), d * n),
-            BufferArg::from_raw_parts(centres.clone(), k * d),
-            BufferArg::from_raw_parts(label.clone(), n),
-            BufferArg::from_raw_parts(dist.clone(), n),
-            n as u32,
-            d as u32,
-            k as u32,
-        );
-    }
 }
 
 #[cfg(test)]
@@ -603,23 +572,20 @@ mod tests {
     use crate::base::compute::{ComputeTarget, ComputeTask};
     use crate::cluster::kmeans::{KMeansOptions, cluster_kmeans};
 
-    /// e-means through the norm identity (unpinned, `d = 32`, `k = 128`: mini-batches at any
-    /// offset) reaches the inertia of the element-by-element run (pinned) within rounding.
+    /// e-means through the norm identity (`d = 32`, `k = 128`, where `Auto` picks it: mini-batches
+    /// at any offset) reaches the original's inertia within rounding.
     #[test]
     fn norm_identity_batches_give_the_direct_run() {
-        use crate::base::compute::pin_tuned_choices;
         let (n, d, k) = (20_000usize, 32usize, 128usize);
-        assert!(prefers_norm_identity_batches(d, k));
+        assert!(norm_identity::prefers_emeans(d, k));
         let v = |i: usize| ((i.wrapping_mul(2_654_435_761) >> 9) % 10_000) as f32 / 1_000.0 - 5.0;
         let x: Vec<f32> = (0..n * d).map(|e| v(e) + (e / d % 40) as f32 * 4.0).collect();
         for target in ComputeTarget::for_tests() {
             let Ok(client) = target.client() else { continue };
             let points = DevicePoints::upload(&client, &x, n, d);
-            let direct = {
-                let _pin = pin_tuned_choices();
-                execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia
-            };
-            let norms = execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia;
+            let run = |assign| execute_emeans(&client, &points, k, &EMeansOptions { assign, ..Default::default() });
+            let direct = run(Assign::Original).kmeans.inertia;
+            let norms = run(Assign::NormIdentity).kmeans.inertia;
             assert!(
                 (direct - norms).abs() <= 1e-2 * direct.abs().max(1.0),
                 "{}: inertia {direct} vs {norms}",

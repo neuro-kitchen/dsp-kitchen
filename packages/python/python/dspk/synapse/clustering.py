@@ -33,7 +33,7 @@ def _points(x) -> np.ndarray:
     return x
 
 
-def kmeans(points, k: int, *, n_init: int = DEFAULT_N_INIT, max_iter: int = DEFAULT_MAX_ITER, tol: float = DEFAULT_TOL, seed: int = 0, runtime: str | None = None) -> dict:
+def kmeans(points, k: int, *, n_init: int = DEFAULT_N_INIT, max_iter: int = DEFAULT_MAX_ITER, tol: float = DEFAULT_TOL, seed: int = 0, assign: str = "auto", runtime: str | None = None) -> dict:
     """k-means clustering on the device: k-means++ starts, the best of ``n_init`` runs.
 
     Parameters
@@ -51,6 +51,10 @@ def kmeans(points, k: int, *, n_init: int = DEFAULT_N_INIT, max_iter: int = DEFA
         Convergence tolerance, relative to the data's mean per-feature variance (as scikit-learn).
     seed : int
         Seed of the starts.
+    assign : {"auto", "original", "norm-identity"}
+        How each point's nearest centre is found: ``"original"`` element by element,
+        ``"norm-identity"`` through a matmul (faster with many features and centres, same labels
+        up to near-ties), ``"auto"`` the faster one at this size.
     runtime : str, optional
         A runtime from :func:`dspk.runtime.available`; by default the current one.
 
@@ -69,7 +73,7 @@ def kmeans(points, k: int, *, n_init: int = DEFAULT_N_INIT, max_iter: int = DEFA
     >>> len(set(out["labels"][:100])), len(set(out["labels"][100:]))
     (1, 1)
     """
-    return _c.kmeans(_points(points), k, n_init=n_init, max_iter=max_iter, tol=tol, seed=seed, runtime=runtime)
+    return _c.kmeans(_points(points), k, n_init=n_init, max_iter=max_iter, tol=tol, seed=seed, assign=assign, runtime=runtime)
 
 
 def hdbscan(points, *, min_cluster_size: int = DEFAULT_MIN_CLUSTER_SIZE, allow_single_cluster: bool = False, runtime: str | None = None) -> np.ndarray:
@@ -106,6 +110,7 @@ def gmm(
     regularization: float = DEFAULT_GMM_REGULARIZATION,
     outlier_mahalanobis_sq: float | None = None,
     mask=None,
+    e_step: str = "auto",
     runtime: str | None = None,
 ) -> dict:
     """A Gaussian mixture on the device, its number of components chosen by BIC.
@@ -130,6 +135,10 @@ def gmm(
         sigma).
     mask : array_like, optional
         ``(n, d)``: a weight for each feature of each point (``"masked"`` only).
+    e_step : {"auto", "original", "whitened"}
+        How the E-step runs: ``"original"`` element by element, ``"whitened"`` through the
+        precisions' Cholesky factors and one batched matmul (same fit within rounding, faster from
+        about 16 features), ``"auto"`` the faster one at this size.
     runtime : str, optional
         A runtime from :func:`dspk.runtime.available`; by default the current one.
 
@@ -141,7 +150,7 @@ def gmm(
     """
     m = None if mask is None else _points(mask)
     return _c.gmm(_points(points), k_min=k_min, k_max=k_max, covariance=covariance, max_iterations=max_iterations, tolerance=tolerance,
-                  regularization=regularization, outlier_mahalanobis_sq=outlier_mahalanobis_sq, mask=m, runtime=runtime)
+                  regularization=regularization, outlier_mahalanobis_sq=outlier_mahalanobis_sq, mask=m, e_step=e_step, runtime=runtime)
 
 
 def density_peaks(points, *, cutoff_distance: float, num_clusters: int, max_points: int | None = None) -> dict:

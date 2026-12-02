@@ -21,11 +21,13 @@ pub struct KMeansOptions {
     /// Relative to the mean per-feature variance of the data.
     pub tol: f64,
     pub seed: u64,
+    /// How each point's nearest centre is found ([`Assign::Auto`] by default).
+    pub assign: Assign,
 }
 
 impl Default for KMeansOptions {
     fn default() -> Self {
-        Self { n_init: DEFAULT_N_INIT, max_iter: DEFAULT_MAX_ITER, tol: DEFAULT_TOL, seed: 0 }
+        Self { n_init: DEFAULT_N_INIT, max_iter: DEFAULT_MAX_ITER, tol: DEFAULT_TOL, seed: 0, assign: Assign::Auto }
     }
 }
 
@@ -45,8 +47,9 @@ use crate::core::{buffer, reduce};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
-use super::kernels::points::{closest_update_kernel, cluster_sums_kernel, nearest_centre_kernel};
-use super::points::{DevicePoints, SUM_BLOCK, block_sums, device_sum, nearest_by_norms, prefers_norm_identity};
+use super::assign::{Assign, norm_identity, original};
+use super::kernels::points::{closest_update_kernel, cluster_sums_kernel};
+use super::points::{DevicePoints, SUM_BLOCK, block_sums, device_sum};
 
 /// Points each unit of the cluster sums adds before the host adds the splits in `f64`.
 const SUM_SPLIT: usize = 4096;
@@ -168,73 +171,31 @@ struct Assignment {
     dist: Handle,
 }
 
-/// Nearest centre and its squared distance for every point: by the norm identity where it was
-/// faster on both cuda and wgpu (`bench_cluster`: `d ≥ 48`, or `d ≥ 32` with `k ≥ 128`; 3–13×
-/// at `d = 64`), else element by element, and always element by element when tuned choices are
-/// pinned (reproducible runs).
-fn assign(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment) {
-    if !crate::base::compute::tuned_choices_pinned() && prefers_norm_identity(points.d, k) {
-        assign_by_norms(client, points, centers, k, out);
+/// Nearest centre and its squared distance for every point, the way `way` resolves to at this
+/// size ([`Assign`]).
+fn assign(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment, way: Assign) {
+    let c = buffer::upload(client, centers);
+    if way.norm_identity(norm_identity::prefers_kmeans(points.d, k)) {
+        norm_identity::nearest(client, points, &c, k, 0..points.n, &out.label, &out.dist);
     } else {
-        assign_direct(client, points, centers, k, out);
+        original::nearest(client, points, &c, k, &out.label, &out.dist);
     }
-}
-
-/// [`AssignKernel::Direct`].
-fn assign_direct(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment) {
-    let (n, d) = (points.n, points.d);
-    let geom = LaunchGeometry::elementwise(client, n);
-    // SAFETY: `points` holds `d · n`, the centres `k · d`, `label` and `dist` `n` values
-    unsafe {
-        nearest_centre_kernel::launch::<f32>(
-            client,
-            geom.cube_count,
-            geom.cube_dim,
-            BufferArg::from_raw_parts(points.handle.clone(), d * n),
-            BufferArg::from_raw_parts(buffer::upload(client, centers), k * d),
-            BufferArg::from_raw_parts(out.label.clone(), n),
-            BufferArg::from_raw_parts(out.dist.clone(), n),
-            n as u32,
-            d as u32,
-            k as u32,
-        );
-    }
-}
-
-/// How [`execute_assign_with`] finds each point's nearest centre.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AssignKernel {
-    /// One unit per point, `‖x − c‖²` element by element for every centre.
-    Direct,
-    /// `‖x‖² + ‖c‖² − 2 x·c` with the dots from one matmul per block of points, then an argmin
-    /// pass. Cancels when a point lies close to a centre (distances clamped at 0); ties may resolve
-    /// differently from [`Self::Direct`].
-    NormIdentity,
 }
 
 /// Each point's nearest of the `k` `centers` (`[k, d]`) and its squared distance: `(label, dist)`
-/// device buffers of `n` values, by `how`; for benchmarks and tests (Lloyd picks by size).
+/// device buffers of `n` values, the way `way` resolves to (for benchmarks and tests).
 pub fn execute_assign_with(
     client: &Client,
     points: &DevicePoints,
     centers: &[f32],
     k: usize,
-    how: AssignKernel,
+    way: Assign,
 ) -> (Handle, Handle) {
     let n = points.n;
     let out =
         Assignment { label: buffer::empty::<u32>(client, n.max(1)), dist: buffer::empty::<f32>(client, n.max(1)) };
-    match how {
-        AssignKernel::Direct => assign_direct(client, points, centers, k, &out),
-        AssignKernel::NormIdentity => assign_by_norms(client, points, centers, k, &out),
-    }
+    assign(client, points, centers, k, &out, way);
     (out.label, out.dist)
-}
-
-/// [`AssignKernel::NormIdentity`].
-fn assign_by_norms(client: &Client, points: &DevicePoints, centers: &[f32], k: usize, out: &Assignment) {
-    let c = buffer::upload(client, centers);
-    nearest_by_norms(client, points, &c, k, 0..points.n, &out.label, &out.dist);
 }
 
 /// `(sums [k, d], counts [k])` of the points per label (`label[i] < k`; other labels are left
@@ -292,11 +253,12 @@ fn lloyd(
     mut centers: Vec<f32>,
     max_iter: usize,
     tol_abs: f64,
+    way: Assign,
 ) -> (Vec<f32>, f64, Assignment) {
     let (n, d) = (points.n, points.d);
     let assignment = Assignment { label: buffer::empty::<u32>(client, n), dist: buffer::empty::<f32>(client, n) };
     for _ in 0..max_iter.max(1) {
-        assign(client, points, &centers, k, &assignment);
+        assign(client, points, &centers, k, &assignment, way);
         let (sums, counts) = execute_cluster_sums(client, points, &assignment.label, k);
         let mut new_centers = centers.clone();
         // Empty clusters move to the points farthest from their centre (distances read only then)
@@ -325,7 +287,7 @@ fn lloyd(
         }
     }
     // Final assignment to the final centres
-    assign(client, points, &centers, k, &assignment);
+    assign(client, points, &centers, k, &assignment, way);
     let inertia = device_sum(client, &assignment.dist, n);
     (centers, inertia, assignment)
 }
@@ -370,7 +332,7 @@ pub fn execute_kmeans_with_progress(
     let restarts = options.n_init.max(1);
     for restart in 0..restarts {
         let init = kmeans_plus_plus(client, points, k, &unreached, &mut rng);
-        let run = lloyd(client, points, k, init, options.max_iter, tol_abs);
+        let run = lloyd(client, points, k, init, options.max_iter, tol_abs, options.assign);
         if best.as_ref().is_none_or(|b| run.1 < b.1) {
             best = Some(run);
         }
@@ -399,8 +361,8 @@ mod tests {
             let points = DevicePoints::upload(&client, &x, n, d);
             let read =
                 |h: (Handle, Handle)| (buffer::download::<u32>(&client, h.0), buffer::download::<f32>(&client, h.1));
-            let (la, da) = read(execute_assign_with(&client, &points, &centers, k, AssignKernel::Direct));
-            let (lb, db) = read(execute_assign_with(&client, &points, &centers, k, AssignKernel::NormIdentity));
+            let (la, da) = read(execute_assign_with(&client, &points, &centers, k, Assign::Original));
+            let (lb, db) = read(execute_assign_with(&client, &points, &centers, k, Assign::NormIdentity));
             for i in 0..n {
                 assert!(
                     (da[i] - db[i]).abs() <= 1e-3 * da[i].max(1.0),

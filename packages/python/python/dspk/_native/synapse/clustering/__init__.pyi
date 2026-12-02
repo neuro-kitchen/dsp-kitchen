@@ -43,7 +43,7 @@ def density_peaks(points: numpy.typing.NDArray[numpy.float32], *, cutoff_distanc
     (the others take their nearest subsampled point's label).
     """
 
-def gmm(points: numpy.typing.NDArray[numpy.float32], *, k_min: builtins.int, k_max: builtins.int, covariance: builtins.str, max_iterations: builtins.int, tolerance: builtins.float, regularization: builtins.float, outlier_mahalanobis_sq: typing.Optional[builtins.float] = None, mask: typing.Optional[numpy.typing.NDArray[numpy.float32]] = None, runtime: typing.Optional[builtins.str] = None) -> dict:
+def gmm(points: numpy.typing.NDArray[numpy.float32], *, k_min: builtins.int, k_max: builtins.int, covariance: builtins.str, max_iterations: builtins.int, tolerance: builtins.float, regularization: builtins.float, outlier_mahalanobis_sq: typing.Optional[builtins.float] = None, mask: typing.Optional[numpy.typing.NDArray[numpy.float32]] = None, e_step: builtins.str = 'auto', runtime: typing.Optional[builtins.str] = None) -> dict:
     r"""
     A Gaussian mixture of `points` `(n, d)` with the number of components chosen by BIC in
     `k_min..=k_max` (EM on the runtime's device). `labels` (`-1`: beyond `outlier_mahalanobis_sq`),
@@ -65,7 +65,7 @@ def kde_merge(points: numpy.typing.NDArray[numpy.float32], *, initial_k: builtin
     `min_cluster_size` (host): `labels`, `centroids` `(clusters, d)`.
     """
 
-def kmeans(points: numpy.typing.NDArray[numpy.float32], k: builtins.int, *, n_init: builtins.int, max_iter: builtins.int, tol: builtins.float, seed: builtins.int, runtime: typing.Optional[builtins.str] = None) -> dict:
+def kmeans(points: numpy.typing.NDArray[numpy.float32], k: builtins.int, *, n_init: builtins.int, max_iter: builtins.int, tol: builtins.float, seed: builtins.int, assign: builtins.str = 'auto', runtime: typing.Optional[builtins.str] = None) -> dict:
     r"""
     k-means (k-means++ starts, `n_init` restarts, the lowest inertia kept) of `points` `(n, d)` on
     the runtime's device: `labels`, `centers` `(k, d)`, `inertia`.

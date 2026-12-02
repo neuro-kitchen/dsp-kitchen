@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use dspk_benchmarks::Report;
 use dspk_ops::base::ComputeTarget;
-use dspk_ops::cluster::{AssignKernel, DevicePoints, execute_assign_with};
+use dspk_ops::cluster::{Assign, DevicePoints, execute_assign_with};
 use dspk_ops::core::buffer;
 
 const ITERATIONS: usize = 7;
@@ -39,7 +39,7 @@ fn kmeans_assignment() {
             let points = DevicePoints::upload(&client, &x, N, d);
             for k in [16usize, 128, 1024] {
                 let centers: Vec<f32> = (0..k * d).map(|i| v(i * 7 + 3)).collect();
-                for how in [AssignKernel::Direct, AssignKernel::NormIdentity] {
+                for how in [Assign::Original, Assign::NormIdentity] {
                     let run = || {
                         let (l, _) = execute_assign_with(&client, &points, &centers, k, how);
                         buffer::download::<u32>(&client, l).len()
@@ -65,11 +65,10 @@ fn kmeans_assignment() {
 }
 
 /// e-means (mini-batches, then a full assignment): the element-by-element search (tuned choices
-/// pinned) against the norm identity (unpinned; taken where `prefers_norm_identity`).
+/// `Assign::Original`) against the norm identity (`Assign::NormIdentity`).
 #[test]
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn emeans_assignment() {
-    use dspk_ops::base::compute::pin_tuned_choices;
     use dspk_ops::cluster::{EMeansOptions, execute_emeans};
     for target in ComputeTarget::for_tests() {
         let Ok(client) = target.client() else {
@@ -80,17 +79,18 @@ fn emeans_assignment() {
             "kernels/emeans-assign",
             target.name(),
             &format!(
-                "e-means of {N} float32 points: pinned (element by element) against unpinned (norm identity where chosen); median of {ITERATIONS} runs"
+                "e-means of {N} float32 points: original assignment against the norm identity; median of {ITERATIONS} runs"
             ),
         );
         for d in [32usize, 48, 64] {
             let x: Vec<f32> = (0..N * d).map(v).collect();
             let points = DevicePoints::upload(&client, &x, N, d);
             for k in [16usize, 128, 1024] {
-                for pinned in [true, false] {
+                for assign in [Assign::Original, Assign::NormIdentity] {
                     let run = || {
-                        let _pin = pinned.then(pin_tuned_choices);
-                        execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia
+                        execute_emeans(&client, &points, k, &EMeansOptions { assign, ..Default::default() })
+                            .kmeans
+                            .inertia
                     };
                     run();
                     let mut t: Vec<f64> = (0..ITERATIONS)
@@ -102,7 +102,7 @@ fn emeans_assignment() {
                         .collect();
                     t.sort_by(f64::total_cmp);
                     let ms = t[ITERATIONS / 2];
-                    let label = format!("d {d:2} k {k:4} {}", if pinned { "Direct" } else { "NormIdentity" });
+                    let label = format!("d {d:2} k {k:4} {assign}");
                     println!("  {label:32} {ms:8.2} ms");
                     record.case(&label, &[N, d, k], ms, &[]);
                 }
@@ -112,13 +112,13 @@ fn emeans_assignment() {
     }
 }
 
-/// The GMM's E-step (full covariances): element by element (tuned choices pinned) against the
-/// whitened form `‖xᵀL_c − μ_cᵀL_c‖²` with one batched matmul (unpinned). Ten EM iterations.
+/// The GMM's E-step (full covariances): element by element (`GmmEStep::Original`) against the
+/// whitened form `‖xᵀL_c − μ_cᵀL_c‖²` with one batched matmul (`GmmEStep::Whitened`). Ten EM
+/// iterations.
 #[test]
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn gmm_e_step() {
-    use dspk_ops::base::compute::pin_tuned_choices;
-    use dspk_ops::cluster::{GmmClusterer, GmmCovarianceKind};
+    use dspk_ops::cluster::{GmmClusterer, GmmCovarianceKind, GmmEStep};
     const SPIKES: usize = 50_000;
     for target in ComputeTarget::for_tests() {
         let Ok(client) = target.client() else {
@@ -129,7 +129,7 @@ fn gmm_e_step() {
             "kernels/gmm-e-step",
             target.name(),
             &format!(
-                "10 EM iterations of a full-covariance GMM on {SPIKES} float32 spikes: pinned (element by element) against unpinned (whitened, matmul); median of {ITERATIONS} fits"
+                "10 EM iterations of a full-covariance GMM on {SPIKES} float32 spikes: original E-step against the whitened one; median of {ITERATIONS} fits"
             ),
         );
         for d in [8usize, 16, 32] {
@@ -138,11 +138,9 @@ fn gmm_e_step() {
                 let mut gmm = GmmClusterer::new(k, k, GmmCovarianceKind::Full);
                 gmm.max_iterations = 10;
                 gmm.tolerance = 0.0;
-                for pinned in [true, false] {
-                    let run = || {
-                        let _pin = pinned.then(pin_tuned_choices);
-                        gmm.fit_k(&client, &x, SPIKES, d, k, None).num_clusters
-                    };
+                for e_step in [GmmEStep::Original, GmmEStep::Whitened] {
+                    let gmm = gmm.clone().with_e_step(e_step);
+                    let run = || gmm.fit_k(&client, &x, SPIKES, d, k, None).num_clusters;
                     run();
                     let mut t: Vec<f64> = (0..ITERATIONS)
                         .map(|_| {
@@ -153,9 +151,53 @@ fn gmm_e_step() {
                         .collect();
                     t.sort_by(f64::total_cmp);
                     let ms = t[ITERATIONS / 2];
-                    let label = format!("d {d:2} k {k:2} {}", if pinned { "Direct" } else { "Whitened" });
+                    let label = format!("d {d:2} k {k:2} {e_step}");
                     println!("  {label:32} {ms:8.2} ms");
                     record.case(&label, &[SPIKES, d, k], ms, &[]);
+                }
+            }
+        }
+        record.write().expect("writing the record");
+    }
+}
+
+/// Whole fits on the same points: k-means (default options) against e-means (default options),
+/// both with the tuned choices as shipped. Times and inertias side by side.
+#[test]
+#[ignore = "benchmark: run with --ignored --nocapture"]
+fn kmeans_against_emeans() {
+    use dspk_ops::cluster::{EMeansOptions, KMeansOptions, execute_emeans, execute_kmeans};
+    for target in ComputeTarget::for_tests() {
+        let Ok(client) = target.client() else {
+            continue;
+        };
+        println!("\n{} — whole fits, {N} points", target.name());
+        let mut record = Report::new(
+            "kernels/kmeans-vs-emeans",
+            target.name(),
+            &format!("whole k-means and e-means fits of {N} float32 points, default options; median of 3 runs"),
+        );
+        for d in [16usize, 64] {
+            let x: Vec<f32> = (0..N * d).map(v).collect();
+            let points = DevicePoints::upload(&client, &x, N, d);
+            for k in [16usize, 128, 1024] {
+                for name in ["k-means", "e-means"] {
+                    let run = || match name {
+                        "k-means" => execute_kmeans(&client, &points, k, &KMeansOptions::default()).inertia,
+                        _ => execute_emeans(&client, &points, k, &EMeansOptions::default()).kmeans.inertia,
+                    };
+                    let inertia = run();
+                    let mut t: Vec<f64> = (0..3)
+                        .map(|_| {
+                            let s = Instant::now();
+                            run();
+                            s.elapsed().as_secs_f64() * 1e3
+                        })
+                        .collect();
+                    t.sort_by(f64::total_cmp);
+                    let label = format!("d {d:2} k {k:4} {name}");
+                    println!("  {label:24} {:9.1} ms  inertia {inertia:.4e}", t[1]);
+                    record.case(&label, &[N, d, k], t[1], &[]);
                 }
             }
         }

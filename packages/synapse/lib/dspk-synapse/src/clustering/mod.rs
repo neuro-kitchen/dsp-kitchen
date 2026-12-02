@@ -19,11 +19,12 @@ pub mod split;
 pub use automerge::{AutoMergeOptions, AutoMerged, auto_merge};
 pub use bipartite::{BipartiteClustering, BipartiteOptions, execute_bipartite_clustering, execute_nearest_neighbours};
 pub use density_peaks::{DensityPeaksOptions, DensityPeaksResult, cluster_density_peaks};
+pub use dspk_ops::cluster::Assign;
 pub use emeans::{
     BatchLaw, EMeansInit, EMeansOptions, EMeansRecipe, EMeansResult, cluster_emeans, emeans_recipe, execute_emeans,
     execute_emeans_with_progress,
 };
-pub use gmm::{GmmClusterer, GmmCovarianceKind, GmmResult, cluster_gmm_bic};
+pub use gmm::{GmmClusterer, GmmCovarianceKind, GmmEStep, GmmResult, cluster_gmm_bic};
 pub use hdbscan::{
     DEFAULT_MIN_CLUSTER_SIZE, HdbscanOptions, cluster_hdbscan, cluster_hdbscan_progress_total, execute_hdbscan,
     execute_hdbscan_with_progress,

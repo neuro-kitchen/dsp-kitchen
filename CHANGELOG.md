@@ -91,7 +91,12 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
   cuda and wgpu (`d ≥ 48`, or `d ≥ 32` with `k ≥ 128`): 3–13× at 64 features
   (`benchmarks/kernels` `bench_cluster`). e-means does the same at `d ≥ 32` with `k ≥ 128` (up to
   4×), and the GMM's E-step whitens with the precisions' Cholesky factors in one batched matmul at
-  `d ≥ 32`, or `d ≥ 16` with `k ≥ 16` (up to 1.7×). Measured and not adopted (slower on at least one runtime;
+  `d ≥ 32`, or `d ≥ 16` with `k ≥ 16` (up to 1.7×). Each is a variant beside the untouched
+  original, chosen with `KMeansOptions::assign` / `EMeansOptions::assign` (`Assign`: `auto`,
+  `original`, `norm-identity`) and `GmmClusterer::e_step` (`GmmEStep`: `auto`, `original`,
+  `whitened`), also `assign=` / `e_step=` in Python; `auto` (the default) takes the variant only
+  where it was faster with the same result. Row mean/std by plane shuffles was measured and not
+  adopted (`RowReduce`). Measured and not adopted (slower on at least one runtime;
   kept as options with their benchmarks): the matched filter's correlation through the FIR set,
   matching pursuit and local SVD features by matmul.
 - Session and settings reads, watches and writes, and the channel-map export, run off the UI

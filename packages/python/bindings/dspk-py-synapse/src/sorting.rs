@@ -4,8 +4,8 @@
 //! suggestions, matching pursuit) and space (spike localisation, probe drift).
 
 use dspk_synapse::clustering::{
-    self as srt, DensityPeaksOptions, GmmClusterer, GmmCovarianceKind, HdbscanOptions, KMeansOptions, KdeMergeOptions,
-    SubsampleOptions,
+    self as srt, Assign, DensityPeaksOptions, GmmClusterer, GmmCovarianceKind, GmmEStep, HdbscanOptions, KMeansOptions,
+    KdeMergeOptions, SubsampleOptions,
 };
 use dspk_synapse::matching::{self, MatchingPursuitMatcher};
 use dspk_synapse::spatial::drift::DriftOptions;
@@ -53,7 +53,7 @@ fn matrix<'py, T: numpy::Element>(
 /// the runtime's device: `labels`, `centers` `(k, d)`, `inertia`.
 #[gen_stub_pyfunction(module = "dspk._native.synapse.clustering")]
 #[pyfunction]
-#[pyo3(signature = (points, k, *, n_init, max_iter, tol, seed, runtime=None))]
+#[pyo3(signature = (points, k, *, n_init, max_iter, tol, seed, assign="auto", runtime=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn kmeans<'py>(
     py: Python<'py>,
@@ -63,14 +63,16 @@ pub fn kmeans<'py>(
     max_iter: usize,
     tol: f64,
     seed: u64,
+    assign: &str,
     runtime: Option<&str>,
 ) -> PyResult<Dict<'py>> {
     let (x, n, d) = self::points(&points);
+    let assign: Assign = assign.parse().map_err(invalid)?;
     if k == 0 || k > n {
         return Err(invalid(format!("k must be in 1..={n} (the number of points), got {k}")));
     }
     let client = client(runtime)?;
-    let options = KMeansOptions { n_init, max_iter, tol, seed };
+    let options = KMeansOptions { n_init, max_iter, tol, seed, assign };
     let r = py.detach(|| srt::cluster_kmeans(&client, &x, n, d, k, &options));
     let out = PyDict::new(py);
     out.set_item("labels", r.labels.iter().map(|&l| l as i64).collect::<Vec<_>>().into_pyarray(py))?;
@@ -117,7 +119,7 @@ fn covariance(kind: &str) -> PyResult<GmmCovarianceKind> {
 /// point (masked covariance only).
 #[gen_stub_pyfunction(module = "dspk._native.synapse.clustering")]
 #[pyfunction]
-#[pyo3(signature = (points, *, k_min, k_max, covariance, max_iterations, tolerance, regularization, outlier_mahalanobis_sq=None, mask=None, runtime=None))]
+#[pyo3(signature = (points, *, k_min, k_max, covariance, max_iterations, tolerance, regularization, outlier_mahalanobis_sq=None, mask=None, e_step="auto", runtime=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn gmm<'py>(
     py: Python<'py>,
@@ -130,9 +132,11 @@ pub fn gmm<'py>(
     regularization: f32,
     outlier_mahalanobis_sq: Option<f32>,
     mask: Option<PyReadonlyArray2<'_, f32>>,
+    e_step: &str,
     runtime: Option<&str>,
 ) -> PyResult<Dict<'py>> {
     let (x, n, d) = self::points(&points);
+    let e_step: GmmEStep = e_step.parse().map_err(invalid)?;
     let mask: Option<Vec<f32>> = match mask {
         Some(m) => {
             let (m, mn, md) = self::points(&m);
@@ -148,6 +152,7 @@ pub fn gmm<'py>(
         tolerance,
         regularization,
         outlier_mahalanobis_sq,
+        e_step,
         ..GmmClusterer::new(k_min, k_max, self::covariance(covariance)?)
     };
     let client = client(runtime)?;
