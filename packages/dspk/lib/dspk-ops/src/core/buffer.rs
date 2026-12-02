@@ -182,6 +182,29 @@ pub async fn download_prefix_async<E: CubeElement>(
     Ok(out)
 }
 
+/// [`download_prefix_async`] into `out` (cleared, then filled). A large fresh `Vec` costs its page
+/// faults on first write (46 MB: about 55 ms against a 4–9 ms transfer); a reused one's pages are
+/// already mapped, so keep `out` from one read to the next.
+pub async fn download_prefix_into_async<E: CubeElement>(
+    client: &Client,
+    handle: Handle,
+    len: usize,
+    out: &mut Vec<E>,
+) -> Result<(), String> {
+    let used = handle.size_in_used();
+    let want = (len * size_of::<E>()) as u64;
+    if want > used {
+        return Err(format!("{len} elements exceed the buffer's {used} bytes"));
+    }
+    let bytes = client
+        .read_async(vec![handle.offset_end(used - want)])
+        .await
+        .map_err(|e| format!("reading the device's result: {e:?}"))?;
+    out.clear();
+    out.extend_from_slice(&E::from_bytes(&bytes[0])[..len]);
+    Ok(())
+}
+
 /// `handle` without its last `unused` elements of `E` (a view of a buffer larger than the data).
 pub fn truncate<E: CubeElement>(handle: Handle, unused: usize) -> Handle {
     handle.offset_end((unused * size_of::<E>()) as u64)
