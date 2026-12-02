@@ -24,3 +24,29 @@ pub fn correlate_valid_kernel<F: Float>(x: &[F], kernel: &[F], out: &mut [F], sa
         out[e as usize] = acc;
     }
 }
+
+/// `rev[k] = kernel[len − 1 − k]`: the taps of the causal FIR whose output, shifted, is the
+/// correlation with `kernel`.
+#[cube(launch)]
+pub fn reverse_taps_kernel<F: Float>(kernel: &[F], rev: &mut [F], len: u32) {
+    let k = element_position() as u32;
+    if k < len {
+        rev[k as usize] = kernel[(len - 1u32 - k) as usize];
+    }
+}
+
+/// One unit per element `(c, i)` of `out`: `y[c, i + len − 1]` (the causal FIR with reversed taps
+/// at the last sample of the window starting at `i`) for `i + len ≤ samples`, 0 past it.
+#[cube(launch)]
+pub fn valid_shift_kernel<F: Float>(y: &[F], out: &mut [F], samples: u32, len: u32, total: u32) {
+    let e = element_position() as u32;
+    if e < total {
+        let c = e / samples;
+        let i = e - c * samples;
+        let mut v = F::new(0.0f32);
+        if i + len <= samples {
+            v = y[(e + len - 1u32) as usize];
+        }
+        out[e as usize] = v;
+    }
+}

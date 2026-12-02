@@ -1,0 +1,319 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/correlate",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "88380ebb",
+    "runtime": "wgpu"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "valid correlation with one prototype on a 384 × 60000 float32 block: the plain loop against the FIR set; median of 7 launches",
+  "cases": [
+    {
+      "name": "len  31 Naive",
+      "shape": [
+        384,
+        60000,
+        31
+      ],
+      "dtype": "float32",
+      "dspk_ms": 2.622594,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  31 Fir(None)",
+      "shape": [
+        384,
+        60000,
+        31
+      ],
+      "dtype": "float32",
+      "dspk_ms": 3.0219869999999998,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  31 Fir(Some(Direct))",
+      "shape": [
+        384,
+        60000,
+        31
+      ],
+      "dtype": "float32",
+      "dspk_ms": 4.019163,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  31 Fir(Some(Tiled))",
+      "shape": [
+        384,
+        60000,
+        31
+      ],
+      "dtype": "float32",
+      "dspk_ms": 4.093815,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  31 Fir(Some(Vectorized { width: 4 }))",
+      "shape": [
+        384,
+        60000,
+        31
+      ],
+      "dtype": "float32",
+      "dspk_ms": 3.23033,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  31 Fir(Some(Vectorized { width: 2 }))",
+      "shape": [
+        384,
+        60000,
+        31
+      ],
+      "dtype": "float32",
+      "dspk_ms": 3.060988,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  61 Naive",
+      "shape": [
+        384,
+        60000,
+        61
+      ],
+      "dtype": "float32",
+      "dspk_ms": 5.835922,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  61 Fir(None)",
+      "shape": [
+        384,
+        60000,
+        61
+      ],
+      "dtype": "float32",
+      "dspk_ms": 5.159789,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  61 Fir(Some(Direct))",
+      "shape": [
+        384,
+        60000,
+        61
+      ],
+      "dtype": "float32",
+      "dspk_ms": 6.51829,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  61 Fir(Some(Tiled))",
+      "shape": [
+        384,
+        60000,
+        61
+      ],
+      "dtype": "float32",
+      "dspk_ms": 6.555353,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  61 Fir(Some(Vectorized { width: 4 }))",
+      "shape": [
+        384,
+        60000,
+        61
+      ],
+      "dtype": "float32",
+      "dspk_ms": 5.329978,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len  61 Fir(Some(Vectorized { width: 2 }))",
+      "shape": [
+        384,
+        60000,
+        61
+      ],
+      "dtype": "float32",
+      "dspk_ms": 4.64008,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Naive",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 10.349455,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Fir(None)",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 7.936787000000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Fir(Some(Direct))",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 12.491283000000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Fir(Some(Tiled))",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 11.458714,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Fir(Some(Vectorized { width: 4 }))",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 8.61302,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Fir(Some(Vectorized { width: 2 }))",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 8.378995,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "len 121 Fir(Some(Fft))",
+      "shape": [
+        384,
+        60000,
+        121
+      ],
+      "dtype": "float32",
+      "dspk_ms": 12.476650000000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}

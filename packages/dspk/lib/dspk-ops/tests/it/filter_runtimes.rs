@@ -49,3 +49,55 @@ fn every_runtime() {
         check(&client);
     }
 }
+
+/// The valid correlation through the FIR set (reversed taps, shifted) equals the plain loop, for
+/// a short prototype (direct forms) and a long one (overlap-save in the set), on every runtime.
+#[test]
+fn correlation_through_the_fir_set_matches_the_plain_loop() {
+    use dspk_ops::filter::fir::{CorrelateKernel, FirKernel, execute_correlate_valid_with};
+    let (channels, samples) = (3usize, 2_000usize);
+    let x: Vec<f32> = (0..channels * samples).map(|i| ((i * 7919) % 1013) as f32 * 0.01 - 5.0).collect();
+    for target in dspk_ops::base::ComputeTarget::for_tests() {
+        let Ok(client) = target.client() else { continue };
+        let xd = dspk_ops::core::buffer::upload(&client, &x);
+        for len in [7usize, 90] {
+            let k: Vec<f32> = (0..len).map(|i| ((i * 37) % 17) as f32 * 0.05 - 0.4).collect();
+            let kd = dspk_ops::core::buffer::upload(&client, &k);
+            let read = |h: &cubecl::server::Handle| {
+                <f32 as cubecl::prelude::CubeElement>::from_bytes(&client.read_one_unchecked(h.clone())).to_vec()
+            };
+            let naive = read(&execute_correlate_valid_with::<f32>(
+                &client,
+                &xd,
+                channels,
+                samples,
+                &kd,
+                len,
+                CorrelateKernel::Naive,
+            ));
+            let mut kinds = vec![None, Some(FirKernel::Direct), Some(FirKernel::Tiled)];
+            if len >= 64 {
+                kinds.push(Some(FirKernel::Fft));
+            }
+            for fir in kinds {
+                let got = read(&execute_correlate_valid_with::<f32>(
+                    &client,
+                    &xd,
+                    channels,
+                    samples,
+                    &kd,
+                    len,
+                    CorrelateKernel::Fir(fir),
+                ));
+                let err = naive.iter().zip(&got).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+                assert!(err < 2e-3, "{} len {len} {fir:?}: max error {err}", target.name());
+                for c in 0..channels {
+                    assert!(
+                        got[c * samples + samples - len + 1..(c + 1) * samples].iter().all(|v| *v == 0.0),
+                        "tail zero"
+                    );
+                }
+            }
+        }
+    }
+}

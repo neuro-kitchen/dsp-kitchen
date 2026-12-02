@@ -2,6 +2,7 @@
 //!
 //! Run one module: `cargo test --test bench -- <module>::`.
 
+mod bench_correlate;
 mod bench_eigen;
 mod bench_hdbscan;
 mod bench_kernels;
