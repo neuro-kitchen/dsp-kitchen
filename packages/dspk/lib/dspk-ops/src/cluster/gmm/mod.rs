@@ -416,9 +416,9 @@ fn fit_gmm_single_k(
                 u32::from(masked),
             );
         }
-        let sums = buffer::download::<f32>(client, sums_h);
-        let mask_sums = buffer::download::<f32>(client, mask_sums_h);
-        let nk = buffer::download::<f32>(client, resp_sums_h);
+        let mut read = buffer::download_many::<f32>(client, vec![sums_h, mask_sums_h, resp_sums_h]).into_iter();
+        let mut next = || read.next().expect("one copy per buffer asked for");
+        let (sums, mask_sums, nk) = (next(), next(), next());
         for c in 0..k {
             let nk_safe = nk[c].max(MIN_COMPONENT_MASS);
             weights[c] = (nk[c] / n as f32).clamp(MIN_WEIGHT, 1.0);

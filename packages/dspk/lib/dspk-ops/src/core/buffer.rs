@@ -137,6 +137,12 @@ pub fn download<E: CubeElement>(client: &Client, handle: Handle) -> Vec<E> {
     E::from_bytes(&client.read_one_unchecked(handle)).to_vec()
 }
 
+/// Host copies of several device buffers of `E`, asked for in one call (one wait for the queued
+/// work instead of one per buffer), in order.
+pub fn download_many<E: CubeElement>(client: &Client, handles: Vec<Handle>) -> Vec<Vec<E>> {
+    client.read(handles).expect("reading device buffers").iter().map(|b| E::from_bytes(b).to_vec()).collect()
+}
+
 /// Host copy of the first `len` elements of `E` of a device buffer: only those bytes are read, so a
 /// buffer sized for the largest batch costs only the current batch's transfer.
 pub fn download_prefix<E: CubeElement>(client: &Client, handle: Handle, len: usize) -> Vec<E> {
