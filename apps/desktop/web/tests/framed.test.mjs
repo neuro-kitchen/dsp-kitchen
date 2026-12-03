@@ -53,3 +53,12 @@ test("a large message is not copied again at each piece", async () => {
   }
   assert.ok(copied < 4 * bytes.length, `copied ${copied} bytes for a message of ${bytes.length}`);
 });
+
+test("a large message that is already here does not freeze the page for 100 ms", async () => {
+  // Every piece is ready, so the page gets no turn until the message is whole: all of it is one wait
+  const pieces = reader(message(new Uint8Array(8 << 20)), 16384);
+  const start = performance.now();
+  await framed(pieces).next();
+  const waited = performance.now() - start;
+  assert.ok(waited < 100, `the page waited ${waited.toFixed(0)} ms`);
+});
