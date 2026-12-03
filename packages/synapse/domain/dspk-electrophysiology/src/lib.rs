@@ -10,6 +10,7 @@
 //! ([`dspk_synapse::curation`]).
 
 pub mod curation {
+    pub mod channel;
     pub mod charts;
     pub mod service;
     pub mod table;

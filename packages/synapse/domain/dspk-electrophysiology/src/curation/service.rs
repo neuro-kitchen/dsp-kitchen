@@ -7,6 +7,8 @@
 //!   its connection's message size, and computes the spike-train views itself);
 //! - `views` [`ViewsCall`] → [`Views`]: the views read from the recording (waveforms, features),
 //!   computed here on the server's own recording rather than sending its windows to the page;
+//! - `channel` [`ChannelCall`] → [`super::channel::ChannelUnits`]: a channel's units as the Sorting
+//!   screen shows them, computed here as `views` are;
 //! - `split` [`SplitCall`] → spike times (`Vec<u64>`): the lead unit's spikes inside a lasso,
 //!   found here (a features lasso projects every spike of the unit, read from the recording as the
 //!   views read it: one pass on the server, not a round trip per second of signal from the page);
@@ -23,6 +25,7 @@ use std::sync::{Arc, Mutex};
 use dspk_ops::base::{DspError, DspResult, RecordingSource};
 use serde::{Deserialize, Serialize};
 
+use super::channel::{ChannelCall, channel_units};
 use super::views::{ViewsRequest, from_signal};
 use dspk_synapse::curation::sorting::SortingData;
 use dspk_synapse::curation::waveforms::Windows;
@@ -145,6 +148,14 @@ impl Service {
                 let sorting = apply(self.sorting(&path)?.as_ref(), &call.ops);
                 let windows = self.windows(recording, sorting.span());
                 json(&from_signal(&sorting, &windows, &call.request, || false))
+            }
+            "channel" => {
+                let call: ChannelCall = serde_json::from_slice(body).map_err(bad)?;
+                let path = resolve(&call.path)?;
+                let recording = recording.ok_or_else(|| bad("no recording is open on the server"))?;
+                let sorting = apply(self.sorting(&path)?.as_ref(), &call.ops);
+                let windows = self.windows(recording, sorting.span());
+                json(&channel_units(&sorting, &windows, &call.request))
             }
             "split" => {
                 let call: SplitCall = serde_json::from_slice(body).map_err(bad)?;

@@ -20,8 +20,11 @@ use dspk_app_api::data::jobs::processed_path;
 use dspk_app_api::data::remote;
 use dspk_app_api::data::store::{AppEvent, Store, file_label};
 use dspk_app_api::navigation::route::Workspace;
+use dspk_app_api::platform::remote as remote_page;
 use dspk_app_api::screens::explore::trace::trace_panel::color;
 use dspk_app_api::ui::widgets::{EmptyState, MenuSelect, Section, row};
+use dspk_electrophysiology::curation::channel::{ChannelCall, ChannelRequest, ChannelUnits, UnitWave, channel_units};
+use dspk_electrophysiology::curation::service;
 use dspk_session::command::SessionCommand;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -36,11 +39,12 @@ use gpui_kit::{
 };
 
 use crate::sort::{self, Described, PROBES, Param, SortRequest};
-use crate::sorting::{Snippets, SortingData, compute_isi_histogram, write_start_sec};
+use crate::sorting::{SortingData, compute_isi_histogram, write_start_sec};
 use crate::strip::{BottomStrip, view_signal};
 use crate::templates::TemplateGrid;
 use crate::{ID, SynapseEvent, plots, plugin_data, runs_of, sorting_of, state};
 use dspk_app_api::ui::panel_edge::{PanelResize, RAIL_W, Side, follow_panel_drag, panel_edge, rail, toggle_item};
+use dspk_app_api::ui::theme::palette::Palette;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 
 /// Widths of the side columns (logical px), card size (logical and rendered px).
@@ -108,6 +112,23 @@ pub struct SortingWorkspace {
     _install: Option<Task<()>>,
     _work: Option<Task<()>>,
     _subs: Vec<Subscription>,
+}
+
+/// Pictures of a channel: each unit's card, and the clusters.
+type ChannelPictures = (Vec<(usize, Arc<RenderImage>)>, Option<Arc<RenderImage>>);
+
+/// Draws a channel's cards and clusters (on a background thread).
+fn draw_channel(sorting: &SortingData, found: &ChannelUnits, palette: &Palette) -> ChannelPictures {
+    let card = |w: &UnitWave| {
+        let isi = compute_isi_histogram(&sorting.unit_times(w.unit), sorting.sample_rate, ISI_MAX_MS, ISI_BIN_MS);
+        let refractory = (REFRACTORY_MS / ISI_BIN_MS) as f32;
+        let colour = palette.unit(w.unit);
+        let frame = plots::unit_card(&w.mean, &w.sd, &isi, refractory, colour, palette, CARD_PX.0, CARD_PX.1, 1.5);
+        plots::to_image(frame).map(|i| (w.unit, i))
+    };
+    let cards = found.waves.iter().filter(|w| w.unit < sorting.units.len()).filter_map(card).collect();
+    let (w, h) = CLUSTER_PX;
+    (cards, plots::to_image(plots::scatter(&found.points, &found.labels, palette, w, h, 1.5)))
 }
 
 impl SortingWorkspace {
@@ -463,6 +484,25 @@ impl SortingWorkspace {
         units
     }
 
+    /// The `channel` call for a sorting on the page's server; `None` when it is not served.
+    fn served_call(&self, request: &ChannelRequest, cx: &App) -> Option<Vec<u8>> {
+        let view = self.store.read(cx).active_view()?;
+        let st = state(cx)?.read(cx);
+        let path = st.active_sorting_path(cx).filter(|p| st.served.contains(p))?;
+        let call = ChannelCall {
+            path: path.to_string_lossy().into_owned(),
+            ops: st.curations.get(&path).map(|l| l.ops.clone()).unwrap_or_default(),
+            request: request.clone(),
+            processing: view
+                .ops
+                .iter()
+                .filter(|o| o.enabled)
+                .filter_map(|o| serde_json::to_string(&o.node).ok())
+                .collect(),
+        };
+        serde_json::to_vec(&call).ok()
+    }
+
     /// Cards and clusters of the channel's units, on a background thread.
     fn compute(&mut self, cx: &mut Context<Self>) {
         let (Some(sorting), Some(channel)) = (self.sorting(cx), self.channel) else {
@@ -490,39 +530,39 @@ impl SortingWorkspace {
             self.strip.update(cx, |st, cx| st.set_focus(strip_units, lead_channels, cx));
         }
         self.computing = true;
-        let work = cx.background_spawn(async move {
-            let windows = crate::sorting::windows_of(&signal, &sorting);
-            let snippets = Snippets::read(&sorting, &windows, &units, view_channel, SPIKES_PER_UNIT);
-            let cards = units
-                .iter()
-                .filter_map(|&u| {
-                    let rows: Vec<&Vec<f32>> =
-                        snippets.rows.iter().filter(|(x, _, _)| *x == Some(u as u32)).map(|(_, _, r)| r).collect();
-                    let isi =
-                        compute_isi_histogram(&sorting.unit_times(u), sorting.sample_rate, ISI_MAX_MS, ISI_BIN_MS);
-                    let frame = plots::unit_card(
-                        &rows,
-                        &isi,
-                        (REFRACTORY_MS / ISI_BIN_MS) as f32,
-                        palette.unit(u),
-                        &palette,
-                        CARD_PX.0,
-                        CARD_PX.1,
-                        1.5,
-                    );
-                    plots::to_image(frame).map(|i| (u, i))
-                })
-                .collect::<Vec<_>>();
-            let points = snippets.pca2();
-            let labels: Vec<Option<u32>> = snippets.rows.iter().map(|(u, _, _)| *u).collect();
-            let clusters = plots::to_image(plots::scatter(&points, &labels, &palette, CLUSTER_PX.0, CLUSTER_PX.1, 1.5));
-            (cards, clusters)
+        let request = ChannelRequest { units, channel: view_channel, spikes_per_unit: SPIKES_PER_UNIT };
+        // The signal's numbers: from the server for a sorting it serves (with this page's edits, so
+        // units are numbered alike) rather than its windows sent here; else read here
+        let found: Task<Result<ChannelUnits, String>> = match self.served_call(&request, cx) {
+            Some(body) => cx.spawn(async move |_, _| {
+                let reply = remote_page::plugin_call(service::PLUGIN, "channel", body).await;
+                let reply = reply.map_err(|e| format!("{e:#}"))?;
+                serde_json::from_slice(&reply).map_err(|e| e.to_string())
+            }),
+            None => cx.background_spawn({
+                let sorting = sorting.clone();
+                async move { Ok(channel_units(&sorting, &crate::sorting::windows_of(&signal, &sorting), &request)) }
+            }),
+        };
+        let background = cx.background_executor().clone();
+        let work = cx.spawn(async move |_, _| {
+            let found = found.await?;
+            Ok::<_, String>(background.spawn(async move { draw_channel(&sorting, &found, &palette) }).await)
         });
         self._work = Some(cx.spawn(async move |this, cx| {
-            let (cards, clusters) = work.await;
+            let drawn = work.await;
             let _ = this.update(cx, |w, cx| {
-                w.cards = cards;
-                w.clusters = clusters;
+                match drawn {
+                    Ok((cards, clusters)) => {
+                        w.cards = cards;
+                        w.clusters = clusters;
+                    }
+                    Err(e) => {
+                        w.cards.clear();
+                        w.clusters = None;
+                        w.store.update(cx, |s, cx| s.set_status(format!("The channel's units: {e}"), cx));
+                    }
+                }
                 w.computing = false;
                 cx.notify();
             });
