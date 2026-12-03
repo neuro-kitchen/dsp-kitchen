@@ -24,7 +24,9 @@ use crate::pair::{ClientPairing, PairReply, WebHello, WebWelcome};
 use crate::protocol::wire;
 use crate::remote::{Link, lock};
 
-type Answer = Result<wire::Response, String>;
+/// An answer's bytes, as the server sent them: whoever asked decodes them, on its own thread (a
+/// recording's window is tens of MB, and the main thread must not stop for it).
+type Answer = Result<Vec<u8>, String>;
 
 /// The beginning of the error [`connect`] gives when nothing answered at `url` (a page served
 /// by a plain file server has no socket: not an error for the page).
@@ -79,7 +81,10 @@ pub struct WebLink {
 }
 
 fn kind_of(answer: Answer) -> StreamResult<wire::response::Kind> {
-    match answer.map_err(StreamError::protocol)?.kind {
+    let bytes = answer.map_err(StreamError::protocol)?;
+    let response = wire::Response::decode(bytes.as_slice())
+        .map_err(|e| StreamError::protocol(format!("the server's answer could not be read: {e}")))?;
+    match response.kind {
         Some(wire::response::Kind::Error(e)) => Err(StreamError::Server(e)),
         Some(kind) => Ok(kind),
         None => Err(StreamError::protocol("the server sent an empty answer")),
@@ -138,8 +143,10 @@ impl Link for WebLink {
         self.send(kind, Waiter::Worker(slot.clone()))?;
         let mut answer = slot.answer.lock().unwrap_or_else(|e| e.into_inner());
         loop {
-            if let Some(answer) = answer.take() {
-                return kind_of(answer);
+            if let Some(arrived) = answer.take() {
+                // Decoded here, on the worker, with the lock let go
+                drop(answer);
+                return kind_of(arrived);
             }
             answer = slot.arrived.wait(answer).unwrap_or_else(|e| e.into_inner());
         }
@@ -183,15 +190,13 @@ pub async fn connect(url: &str, hello: Hello) -> StreamResult<(Arc<WebLink>, Opt
         if let Some(text) = data.as_string() {
             let _ = tx.unbounded_send(Event::Text(text));
         } else if let Ok(buffer) = data.dyn_into::<js_sys::ArrayBuffer>() {
-            let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
-            let (Some(link), true) = (to.get(), bytes.len() >= 4) else { return };
-            let id = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            let frame = js_sys::Uint8Array::new(&buffer);
+            let (Some(link), true) = (to.get(), frame.length() >= 4) else { return };
+            let id = u32::from_be_bytes([0, 1, 2, 3].map(|i| frame.get_index(i)));
+            let bytes = frame.subarray(4, frame.length()).to_vec();
             let waiting = lock(&link.pending).remove(&id);
             if let Some(waiting) = waiting {
-                waiting.deliver(
-                    wire::Response::decode(&bytes[4..])
-                        .map_err(|e| format!("the server's answer could not be read: {e}")),
-                );
+                waiting.deliver(Ok(bytes));
             }
         }
     });
@@ -375,8 +380,10 @@ async fn over_webtransport(
                 let copy = js_sys::Uint8Array::new_with_length((frame.len() - 4) as u32);
                 copy.copy_from(&frame[4..]);
                 let answer = match call(&session, "request", &[copy.into()]).await {
-                    Ok(reply) => wire::Response::decode(js_sys::Uint8Array::new(&reply).to_vec().as_slice())
-                        .map_err(|e| format!("the server's answer could not be read: {e}")),
+                    Ok(reply) => reply
+                        .dyn_into::<js_sys::Uint8Array>()
+                        .map(|bytes| bytes.to_vec())
+                        .map_err(|_| "the server's answer is not bytes".to_string()),
                     Err(e) => {
                         console_log(&format!("dspk: a WebTransport request failed: {e}"));
                         Err(e.to_string())
