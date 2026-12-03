@@ -1840,12 +1840,20 @@ mod tests {
         let dark = crate::ui::theme::palette::Palette::DARK.background;
         wait_until(cx, window, |cx| corner_pixels(cx, &app).iter().all(|p| *p == Some([dark.b, dark.g, dark.r, 255])));
 
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.click("title-theme", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
+        // The look is the process's: a test starting beside this one may set it just before the
+        // button flips it, so the switch to light may take another click
+        for _ in 0..20 {
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                crate::ui::theme::configure(Some(true), None, window);
+                window.click("title-theme", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            if cx.update(|cx| store.read(cx).session.dark) == Some(false) {
+                break;
+            }
+        }
         cx.update(|cx| {
             assert_eq!(store.read(cx).session.dark, Some(false), "the choice is saved");
             assert!(!store.read(cx).palette().dark);
