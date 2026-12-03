@@ -1,8 +1,9 @@
 # Release on a version tag (v0.0.2, ...): build and check everything, then publish to crates.io and
 # PyPI through trusted publishing (no stored tokens). The publish jobs run in the GitHub
 # environments `crates-io` and `pypi`, which only accept `v*` tags and wait for a required
-# reviewer's approval; the registries only accept tokens from these jobs. After both, the GitHub
-# release of the tag gets the sorter programs' builds and their manifests (`dspk sorters install`).
+# reviewer's approval; the registries only accept tokens from these jobs. Before both, once
+# everything is built, the GitHub release of the tag gets the sorter programs' builds and their
+# manifests: an installed dspk downloads them from there (`dspk sorters install`).
 name: release
 
 on:
@@ -195,7 +196,7 @@ jobs:
           path: out
       # The container image (job `image`) takes its programs from this run: the sorter programs built
       # above and the `dspk` command line, built here on the same dependencies (Ubuntu 22.04's
-      # glibc 2.35 runs on the image's Debian 12)
+      # glibc 2.35 runs on the image's Debian 13)
       - name: Build dspk for the container image
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
@@ -211,7 +212,7 @@ jobs:
 
   publish-crates:
     name: Publish to crates.io
-    needs: [check, wheels, sdist]
+    needs: [check, wheels, sdist, github-release]
     runs-on: ubuntu-latest
     environment: crates-io
     permissions:
@@ -294,7 +295,7 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    needs: [check, wheels, sdist]
+    needs: [check, wheels, sdist, github-release]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -319,7 +320,7 @@ jobs:
   # only one new project, and a failure here shouldn't hold up the rest of the release.
   publish-pypi-app:
     name: Publish dspk-app to PyPI
-    needs: [check, app-wheels]
+    needs: [check, app-wheels, github-release]
     runs-on: ubuntu-latest
     continue-on-error: true
     environment: pypi-app
@@ -337,7 +338,7 @@ jobs:
 
   github-release:
     name: GitHub release (sorter programs)
-    needs: [sorters, publish-crates, publish-pypi]
+    needs: [check, wheels, sdist, sorters]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the release and attach files
@@ -424,15 +425,17 @@ jobs:
   # The container image on GitHub's registry: ghcr.io/neuro-kitchen/dspk:<version> and :latest.
   # Target `gpu` of deploy/Containerfile (the dspk command line, the server and every sorter; wgpu
   # on any vendor's GPU, or the CPU; no NVIDIA software inside), from the programs this run built,
-  # so nothing is compiled twice. Pushed last, after the release exists. The package inherits
+  # so nothing is compiled twice. Pushed last, after the release and the packages. The package inherits
   # nothing from the repository: make it public once in the organization's package settings.
   image:
     name: Container image (ghcr.io)
-    needs: [sorters, web, github-release]
+    needs: [sorters, web, publish-crates, publish-pypi]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write # push to ghcr.io/neuro-kitchen/dspk
+      id-token: write # sign the attestations (short-lived, no stored key)
+      attestations: write # where the image was built, and what is in it
     env:
       IMAGE: ghcr.io/neuro-kitchen/dspk
     steps:
@@ -468,11 +471,55 @@ jobs:
             podman run --rm --entrypoint "$p" "${IMAGE}:${version}" --version
           done
           podman run --rm -e DSPK_RUNTIME=cpu "${IMAGE}:${version}" doctor
+          # No program in it may become root, and it does not run as root
+          test -z "$(podman run --rm --user 0 --entrypoint find "${IMAGE}:${version}" / -xdev -type f -perm /6000)"
+          test "$(podman run --rm --entrypoint id "${IMAGE}:${version}" -u)" = 10001
+      - name: Tools (Syft, Grype; pinned)
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          cd "$RUNNER_TEMP/scan"
+          curl -sSfLO https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz
+          curl -sSfLO https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz
+          sha256sum -c - <<'SUMS'
+          ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b  syft_1.57.2_linux_amd64.tar.gz
+          f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538  grype_0.122.1_linux_amd64.tar.gz
+          SUMS
+          tar -xzf syft_1.57.2_linux_amd64.tar.gz syft
+          tar -xzf grype_0.122.1_linux_amd64.tar.gz grype
+      # What is in the image, and a stop before publishing when a critical hole in it has a fix
+      - name: Contents and known vulnerabilities
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          scan="$RUNNER_TEMP/scan"
+          podman save --format oci-archive -o "$scan/image.tar" "${IMAGE}:${version}"
+          "$scan/syft" scan "oci-archive:$scan/image.tar" -o "cyclonedx-json=$scan/sbom.json" -q
+          rm "$scan/image.tar"
+          "$scan/grype" "sbom:$scan/sbom.json" --only-fixed --fail-on critical
       - name: Push
+        id: push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          echo "${GITHUB_TOKEN}" | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
-          podman push "${IMAGE}:${version}"
+          # Docker's login file: the attestations are pushed with it too
+          mkdir -p "$HOME/.docker"
+          echo "${GITHUB_TOKEN}" | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin --compat-auth-file "$HOME/.docker/config.json"
+          podman push --digestfile "$RUNNER_TEMP/digest" "${IMAGE}:${version}"
           podman push "${IMAGE}:latest"
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+      # Checked with: gh attestation verify oci://ghcr.io/neuro-kitchen/dspk:<version> -R neuro-kitchen/dsp-kitchen
+      - name: Attest where it was built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest what is in it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom.json
+          push-to-registry: true
+          create-storage-record: false
