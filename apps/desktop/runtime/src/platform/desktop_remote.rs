@@ -221,7 +221,9 @@ pub async fn plugin_call(_plugin: &str, _method: &str, _body: Vec<u8>) -> anyhow
 }
 
 /// See [`runs_alone`]: the desktop opens folders by their path.
-pub async fn pick_folder_bytes() -> anyhow::Result<Option<(String, Vec<(String, Vec<u8>)>)>> {
+pub async fn pick_folder_bytes(
+    _keep: fn(root: &str, path: &str) -> bool,
+) -> anyhow::Result<Option<(String, Vec<(String, Vec<u8>)>)>> {
     anyhow::bail!("the desktop app opens folders by their path")
 }
 

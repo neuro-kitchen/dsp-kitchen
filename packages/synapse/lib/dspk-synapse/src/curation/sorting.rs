@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use dspk_ops::base::DspResult;
+use dspk_ops::base::{DspError, DspResult};
 
+use neuro_io::phy::PhyFolder;
 use neuro_io::zarr::sorting_zarr::{SortingZarr, SortingZarrUnit};
 
 /// A channel is in a unit's extent when its template's peak-to-peak is at least this fraction of
@@ -18,6 +19,10 @@ pub const EXTENT_CHANNEL_FRACTION: f32 = 0.25;
 pub const EXTENT_MAX_CHANNELS: usize = 8;
 /// Half-width of the extent when a store has no templates (ms).
 pub const DEFAULT_HALF_WIDTH_MS: f64 = 1.0;
+
+fn is_sorting_zarr(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".sorting.zarr")
+}
 
 /// Where a unit's spikes are highlighted: samples before / after the spike time, and channels.
 #[derive(Debug, Clone, PartialEq)]
@@ -113,6 +118,35 @@ impl SortingData {
             .map(|(path, bytes)| (path, Arc::new(dspk::io::MemoryBytes(bytes)) as Arc<dyn dspk::io::ByteSource>));
         let store: Arc<dyn zarrs::storage::ReadableStorageTraits> = Arc::new(dspk::io::ByteSourceStore::new(sources));
         Self::load_store(&store, name)
+    }
+
+    /// Whether a browser page reads the file at `path` inside the picked folder `root`: all of a
+    /// `.sorting.zarr`; of a Phy folder its arrays and tables, without the per-spike features and
+    /// the recording (they can be larger than the page's memory, and curation uses neither).
+    pub fn reads_picked_file(root: &str, path: &str) -> bool {
+        is_sorting_zarr(root)
+            || (PhyFolder::reads_file(path) && !path.starts_with("pc_feature") && !path.starts_with("template_feature"))
+    }
+
+    /// The sorting in the folder `name` a browser page picked: a `.sorting.zarr`, or a Phy /
+    /// Kilosort folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folder is neither, or when it cannot be read.
+    pub fn load_picked(name: &str, files: Vec<(String, Vec<u8>)>) -> DspResult<Self> {
+        if is_sorting_zarr(name) {
+            return Self::load_files(name, files);
+        }
+        if !PhyFolder::is_phy_files(&files) {
+            return Err(DspError::Io(format!(
+                "{name} is neither a .sorting.zarr nor a Phy folder (no spike_times.npy)"
+            )));
+        }
+        let folder = PhyFolder::read_files(name, &files)?;
+        drop(files);
+        let sorting = crate::io::sorting::phy::to_sorting_output(&folder);
+        Ok(Self::from_store(Path::new(name), crate::io::sorting::sorting_zarr::from_sorting_output(&sorting)))
     }
 
     /// Units not merged away, by index.

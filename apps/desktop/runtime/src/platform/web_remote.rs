@@ -245,7 +245,9 @@ fn take_files(picked: Vec<(String, web_sys::File)>) -> anyhow::Result<(Vec<Strin
 /// Asks for a folder and reads every file in it into memory (awaited, one by one): what a
 /// browser page does with a small folder it computes on (a `.sorting.zarr`). The folder's name,
 /// and each file by its path inside it; `None` when the dialog was closed.
-pub async fn pick_folder_bytes() -> anyhow::Result<Option<(String, Vec<(String, Vec<u8>)>)>> {
+pub async fn pick_folder_bytes(
+    keep: fn(root: &str, path: &str) -> bool,
+) -> anyhow::Result<Option<(String, Vec<(String, Vec<u8>)>)>> {
     let js = |e: wasm_bindgen::JsValue| anyhow::anyhow!("{e:?}");
     let picked: Vec<(String, web_sys::File)> = match folder_picker() {
         Some(pick) => {
@@ -273,6 +275,9 @@ pub async fn pick_folder_bytes() -> anyhow::Result<Option<(String, Vec<(String, 
     let mut files = Vec::with_capacity(picked.len());
     for (path, file) in picked {
         let inside = path.split_once('/').map_or(path.clone(), |(_, rest)| rest.to_string());
+        if !keep(&root, &inside) {
+            continue;
+        }
         let buffer = wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await.map_err(js)?;
         files.push((inside, js_sys::Uint8Array::new(&buffer).to_vec()));
     }
