@@ -187,7 +187,7 @@ impl ComputeTask for Check {
             let rows = cols.len();
             let planar: Vec<u8> = cols
                 .iter()
-                .flat_map(|&c| (0..frames).flat_map(move |t| (0..b).map(move |k| ((t * width + c as usize) * b + k))))
+                .flat_map(|&c| (0..frames).flat_map(move |t| (0..b).map(move |k| (t * width + c as usize) * b + k)))
                 .map(|at| stored[at])
                 .collect();
             let g = client.create_from_slice(f32::as_bytes(&[2.0f32, 0.5, 3.0, 1.0]));

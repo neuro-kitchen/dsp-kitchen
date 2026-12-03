@@ -254,7 +254,8 @@ mod tests {
         let subset = [2usize, 0];
         let rows = sn.rows(&client, Some(&subset));
         assert_eq!((rows.rows(), rows.dim()), (2, (t1 + t2) * m));
-        let got = buffer::download::<f32>(&client, rows.batch(&client, 0..2));
+        // Only the rows: `buffer::zeros` can be longer than asked (CUDA pads to 512 bytes)
+        let got = buffer::download_prefix::<f32>(&client, rows.batch(&client, 0..2), 2 * rows.dim());
         assert_eq!(&got[..rows.dim()], &sn.dense(2)[..]);
         assert_eq!(&got[rows.dim()..], &sn.dense(0)[..]);
         // np.roll by +2: sample s takes s − 2
