@@ -1074,6 +1074,12 @@ def smooth(x: dspk.Signal, width: int = {w}) -> dspk.Signal:
 /// from the windows kept, and a channel the chain does not give is refused.
 #[test]
 fn pieces_equal_the_windows_they_are_cut_from() {
+    for target in targets() {
+        dspk_ops::base::device::with_target(target, pieces_equal_windows);
+    }
+}
+
+fn pieces_equal_windows() {
     use dspk::view::{LocalSignal, SignalBackend};
     use dspk_ops::Stage;
     use dspk_pipeline::view::ProcessedSignal;
