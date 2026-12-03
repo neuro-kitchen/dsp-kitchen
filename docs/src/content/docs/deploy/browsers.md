@@ -41,8 +41,8 @@ dspk serve --data /data --pair --web apps/desktop/web/dist
 
 A page cannot hold a client certificate, so it pairs:
 
-1. The server shows a one-time code (`--pair` at start, or `dspk clients pair` while it runs):
-   10 minutes, 3 tries.
+1. The server shows a one-time code on your terminal, never in a log (`--pair` at start, or
+   `dspk clients pair` while it runs): 10 minutes, 3 tries.
 2. The page sends the code and gets a token, which the browser keeps for that address.
 3. The token is a client like any other: `dspk clients list` shows it, `dspk clients revoke`
    refuses it from its next connection on.

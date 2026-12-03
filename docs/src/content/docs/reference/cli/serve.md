@@ -51,7 +51,7 @@ dspk serve [OPTIONS] [RECORDING]
 - **`--allow-anonymous`**  
   Also let in clients without a certificate, read only. Anyone who reaches the port can then read the recording: trusted networks only
 - **`--pair`**  
-  Show a one-time pairing code at start: a computer runs `dspk pair <host:port> <code>` and gets its certificate, with no file to hand over (10 minutes, 3 tries; more codes: `dspk clients pair`)
+  Show a one-time pairing code at start, on the terminal only (never in a log): a computer runs `dspk pair <host:port> <code>` and gets its certificate, with no file to hand over (10 minutes, 3 tries; more codes: `dspk clients pair`)
 - **`--pair-control`**  
   The computer paired with --pair may also configure, start and stop jobs
 - **`--web <WEB>`**  

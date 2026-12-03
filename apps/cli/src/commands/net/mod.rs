@@ -7,4 +7,5 @@ pub mod pair;
 pub mod pipeline_plugin;
 pub mod receive;
 pub mod remote;
+pub mod secret;
 pub mod serve;

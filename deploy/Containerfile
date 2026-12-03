@@ -105,9 +105,9 @@ ENV DSPK_SERVE_AUTH_DIR=/data/.dspk-auth
 ENV DSPK_SERVE_DATA=/data
 # Listen on every interface of the container; only enrolled clients get in. Add --name <host> for
 # the names clients use, or bring your own certificate (--certificate, --private-key).
-# The web app on 50052; --pair prints a one-time pairing code at start (`podman logs`), which a
-# browser or a computer uses once (`dspk clients pair` makes more)
-CMD ["serve", "--bind", "0.0.0.0:50051", "--pair", "--web", "/usr/share/dspk/web", "--web-bind", "0.0.0.0:50052", "--web-plain-http"]
+# The web app on 50052; a browser or a computer signs in once with a pairing code:
+# `podman exec -it <container> dspk clients pair` (no --pair here: a code must not reach `podman logs`)
+CMD ["serve", "--bind", "0.0.0.0:50051", "--web", "/usr/share/dspk/web", "--web-bind", "0.0.0.0:50052", "--web-plain-http"]
 
 # NVIDIA: CUDA and Vulkan. The host's driver (libcuda, the Vulkan ICD) is passed in by the NVIDIA
 # Container Toolkit (CDI); the image brings what the driver does not: NVRTC, which CubeCL uses to

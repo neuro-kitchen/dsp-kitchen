@@ -138,8 +138,8 @@ podman run --rm -p 50051:50051/udp --device nvidia.com/gpu=all --security-opt=la
 
 ### The web app
 
-The image serves the web app on port 50052 and prints a one-time pairing code in its log
-(`podman logs`). Publish the port to this computer only, both TCP (the page and its WebSocket)
+The image serves the web app on port 50052. A one-time pairing code comes from
+`podman exec -it <container> dspk clients pair`, on your terminal only (never in `podman logs`). Publish the port to this computer only, both TCP (the page and its WebSocket)
 and UDP (its WebTransport, faster when UDP passes):
 
 ```bash

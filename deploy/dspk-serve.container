@@ -45,7 +45,7 @@ PodmanArgs=--pids-limit=1024
 # certificate. Add a path (e.g. /data/recording.ap.bin --loop) to open one for every client.
 # The image's own command plus these: the web app and pairing stay on (a browser signs in with the
 # code in the log: journalctl --user -u dspk-serve | grep -i pairing)
-Exec=serve --bind 0.0.0.0:50051 --name %H --max-clients 8 --pair --web /usr/share/dspk/web --web-bind 0.0.0.0:50052 --web-plain-http
+Exec=serve --bind 0.0.0.0:50051 --name %H --max-clients 8 --web /usr/share/dspk/web --web-bind 0.0.0.0:50052 --web-plain-http
 
 [Service]
 Restart=on-failure

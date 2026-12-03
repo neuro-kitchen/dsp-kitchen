@@ -86,6 +86,8 @@ dspk clients pair [OPTIONS]
   The server's authority folder (default: &lt;data dir>/serve, e.g. ~/.local/share/dspk/serve)
 - **`--control`**  
   The paired computer may also configure, start and stop jobs, and write
+- **`--out <OUT>`**  
+  Write the code to this new file, which only you can read (default: the terminal; never standard output, which a container or a service keeps in its log)
 
 ## `dspk clients codes`
 

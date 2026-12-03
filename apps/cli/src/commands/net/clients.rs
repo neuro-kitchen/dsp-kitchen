@@ -57,6 +57,10 @@ enum Action {
         /// The paired computer may also configure, start and stop jobs, and write
         #[arg(long)]
         control: bool,
+        /// Write the code to this new file, which only you can read (default: the terminal; never
+        /// standard output, which a container or a service keeps in its log)
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     /// The live pairing codes (without their secrets); --cancel stops one, or all of them
     Codes {
@@ -104,16 +108,16 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
             let record = authority.revoke(name)?;
             println!("Revoked {name} (certificate {}): refused from its next connection on", &record.fingerprint[..16]);
         }
-        Action::Pair { control } => {
+        Action::Pair { control, out } => {
             let permission = if *control { Permission::Control } else { Permission::Read };
             let code = authority.new_pairing_code(permission)?;
-            println!(
-                "Pairing code: {}   ({permission}; once, {} minutes, {} tries)",
-                code.display(),
+            let shown = code.display();
+            let text = format!(
+                "Pairing code: {shown}   ({permission}; once, {} minutes, {} tries)\nOn the other computer: dspk pair <host:port> {shown}",
                 dspk_stream::transport::pairing::CODE_MINUTES,
                 dspk_stream::transport::pairing::CODE_TRIES
             );
-            println!("On the other computer: dspk pair <host:port> {}", code.display());
+            super::secret::show(&text, out.as_deref())?;
         }
         Action::Codes { cancel } => {
             if let Some(which) = cancel {

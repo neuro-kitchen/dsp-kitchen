@@ -44,11 +44,12 @@ case "$IMAGE" in
 esac
 podman image exists "$IMAGE" || { echo "$IMAGE does not exist: deploy/smoke-test.sh builds it" >&2; exit 1; }
 
-echo "Serving $DATA with $IMAGE: http://127.0.0.1:50052 (the pairing code is in the log below)"
+echo "Serving $DATA with $IMAGE: http://127.0.0.1:50052"
+echo "Pairing code, in another terminal: podman exec -it dspk-local dspk clients pair"
 exec podman run --rm --name dspk-local \
     --read-only --cap-drop all --security-opt no-new-privileges --security-opt label=disable --pids-limit 1024 \
     --userns keep-id:uid=10001,gid=10001 "${GPU[@]}" \
     -p 127.0.0.1:50051:50051/udp -p 127.0.0.1:50052:50052/tcp -p 127.0.0.1:50052:50052/udp \
     -v "$DATA:/data" -v dspk-local:/home/dspk/.cache -e DSPK_SERVE_AUTH_DIR=/home/dspk/.cache/auth \
-    "$IMAGE" serve --bind 0.0.0.0:50051 --name localhost --pair \
+    "$IMAGE" serve --bind 0.0.0.0:50051 --name localhost \
     --web /usr/share/dspk/web --web-bind 0.0.0.0:50052 --web-plain-http

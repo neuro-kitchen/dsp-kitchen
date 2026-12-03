@@ -85,7 +85,7 @@ pub struct ServeArgs {
     /// then read the recording: trusted networks only
     #[arg(long)]
     allow_anonymous: bool,
-    /// Show a one-time pairing code at start: a computer runs `dspk pair <host:port> <code>` and
+    /// Show a one-time pairing code at start, on the terminal only (never in a log): a computer runs `dspk pair <host:port> <code>` and
     /// gets its certificate, with no file to hand over (10 minutes, 3 tries; more codes:
     /// `dspk clients pair`)
     #[arg(long)]
@@ -448,19 +448,28 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         println!("Warning: --allow-anonymous: anyone who reaches this port can read the recording");
     } else if enrolled == 0 && !args.pair {
         println!(
-            "No client is enrolled yet: nobody can connect until one is (`dspk clients pair` makes a pairing code)"
+            "No client is enrolled yet: nobody can connect until one is (`dspk clients pair` gives a pairing code; in a container: `podman exec -it <container> dspk clients pair`)"
         );
     }
     if args.pair {
         let permission =
             if args.pair_control { dspk_stream::Permission::Control } else { dspk_stream::Permission::Read };
-        let code = authority.new_pairing_code(permission)?;
-        println!(
-            "Pairing code: {}   ({permission}; once, {} minutes)",
-            code.display(),
-            dspk_stream::transport::pairing::CODE_MINUTES
-        );
-        println!("On the other computer: dspk pair <this host>:{} {}", args.bind.port(), code.display());
+        // A code is a secret: on the terminal itself, never in a container's or a service's log
+        if super::secret::terminal().is_ok() {
+            let code = authority.new_pairing_code(permission)?;
+            let shown = code.display();
+            let text = format!(
+                "Pairing code: {shown}   ({permission}; once, {} minutes)\nOn the other computer: dspk pair <this host>:{} {shown}",
+                dspk_stream::transport::pairing::CODE_MINUTES,
+                args.bind.port()
+            );
+            super::secret::show(&text, None)?;
+        } else {
+            let control = if args.pair_control { " --control" } else { "" };
+            println!(
+                "Pairing: `dspk clients pair{control}` on a terminal gives a code (in a container: podman exec -it <container> dspk clients pair{control})"
+            );
+        }
     }
     let server = Server::bind(args.bind, tls.config)?
         .with_max_connections(args.max_clients)
