@@ -119,6 +119,11 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
   could open the previous run's graph).
 - `url` 2.5.9 (RUSTSEC-2026-0592); `zstd-safe` 7.4.2.
 
+### Known issues
+
+- **MountainSort 5 may not give the same units every time.** On one 45 s, 384-channel recording (CUDA), five of
+  six runs were identical (167 units) and one differed (179 units). The cause is not known yet.
+
 ## 0.0.13 — 2026-11-21
 
 ### Added
