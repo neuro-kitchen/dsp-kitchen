@@ -40,11 +40,14 @@ overview fills in while you look.
 
 ## Curate a sorting
 
-**Timeline → + → Sorting…** picks a `.sorting.zarr` folder (or a Phy folder's files) and opens it
+**Timeline → + → Sorting…** picks a `.sorting.zarr` folder, or a Phy / Kilosort folder, and opens it
 in [Curation](/dsp-kitchen/plugins/synapse/learn/curation/), over the recording that is open:
 every view, label, merge and split, computed in the page on your CPU's threads. A page has no disk
 to write to: **Save** downloads `dspk-curation.json`. Put it into the `.sorting.zarr` folder, where
-the desktop app and `dspk` read it.
+the desktop app and `dspk` read it. A Phy folder is read without its per-spike features
+(`pc_features.npy`, `template_features.npy`) and stays as it is: to write a curation back into
+it, import the folder in the desktop app and put `dspk-curation.json` into the
+`<folder>.sorting.zarr` it makes.
 
 Not in the viewer yet: SpikeGLX (`.ap.bin` with SpikeGLX's `.meta`), NWB in HDF5, sorting a
 recording, and the analytics. Use the [desktop app](/dsp-kitchen/app/) or

@@ -232,13 +232,16 @@ pub fn pick_and_attach(store: &Entity<Store>, view: String, cx: &mut App) {
     .detach();
 }
 
-/// A browser page: picks a `.sorting.zarr` folder, reads its files into memory, loads the sorting
+/// A browser page: picks a `.sorting.zarr` or Phy folder, reads its files into memory, loads the sorting
 /// from them (on a worker thread) and links it to `view` under the folder's name; Curation opens.
 fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
     let Some(state) = state(cx) else { return };
     let store = store.clone();
     cx.spawn(async move |cx| {
-        let picked = dspk_app_api::platform::remote::pick_folder_bytes().await;
+        let picked = dspk_app_api::platform::remote::pick_folder_bytes(
+            dspk_synapse::curation::sorting::SortingData::reads_picked_file,
+        )
+        .await;
         let (name, files) = match picked {
             Ok(Some(folder)) => folder,
             Ok(None) => return,
@@ -247,13 +250,12 @@ fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
                 return;
             }
         };
-        if !name.to_ascii_lowercase().ends_with(".sorting.zarr") {
-            let _ = store.update(cx, |s, cx| s.set_status(format!("{name} is not a .sorting.zarr: pick the sorting's folder (Phy folders: import them in the desktop app)"), cx));
-            return;
-        }
         let _ = store.update(cx, |s, cx| s.set_status(format!("Reading {name}…"), cx));
         let task_name = name.clone();
-        let loaded = cx.background_executor().spawn(async move { dspk_synapse::curation::sorting::SortingData::load_files(&task_name, files) }).await;
+        let loaded = cx
+            .background_executor()
+            .spawn(async move { dspk_synapse::curation::sorting::SortingData::load_picked(&task_name, files) })
+            .await;
         let path = PathBuf::from(&name);
         match loaded {
             Ok(data) => {
@@ -287,7 +289,10 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
         let Some(state) = state(cx) else { return };
         let store = store.clone();
         cx.spawn(async move |cx| {
-            let picked = dspk_app_api::platform::remote::pick_folder_bytes().await;
+            let picked = dspk_app_api::platform::remote::pick_folder_bytes(
+                dspk_synapse::curation::sorting::SortingData::reads_picked_file,
+            )
+            .await;
             let (name, files) = match picked {
                 Ok(Some(folder)) => folder,
                 Ok(None) => return,
@@ -296,14 +301,10 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
                     return;
                 }
             };
-            if !name.to_ascii_lowercase().ends_with(".sorting.zarr") {
-                let _ = store.update(cx, |s, cx| s.set_status(format!("{name} is not a .sorting.zarr"), cx));
-                return;
-            }
             let task_name = name.clone();
             let loaded = cx
                 .background_executor()
-                .spawn(async move { dspk_synapse::curation::sorting::SortingData::load_files(&task_name, files) })
+                .spawn(async move { dspk_synapse::curation::sorting::SortingData::load_picked(&task_name, files) })
                 .await;
             let path = PathBuf::from(&name);
             match loaded {

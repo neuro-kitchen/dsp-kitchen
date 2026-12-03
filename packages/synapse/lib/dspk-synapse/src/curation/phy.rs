@@ -164,6 +164,31 @@ mod tests {
     }
 
     #[test]
+    fn a_picked_phy_folder_opens_from_its_files() {
+        let dir = scratch("picked");
+        phy_folder(&dir);
+        let mut files = Vec::new();
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let path = e.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if SortingData::reads_picked_file("ks", &name) {
+                files.push((name, std::fs::read(&path).unwrap()));
+            }
+        }
+        let picked = SortingData::load_picked("ks", files).unwrap();
+        let imported = SortingData::load(&import_phy(&dir).unwrap()).unwrap();
+        assert_eq!(picked.times, imported.times);
+        assert_eq!(picked.unit_of, imported.unit_of);
+        assert_eq!(picked.units.len(), imported.units.len());
+        assert_eq!(picked.sample_rate, imported.sample_rate);
+
+        assert!(!SortingData::reads_picked_file("ks", "pc_features.npy"));
+        assert!(!SortingData::reads_picked_file("ks", "recording.dat"));
+        assert!(SortingData::reads_picked_file("a.sorting.zarr", "spikes/c/0"));
+        assert!(SortingData::load_picked("other", Vec::new()).is_err());
+    }
+
+    #[test]
     fn a_phy_folder_is_imported_once_and_curation_goes_back_into_it() {
         let root = scratch("round");
         let dir = root.join("ks");

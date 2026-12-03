@@ -69,12 +69,13 @@ pub fn check_remote_link(weights_url: &str) -> Result<RemoteLinkCheck> {
     }
 }
 
-/// A blocking HTTP client with `timeout`, TLS through rustls (the `ring` provider).
+/// A blocking HTTP client with `timeout`, TLS through rustls (the aws-lc-rs provider, post-quantum
+/// key exchange first).
 pub fn build_http_client(timeout: Duration) -> Result<reqwest::blocking::Client> {
-    // reqwest 0.13 is built with `rustls-no-provider` (its `rustls` feature would add aws-lc-rs, a C
-    // build, beside the `ring` provider dspk-stream uses), so a provider must be installed before the
-    // first client. `Err` only means one is already installed (by us or the host process).
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // reqwest 0.13 is built with `rustls-no-provider` (one provider in the build, the one dspk-stream
+    // uses), so a provider must be installed before the first client. `Err` only means one is
+    // already installed (by us or the host process).
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     reqwest::blocking::Client::builder()
         .user_agent(concat!("dspk-hub/", env!("CARGO_PKG_VERSION")))
         .timeout(timeout)
