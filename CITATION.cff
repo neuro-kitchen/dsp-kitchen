@@ -15,8 +15,8 @@ repository-code: "https://github.com/neuro-kitchen/dsp-kitchen"
 license:
   - MIT
   - Apache-2.0
-version: 0.0.14
-date-released: "2026-12-01"
+version: 0.0.15
+date-released: "2026-12-03"
 keywords:
   - signal processing
   - GPU

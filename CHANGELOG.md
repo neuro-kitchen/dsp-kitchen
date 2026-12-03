@@ -4,6 +4,19 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## 0.0.15 — 2026-12-03
+
+### Added
+
+- **Phy folders in the browser.** The viewer (GitHub Pages) opens a Phy / Kilosort folder for
+  curation, read in the page (neuro-io 0.0.4): its arrays and tables, without the recording and
+  the per-spike features. 0.0.14's notes announced this, but it took `.sorting.zarr` folders only.
+
+### Changed
+
+- **TLS on aws-lc-rs**, with post-quantum key exchange (X25519MLKEM768) first: the stream's QUIC,
+  WebTransport and TCP, and the hub's downloads. Was ring.
+
 ## 0.0.14 — 2026-12-03
 
 The repository is cut by what each crate is for (plan 52), on kitchen's shared core: packages
