@@ -25,7 +25,8 @@ anyhow = { workspace = true, optional = true }
 dspk-ops.workspace = true
 # Every recording and sorting file is read by neuro-io (plan 52, rule 5); these formats also in a browser
 neuro-io = { workspace = true, features = ["zarr", "nwb-read", "phy", "spikeglx"] }
-dspk = { workspace = true, features = ["zarr"] }
+# view: curation reads windows from a viewer's signal (`SignalBackend`)
+dspk = { workspace = true, features = ["zarr", "view"] }
 cubecl.workspace = true
 flate2.workspace = true
 memmap2.workspace = true
