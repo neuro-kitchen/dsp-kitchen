@@ -110,12 +110,12 @@ flate2 = "1.1.11"
 # Without its filesystem store: a browser reads Zarr through stores of its own (dspk-io
 # `zarr-read`); crates that read and write folders on disk add `filesystem`
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd"] }
-quinn = "0.11.12"
+quinn = { version = "0.11.12", default-features = false, features = ["log", "runtime-tokio", "rustls-aws-lc-rs", "bloom"] }
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
-rcgen = "0.14.10"
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-pki-types = "1.16.0"
 
 # UI & Graphics
@@ -125,22 +125,23 @@ gpui-kit = "=0.11.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
-# kitchen's release tag (with its version, for crates.io). Working on kitchen too: a git-ignored
+# kitchen's release tag (with its version, for crates.io); until kitchen 0.0.15 is tagged, its
+# versions/v0.0.15 branch (rustls on aws-lc-rs). Working on kitchen too: a git-ignored
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
 # Ops described as data (a script's parameters: ParamSpec)
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.15", version = "0.0.14" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU (from crates.io, as kitchen-math's:
 # one copy in the build).
