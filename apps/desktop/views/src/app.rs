@@ -566,21 +566,20 @@ impl DspApp {
                 })
             },
             open_browser: {
-                let close = close.clone();
                 Rc::new(move |w, cx| {
-                    let browser =
-                        cx.new(|cx| crate::screens::server_browser::ServerBrowser::new(browser_store.clone(), cx));
+                    let picker =
+                        cx.new(|cx| crate::screens::server_picker::ServerPicker::new(browser_store.clone(), w, cx));
                     let (cell, store, handle) = (c3.clone(), browser_store.clone(), w.window_handle());
-                    cx.subscribe(&browser, move |_, e: &crate::screens::server_browser::BrowserEvent, cx| match e {
-                        crate::screens::server_browser::BrowserEvent::Opened => {
+                    cx.subscribe(&picker, move |_, e: &crate::screens::server_picker::PickerEvent, cx| {
+                        // A sorting opens in Curation (its plugin goes there)
+                        if matches!(e, crate::screens::server_picker::PickerEvent::Recording) {
                             store.update(cx, |s, cx| s.set_workspace(Workspace::Explore, cx));
-                            let cell = cell.clone();
-                            let _ = handle.update(cx, move |_, window, cx| overlay(&cell, None, false, window, cx));
                         }
+                        let cell = cell.clone();
+                        let _ = handle.update(cx, move |_, window, cx| overlay(&cell, None, false, window, cx));
                     })
                     .detach();
-                    let modal = commands::modal(browser.into(), close.clone(), cx);
-                    overlay(&c3, Some(modal.into()), false, w, cx);
+                    overlay(&c3, Some(picker.into()), false, w, cx);
                 })
             },
         };
@@ -754,6 +753,21 @@ impl DspApp {
                     .group("Code")
                     .hint("Opens the script in the Code workspace"),
                 );
+            }
+            // The pipeline as JSON, view only, as it is now: a block added shows at once
+            {
+                let show = |store: &Entity<Store>, code: &Entity<kitchen_editor::CodeWorkspace>, cx: &mut App| {
+                    let text = crate::screens::pipeline::kitchen_host::pipeline_json(&store.read(cx).doc.graph);
+                    code.update(cx, |c, cx| c.set_document("pipeline.json", text, cx));
+                };
+                show(&store, &code, cx);
+                let code = code.downgrade();
+                cx.subscribe(&store, move |_, store, e: &AppEvent, cx| {
+                    if let (AppEvent::Document(_), Some(code)) = (e, code.upgrade()) {
+                        show(&store, &code, cx);
+                    }
+                })
+                .detach();
             }
             workspaces.push(WorkspaceSpec::code(code));
             workspaces

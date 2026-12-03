@@ -125,28 +125,28 @@ gpui-kit = "=0.11.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
-# kitchen's release tag (with its version, for crates.io); its versions/v0.0.13 branch until
-# v0.0.13 is tagged. Working on kitchen too: a git-ignored
+# kitchen's release tag (with its version, for crates.io). Working on kitchen too: a git-ignored
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
 # Ops described as data (a script's parameters: ParamSpec)
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.13", version = "0.0.13" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
-# budget, the lost GPU. Its `versions/v0.0.2` branch until v0.0.2 is tagged.
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
-# Math shared with lucem, garnish and kitchen-table (on its branch until 0.0.1 is tagged)
-kitchen-math = { git = "https://github.com/neuro-kitchen/kitchen-math", branch = "versions/v0.0.1", version = "0.0.1", default-features = false }
+# budget, the lost GPU (from crates.io, as kitchen-math's:
+# one copy in the build).
+kitchen-compute = { version = "0.0.2", default-features = false }
+# Math shared with lucem, garnish and kitchen-table
+kitchen-math = { version = "0.0.1", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"
@@ -178,7 +178,7 @@ thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
 # Tables: kitchen-table (Arrow; the same in a browser), from crates.io
-kitchen-table = { version = "0.0.12", default-features = false }
+kitchen-table = { version = "0.0.13", default-features = false }
 anyhow = "1.0.104"
 num-traits = "0.2.19"
 num-complex = "0.4.6"
@@ -238,6 +238,3 @@ debug-assertions = false
 # opt-in through cubecl-wgpu's `vulkan-validate` feature.
 [profile.dev.package.wgpu-types]
 debug-assertions = false
-
-[patch.crates-io]
-neuro-io = { git = "https://github.com/neuro-kitchen/neuro-io", branch = "versions/v0.0.3" }

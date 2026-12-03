@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use dspk_app_api::data::store::{AppEvent, Store};
 use dspk_app_api::screens::explore::trace::trace_panel::color;
-use dspk_app_api::ui::plot::canvas::Pixel;
 use dspk_app_api::ui::theme::palette::Palette;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_api::ui::widgets::{EmptyState, icon_button};
@@ -30,7 +29,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, RenderImage, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, img, px, uniform_list,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, img, px,
 };
 
 use crate::chart::{ChartGrid, GridView as _, Range2};
@@ -38,7 +37,7 @@ use crate::curation::{CurationOp, LABELS, next_unit_id, similar};
 use crate::plots;
 use crate::sorting::SortingData;
 use crate::strip::BottomStrip;
-use crate::table::{COLUMNS, UnitTable};
+use crate::table::{self, TableEvent, TableView};
 use crate::templates::TemplateGrid;
 use crate::{SynapseEvent, state};
 
@@ -142,13 +141,10 @@ pub struct CurationWorkspace {
     grid: Grid,
     /// Units selected in the table (indices), the first one leads (its channel, its spikes).
     selected: Vec<usize>,
-    /// The table of the loaded sorting (built per curated state), its order (sorted, filtered),
-    /// and how.
-    table: Option<(*const SortingData, Arc<UnitTable>)>,
-    order: Vec<usize>,
-    sort_by: &'static str,
-    descending: bool,
-    label: Option<String>,
+    /// The unit table, the sorting it shows, and the unit of each of its rows.
+    table: Entity<TableView>,
+    tabled: Option<*const SortingData>,
+    rows: Vec<usize>,
     plots: Plots,
     computing: bool,
     /// Bumped by every new selection: older work sees it and stops.
@@ -182,8 +178,11 @@ impl CurationWorkspace {
                 let _ = me.update(cx, |w, cx| w.pick_unit(u, add, cx));
             }))
         });
+        let table = cx.new(|_| TableView::new("curation-units").with_options(table::units_options()));
         let mut subs = vec![cx.subscribe(&store, |this, _, e: &AppEvent, cx| match e {
             AppEvent::Document(_) | AppEvent::RecordingChanged | AppEvent::PaletteChanged => {
+                // The same sorting in other colours is drawn again
+                this.tabled = None;
                 this.selected.clear();
                 this.plots = Plots::default();
                 this.refresh(cx);
@@ -193,6 +192,11 @@ impl CurationWorkspace {
             }
             _ => {}
         })];
+        subs.push(cx.subscribe(&table, |this, _, e: &TableEvent, cx| {
+            if let TableEvent::RowsSelected(rows) = e {
+                this.rows_picked(rows, cx);
+            }
+        }));
         if let Some(st) = state(cx) {
             subs.push(cx.subscribe(&st, |this, _, e: &SynapseEvent, cx| match e {
                 SynapseEvent::SortingLoaded(_) => {
@@ -230,11 +234,9 @@ impl CurationWorkspace {
             visible,
             grid: Grid::Auto,
             selected: Vec::new(),
-            table: None,
-            order: Vec::new(),
-            sort_by: "spikes",
-            descending: true,
-            label: None,
+            table,
+            tabled: None,
+            rows: Vec::new(),
             plots: Plots::default(),
             computing: false,
             generation: Arc::new(AtomicU64::new(0)),
@@ -267,49 +269,55 @@ impl CurationWorkspace {
     /// The table of the loaded sorting (built once per sorting), its order, a default selection.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(sorting) = self.sorting(cx) else {
-            self.table = None;
-            self.order.clear();
+            self.tabled = None;
+            self.rows.clear();
             self.notify_panels(cx);
             return;
         };
-        if self.table.as_ref().is_none_or(|(p, _)| *p != Arc::as_ptr(&sorting)) {
-            match UnitTable::new(&sorting) {
-                Ok(t) => self.table = Some((Arc::as_ptr(&sorting), Arc::new(t))),
-                Err(e) => tracing::warn!("unit table: {e}"),
-            }
+        if self.tabled != Some(Arc::as_ptr(&sorting)) {
+            // Newer values of the same sorting keep the sort and filter; the first starts with the
+            // units with most spikes
+            let first = self.rows.is_empty();
+            let (data, rows) = table::units(&sorting);
+            let palette = self.store.read(cx).palette();
+            let colors = rows.iter().map(|&u| Some(color(palette.unit(u)).into())).collect();
+            self.table.update(cx, |t, cx| {
+                t.update_data(data, cx);
+                t.set_row_colors(colors, cx);
+                if first {
+                    t.set_sort(Some((table::SPIKES, false)), cx);
+                }
+            });
+            self.rows = rows;
+            self.tabled = Some(Arc::as_ptr(&sorting));
         }
-        self.reorder(cx);
         if self.selected.is_empty() {
-            if let Some(&u) = self.order.first() {
-                self.selected.push(u);
-            }
+            self.selected.extend(self.rows.iter().copied().max_by_key(|&u| sorting.units[u].info.num_spikes));
         }
+        self.notify_panels(cx);
         self.compute(cx);
     }
 
-    fn reorder(&mut self, cx: &mut Context<Self>) {
-        if let Some((_, t)) = &self.table {
-            match t.order(self.sort_by, self.descending, self.label.as_deref()) {
-                Ok(o) => self.order = o,
-                Err(e) => tracing::warn!("unit table: {e}"),
+    /// Rows selected in the table: units already selected keep their place (the first leads).
+    fn rows_picked(&mut self, rows: &[usize], cx: &mut Context<Self>) {
+        let units: Vec<usize> = rows.iter().filter_map(|&r| self.rows.get(r).copied()).collect();
+        self.selected.retain(|u| units.contains(u));
+        let added: Vec<usize> = units.into_iter().filter(|u| !self.selected.contains(u)).collect();
+        self.selected.extend(added);
+        self.compute(cx);
+    }
+
+    /// The selection shown in the table.
+    fn select_rows(&mut self, cx: &mut Context<Self>) {
+        let rows: Vec<usize> = self.selected.iter().filter_map(|u| self.rows.iter().position(|r| r == u)).collect();
+        self.table.update(cx, |t, cx| {
+            let mut now = rows.clone();
+            now.sort_unstable();
+            // As it is already (a click in the table): its anchor stays
+            if t.selected_rows() != now {
+                t.set_selected_rows(rows, cx);
             }
-        }
-        self.notify_panels(cx);
-    }
-
-    fn sort_by(&mut self, column: &'static str, cx: &mut Context<Self>) {
-        if self.sort_by == column {
-            self.descending = !self.descending;
-        } else {
-            self.sort_by = column;
-            self.descending = column != "unit" && column != "label";
-        }
-        self.reorder(cx);
-    }
-
-    fn set_label(&mut self, label: Option<String>, cx: &mut Context<Self>) {
-        self.label = label;
-        self.reorder(cx);
+        });
     }
 
     fn toggle_unit(&mut self, unit: usize, cx: &mut Context<Self>) {
@@ -367,15 +375,17 @@ impl CurationWorkspace {
 
     /// The next (`dir` 1) or previous (−1) unit of the table's order, alone.
     fn step_unit(&mut self, dir: i64, cx: &mut Context<Self>) {
-        if self.order.is_empty() {
+        let shown = self.table.read(cx).shown_rows();
+        let order: Vec<usize> = shown.into_iter().filter_map(|r| self.rows.get(r).copied()).collect();
+        if order.is_empty() {
             return;
         }
-        let at = self.selected.first().and_then(|u| self.order.iter().position(|o| o == u));
+        let at = self.selected.first().and_then(|u| order.iter().position(|o| o == u));
         let next = match at {
-            Some(i) => (i as i64 + dir).clamp(0, self.order.len() as i64 - 1) as usize,
+            Some(i) => (i as i64 + dir).clamp(0, order.len() as i64 - 1) as usize,
             None => 0,
         };
-        self.selected = vec![self.order[next]];
+        self.selected = vec![order[next]];
         self.compute(cx);
     }
 
@@ -874,6 +884,7 @@ impl CurationWorkspace {
 
     /// Every plot of the selected units, on a background thread (a newer selection replaces it).
     fn compute(&mut self, cx: &mut Context<Self>) {
+        self.select_rows(cx);
         let sorting = self.sorting(cx);
         let (palette, selected) = (self.store.read(cx).palette(), self.selected.clone());
         self.templates.update(cx, |g, cx| g.set(sorting.clone(), selected, palette, cx));
@@ -1564,130 +1575,6 @@ pub struct CurationPanel {
     _draw: Option<Task<()>>,
 }
 
-/// What the table draws (copied out of the workspace).
-struct TableData {
-    sorting: Arc<SortingData>,
-    palette: Palette,
-    order: Arc<Vec<usize>>,
-    selected: Vec<usize>,
-    sort_by: &'static str,
-    descending: bool,
-    labels: Vec<String>,
-    label: Option<String>,
-}
-
-/// `12.3`, `—` for NaN.
-fn num(v: f64, digits: usize) -> String {
-    if v.is_finite() { format!("{v:.digits$}") } else { "—".into() }
-}
-
-impl CurationPanel {
-    fn table(&self, d: TableData, cx: &mut Context<Self>) -> AnyElement {
-        let t = cx.theme();
-        let (muted, border, accent) = (t.muted_foreground, t.border, t.accent);
-        let me = self.ws.clone();
-        let header = h_flex().h(px(ROW_H + 4.)).px_2().gap_1().flex_none().border_b_1().border_color(border).children(
-            COLUMNS.iter().map(|&(key, name, w, _)| {
-                let me = me.clone();
-                let arrow = if d.sort_by == key { if d.descending { " ↓" } else { " ↑" } } else { "" };
-                div()
-                    .id(SharedString::from(format!("sort-{key}")))
-                    .w(px(w))
-                    .flex_none()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(muted)
-                    .cursor_pointer()
-                    .child(format!("{name}{arrow}"))
-                    .on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |ws, cx| ws.sort_by(key, cx));
-                    })
-            }),
-        );
-        let filter_menu = {
-            let (me, labels, current) = (me.clone(), d.labels.clone(), d.label.clone());
-            Button::new("label-filter")
-                .ghost()
-                .label(current.clone().unwrap_or_else(|| "All labels".into()))
-                .dropdown_menu(move |menu: PopupMenu, _, _| {
-                    let mut menu = menu;
-                    for l in std::iter::once(None).chain(labels.iter().cloned().map(Some)) {
-                        let me = me.clone();
-                        let name = l.clone().unwrap_or_else(|| "All labels".into());
-                        menu = menu.item(PopupMenuItem::new(name).checked(l == current).on_click(move |_, _, cx| {
-                            let l = l.clone();
-                            let _ = me.update(cx, |ws, cx| ws.set_label(l, cx));
-                        }));
-                    }
-                    menu
-                })
-        };
-        let count = format!("{} units · {} selected", d.order.len(), d.selected.len());
-        let (order, selected, sorting, palette) = (d.order.clone(), d.selected.clone(), d.sorting.clone(), d.palette);
-        let rows = uniform_list("unit-rows", order.len(), move |range, _, _| {
-            range
-                .map(|i| {
-                    let u = order[i];
-                    let info = &sorting.units[u].info;
-                    let on = selected.contains(&u);
-                    let me = me.clone();
-                    let cells = [
-                        info.unit_id.to_string(),
-                        info.quality_label.clone(),
-                        info.num_spikes.to_string(),
-                        num(info.firing_rate_hz, 2),
-                        num(info.snr as f64, 1),
-                        num(info.isi_violation_ratio, 3),
-                        num(info.presence_ratio, 2),
-                        num(info.amplitude_cutoff, 3),
-                        num(info.composite_score, 2),
-                    ];
-                    let dot: Pixel = palette.unit(u);
-                    h_flex()
-                        .id(("unit-row", u))
-                        .h(px(ROW_H))
-                        .px_2()
-                        .gap_1()
-                        .cursor_pointer()
-                        .when(on, |el| el.bg(accent))
-                        .children(cells.into_iter().zip(COLUMNS.iter()).enumerate().map(
-                            move |(c, (text, &(_, _, w, _)))| {
-                                let cell = h_flex().w(px(w)).flex_none().gap_1().text_xs().overflow_hidden();
-                                if c == 0 {
-                                    cell.child(div().size(px(8.)).flex_none().rounded_full().bg(color(dot))).child(text)
-                                } else {
-                                    cell.child(text)
-                                }
-                            },
-                        ))
-                        .on_click(move |e, _, cx| {
-                            let m = e.modifiers();
-                            let add = m.control || m.platform || m.shift;
-                            let _ = me.update(cx, |ws, cx| ws.pick_unit(u, add, cx));
-                        })
-                })
-                .collect()
-        })
-        .flex_1()
-        .min_h_0();
-        v_flex()
-            .size_full()
-            .child(
-                h_flex()
-                    .h(px(32.))
-                    .flex_none()
-                    .px_2()
-                    .gap_2()
-                    .child(filter_menu)
-                    .child(div().flex_1())
-                    .child(div().text_xs().text_color(muted).child(count)),
-            )
-            .child(header)
-            .child(rows)
-            .into_any_element()
-    }
-}
-
 /// On the panel colour, as lumen's panels (the dock behind is not shown).
 impl Render for CurationPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1701,19 +1588,10 @@ impl CurationPanel {
         let Some(ws) = self.ws.upgrade() else { return div().into_any_element() };
         let muted = cx.theme().muted_foreground;
         if self.kind == ViewKind::Table {
-            let w = ws.read(cx);
-            let Some(sorting) = w.sorting(cx) else { return div().into_any_element() };
-            let data = TableData {
-                sorting,
-                palette: w.store.read(cx).palette(),
-                order: Arc::new(w.order.clone()),
-                selected: w.selected.clone(),
-                sort_by: w.sort_by,
-                descending: w.descending,
-                labels: w.table.as_ref().map(|(_, t)| t.labels.clone()).unwrap_or_default(),
-                label: w.label.clone(),
-            };
-            return self.table(data, cx);
+            if ws.read(cx).sorting(cx).is_none() {
+                return div().into_any_element();
+            }
+            return div().size_full().child(ws.read(cx).table.clone()).into_any_element();
         }
         if self.kind == ViewKind::Similarity {
             return self.similarity(&ws, cx);

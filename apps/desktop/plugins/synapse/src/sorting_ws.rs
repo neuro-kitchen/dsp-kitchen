@@ -41,6 +41,7 @@ use gpui_kit::{
 use crate::sort::{self, Described, PROBES, Param, SortRequest};
 use crate::sorting::{SortingData, compute_isi_histogram, write_start_sec};
 use crate::strip::{BottomStrip, view_signal};
+use crate::table::{self, TableEvent, TableView};
 use crate::templates::TemplateGrid;
 use crate::{ID, SynapseEvent, plots, plugin_data, runs_of, sorting_of, state};
 use dspk_app_api::ui::panel_edge::{PanelResize, RAIL_W, Side, follow_panel_drag, panel_edge, rail, toggle_item};
@@ -51,7 +52,7 @@ use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 const LEFT_W: f32 = 300.;
 const RIGHT_W: f32 = 300.;
 /// The channel table's width in the Channels tab.
-const CHANNELS_W: f32 = 232.;
+const CHANNELS_W: f32 = 260.;
 const CARD_W: f32 = 200.;
 const CARD_IMG_H: f32 = 120.;
 const CARD_PX: (u32, u32) = (400, 240);
@@ -90,6 +91,9 @@ pub struct SortingWorkspace {
     inputs_for: String,
     start: Entity<InputState>,
     duration: Entity<InputState>,
+    /// The channels' table, and the channel of each of its rows.
+    table: Entity<TableView>,
+    rows: Vec<(usize, usize)>,
     /// The channel whose units show (the sorting's channel numbering).
     channel: Option<usize>,
     cards: Vec<(usize, Arc<RenderImage>)>,
@@ -145,11 +149,23 @@ impl SortingWorkspace {
         let duration = cx.new(|cx| {
             InputState::new(window, cx).default_value(format!("{DEFAULT_DURATION_SEC}")).placeholder("to the end")
         });
+        let table = cx.new(|cx| {
+            let mut t = TableView::new("sorting-channels").with_options(table::channels_options());
+            t.set_spec(table::channels_spec(), cx);
+            t
+        });
         let mut subs = vec![cx.subscribe(&store, |this, _, e: &AppEvent, cx| match e {
             AppEvent::Document(_) | AppEvent::RecordingChanged => this.refresh(cx),
             AppEvent::JobChanged => cx.notify(),
             _ => {}
         })];
+        subs.push(cx.subscribe(&table, |this, _, e: &TableEvent, cx| {
+            if let TableEvent::RowsSelected(rows) = e
+                && let Some(&(channel, _)) = rows.first().and_then(|&r| this.rows.get(r))
+            {
+                this.pick_channel(channel, cx);
+            }
+        }));
         if let Some(st) = state(cx) {
             subs.push(cx.subscribe(&st, |this, _, e: &SynapseEvent, cx| {
                 if matches!(e, SynapseEvent::SortingLoaded(_) | SynapseEvent::Curated(_)) {
@@ -167,6 +183,8 @@ impl SortingWorkspace {
             inputs_for: String::new(),
             start,
             duration,
+            table,
+            rows: Vec::new(),
             channel: None,
             cards: Vec::new(),
             clusters: None,
@@ -290,10 +308,34 @@ impl SortingWorkspace {
                 }
             }
             self.focused.clear();
+            self.refresh_table(cx);
             self.compute(cx);
             self.sync_grid(cx);
         }
         cx.notify();
+    }
+
+    /// The channels of the sorting shown, each marked in its largest unit's colour.
+    fn refresh_table(&mut self, cx: &mut Context<Self>) {
+        let Some(sorting) = self.sorting(cx) else {
+            self.rows.clear();
+            return;
+        };
+        let (data, rows) = table::channels(&sorting);
+        let palette = self.store.read(cx).palette();
+        let colors = rows.iter().map(|&(_, u)| Some(color(palette.unit(u)).into())).collect();
+        self.table.update(cx, |t, cx| {
+            t.update_data(data, cx);
+            t.set_row_colors(colors, cx);
+        });
+        self.rows = rows;
+        self.select_row(cx);
+    }
+
+    /// The channel shown, selected in the table.
+    fn select_row(&mut self, cx: &mut Context<Self>) {
+        let row = self.rows.iter().position(|(c, _)| Some(*c) == self.channel);
+        self.table.update(cx, |t, cx| t.set_selected_rows(row, cx));
     }
 
     /// Compares the shown run with `other` (loaded first when needed), in the background.
@@ -444,6 +486,7 @@ impl SortingWorkspace {
             return;
         };
         self.channel = Some(sorting.units[lead].info.primary_channel);
+        self.select_row(cx);
         self.compute(cx);
         let map = self
             .store
@@ -1100,61 +1143,6 @@ impl SortingWorkspace {
                     }),
             )
     }
-
-    fn channels(&self, sorting: &SortingData, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let t = cx.theme();
-        let (muted, border, accent) = (t.muted_foreground, t.border, t.accent);
-        let palette = self.store.read(cx).palette();
-        // Channel → its units (largest first) and spikes
-        let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for u in sorting.alive() {
-            by.entry(sorting.units[u].info.primary_channel).or_default().push(u);
-        }
-        let me = cx.entity().downgrade();
-        let rows = by.into_iter().map(|(c, mut units)| {
-            units.sort_by_key(|&u| std::cmp::Reverse(sorting.units[u].info.num_spikes));
-            let spikes: usize = units.iter().map(|&u| sorting.units[u].info.num_spikes).sum();
-            let on = self.channel == Some(c);
-            let me = me.clone();
-            h_flex()
-                .id(("sorting-channel", c))
-                .h(px(24.))
-                .px_2()
-                .gap_2()
-                .cursor_pointer()
-                .rounded_sm()
-                .when(on, |d| d.bg(accent))
-                .child(div().w(px(40.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{c}")))
-                .child(h_flex().w(px(80.)).gap_0p5().children(
-                    units.iter().take(6).map(|&u| div().size(px(8.)).rounded_full().bg(color(palette.unit(u)))),
-                ))
-                .child(div().w(px(24.)).text_xs().text_color(muted).child(units.len().to_string()))
-                .child(div().flex_1().text_xs().text_color(muted).text_right().child(spikes.to_string()))
-                .on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |w, cx| w.pick_channel(c, cx));
-                })
-        });
-        v_flex()
-            .flex_1()
-            .min_h_0()
-            .child(
-                h_flex()
-                    .h(px(28.))
-                    .flex_none()
-                    .px_2()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(border)
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(muted)
-                    .child(div().w(px(40.)).child("Ch"))
-                    .child(div().w(px(80.)).child("Units"))
-                    .child(div().w(px(24.)).child("#"))
-                    .child(div().flex_1().text_right().child("Spikes")),
-            )
-            .child(v_flex().id("sorting-channel-list").flex_1().min_h_0().overflow_y_scroll().p_1().children(rows))
-    }
 }
 
 impl Render for SortingWorkspace {
@@ -1199,7 +1187,7 @@ impl Render for SortingWorkspace {
                         .h_full()
                         .border_r_1()
                         .border_color(border)
-                        .child(self.channels(s, cx)),
+                        .child(self.table.clone()),
                 )
                 .child(self.units(s, cx))
                 .into_any_element(),

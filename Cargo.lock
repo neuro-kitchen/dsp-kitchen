@@ -393,6 +393,7 @@ dependencies = [
  "arrow-buffer",
  "arrow-cast",
  "arrow-data",
+ "arrow-ipc",
  "arrow-ord",
  "arrow-row",
  "arrow-schema",
@@ -6963,7 +6964,8 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kitchen-compute"
 version = "0.0.2"
-source = "git+https://github.com/neuro-kitchen/kitchen-compute?tag=v0.0.2#f034720d1a457c068dce81cb22e7a82351c17816"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "80a0f84a026590296c221cf187454f90d1b63ad4d92f0326f31f7ec896cfc2bf"
 dependencies = [
  "cubecl",
  "cudarc",
@@ -6976,7 +6978,7 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "schemars",
  "serde",
@@ -6988,7 +6990,7 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "flate2",
  "serde",
@@ -7001,7 +7003,7 @@ dependencies = [
 [[package]]
 name = "kitchen-editor"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -7017,7 +7019,7 @@ dependencies = [
 [[package]]
 name = "kitchen-engine"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7028,7 +7030,8 @@ dependencies = [
 [[package]]
 name = "kitchen-math"
 version = "0.0.1"
-source = "git+https://github.com/neuro-kitchen/kitchen-math?branch=versions%2Fv0.0.1#6c23aa4357f7052aa1540215075c87c8caef4178"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a99d226c4364009227e843795d0ae2269116c4193bfc5f0ffcedfcd787d36084"
 dependencies = [
  "cubecl",
  "cubek-fft",
@@ -7046,7 +7049,7 @@ dependencies = [
 [[package]]
 name = "kitchen-pipeline"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "gpui-kit",
  "kitchen-contract",
@@ -7061,7 +7064,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scripts"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "kitchen-contract",
  "kitchen-engine",
@@ -7075,7 +7078,7 @@ dependencies = [
 [[package]]
 name = "kitchen-services"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "serde",
  "serde_json",
@@ -7085,7 +7088,7 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7103,9 +7106,9 @@ dependencies = [
 
 [[package]]
 name = "kitchen-table"
-version = "0.0.12"
+version = "0.0.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "103dd852d5cb6a1db65bcc51aeb1b0b28e75a386a3c6a05c1b135590e679e012"
+checksum = "214f5ad2df9f9b7990a04fade43887e47954911996a4b6fd8b76fbd1c50d0fcc"
 dependencies = [
  "arrow",
  "bytes",
@@ -7117,7 +7120,7 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7128,7 +7131,7 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7140,7 +7143,7 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.14#31a4cad588b4b41ccf00b60903b19c7c6bfaa382"
 dependencies = [
  "gpui-kit",
  "image",
@@ -8033,7 +8036,8 @@ dependencies = [
 [[package]]
 name = "neuro-io"
 version = "0.0.3"
-source = "git+https://github.com/neuro-kitchen/neuro-io?branch=versions%2Fv0.0.3#abe6be40d5d2173194c27caba9093c03616d96f8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "891c534c902e20c8c1da8403068473aafa1ce2f7767fd6f20be407784fb5a375"
 dependencies = [
  "flate2",
  "memmap2",

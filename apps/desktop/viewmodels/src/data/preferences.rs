@@ -144,6 +144,9 @@ pub struct Session {
     /// Servers (`dspk serve`) the user works with (Settings).
     #[serde(default)]
     pub servers: Vec<crate::data::remote::ServerProfile>,
+    /// Favorite folders of each server, by its name (the server picker's star).
+    #[serde(default)]
+    pub server_favorites: std::collections::BTreeMap<String, Vec<String>>,
     /// Where results fetched from servers go (`None`: [`Session::default_results_dir`]).
     #[serde(default, skip_serializing)]
     pub results_dir: Option<PathBuf>,

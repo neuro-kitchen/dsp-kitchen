@@ -331,6 +331,11 @@ fn same(a: &GraphDoc, b: &GraphDoc) -> bool {
     key(a) == key(b)
 }
 
+/// The session's pipeline as Code shows it: kitchen's pipeline JSON, indented.
+pub fn pipeline_json(graph: &GraphDoc) -> String {
+    serde_json::to_string_pretty(&to_pipeline(graph)).unwrap_or_else(|e| format!("The pipeline cannot be shown: {e}"))
+}
+
 /// kitchen's Pipeline workspace over the session's graph.
 pub struct KitchenPipeline {
     workspace: Entity<PipelineWorkspace>,

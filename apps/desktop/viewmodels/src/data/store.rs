@@ -1557,6 +1557,19 @@ impl Store {
         cx.notify();
     }
 
+    /// Adds folder `dir` to server `server`'s favorites, or takes it out.
+    pub fn toggle_server_favorite(&mut self, server: &str, dir: &str, cx: &mut Context<Self>) {
+        let list = self.session.server_favorites.entry(server.to_string()).or_default();
+        match list.iter().position(|d| d == dir) {
+            Some(i) => {
+                list.remove(i);
+            }
+            None => list.push(dir.to_string()),
+        }
+        self.save_session();
+        cx.notify();
+    }
+
     pub fn set_panel_width(&mut self, key: &str, width: f32, cx: &mut Context<Self>) {
         if self.session.panel_widths.get(key) != Some(&width) {
             self.session.panel_widths.insert(key.to_string(), width);
