@@ -28,7 +28,7 @@ One runner serves Kilosort4 and EMUsort (`run_plan` with `RunPlan::kilosort4` /
 `RunPlan::emusort`). Batches are the windows of a dspk-core `ChunkSchedule` (`batch_size`, with
 halos covering the filter's settling, `nt` and, for EMUsort, the largest channel delay), streamed
 by `dspk_core::WindowLoader` (the next window is read while the device works) through a
-`PipelineWorkspace`, so memory is bounded whatever the recording length. The passes, each a stage
+`ChainWorkspace`, so memory is bounded whatever the recording length. The passes, each a stage
 of the progress report:
 
 1. **Fit**: every `nskip`-th window except the last (upstream `range(0, n_batches − 1, nskip)`),
@@ -53,7 +53,7 @@ of the progress report:
 
 | Result (`Kilosort4Result`) | |
 |---|---|
-| `fitted` (`FittedPreprocessing`) | the preprocessing `Pipeline`, `SpatialWhitening`, `channel_delays` (EMUsort), schedule and halos, and the `FitSettings` they were fitted with |
+| `fitted` (`FittedPreprocessing`) | the preprocessing `StageChain`, `SpatialWhitening`, `channel_delays` (EMUsort), schedule and halos, and the `FitSettings` they were fitted with |
 | `templates` | the universal templates (`wPCA`, `wTEMP`) |
 | `drift` | `Option<DriftModel>` with per-batch, per-block depth shifts (µm) and block centres (`None` when `nblocks == 0`) |
 | `detected`, `first_clusters` | the universal-template spikes and their first clustering |
@@ -92,14 +92,17 @@ fit window's interior, averaged with equal weight per window, as upstream `get_w
    above `Th_single_ch`; peaks with another peak within ±6 channel indices × ±`nt / 2` samples are
    dropped (only isolated ones are kept), as are the first and last `nt` samples. Each clip is
    `x[ch, t − nt0min .. t − nt0min + nt]`; at most 500 000.
-2. **Scale** (`ClipScaling`): Kilosort4 scales **each clip to unit norm**, so k-means groups shapes
-   alone; EMUsort's fork scales all clips by one factor (`sqrt(std of ‖clip‖²)`), keeping relative
+2. **Scale** (`ClipScaling`): Kilosort4 scales **each clip to unit norm**, so the clustering groups
+   shapes alone; EMUsort's fork scales all clips by one factor (`sqrt(std of ‖clip‖²)`), keeping relative
    amplitudes.
 3. **`wPCA`**: the top `n_pcs` right singular vectors of the clip matrix (not centred).
-4. **`wTEMP`**: k-means centres (`n_templates`, 10 initialisations), rows normalized to unit length.
+4. **`wTEMP`**: cluster centres (`n_templates`), rows normalized to unit length. The clustering is
+   `--template-clustering`: **e-means** by default (mini-batch k-means with EMA centres, k-means++
+   start; 6–190× faster than k-means' 10 restarts, inertia within 0.21%), or `kmeans`, Kilosort4's
+   own (`KMeans(n_init = 10)`).
 
 Clips are found on the host (`extract_clips`); learning runs on the device from one upload of the
-scaled clips: the `nt × nt` Gram matrix, its eigendecomposition, and k-means. Against Kilosort4's
+scaled clips: the `nt × nt` Gram matrix, its eigendecomposition, and the clustering. Against Kilosort4's
 saved `wPCA` / `wTEMP` on the Neuropixels test recording, every learned row has a best |cosine| of
 0.94–1.00.
 
@@ -138,7 +141,7 @@ with id `kilosort4/wtemp-v1`).
 1. **Sections.** Spikes are binned by vertical position (`section_um = 40`), per shank, and embedded
    on the union of their centres' channels (`[slots · n_pcs]` features, 0 elsewhere), built on the
    device from the compact features.
-2. **Bipartite k-NN graph** ([`dspk_synapse::sorting::bipartite`](/dsp-kitchen/gpu/clustering/)): each spike
+2. **Bipartite k-NN graph** ([`dspk_synapse::clustering::bipartite`](/dsp-kitchen/gpu/clustering/)): each spike
    links to its 10 nearest neighbours among a subset (every `cluster_downsampling = 20`-th spike, at
    most 25 000), so neighbourhood scales do not shrink as recordings grow.
 3. **Assignment.** From 200 k-means++ seeds, right nodes then left nodes take the cluster maximizing

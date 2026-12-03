@@ -10,12 +10,12 @@ WebSocket that carries the same requests as a QUIC session (views, files, openin
 
 :::note
 The web app is in the [published image](/dsp-kitchen/deploy/image/#the-app-in-your-browser); to
-serve it yourself, build it with `app/dspk-app-web/build.sh mt` (nightly Rust) and give
-`app/dspk-app-web/dist` to `--web`.
+serve it yourself, build it with `apps/desktop/web/build.sh mt` (nightly Rust) and give
+`apps/desktop/web/dist` to `--web`.
 :::
 
 ```bash
-dspk serve --data /data --pair --web app/dspk-app-web/dist
+dspk serve --data /data --pair --web apps/desktop/web/dist
 # Web app: http://127.0.0.1:50052 (browsers: a pairing code, then a token; this computer only; …)
 ```
 
@@ -41,8 +41,8 @@ dspk serve --data /data --pair --web app/dspk-app-web/dist
 
 A page cannot hold a client certificate, so it pairs:
 
-1. The server shows a one-time code (`--pair` at start, or `dspk clients pair` while it runs):
-   10 minutes, 3 tries.
+1. The server shows a one-time code on your terminal, never in a log (`--pair` at start, or
+   `dspk clients pair` while it runs): 10 minutes, 3 tries.
 2. The page sends the code and gets a token, which the browser keeps for that address.
 3. The token is a client like any other: `dspk clients list` shows it, `dspk clients revoke`
    refuses it from its next connection on.

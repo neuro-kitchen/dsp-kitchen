@@ -18,7 +18,7 @@ From the repository root:
 
 ```bash
 uv sync                                                             # the environment (installs plating)
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd packages/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 uv run python playground/01_basics/01_runtimes.py
 ```
 

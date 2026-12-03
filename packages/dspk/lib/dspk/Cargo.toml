@@ -1,0 +1,63 @@
+[package]
+name = "dspk"
+description = "Multi-channel signal processing on any GPU or the CPU, written once in CubeCL: recordings and formats, viewing, verified downloads, tables"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+# The stable parts, a feature each (plan 52); the GPU kernels are dspk-ops', pipelines
+# dspk-pipeline's, sessions and devices dspk-stream's (they change often: their own crates build alone).
+[features]
+default = ["wgpu", "cuda", "cpu", "zarr"]
+wgpu = ["dspk-ops/wgpu"]
+cpu = ["dspk-ops/cpu"]
+cuda = ["dspk-ops/cuda"]
+hip = ["dspk-ops/hip"]
+# io (always): raw binary + .meta, the minimal sensor format; Zarr reading (also in a browser) and writing
+zarr-read = ["dep:zarrs", "dep:half"]
+zarr = ["zarr-read", "dep:rayon"]
+# In-memory recordings for other crates' tests
+test-support = []
+# Live sources and the minimal sensor format (dspk-pipeline's and dspk-stream's `live`)
+live-source = []
+# Viewing: min/max envelopes and pyramids on the host; `view-gpu` builds them on the device
+view = ["dep:rayon", "dep:getrandom", "dep:wasm_thread"]
+view-gpu = ["view"]
+
+[dependencies]
+dspk-ops.workspace = true
+# The file layer: errors convert, recordings adapt (`io::neuro`)
+neuro-io.workspace = true
+cubecl.workspace = true
+web-time.workspace = true
+memmap2.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zarrs = { workspace = true, optional = true }
+half = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
+getrandom = { workspace = true, optional = true }
+
+# Files on disk, the network: not in a browser
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+zarrs = { workspace = true, optional = true, features = ["filesystem"] }
+
+# A browser tab: web workers
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm_thread = { version = "0.3.3", optional = true, features = ["es_modules"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[[test]]
+name = "view_overview_fold"
+required-features = ["view"]

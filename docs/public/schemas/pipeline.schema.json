@@ -84,7 +84,7 @@
               }
             },
             "source": {
-              "description": "Source id within the file (`dspk_io::sources`; with `path` only); default: the file's\ndefault source.",
+              "description": "Source id within the file (`dspk::io::sources`; with `path` only); default: the file's\ndefault source.",
               "type": [
                 "string",
                 "null"
@@ -142,7 +142,7 @@
               "default": "raw"
             },
             "compression": {
-              "description": "Zarr only: chunk compression; default zstd level 3 (`dspk_io::DEFAULT_ZARR_COMPRESSION`).\nChunks are compressed and stored in parallel.",
+              "description": "Zarr only: chunk compression; default zstd level 3 (`dspk::io::DEFAULT_ZARR_COMPRESSION`).\nChunks are compressed and stored in parallel.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/Compression"
@@ -153,7 +153,7 @@
               ]
             },
             "chunk_samples": {
-              "description": "Zarr only: samples per chunk along time (every chunk spans all channels); default\n`dspk_io::generic::zarr_traces::DEFAULT_CHUNK_SAMPLES` (5000).",
+              "description": "Zarr only: samples per chunk along time (every chunk spans all channels); default\n`dspk::io::generic::zarr_traces::DEFAULT_CHUNK_SAMPLES` (5000).",
               "type": [
                 "integer",
                 "null"
@@ -662,6 +662,69 @@
           "required": [
             "op"
           ]
+        },
+        {
+          "description": "Threshold crossings as events (`dspk_ops::crossings`): an event starts where a channel\ncrosses `level` and ends where it crosses back past `release` (default: `level`, a plain\nthreshold crossing; between the baseline and the level it keeps noise around the level from\nsplitting events). Events shorter than `min_duration_ms` are dropped; onsets within\n`refractory_ms` after an event's end are ignored. The last processing node: the `write`\nafter it (remaps may come between) has `format = \"events\"`. E.g. EMG contractions:\nband-pass → rectify → low-pass → crossings.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "crossings"
+            },
+            "level": {
+              "description": "In the signal's unit (after the nodes before).",
+              "type": "number",
+              "format": "float"
+            },
+            "release": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "float"
+            },
+            "direction": {
+              "$ref": "#/$defs/Direction",
+              "default": "rising"
+            },
+            "min_duration_ms": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            },
+            "refractory_ms": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "level"
+          ]
+        },
+        {
+          "description": "Your Python or Rust function (`@dspk.op`, or `kitchen:` header lines; kitchen-scripts) run\non the host after the device stages, window by window with the halo it declares: the last\nprocessing node of a batch run (no remap after it). It takes the signal `(channels,\nsamples)` and returns the same shape. `path` is relative to the spec file; `params` are its\nparameters away from their defaults. A view shows the signal before it; a live chain\nrefuses it.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "script"
+            },
+            "path": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "path"
+          ]
         }
       ]
     },
@@ -731,6 +794,11 @@
           "description": "Zarr `/traces`, float32.",
           "type": "string",
           "const": "zarr"
+        },
+        {
+          "description": "The events of a `crossings` node, by the path's extension: `.zarr` a Zarr group (arrays\n`channel`, `onset_sample`, `offset_sample`, `peak_sample`, `peak_value`; the sample rate and\nchannel names as attributes), `.csv` CSV, anything else Parquet. The tables have one row per\nevent (`channel`, `channel_name`,\n`onset_sample`, `offset_sample`, `peak_sample`, `peak_value`, `onset_s`, `offset_s`,\n`duration_s`; samples of the recording, an empty offset when the range ended inside the\nevent).",
+          "type": "string",
+          "const": "events"
         }
       ]
     },
@@ -858,6 +926,15 @@
       "required": [
         "from",
         "to"
+      ]
+    },
+    "Direction": {
+      "description": "Which way a `crossings` node's signal goes past its level: `rising` (up through a level above\nthe baseline), `falling` (down through a level below it) or `both` (past `+|level|` upwards or\n`−|level|` downwards; an event's sign is its peak's).",
+      "type": "string",
+      "enum": [
+        "rising",
+        "falling",
+        "both"
       ]
     },
     "Execution": {

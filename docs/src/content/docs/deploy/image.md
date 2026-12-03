@@ -12,8 +12,8 @@ podman pull ghcr.io/neuro-kitchen/dspk:latest      # or a version: ghcr.io/neuro
 podman run --rm ghcr.io/neuro-kitchen/dspk doctor   # which runtimes work here
 ```
 
-It holds the `dspk` command line, the server (`dspk serve`) and every sorter (`dspk-cli-sorter`,
-GPL-3.0), on Debian slim, run as a non-root user, and the app for the browser. It has no desktop
+It holds the `dspk` command line, the server (`dspk serve`) and every sorter program
+(`dspk-sort-kilosort`, GPL-3.0; `dspk-sort-ms5`; `dspk-sort-si`), on Debian slim, run as a non-root user, and the app for the browser. It has no desktop
 app and no recording. The runtimes in it are wgpu, on any vendor's GPU through Vulkan, and the CPU.
 
 ## The app in your browser
@@ -21,13 +21,16 @@ app and no recording. The runtimes in it are wgpu, on any vendor's GPU through V
 The image's default command serves your recordings and the web app:
 
 ```sh
-podman run --rm --device nvidia.com/gpu=all --security-opt=label=disable \
+podman run --rm --name dspk --device nvidia.com/gpu=all --security-opt=label=disable \
   -v ./data:/data:Z -p 127.0.0.1:50052:50052 ghcr.io/neuro-kitchen/dspk
-# … Pairing code: 42-8317-2956 (10 minutes, 3 tries)
 # … Web app: http://0.0.0.0:50052 (…)
+
+# in another terminal
+podman exec -it dspk dspk clients pair
+# Pairing code: 42-8317-2956 (10 minutes, 3 tries)
 ```
 
-Open `http://localhost:50052`, type the pairing code from the log once (the browser keeps a token),
+Open `http://localhost:50052`, type the pairing code once (the browser keeps a token),
 then **File → Open from server…**. The page draws in the browser and the server computes: the
 processing steps of a view run on the container's GPU.
 
@@ -35,7 +38,8 @@ processing steps of a view run on the container's GPU.
   as secure: no warning, threads work), so it must not be reachable from other machines. For
   those, put a proxy with a certificate in front (Caddy, `tailscale serve`); see
   [the endpoint for browsers](/dsp-kitchen/deploy/browsers/).
-- More pairing codes: `podman exec <container> dspk clients pair`.
+- The code is shown on your terminal only, never in the container's log. More codes: the same
+  command; without a terminal, `dspk clients pair --out FILE` writes it to a file only you can read.
 
 ## Give it the GPU
 

@@ -15,7 +15,7 @@ In dsp-kitchen it lives in `the sorter crates::tridesclous2`, **ported from the 
 (SpikeInterface `sorters/internal/tridesclous2.py`, `clustering/iterative_isosplit.py`,
 `clustering/isosplit_isocut.py`, `matching/tdc_peeler.py`, MIT; sorter version 2026.01, main
 `f08c987`). Its isosplit is SpikeInterface's own (not isosplit6): ours reproduces it exactly on the
-reference cases (`playground/benchmarks/isosplit_si_reference.py`).
+reference cases (`benchmarks/sorters/isosplit_si_reference.py`).
 
 ## What is implemented
 

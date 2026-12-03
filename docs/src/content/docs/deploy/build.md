@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-The image holds the `dspk` command line and `dspk-cli-sorter`, on Debian slim, run as a non-root
+The image holds the `dspk` command line and the sorter programs, on Debian slim, run as a non-root
 user. Releases publish it ([the published image](/dsp-kitchen/deploy/image/)); build it yourself
 for CUDA or for a change of your own. Four targets share everything but the system libraries each
 GPU needs:

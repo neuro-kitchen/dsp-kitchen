@@ -44,7 +44,7 @@ there are no passwords.
 The name is written on what you save: a curation's edits, and a recording's
 [session metadata](/dsp-kitchen/app/explore/#session-and-subject) can list you as an
 experimenter. A guest's edits say `guest`, with no name. The app records nothing about what you do:
-**Analytics → This session** lists what this session made (sorts, pipeline runs, files saved),
+**Analysis → This session** lists what this session made (sorts, pipeline runs, files saved),
 and it is gone when the app closes.
 
 ## The settings file

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/local-svd-projection",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "166e2430",
+    "runtime": "cuda"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "local SVD features of 20000 peaks on 384 × 30000 float32, 5 components × 60 samples, 18 neighbours; median of 5 calls",
+  "cases": [
+    {
+      "name": "Direct",
+      "shape": [
+        20000,
+        5,
+        60
+      ],
+      "dtype": "float32",
+      "dspk_ms": 4.102773,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "Matmul",
+      "shape": [
+        20000,
+        5,
+        60
+      ],
+      "dtype": "float32",
+      "dspk_ms": 4.772816,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}

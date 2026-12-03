@@ -10,7 +10,7 @@
 #     uv run python benchmarks/sorters/sorter_resources.py ks4
 #
 # Writes `results/sorter_resources_<sorter>.json`; `sorter_resources_table.py` draws them. Needs a
-# release build of `dspk-cli-sorter` to mean anything (see `sorter_cli.py`).
+# release build of the sorter programs to mean anything (see `sorter_cli.py`).
 #
 # Data (local, git-ignored): `.datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `saved_results/`
 # for the probe), `.datasets/nwb/15-25-33_meps.nwb.zarr` (HDEMG series).

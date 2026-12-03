@@ -68,16 +68,16 @@ jobs:
           code=$(echo "$files" | grep -vE '\.md$|^CITATION\.cff$' || true)
           rust=false
           python=false
-          if echo "$code" | grep -qE '^(crates|engine|serve|view|devices|synapse|hub|app|plugins)/|^bindings/python/dspk-py|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
+          if echo "$code" | grep -qE '^(packages|tools|xtask|benchmarks)/|^apps/(desktop|live|cli)/|^packages/python/bindings/|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
             rust=true
             python=true
           fi
-          if echo "$code" | grep -qE '^bindings/python/|^pyproject\.toml$|^uv\.lock$'; then
+          if echo "$code" | grep -qE '^packages/python/|^pyproject\.toml$|^uv\.lock$'; then
             python=true
           fi
           # The site, and the Python sources and stubs its API reference is generated from
           docs=false
-          if echo "$files" | grep -qE '^docs/|^bindings/python/python/|^playground/|^benchmarks/signal-operations/results/|^CHANGELOG\.md$|^\.github/workflows/ci\.yml$'; then
+          if echo "$files" | grep -qE '^docs/|^packages/python/python/dspk/|^playground/|^benchmarks/signal-operations/results/|^CHANGELOG\.md$|^\.github/workflows/ci\.yml$'; then
             docs=true
           fi
           echo "rust=$rust python=$python docs=$docs"
@@ -95,6 +95,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: rustfmt
       # ~/.local/share/tracel: the LLVM bundle the CPU runtime downloads at build time
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -105,17 +106,23 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
+      - name: Formatted (rustfmt.toml)
+        run: cargo fmt --all --check
       # Every crate builds with wgpu + cuda + cpu by default (one feature set, so steps share builds)
       - name: Check the workspace
         run: cargo check --workspace --all-targets
+      - name: Every crate in its layer (kitchen.toml)
+        run: cargo run --quiet --package xtask -- check-layers
       # The page's overview fold (JS) against the Rust fold's fixture (dspk-view checks the fixture)
       - name: Browser overview fold equals the engine's
-        run: node --test engine/dspk-engine-web/tests/*.test.mjs
+        run: node --test apps/desktop/engine-web/tests/*.test.mjs apps/desktop/web/tests/*.test.mjs
       - name: Unit tests of the host-side crates
         if: needs.changes.outputs.full == 'true'
         run: >
-          cargo test -p dspk-core -p dspk-io -p dspk-hub -p dspk-view -p dspk-stream
-          --lib
+          cargo test -p dspk -p dspk-stream -p dspk-hub --features dspk/view --lib
+      - name: Base types (dspk-ops' base, the former dspk-core)
+        if: needs.changes.outputs.full == 'true'
+        run: "cargo test -p dspk-ops --lib base::"
       - name: Neural-recording and sorting formats (dspk-synapse io)
         if: needs.changes.outputs.full == 'true'
         run: "cargo test -p dspk-synapse --lib io::"
@@ -139,6 +146,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: rustfmt # docs/scripts/rust_snippets.py formats its output
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-directories: ~/.local/share/tracel
@@ -146,13 +154,13 @@ jobs:
       - name: Development environment
         run: uv sync
       - name: Build and install dspk
-        working-directory: bindings/python
+        working-directory: packages/python
         run: uv run --project ../.. maturin develop --profile validate
       - name: Tests
-        run: uv run python -m pytest bindings/python/tests -q
+        run: uv run python -m pytest packages/python/tests -q
       # Every docstring example, as the API reference shows it (the CPU runtime: no GPU here)
       - name: Docstring examples
-        working-directory: bindings/python
+        working-directory: packages/python
         env:
           DSPK_RUNTIME: cpu
         run: uv run --project ../.. python -m pytest -q --doctest-modules python/dspk
@@ -178,8 +186,8 @@ jobs:
           python3 docs/scripts/course.py
           python3 docs/scripts/benchmarks.py
           python3 docs/scripts/rust_snippets.py
-          git status --porcelain docs/src/content/docs crates/dspk/tests
-          test -z "$(git status --porcelain docs/src/content/docs crates/dspk/tests)" || {
+          git status --porcelain docs/src/content/docs packages/dspk/lib/dspk/tests
+          test -z "$(git status --porcelain docs/src/content/docs packages/dspk/lib/dspk/tests)" || {
             echo "the Python API reference is out of date: run docs/scripts/python_api.py and commit"; git diff --stat; exit 1; }
       - name: Install
         working-directory: docs

@@ -1,6 +1,6 @@
 ---
 // Single-row desktop header: [Logo] [Topic tabs + Viewer + Plugins + More] ... [Search] [GitHub] [Theme].
-// On narrow screens (< 64rem) the topic tabs wrap onto a compact scrolling row underneath.
+// On narrow screens (< 76rem) the topic tabs wrap onto a compact scrolling row underneath.
 import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
 import Search from '@astrojs/starlight/components/Search.astro';
 import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
@@ -167,7 +167,7 @@ const viewer = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/viewer/`;
     display: none;
   }
 
-  @media (min-width: 64rem) {
+  @media (min-width: 76rem) {
     .tabs.wide {
       display: flex;
     }

@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/transfer-batches",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "d083e89d",
+    "runtime": "cuda"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "8 buffers of 1920000 float32 sent and read, one call each or one for all; mean of 5",
+  "cases": [
+    {
+      "name": "send, one call each",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 42.277446600000005,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "send, one call",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 32.254149,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "send, read from a file first",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 34.1839182,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "send, file-backed Bytes",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 8.629693200000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "send, file-backed Bytes, staged",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 16.462584200000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "read, one call each",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 8.863525,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "read, one call",
+      "shape": [
+        8,
+        1920000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 37.656721,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}

@@ -4,7 +4,133 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## 0.0.14 — 2026-12-03
+
+The repository is cut by what each crate is for (plan 52), on kitchen's shared core: packages
+(libraries), apps (how people use them), tools (programs the apps run). Fewer crates on crates.io;
+every vendor file read by neuro-io; one table (kitchen-table) on every target.
+
+### Changed
+
+- **Layout.** `packages/hub/`, `packages/dspk/`, `packages/synapse/` (`lib/`, `sorters/`,
+  `domain/`) and `packages/python/` (the bindings in `bindings/`, the Python code, tests, wheels),
+  `apps/` (`desktop/`, `live/`, `cli/`), `tools/` (the sorter programs), `benchmarks/`.
+  `cargo xtask check-layers` reads each crate's place from its folder: packages see packages
+  (synapse sees dspk, never the other way), apps see packages, a plugin sees its app's `api/` only,
+  tools see packages only (`kitchen.toml`).
+- **The dspk crates.** `dspk-ops` holds the base types (the former `dspk-core`, now
+  `dspk_ops::base`; `dspk::core` still names it) and the CubeCL operations; `dspk` the stable parts
+  as features (`io`, `zarr`, `view`, `view-gpu`, `live-source`);
+  `dspk-pipeline` and `dspk-stream` (with the device library behind `live`,
+  `dspk_stream::device`) stay crates of their own, so an edit there rebuilds as much as before
+  (measured: 75 s against 76 s; 110 s with everything in `dspk`). `dspk-core`, `dspk-io`,
+  `dspk-view`, `dspk-device` and `dspk-table` are not released any more.
+- **`dspk-hub`** is its own package (`packages/hub`), knowing no domain: the catalog
+  (`Catalog::load_with`), the cache, verified downloads, and released programs (`programs`:
+  install, locate, a manifest per program). dspk's `hub` features are gone; synapse's catalog and
+  pulls are `dspk_synapse::catalog` (feature `hub`).
+- **The sorter programs.** `dspk-cli-sorter` is replaced by one program per sorter family, each
+  under its upstream's licence: `dspk-sort-kilosort` (Kilosort4, EMUsort; GPL-3.0-only),
+  `dspk-sort-ms5` (MountainSort 5; Apache-2.0), `dspk-sort-si` (SpyKING CIRCUS 2, Tridesclous 2;
+  MIT OR Apache-2.0), each with its own release manifest. `dspk sort`, `dspk sorters install`,
+  `serve` and the app run the program of the sorter asked for. Environment:
+  `DSPK_SORT_KILOSORT_BIN`, `DSPK_SORT_MS5_BIN`, `DSPK_SORT_SI_BIN` (was `DSPK_CLI_SORTER_BIN`),
+  `DSPK_SORTERS_RELEASE_URL`. Their shared `main` is `dspk-sorter-cli`.
+- **The sorter contract.** Every sorter implements `dspk_synapse::sorter::Sorter` (`info`: name,
+  licence, its parameters' JSON Schema and defaults; `run` with JSON parameters). A program's flags
+  are made from the schema: nested groups are joined (`--drift-nblocks`), `none` empties an option,
+  lists are comma-separated, so **Kilosort4's and EMUsort's nested flags change name**.
+  `describe` (interface 1) adds `title`, `license`, `schema` and `defaults`.
+- **dspk-synapse has one module per stage:** `types` (was `core`), `detection`, `extraction`,
+  `features`, `spatial`, `clustering` (was `sorting`), `matching`, `templates`, `metrics`,
+  `curation`, `io` (`nwb`, `spikeglx`, `mtscomp`, `sorting`), `probe`, `emg` (cBSS, conduction
+  velocity), `sorter` (the contract). SpyKING CIRCUS 2's components (`sorter::components`) joined
+  their stages; whole-recording detection is `detection::recording` (was `streaming`), sortings
+  on disk are `io::sorting` (was `storage`). Removed paths: `storage`, `streaming`, `io::probe`,
+  `io::synthetic` (`dspk_ops::base::recording::synthetic`), `sorter::windows`
+  (`dspk_ops::stages::windows`), and the `io` re-exports of neuro-io's files (use `neuro_io`).
+  `PeakSign` is `SpikePolarity`, `Peak` is `SpikeEvent`. The Curation views and the unit table are
+  `dspk-electrophysiology` (`packages/synapse/domain`).
+- **Generic methods are dspk-ops'** (synapse keeps what needs a probe, a unit or a sorting):
+  detection (`events::detect`), snippets and averages (`events::snippets`, `events::average`, one
+  Welford kernel), FFT and wavelets (`transform::{fft, wavelet}`), matching pursuit, circus-omp,
+  local SVD, L1 similarity, truncated SVD (`linalg`), kriging (`spatial`), locally exclusive peaks
+  (`peaks::exclusive`), the binomial tail (`math::binomial`), Llobet contamination (`metrics`), the
+  window runner and device windows (`stages::{walk, windows}`). Device pipelines are
+  `dspk_ops::stages` (`StageChain`, `Stage`, `ChainWorkspace`; Python keeps `dspk.ops.Pipeline`).
+  dspk-ops carries SpikeInterface's MIT notice for its ports.
+- **The desktop app** is cut into `dspk-app-runtime` (platform, servers and jobs, work pool, the
+  sources plugins register) → `dspk-app-viewmodels` (the store, one view-model per screen, the
+  `AppPlugin` contract; no drawing) → `dspk-app-api` (what a plugin may use) →
+  `dspk-app-views` (the screens and commands). `dspk-app-core` is gone; the synapse plugin depends
+  on the API only. A plugin's openers and synthetic recordings are its `Sources`.
+- **The `dspk-device` program** is built from `apps/live` (`cargo build -p dspk-live --bin
+  dspk-device`); its library is `dspk-stream`'s `live` feature.
+- **Files are read by neuro-io** (0.0.2): Phy folders, `.sorting.zarr`, templates, NWB `/units`,
+  `/intervals` and acquisition series, mtscomp `.cbin`, probe types; `dspk::io::neuro` serves any
+  neuro-io recording as a dspk source (µV, exact rates). SpikeGLX gains and site positions are
+  neuro-io's too.
+- **Tables are kitchen-table's** (Arrow): the curation unit table is the same on the desktop and
+  in a browser (the `table` features are gone), pipeline event tables are written as Parquet
+  through it. Polars is no longer built.
+- **Clustering and event trains are dspk-ops'** (`dspk_ops::cluster`: k-means, e-means, GMM,
+  HDBSCAN, density peaks, bipartite, KDE merging, subsampling; `dspk_ops::events`: correlograms,
+  rates and bursts, STA and PSTH); dspk-synapse re-exports them where they were.
+- **Only libraries are published:** the apps, the tools, the Python bindings and `dspk-session`
+  ship as binaries, wheels and releases (`publish = false`).
+- **Pipeline** sits in the shared corner of the title bar and left Explore; Analytics is named
+  Analysis (sessions that say Analytics still load).
+- On kitchen 0.0.14 (gpui-kit 0.11, kitchen-table) and kitchen-compute 0.0.2: the backend choice
+  (`DSPK_BACKEND`; `DSPK_RUNTIME` still read), the device-memory budget and the lost-GPU fallback
+  are kitchen-compute's; downloads and their cache are kitchen-downloads'.
+- `rustfmt.toml` (120 wide); the workspace is formatted and CI checks it.
+
+### Performance
+
+- k-means assigns points by `‖x‖² + ‖c‖² − 2 x·c` with one matmul where that was faster on both
+  cuda and wgpu (`d ≥ 48`, or `d ≥ 32` with `k ≥ 128`): 3–13× at 64 features
+  (`benchmarks/kernels` `bench_cluster`). e-means does the same at `d ≥ 32` with `k ≥ 128` (up to
+  4×), and the GMM's E-step whitens with the precisions' Cholesky factors in one batched matmul at
+  `d ≥ 32`, or `d ≥ 16` with `k ≥ 16` (up to 1.7×). Each is a variant beside the untouched
+  original, chosen with `KMeansOptions::assign` / `EMeansOptions::assign` (`Assign`: `auto`,
+  `original`, `norm-identity`) and `GmmClusterer::e_step` (`GmmEStep`: `auto`, `original`,
+  `whitened`), also `assign=` / `e_step=` in Python; `auto` (the default) takes the variant only
+  where it was faster with the same result. Row mean/std by plane shuffles was measured and not
+  adopted (`RowReduce`). Measured and not adopted (slower on at least one runtime;
+  kept as options with their benchmarks): the matched filter's correlation through the FIR set,
+  matching pursuit and local SVD features by matmul.
+- Session and settings reads, watches and writes, and the channel-map export, run off the UI
+  thread; writes are debounced and flushed when the app quits.
+
+### Behaviour changes
+
+- **k-means, e-means and the GMM at the sizes above** sum distances in another order: labels can
+  differ where two centres (components) are near-tied. `pin_tuned_choices` keeps the element-by-element
+  assignment for reproducible runs.
+
+- **Template similarity is L1 everywhere** (SpikeInterface's, support union): curation, the Phy
+  export's `similar_templates` and Python's `template_similarity` (was the largest lagged cosine).
+- **Neuropixels 1.0 site positions follow SpikeGLX** (x 27 / 59 / 11 / 43 µm); NP 2.0 type 2013
+  has gain 100. Positions and gains are read through neuro-io.
+
+### Fixed
+
+- **A pairing code never reaches a log.** `dspk serve --pair` and `dspk clients pair` show it on the terminal only;
+  without one, `dspk clients pair --out FILE` writes it to a file only you can read. The container does not
+  make a code at start any more: `podman exec -it <container> dspk clients pair`.
+- **MountainSort 5 gives the same units every time.** The result could change with the matrix routine the
+  autotuner had saved (167 or 179 units on one 45 s, 384-channel recording). `reproducible` (default `true`, as
+  Kilosort4's) fixes those choices, on the threads the sorter starts too. SpyKING CIRCUS 2 and Tridesclous 2
+  have it as well; on that recording their units are the same and their spike counts move by less than 0.05 %.
+- **EMUsort on many channels.** Its channel-delay step asked the device for 4.2 GB at once on 384 channels
+  (a crash on an 8 GB GPU); it now works through groups of channel pairs, 256 MB at a time.
+- App tests open their recordings in emptied folders of their own (they shared one, and a run
+  could open the previous run's graph).
+- `url` 2.5.9 (RUSTSEC-2026-0592); `zstd-safe` 7.4.2.
+
 ## 0.0.13 — 2026-11-21
+
+Never fully released: only `dspk-app` reached PyPI. These changes are part of 0.0.14.
 
 ### Added
 

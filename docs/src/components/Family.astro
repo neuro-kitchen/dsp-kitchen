@@ -1,0 +1,35 @@
+---
+// The neuro-kitchen projects, at the foot of the landing page.
+const org = 'https://github.com/neuro-kitchen';
+const projects = [
+  ['dsp-kitchen', 'https://neuro-kitchen.github.io/dsp-kitchen/', '#3f6212', '#c6f26b'],
+  ['lucem', 'https://neuro-kitchen.github.io/lucem/', '#1f6b71', '#6fd0c8'],
+  ['garnish', `${org}/garnish`, '#b54a00', '#ff9a5c', true],
+  ['kitchen-orchestrate', `${org}/kitchen-orchestrate`, '#8a5a00', '#f2b544', true],
+];
+---
+
+<nav class="family not-content" aria-label="neuro-kitchen projects">
+  <a class="home" href="https://neuro-kitchen.github.io/">neuro-kitchen</a>
+  {
+    projects.map(([name, href, light, dark, soon]) => (
+      <a href={href} aria-current={name === 'dsp-kitchen' ? 'true' : undefined} style={`--light: ${light}; --dark: ${dark}`}>
+        <i aria-hidden="true" />
+        {name}
+        {soon && <small>coming soon</small>}
+      </a>
+    ))
+  }
+  <span>MIT OR Apache-2.0</span>
+</nav>
+
+<style>
+  .family { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.5rem; margin-block-start: 3rem; padding-block: 1.2rem; border-block-start: 1px solid var(--sl-color-gray-5); font-size: 0.9rem; }
+  a { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; color: var(--sl-color-gray-1); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .home, a[aria-current] { font-weight: 600; color: var(--sl-color-white); }
+  i { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--dark); }
+  :global([data-theme='light']) i { background: var(--light); }
+  small { padding: 0.1rem 0.4rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.3rem; font: 0.72rem var(--sl-font-mono); color: var(--sl-color-gray-2); }
+  span { margin-inline-start: auto; font: 0.78rem var(--sl-font-mono); color: var(--sl-color-gray-2); }
+</style>

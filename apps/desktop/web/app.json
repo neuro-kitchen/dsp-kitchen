@@ -1,0 +1,35 @@
+{
+  "name": "DSPKitchen",
+  "title": "dsp-kitchen",
+  "mark": {
+    "paths": ["M10 46 H22 C25 46, 27 45, 29 50 L33 62 L40 16 L47 56 L53 38 C55 43, 57 46, 60 46 H70"]
+  },
+  "font": { "family": "Montserrat", "file": "./montserrat-dspk.woff2", "weight": 600 },
+  "colors": {
+    "dark": {
+      "bg": "#0a0e17",
+      "fg": "#e8ecf4",
+      "muted": "#8691a3",
+      "accent": "#84cc16",
+      "accent-2": "#c6f26b",
+      "glow": "rgba(198, 242, 107, 0.14)",
+      "track": "rgba(255, 255, 255, 0.08)"
+    },
+    "light": {
+      "bg": "#f7f3e8",
+      "fg": "#1a2130",
+      "muted": "#5d6778",
+      "accent": "#3f6212",
+      "accent-2": "#4d7c0f",
+      "glow": "rgba(77, 124, 15, 0.10)",
+      "track": "rgba(0, 0, 0, 0.08)"
+    }
+  },
+  "global": "dspkWeb",
+  "panic": "dspkLastPanic",
+  "serve_probe": "./dspk-serve.json",
+  "scripts": ["./page.js"],
+  "app": { "module": "./mt/dspk_app_web.js", "wasm": "./mt/dspk_app_web_bg.wasm" },
+  "engine_label": "engine in this tab",
+  "help": { "threads": "Open it from <code>dspk serve --web</code>, or in a recent Chrome, Edge or Firefox." }
+}

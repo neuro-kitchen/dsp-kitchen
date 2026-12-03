@@ -1,0 +1,72 @@
+[package]
+name = "dspk-app-views"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
+description = "DSP App views: the desktop app's frame and screens (Explore, Pipeline, Analysis, Settings, devices, servers) and its commands, drawing its view-models"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["electrophysiology", "neuroscience", "gui", "signal-processing", "spike-sorting"]
+categories = ["science", "gui", "visualization"]
+
+[features]
+# Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-app-api/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk/wgpu", "dspk-session/wgpu", "dep:wgpu"]
+cpu = ["dspk-app-api/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu", "dspk-session/cpu"]
+cuda = ["dspk-app-api/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda", "dspk-session/cuda"]
+hip = ["dspk-app-api/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-session/hip"]
+# Real time: connect to a dspk device, follow it, direct it, live views
+device = ["dspk-app-api/device", "dspk-stream/live", "dspk-pipeline/live", "dspk/live-source"]
+
+[dependencies]
+dspk-app-api.workspace = true
+web-time.workspace = true
+dspk-ops.workspace = true
+# Generic formats (raw + .meta, Zarr); domain formats come from plugins
+dspk = { workspace = true, features = ["view"] }
+dspk-pipeline.workspace = true
+dspk-stream.workspace = true
+# Envelopes, pyramids and the signal backend; host only (the app draws on the CPU)
+# Views' op chains are dspk-pipeline nodes; writing a view runs its pipeline
+# The session document, its commands and graph
+dspk-session.workspace = true
+# Servers (`dspk serve`): remote recordings (RemoteSignal), jobs, fetching results
+serde.workspace = true
+serde_json.workspace = true
+# The session document (JSON) and its JSON Schema for agents
+schemars.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+image.workspace = true
+# GPUI (pinned in the workspace) and the shared UI of the neuro-kitchen apps
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+# The shared frame: command registry, menus, search, status bar, Settings, jobs
+kitchen-shell.workspace = true
+# The wgpu adapters, named in the status bar and Settings › Compute (the same wgpu CubeCL runs on)
+wgpu = { workspace = true, optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# kitchen's Code workspace: scripts as files on a computer, in the browser's storage on a page
+# (run on a computer or a server)
+kitchen-editor.workspace = true
+# kitchen's Pipeline workspace, beside dsp-kitchen's own while the two are compared (plan 56)
+kitchen-pipeline.workspace = true
+kitchen-contract.workspace = true
+
+# Files on disk, the network runtime: not in a browser
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dspk = { workspace = true, features = ["zarr"] }
+tokio.workspace = true
+
+
+[dev-dependencies]
+# In-memory recordings for the tests
+dspk-app-runtime = { workspace = true, features = ["test-support"] }
+# Headless UI tests (`#[gpui_kit::test]`, `gpui_kit::test::TestWindowExt`)
+gpui-kit = { workspace = true, features = ["test-support"] }
+# Test fixtures only: real recordings (SpikeGLX) and spike detection
+dspk-synapse.workspace = true

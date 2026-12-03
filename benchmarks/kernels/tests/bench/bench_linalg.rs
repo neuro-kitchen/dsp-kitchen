@@ -9,14 +9,14 @@
 //! The first call of each case is the warm-up (kernel compilation and autotuning); the reported
 //! time is the median over [`ITERATIONS`] device-synchronised runs.
 
+use cubecl::Device;
 use cubecl::device::{CpuDevice, WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
-use cubecl::Device;
-use dspk_ops::core::buffer;
-use dspk_ops::linalg::{covariance, DeviceProjection, SecondMomentAccumulator};
-use dspk_ops::spatial::execute_spatial_matrix_multiply;
 use dspk_benchmarks::Report;
-use dspk_core::compute::bench::time_device;
+use dspk_ops::base::compute::bench::time_device;
+use dspk_ops::core::buffer;
+use dspk_ops::linalg::{DeviceProjection, SecondMomentAccumulator, covariance};
+use dspk_ops::spatial::execute_spatial_matrix_multiply;
 
 /// Timed runs per case (after the warm-up).
 const ITERATIONS: usize = 5;
@@ -56,7 +56,8 @@ fn bench(device: &str, client: &Client, record: &mut Report) {
 
         let w = buffer::upload(client, &data(c * c));
         let out = buffer::empty::<f32>(client, c * WINDOW);
-        let t = time_device(client, ITERATIONS, || execute_spatial_matrix_multiply::<f32>(client, &x, &w, &out, c, WINDOW));
+        let t =
+            time_device(client, ITERATIONS, || execute_spatial_matrix_multiply::<f32>(client, &x, &w, &out, c, WINDOW));
         report(record, device, &format!("dense spatial {c}x{c} . {c}x{WINDOW}"), t);
     }
 
@@ -80,8 +81,12 @@ fn bench_dense_linalg() {
     }
     for (name, device) in devices {
         // Opened through dspk: CubeCL caches in the user cache directory, not target/
-        let mut record = Report::new("kernels/linalg", name, &format!("median of {ITERATIONS} device-synchronised runs after a warm-up (compilation, autotuning)"));
-        bench(name, &dspk_core::compute::open_device(device), &mut record);
+        let mut record = Report::new(
+            "kernels/linalg",
+            name,
+            &format!("median of {ITERATIONS} device-synchronised runs after a warm-up (compilation, autotuning)"),
+        );
+        bench(name, &dspk_ops::base::compute::open_device(device), &mut record);
         record.write().expect("writing the record");
     }
 }

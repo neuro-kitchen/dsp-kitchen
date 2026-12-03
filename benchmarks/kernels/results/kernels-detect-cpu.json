@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/detect",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "c2695602",
+    "runtime": "cpu"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "NEO and adaptive detection, host against device; median of 5 calls",
+  "cases": [
+    {
+      "name": "32 × 60000 neo host",
+      "shape": [
+        32,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 18.936481,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 8587.0
+      }
+    },
+    {
+      "name": "32 × 60000 neo device",
+      "shape": [
+        32,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 42.475871999999995,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 8587.0
+      }
+    },
+    {
+      "name": "32 × 60000 neo device, with upload",
+      "shape": [
+        32,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 45.270264999999995,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 8587.0
+      }
+    },
+    {
+      "name": "32 × 60000 adaptive host",
+      "shape": [
+        32,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 19.419886,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 2745.0
+      }
+    },
+    {
+      "name": "32 × 60000 adaptive device",
+      "shape": [
+        32,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 52.940976,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 2745.0
+      }
+    },
+    {
+      "name": "32 × 60000 adaptive device, with upload",
+      "shape": [
+        32,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 54.894265999999995,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 2745.0
+      }
+    },
+    {
+      "name": "384 × 60000 neo host",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 233.29504,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 102933.0
+      }
+    },
+    {
+      "name": "384 × 60000 neo device",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 562.043535,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 102933.0
+      }
+    },
+    {
+      "name": "384 × 60000 neo device, with upload",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 631.9485559999999,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 102933.0
+      }
+    },
+    {
+      "name": "384 × 60000 adaptive host",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 245.13433700000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 32894.0
+      }
+    },
+    {
+      "name": "384 × 60000 adaptive device",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 643.254114,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 32894.0
+      }
+    },
+    {
+      "name": "384 × 60000 adaptive device, with upload",
+      "shape": [
+        384,
+        60000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 718.4046830000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "spikes": 32894.0
+      }
+    }
+  ]
+}

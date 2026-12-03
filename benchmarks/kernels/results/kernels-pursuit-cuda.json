@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/pursuit",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "13c4d088",
+    "runtime": "cuda"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "one matching-pursuit pass (scoring all starts × atoms) on 384 × 30000 float32, atoms on 16 channels × 61 samples; median of 5 whole calls",
+  "cases": [
+    {
+      "name": "units  16 PerStart",
+      "shape": [
+        384,
+        30000,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 30.196323,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "units  16 Matmul",
+      "shape": [
+        384,
+        30000,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 104.206943,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "units  64 PerStart",
+      "shape": [
+        384,
+        30000,
+        64
+      ],
+      "dtype": "float32",
+      "dspk_ms": 33.911067,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "units  64 Matmul",
+      "shape": [
+        384,
+        30000,
+        64
+      ],
+      "dtype": "float32",
+      "dspk_ms": 91.466702,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "units 192 PerStart",
+      "shape": [
+        384,
+        30000,
+        192
+      ],
+      "dtype": "float32",
+      "dspk_ms": 45.563119,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "units 192 Matmul",
+      "shape": [
+        384,
+        30000,
+        192
+      ],
+      "dtype": "float32",
+      "dspk_ms": 108.839635,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    }
+  ]
+}

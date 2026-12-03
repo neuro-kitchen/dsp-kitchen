@@ -1,4 +1,4 @@
-"""Every Rust block of the guides as compiled code: writes `crates/dspk/tests/doc_snippets.rs`, one
+"""Every Rust block of the guides as compiled code: writes `packages/dspk/lib/dspk/tests/doc_snippets.rs`, one
 function per block, so `cargo check --all-targets` (CI) fails when a snippet stops compiling. Blocks
 that are fragments get the variables they use from `PRELUDE`.
 
@@ -8,18 +8,19 @@ Run from the repository root (standard library only): python3 docs/scripts/rust_
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs" / "src" / "content" / "docs"
-OUT = ROOT / "crates" / "dspk" / "tests" / "doc_snippets.rs"
+OUT = ROOT / "packages" / "dspk" / "lib" / "dspk" / "tests" / "doc_snippets.rs"
 PAGES = ["learn/get-started/first-filter.mdx", *sorted(p.relative_to(DOCS).as_posix() for p in (DOCS / "operations").glob("*.mdx"))]
 PRELUDE = """\
     let client = dspk::core::compute::ComputeTarget::from_env()?.client()?;
     let (channels, samples, epsilon) = (4_usize, 1_000_usize, 1e-6_f32);
     let data = vec![0.0_f32; channels * samples];
     let taps = vec![0.2_f32; 5];
-    let mut pipeline = Pipeline::new();
+    let mut pipeline = StageChain::new();
 """
 
 
@@ -29,7 +30,7 @@ def main() -> None:
         "//! file. Compiled only: a block that stops compiling fails `cargo check --all-targets`.",
         "#![allow(dead_code, unused_imports, unused_variables, unused_mut)]",
         "",
-        "use dspk::ops::{Pipeline, PipelineStage, SpatialWhitening, SurfaceLaplacian};",
+        "use dspk::ops::{SpatialWhitening, Stage, StageChain, SurfaceLaplacian};",
         "",
         "type Result = std::result::Result<(), Box<dyn std::error::Error>>;",
         "",
@@ -44,7 +45,9 @@ def main() -> None:
             out += [f"/// `{page}`, block {i + 1}.", f"fn {name}_{i + 1}() -> Result {{", (PRELUDE.rstrip("\n") if not whole else "") , body.rstrip("\n"), "    Ok(())", "}", ""]
             count += 1
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("\n".join(line for line in out) .rstrip() + "\n")
+    OUT.write_text("\n".join(line for line in out).rstrip() + "\n")
+    # Formatted as `cargo fmt --check` (CI) expects, with the workspace's rustfmt.toml.
+    subprocess.run(["rustfmt", "--edition", "2024", str(OUT)], cwd=ROOT, check=True)
     print(f"rust snippets: {count} blocks")
 
 

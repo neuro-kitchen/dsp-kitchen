@@ -17,7 +17,7 @@ dspk benchmark [OPTIONS] <COMMAND>
 
 ## `dspk benchmark pipeline`
 
-A PipelineWorkspace (scale → notch → TKEO): upload, stages, download
+A ChainWorkspace (scale → notch → TKEO): upload, stages, download
 
 ```text
 dspk benchmark pipeline [OPTIONS]

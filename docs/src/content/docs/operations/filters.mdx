@@ -22,7 +22,7 @@ y = dspk.ops.filter.iir(x, 30_000.0, "bandpass", (300.0, 6000.0), order=5)
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::bandpass(300.0, 6_000.0));   // also highpass, lowpass, bandstop
+pipeline.add(Stage::bandpass(300.0, 6_000.0));   // also highpass, lowpass, bandstop
 ```
 
 </TabItem>
@@ -66,7 +66,7 @@ y = dspk.ops.filter.notch(x, 30_000.0, 60.0, 30.0)
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::notch(60.0, 30.0));
+pipeline.add(Stage::notch(60.0, 30.0));
 ```
 
 </TabItem>
@@ -101,7 +101,7 @@ y = dspk.ops.filter.fir(x, taps, centered=True)
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::fir(taps));                  // causal
+pipeline.add(Stage::fir(taps));                  // causal
 ```
 
 </TabItem>
@@ -134,7 +134,7 @@ y = dspk.ops.filter.gaussian_smooth(x, 30.0)            # sigma in samples
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::gaussian_smooth(30.0));
+pipeline.add(Stage::gaussian_smooth(30.0));
 ```
 
 </TabItem>
@@ -167,7 +167,7 @@ y = dspk.ops.filter.median(x, 31)
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::median(31));
+pipeline.add(Stage::median(31));
 ```
 
 </TabItem>
@@ -201,7 +201,7 @@ energy = dspk.ops.filter.teager_kaiser(x)
 <TabItem label="Rust">
 
 ```rust
-pipeline.add(PipelineStage::teager_kaiser());
+pipeline.add(Stage::teager_kaiser());
 ```
 
 </TabItem>

@@ -1,0 +1,40 @@
+[package]
+name = "dspk-session"
+description = "The dspk session document: recordings, views with their processing, the graph of sources, operations, views and writes, recipes, timeline and epochs; changed only through commands applied by a pure function"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk/hip", "dspk-ops/hip", "dspk-pipeline/hip"]
+
+[dependencies]
+# A view's processing is a chain of dspk-pipeline nodes; the graph compiles to pipeline specs
+dspk.workspace = true
+dspk-pipeline.workspace = true
+# The graph as a kitchen pipeline (kitchen's Pipeline workspace; plan 56)
+kitchen-contract.workspace = true
+# The event rows a `crossings` chain writes (the layout of an event set)
+dspk-ops.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+getrandom.workspace = true
+
+# Zarr stores are files on disk: not in a browser (`target_family = "wasm"`), where there is no
+# file system
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dspk = { workspace = true, features = ["zarr"] }
+zarrs = { workspace = true, features = ["filesystem"] }

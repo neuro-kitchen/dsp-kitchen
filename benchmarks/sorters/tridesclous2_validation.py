@@ -6,7 +6,7 @@
 #     uv run python benchmarks/sorters/tridesclous2_validation.py [--rerun] [name=value ...]
 #
 # `--rerun` sorts again instead of reading an earlier run; `name=value` sets a sorter flag. Writes
-# `results/tridesclous2_validation.json`. Needs `dspk-cli-sorter` (see `sorter_cli.py`).
+# `results/tridesclous2_validation.json`. Needs the sorter program (see `sorter_cli.py`).
 #
 # Data (local, git-ignored): `.datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`),
 # `.datasets/kilosort4/saved_results/` (see benchmarks/README.md).

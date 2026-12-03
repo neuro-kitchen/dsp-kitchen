@@ -55,63 +55,13 @@
   background-color: var(--sl-color-accent-low);
 }
 
-/* The landing hero: side-by-side title + app screenshot above the fold. */
-.hero h1 {
-  font-size: clamp(2.15rem, 3.6vw, 3.25rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.06;
-  max-width: 16ch;
-}
-.hero .tagline {
-  max-width: 44ch;
-}
-.hero {
-  padding-block: 2.25rem 1.5rem;
-}
-@media (min-width: 50rem) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
-    gap: 2.5rem;
-    align-items: center;
-  }
-  .hero > .hero-html {
-    max-width: none;
-    width: 100%;
-    margin-inline: 0;
-  }
-}
-.hero-shot {
-  width: 100%;
-}
-.hero-shot img {
-  width: 100%;
-  max-width: none;
-  height: auto;
-  border-radius: 0.65rem;
-  border: 1px solid var(--sl-color-gray-5);
-  box-shadow: 0 20px 56px rgb(0 0 0 / 0.16);
-}
-.install {
-  color: var(--sl-color-gray-2);
-}
-/* Left-aligned at every width, like the channel list under it. */
-.hero,
-.hero > .stack {
-  text-align: start;
-  align-items: flex-start;
-}
-.hero .actions {
-  justify-content: flex-start;
-}
-
-/* Single-row desktop header (64rem+); compact 2-row fallback on narrow screens. */
+/* Single-row desktop header (76rem+); compact 2-row fallback on narrow screens. */
 :root {
   --dk-tabs: 2.5rem;
   --dk-nav-base: 3.5rem;
   --sl-nav-height: calc(var(--dk-nav-base) + var(--dk-tabs));
 }
-@media (min-width: 64rem) {
+@media (min-width: 76rem) {
   :root {
     --dk-nav-base: 3.75rem;
     --sl-nav-height: var(--dk-nav-base);

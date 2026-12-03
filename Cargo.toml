@@ -1,56 +1,57 @@
 [workspace]
 resolver = "2"
 members = [
-    # DSP library
-    "crates/dspk",
-    "crates/dspk-core",
-    "crates/dspk-io",
-    "crates/dspk-ops",
-    # Tables (Polars data frames) for every crate
-    "crates/dspk-table",
-    # Pipeline engine
-    "engine/dspk-pipeline",
-    # The session document (what the app, an agent or a headless run edits)
-    "engine/dspk-session",
-    # Electrophysiology
-    "synapse/dspk-synapse",
-    "synapse/dspk-synapse-ml",
+    # packages/: what things do. Libraries only, never a screen or a main(). A package sees the
+    # packages before it (synapse sees dspk, python sees both); inside one, lib → domain, pointing down.
+    # hub: verified downloads of artifacts and released programs (knows no domain)
+    "packages/hub/lib/dspk-hub",
+    # dspk: signal processing on the GPU
+    "packages/dspk/lib/dspk",
+    # What changes often builds alone: pipelines; network sessions and devices
+    "packages/dspk/lib/dspk-pipeline",
+    "packages/dspk/lib/dspk-stream",
+    "packages/dspk/lib/dspk-ops",
+    "packages/dspk/domain/dspk-session",
+    # synapse: electrophysiology, on dspk
+    "packages/synapse/lib/dspk-synapse",
+    "packages/synapse/lib/dspk-synapse-ml",
+    "packages/synapse/domain/dspk-electrophysiology",
+    "packages/synapse/domain/dspk-sorter-cli",
     # Spike sorters, one crate per upstream project (each under its upstream's licence)
-    "synapse/sorters/kilosort",
-    "synapse/sorters/ms5",
-    "synapse/sorters/si",
-    # Verified downloads of published artifacts
-    "hub/dspk-hub",
-    # Viewing: min/max envelopes and pyramids, local or remote
-    "view/dspk-view",
-    # Serving: network sessions (QUIC, WebTransport, WebSocket)
-    "serve/dspk-stream",
-    # A device: live sources, a causal chain, taps, recording (the real-time work)
-    "devices/dspk-device",
-    # Front ends
-    "app/dspk-cli",
-    "app/dspk-app-core",
-    "app/dspk-app",
-    # The app in a browser tab (WebAssembly; empty on other targets)
-    "app/dspk-app-web",
-    # The engine in a browser worker (WebAssembly; empty on other targets)
-    "engine/dspk-engine-web",
-    # Plugins: cli/ programs the command line runs (the sorters: GPL-3.0, never linked);
-    # app/ domain plugins of the app (electrophysiology)
-    "plugins/cli/dspk-cli-sorter",
-    "plugins/app/dspk-app-synapse",
-    # Bindings
-    "bindings/python/dspk-py-core",
-    "bindings/python/dspk-py-synapse",
-    "bindings/python/dspk-py",
-    # Benchmarks (never published): kernel timings; the sorter's under its licence
+    "packages/synapse/sorters/kilosort",
+    "packages/synapse/sorters/ms5",
+    "packages/synapse/sorters/si",
+    # python: the `dspk` Python package; each package's bindings and the wheel's crate (maturin)
+    "packages/python/bindings/dspk-py-core",
+    "packages/python/bindings/dspk-py-synapse",
+    "packages/python/bindings/dspk-py",
+    # apps/: how people use the packages, one folder per app; an app never sees another
+    # desktop: the workbench (also built for the browser): runtime → viewmodels → api → views,
+    # the plugins on api/ only, the binaries
+    "apps/desktop/runtime",
+    "apps/desktop/viewmodels",
+    "apps/desktop/api",
+    "apps/desktop/views",
+    "apps/desktop/app",
+    "apps/desktop/web",
+    "apps/desktop/engine-web",
+    "apps/desktop/plugins/synapse",
+    "apps/live",
+    "apps/cli",
+    # tools/: programs the apps run (own licence, own release; the sorters: GPL-3.0, never linked)
+    "tools/sorter-kilosort",
+    "tools/sorter-ms5",
+    "tools/sorter-si",
+    # Never published: kernel timings (the sorter's under its licence), the layer check and the build
     "benchmarks/kernels",
     "benchmarks/sorters/kernels",
+    "xtask",
 ]
 
 
+
 [workspace.package]
-version = "0.0.13"
+version = "0.0.14"
 edition = "2024"
 authors = ["jesusdpa1 <17010046+jesusdpa1@users.noreply.github.com>"]
 license = "MIT OR Apache-2.0"
@@ -60,25 +61,27 @@ keywords = ["dsp", "gpu", "signal-processing", "cubecl", "electrophysiology"]
 categories = ["science", "algorithms", "concurrency"]
 
 [workspace.dependencies]
-dspk-core = { path = "crates/dspk-core", version = "0.0.13", default-features = false }
-dspk-ops = { path = "crates/dspk-ops", version = "0.0.13", default-features = false }
-dspk-synapse = { path = "synapse/dspk-synapse", version = "0.0.13", default-features = false }
-dspk-synapse-ml = { path = "synapse/dspk-synapse-ml", version = "0.0.13", default-features = false }
-dspk-sorter-kilosort = { path = "synapse/sorters/kilosort", version = "0.0.13", default-features = false }
-dspk-sorter-ms5 = { path = "synapse/sorters/ms5", version = "0.0.13", default-features = false }
-dspk-sorter-si = { path = "synapse/sorters/si", version = "0.0.13", default-features = false }
-dspk-hub = { path = "hub/dspk-hub", version = "0.0.13", default-features = false }
-dspk-stream = { path = "serve/dspk-stream", version = "0.0.13", default-features = false }
-dspk-view = { path = "view/dspk-view", version = "0.0.13", default-features = false }
-dspk-device = { path = "devices/dspk-device", version = "0.0.13", default-features = false }
-dspk-io = { path = "crates/dspk-io", version = "0.0.13", default-features = false }
-dspk-table = { path = "crates/dspk-table", version = "0.0.13" }
-dspk-pipeline = { path = "engine/dspk-pipeline", version = "0.0.13", default-features = false }
-dspk-session = { path = "engine/dspk-session", version = "0.0.13", default-features = false }
-dspk-app-core = { path = "app/dspk-app-core", version = "0.0.13", default-features = false }
-dspk-app-synapse = { path = "plugins/app/dspk-app-synapse", version = "0.0.13", default-features = false }
-dspk-py-core = { path = "bindings/python/dspk-py-core", default-features = false }
-dspk-py-synapse = { path = "bindings/python/dspk-py-synapse", default-features = false }
+# Recording and sorting files: every vendor format is read by neuro-io (plan 52, rule 5)
+neuro-io = { version = "0.0.3", default-features = false }
+dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.14", default-features = false }
+dspk = { path = "packages/dspk/lib/dspk", version = "0.0.14", default-features = false }
+dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.14", default-features = false }
+dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.14", default-features = false }
+dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.14", default-features = false }
+dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.14", default-features = false }
+dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.14", default-features = false }
+dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.14", default-features = false }
+dspk-hub = { path = "packages/hub/lib/dspk-hub", version = "0.0.14" }
+dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.14", default-features = false }
+dspk-sorter-cli = { path = "packages/synapse/domain/dspk-sorter-cli", version = "0.0.14" }
+dspk-electrophysiology = { path = "packages/synapse/domain/dspk-electrophysiology", version = "0.0.14" }
+dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.14", default-features = false }
+dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.14", default-features = false }
+dspk-app-api = { path = "apps/desktop/api", version = "0.0.14", default-features = false }
+dspk-app-views = { path = "apps/desktop/views", version = "0.0.14", default-features = false }
+dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.14", default-features = false }
+dspk-py-core = { path = "packages/python/bindings/dspk-py-core", default-features = false }
+dspk-py-synapse = { path = "packages/python/bindings/dspk-py-synapse", default-features = false }
 
 # Compute & Tensors
 # `persistence`: autotune decisions and compiled kernels survive the process (dspk-core
@@ -102,14 +105,12 @@ anstream = "1.0.0"
 anstyle = "1.0.14"
 
 # IPC & Transport
-shared_memory = "0.12.4"
 memmap2 = "0.9.12"
 flate2 = "1.1.11"
 # Without its filesystem store: a browser reads Zarr through stores of its own (dspk-io
 # `zarr-read`); crates that read and write folders on disk add `filesystem`
 zarrs = { version = "0.23.14", default-features = false, features = ["blosc", "crc32c", "gzip", "sharding", "zstd"] }
 quinn = "0.11.12"
-tonic = "0.14.9"
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
@@ -119,25 +120,39 @@ rustls-pki-types = "1.16.0"
 
 # UI & Graphics
 # GPUI through gpui-kit. Pinned exactly: gpui-kit pins a weekly GPUI snapshot (gpui-pre); update
-# deliberately, together with kitchen-ui (the two must share one gpui-kit: one `Theme` global)
-gpui-kit = "=0.10.0"
-# The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen), from crates.io:
-# kitchen-ui (tokens, widgets, the parameter editor, icon bundling) and kitchen-shell (the frame,
-# the command registry, menus, search, jobs). Both from the same source, so there is one kitchen-ui
-# (one `Theme` global); from crates.io, so the app crates can be published. Working on kitchen too:
-# a git-ignored `.cargo/config.toml` with
-# [patch.crates-io]
-# kitchen-ui = { path = "../kitchen/crates/kitchen-ui" }
-# kitchen-shell = { path = "../kitchen/crates/kitchen-shell" }
-kitchen-ui = "0.0.7"
-kitchen-shell = "0.0.7"
+# deliberately, together with kitchen (the two must share one gpui-kit: one `Theme` global)
+gpui-kit = "=0.11.0"
+# The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
+# widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
+# menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
+# kitchen's release tag (with its version, for crates.io). Working on kitchen too: a git-ignored
+# `.cargo/config.toml` with
+# [patch."https://github.com/neuro-kitchen/kitchen"]
+# kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+# The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+# The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+# Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+# Ops described as data (a script's parameters: ParamSpec)
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+# Verified downloads and their cache (dspk-hub)
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+# The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
+# budget, the lost GPU (from crates.io, as kitchen-math's:
+# one copy in the build).
+kitchen-compute = { version = "0.0.2", default-features = false }
+# Math shared with lucem, garnish and kitchen-table
+kitchen-math = { version = "0.0.1", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"
 # The status bar's CPU and memory meters
 sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-rfd = "0.18.0"
 
 # Python Interop
 pyo3 = { version = "0.30.1" }
@@ -162,8 +177,8 @@ schemars = "1.2.3"
 thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
-# Tables: only dspk-table depends on Polars; the other crates use its re-export
-polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "parquet", "dtype-slim"] }
+# Tables: kitchen-table (Arrow; the same in a browser), from crates.io
+kitchen-table = { version = "0.0.13", default-features = false }
 anyhow = "1.0.104"
 num-traits = "0.2.19"
 num-complex = "0.4.6"

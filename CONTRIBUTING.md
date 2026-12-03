@@ -10,7 +10,7 @@ features (the forms ask for what we need to reproduce). For a security problem, 
 git clone https://github.com/neuro-kitchen/dsp-kitchen && cd dsp-kitchen
 uv sync                                                        # Python development environment
 cargo build --workspace --profile validate                     # every crate, wgpu + CUDA + CPU runtime
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+cd packages/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 ```
 
 CUDA and HIP are loaded at run time, so no toolkit is needed to build. The CPU runtime downloads
@@ -37,7 +37,7 @@ feature sets or profiles recompile CubeCL and wgpu from scratch, so:
   test each choice against the scalar one (vector versions are bit-identical by construction).
 - One feature set for building and testing, so neither rebuilds the other's work:
   `cargo build --workspace --exclude dspk-py --profile validate --features dspk-cli/device,dspk-app/device`
-  and `cargo test --workspace --exclude dspk-app --exclude dspk-py --profile validate --features dspk-cli/device,dspk-app-core/device`
+  and `cargo test --workspace --exclude dspk-app --exclude dspk-py --profile validate --features dspk-cli/device,dspk-app-views/device`
   (put them in your git-ignored `.cargo/config.toml` as `[alias] vb = …` and `vt = …`). Narrow a
   test run by name (`cargo vt -- view:: budget::`), not by `-p`: `-p` takes other features and
   rebuilds. `DSPK_TEST_RUNTIMES=wgpu` runs the GPU suites on one runtime.
@@ -61,8 +61,8 @@ licence: `dspk-sorter-kilosort` (Kilosort4, EMUsort) is GPL-3.0, `dspk-sorter-ms
 `dspk-sorter-si` (SpyKING CIRCUS 2, Tridesclous 2) carries SpikeInterface's MIT notice. Rules:
 
 - No MIT / Apache crate depends on `dspk-sorter-kilosort`; the sorters reach users through the
-  separate `dspk-cli-sorter` program (`cargo tree -i dspk-sorter-kilosort` must show only
-  `dspk-cli-sorter`).
+  separate `dspk-sort-kilosort` program (`cargo tree -i dspk-sorter-kilosort` must show only
+  `dspk-sort-kilosort`).
 - Code ported from one upstream lives in that upstream's sorter crate, even when it means a copy
   (isosplit: magland's in `dspk-sorter-ms5`, SpikeInterface's in `dspk-sorter-si`).
 - Code written from another project's source keeps its licence and notice: say where it comes

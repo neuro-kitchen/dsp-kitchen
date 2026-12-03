@@ -14,7 +14,7 @@ matching pursuit over the templates, which resolves overlapping spikes.
 In dsp-kitchen it lives in `the sorter crates::spykingcircus2`, **ported from the source**
 (SpikeInterface `sorters/internal/spyking_circus2.py` and `sortingcomponents`, MIT; sorter version
 2025.12, main `f08c987`). The building blocks shared with Tridesclous 2 are in
-`dspk_synapse::sorter::components`.
+dspk-synapse's stages (`detection`, `clustering`, `matching`, `templates`).
 
 ## What is implemented
 

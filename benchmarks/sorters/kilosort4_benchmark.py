@@ -7,7 +7,7 @@
 #
 #     uv run python benchmarks/sorters/kilosort4_benchmark.py [--runtimes cuda wgpu cpu] [--repeats 2]
 #
-# Writes `results/kilosort4_benchmark.json`. Needs a release build of `dspk-cli-sorter` to mean
+# Writes `results/kilosort4_benchmark.json`. Needs a release build of the sorter program to mean
 # anything (see `sorter_cli.py`).
 
 # %%

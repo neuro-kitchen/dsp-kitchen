@@ -6,7 +6,7 @@
 #
 #     uv run python benchmarks/sorters/emusort_checks.py [segment seconds, default 200] [name=value ...]
 #
-# Writes `results/emusort_checks.json`. Needs `dspk-cli-sorter` (see `sorter_cli.py`).
+# Writes `results/emusort_checks.json`. Needs the sorter program (see `sorter_cli.py`).
 #
 # Data (local, git-ignored): `.datasets/nwb/15-25-33_meps.nwb.zarr` (HDEMG series).
 

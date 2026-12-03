@@ -27,14 +27,14 @@ spikes.shape   # (4, 30000)
 ```rust
 use dspk::core::compute::ComputeTarget;
 use dspk::ops::core::buffer;
-use dspk::ops::{Pipeline, PipelineStage};
+use dspk::ops::{Stage, StageChain};
 
 let client = ComputeTarget::from_env()?.client()?;
 let (channels, samples, fs) = (4, 30_000, 30_000.0);
 let x = vec![0.0_f32; channels * samples];
 
-let mut pipeline = Pipeline::new();
-pipeline.add(PipelineStage::highpass(300.0));
+let mut pipeline = StageChain::new();
+pipeline.add(Stage::highpass(300.0));
 pipeline.validate(fs)?;
 
 let input = buffer::upload(&client, &x);

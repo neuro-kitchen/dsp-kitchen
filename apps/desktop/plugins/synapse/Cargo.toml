@@ -1,0 +1,50 @@
+[package]
+name = "dspk-app-synapse"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
+description = "DSP App plugin for electrophysiology: SpikeGLX / NWB with probe geometry, shank grouping, sortings (.sorting.zarr), spike highlight, the Sorting workspace; sorts through the sorter programs (separate programs)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["electrophysiology", "neuroscience", "gui", "signal-processing", "spike-sorting"]
+categories = ["science", "gui", "visualization"]
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-app-api/wgpu", "dspk-synapse/wgpu"]
+cpu = ["dspk-app-api/cpu", "dspk-synapse/cpu"]
+cuda = ["dspk-app-api/cuda", "dspk-synapse/cuda"]
+hip = ["dspk-app-api/hip", "dspk-synapse/hip"]
+
+[dependencies]
+dspk-app-api.workspace = true
+dspk-ops.workspace = true
+dspk = { workspace = true, features = ["zarr", "view"] }
+dspk-pipeline.workspace = true
+# Formats with probes, synthetic recordings, sortings (MIT OR Apache-2.0; never the GPL sorters)
+dspk-synapse.workspace = true
+neuro-io.workspace = true
+# The Curation views and the unit table (synapse's domain)
+dspk-electrophysiology.workspace = true
+dspk-session.workspace = true
+kitchen-shell.workspace = true
+kitchen-ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+image.workspace = true
+gpui-kit.workspace = true
+async-channel = "2.5.0"
+
+# Installing and finding the sorters program (downloads: not in a browser)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dspk-hub.workspace = true
+# The sorter programs' table (which program runs which sorter)
+dspk-sorter-cli.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }

@@ -33,8 +33,8 @@ what they found, channel by channel.
 
 The sorting is linked to the view and saved as a `.sorting.zarr`.
 
-No sorter yet? **Install sorters** in the Sorting workspace downloads `dspk-cli-sorter`, the
-program that runs them, next to the app.
+No sorter yet? **Install sorters** in the Sorting workspace downloads the sorter programs
+(`dspk-sort-kilosort`, `dspk-sort-ms5`, `dspk-sort-si`) next to the app.
 
 To sort on a server, open the recording from it
 ([Settings and servers](/dsp-kitchen/app/settings/)), or use the page the container serves. The

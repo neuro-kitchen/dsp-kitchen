@@ -37,8 +37,11 @@ implementation.
 
 ## Wiring it in
 
-Add a subcommand to `plugins/cli/dspk-cli-sorter`, exposing settings as flags with their defaults. The app
-lists what `dspk-cli-sorter describe` reports.
+Implement `dspk_synapse::sorter::Sorter` for it: `info` gives its name, licence and parameters
+(the config's JSON Schema, from `#[derive(JsonSchema)]`, and its defaults), `run` sorts with JSON
+parameters. List it in its program (`tools/sorter-<family>`, and the table in `dspk-sorter-cli`'s
+`programs.rs`); a new upstream licence gets a new program. Its flags come from the schema, and
+`dspk sort`, `serve` and the app list what `<program> describe` reports.
 
 ## Check it
 

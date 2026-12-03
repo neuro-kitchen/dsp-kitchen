@@ -21,7 +21,7 @@ podman run --rm ghcr.io/neuro-kitchen/dspk doctor       # which runtimes work he
 ```
 
 It is the `gpu` target below: the `dspk` command line, the server and every sorter
-(`dspk-cli-sorter`, GPL-3.0), with wgpu on any vendor's GPU and the CPU runtime. Pass the GPU in
+program (`dspk-sort-kilosort`, GPL-3.0; `dspk-sort-ms5`; `dspk-sort-si`), with wgpu on any vendor's GPU and the CPU runtime. Pass the GPU in
 as for the other targets ([GPU](#gpu)):
 
 ```bash
@@ -31,18 +31,30 @@ podman run --rm --device nvidia.com/gpu=all --security-opt=label=disable ghcr.io
 podman run --rm --device /dev/dri --group-add keep-groups --security-opt=label=disable ghcr.io/neuro-kitchen/dspk doctor
 ```
 
+**Where it comes from.** Each image has two signed attestations made by the release workflow: the
+commit it was built from, and the list of what is in it (CycloneDX). Check them with GitHub's CLI:
+
+```bash
+gh attestation verify oci://ghcr.io/neuro-kitchen/dspk:latest -R neuro-kitchen/dsp-kitchen
+```
+
 **CUDA.** The image holds no NVIDIA software. CUDA is compiled into `dspk`, and works once NVRTC
 (CUDA's run-time compiler, which the driver does not bring) is in the image. Either build the
 `nvidia` target yourself, or add NVRTC on top of the published image:
 
 ```dockerfile
+# Debian 13 refuses the signature on NVIDIA's CUDA 13.0 packages, so a Debian 12 stage fetches them
+FROM docker.io/library/debian:bookworm-slim AS nvrtc
+ADD --checksum=sha256:e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && dpkg -i /tmp/cuda-keyring.deb && apt-get update \
+    && apt-get install -y --no-install-recommends cuda-nvrtc-13-0
+
 FROM ghcr.io/neuro-kitchen/dspk:latest
 USER root
-ADD https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
-RUN dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
-    && apt-get update && apt-get install -y --no-install-recommends cuda-nvrtc-13-0 \
-    && rm -rf /var/lib/apt/lists/* \
-    && echo /usr/local/cuda-13.0/targets/x86_64-linux/lib > /etc/ld.so.conf.d/cuda-nvrtc.conf && ldconfig
+COPY --from=nvrtc /usr/local/cuda-13.0 /usr/local/cuda-13.0
+COPY --from=nvrtc /usr/share/doc/cuda-nvrtc-13-0 /usr/share/doc/cuda-nvrtc-13-0
+RUN echo /usr/local/cuda-13.0/targets/x86_64-linux/lib > /etc/ld.so.conf.d/cuda-nvrtc.conf && ldconfig
 USER dspk
 ```
 
@@ -51,7 +63,7 @@ EULA; installing it is your choice, which is why the published image leaves it o
 
 ## Build
 
-One `Containerfile`, four targets. They hold the same `dspk` and `dspk-cli-sorter` (CUDA, wgpu
+One `Containerfile`, four targets. They hold the same `dspk` and sorter programs (CUDA, wgpu
 and CPU compiled in) and differ only in the system libraries each GPU needs:
 
 | Target | For | Adds | Run with |
@@ -89,6 +101,15 @@ deploy/smoke-test.sh --target cpu --no-build
 Each step prints PASS or FAIL; the script stops at the first failure (keeping its working
 folder for a look) and always removes its container.
 
+## On this computer, over your recordings
+
+`deploy/serve-local.sh` runs the image you built over a folder of recordings (the repository's
+`.datasets` unless `--data <folder>`), with the web app and pairing on, both ports published to
+`127.0.0.1` only. The folder is the data root: the page lists it, sortings and pyramids are written
+next to the recordings. It is mounted as you and without SELinux relabelling (a large folder is not
+relabelled file by file); the authority and compiled kernels stay in the `dspk-local` volume. Open
+http://127.0.0.1:50052 and sign in with the pairing code in the log.
+
 ## Run
 
 A synthetic recording (384 channels at 30 kHz, one hour):
@@ -117,8 +138,8 @@ podman run --rm -p 50051:50051/udp --device nvidia.com/gpu=all --security-opt=la
 
 ### The web app
 
-The image serves the web app on port 50052 and prints a one-time pairing code in its log
-(`podman logs`). Publish the port to this computer only, both TCP (the page and its WebSocket)
+The image serves the web app on port 50052. A one-time pairing code comes from
+`podman exec -it <container> dspk clients pair`, on your terminal only (never in `podman logs`). Publish the port to this computer only, both TCP (the page and its WebSocket)
 and UDP (its WebTransport, faster when UDP passes):
 
 ```bash

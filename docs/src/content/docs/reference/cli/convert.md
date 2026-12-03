@@ -31,3 +31,5 @@ dspk convert [OPTIONS] <INPUT> <OUTPUT>
   - `nwb`: NWB `/units` table in a `.nwb.zarr` store
 - **`--curated`**  
   Apply the curation saved in the input `.sorting.zarr` (labels, merges, splits) and write a Phy folder as phy's own save does: the output is a Phy folder of the same sorting (only its cluster files are replaced, originals kept as `.bak`) or a new folder
+- **`--session <RECORDING>`**  
+  The recording the sorting is of: an NWB output gets its session and subject (as the app keeps them in the recording's .dspk.zarr, and as an NWB recording says them)

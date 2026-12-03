@@ -1,9 +1,10 @@
-"""Runs the sorter program from the benchmarks, and reads what it writes.
+"""Runs the sorter programs from the benchmarks, and reads what they write.
 
-The sorters are not in the `dspk` Python package (Kilosort4 and EMUsort are GPL-3.0): they are the
-separate program `dspk-cli-sorter`. It is found through `DSPK_CLI_SORTER_BIN`, else `dspk sorters
-install`'s folder, else `target/validate`. Timings mean something only with a release build (the
-program of a GitHub release, or `cargo build --release -p dspk-cli-sorter`).
+The sorters are not in the `dspk` Python package: they are separate programs, one per family
+(`dspk-sort-kilosort`: Kilosort4, EMUsort, GPL-3.0; `dspk-sort-ms5`; `dspk-sort-si`). Each is found
+through its variable (`DSPK_SORT_KILOSORT_BIN`, …), else `dspk sorters install`'s folder, else
+`target/validate`. Timings mean something only with a release build (the programs of a GitHub
+release, or `cargo build --release -p dspk-sort-kilosort` …).
 """
 
 from __future__ import annotations
@@ -29,19 +30,30 @@ SAMPLE_SEC = 0.05
 GPU_SAMPLE_SEC = 0.5
 
 
-def binary() -> Path:
-    named = os.environ.get("DSPK_CLI_SORTER_BIN")
+#: The program of each sorter, and the variable naming one to use instead.
+PROGRAMS = {
+    "kilosort4": "dspk-sort-kilosort",
+    "emusort": "dspk-sort-kilosort",
+    "mountainsort5": "dspk-sort-ms5",
+    "spykingcircus2": "dspk-sort-si",
+    "tridesclous2": "dspk-sort-si",
+}
+
+
+def binary(sorter: str = "kilosort4") -> Path:
+    program = PROGRAMS[sorter]
+    named = os.environ.get(program.upper().replace("-", "_") + "_BIN")
     if named:
         return Path(named)
     data = Path(os.environ.get("DSPK_DATA_DIR", Path.home() / ".local" / "share" / "dspk"))
-    for candidate in (data / "sorters" / dspk.__version__ / "dspk-cli-sorter", ROOT / "target" / "validate" / "dspk-cli-sorter"):
+    for candidate in (data / "sorters" / dspk.__version__ / program, ROOT / "target" / "validate" / program):
         if candidate.exists():
             return candidate
-    raise SystemExit("dspk-cli-sorter not found: `dspk sorters install`, or set DSPK_CLI_SORTER_BIN")
+    raise SystemExit(f"{program} not found: `dspk sorters install`, or set {program.upper().replace('-', '_')}_BIN")
 
 
-def program_version() -> str:
-    return subprocess.run([str(binary()), "--version"], capture_output=True, text=True, check=True).stdout.strip()
+def program_version(sorter: str = "kilosort4") -> str:
+    return subprocess.run([str(binary(sorter)), "--version"], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def flags_from_argv(argv: list[str]) -> dict[str, str]:
@@ -92,7 +104,7 @@ def sort(sorter: str, recording, output, *, flags: dict[str, str] | None = None,
     if output.exists():
         shutil.rmtree(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [str(binary()), sorter, str(recording), "--output", str(output), "--format", "zarr", "--progress", "json"]
+    cmd = [str(binary(sorter)), sorter, str(recording), "--output", str(output), "--format", "zarr", "--progress", "json"]
     for option, value in (("--source", source), ("--probe", probe), ("--probe-file", probe_file), ("--pitch-um", pitch_um), ("--duration-sec", duration_s), ("--templates", templates)):
         if value is not None:
             cmd += [option, str(value)]
@@ -165,7 +177,9 @@ def identical(a, b) -> bool:
 
 
 def save_json(name: str, record: dict) -> Path:
-    record = {"date": time.strftime("%Y-%m-%d"), "program": program_version(), "machine": _machine(), **record}
+    sorter = record.get("sorter", "kilosort4")
+    program = program_version(sorter if sorter in PROGRAMS else "kilosort4")
+    record = {"date": time.strftime("%Y-%m-%d"), "program": program, "machine": _machine(), **record}
     RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / f"{name}.json"
     path.write_text(json.dumps(record, indent=1) + "\n")

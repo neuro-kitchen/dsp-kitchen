@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "benchmark": "kernels/download",
+  "date": "2026-12-02",
+  "dspk": {
+    "version": "0.0.14",
+    "commit": "055b71af",
+    "runtime": "cpu"
+  },
+  "reference": null,
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
+  "notes": "one 385 × 30 000 float32 window read back; mean of 5 after a warm-up",
+  "cases": [
+    {
+      "name": "(a) download (blocking)",
+      "shape": [
+        11550000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 58.886465799999996,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "gb_per_s": 0.7845605840383105
+      }
+    },
+    {
+      "name": "(b) download_prefix_async (preview)",
+      "shape": [
+        11550000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 58.9598436,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "gb_per_s": 0.7835841681235397
+      }
+    },
+    {
+      "name": "(c) read_one (no Vec copy)",
+      "shape": [
+        11550000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.0256916,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "gb_per_s": 1798.2531255351944
+      }
+    },
+    {
+      "name": "(d) read_one, bytes touched in place",
+      "shape": [
+        11550000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 0.434179,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "gb_per_s": 106.40772584579172
+      }
+    },
+    {
+      "name": "(e) read_one, try_into_vec",
+      "shape": [
+        11550000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 58.2586582,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "gb_per_s": 0.7930151745238787
+      }
+    },
+    {
+      "name": "(f) download_prefix_into_async, reused",
+      "shape": [
+        11550000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 6.9509996,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {
+        "gb_per_s": 6.646526062237149
+      }
+    }
+  ]
+}

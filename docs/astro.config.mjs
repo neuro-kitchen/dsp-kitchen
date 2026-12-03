@@ -52,6 +52,7 @@ export default defineConfig({
       // src/data/nav.mjs); the sidebar shows only the current topic's pages, in small chapters.
       components: {
         Header: './src/components/Header.astro',
+        Hero: './src/components/Hero.astro',
         Sidebar: './src/components/Sidebar.astro',
       },
       plugins: [

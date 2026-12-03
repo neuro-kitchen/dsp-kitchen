@@ -12,8 +12,8 @@
 use std::time::Instant;
 
 use dspk_benchmarks::Report;
-use dspk_core::compute::{ComputeTarget, ComputeTask};
-use dspk_synapse::sorting::{cluster_hdbscan, HdbscanOptions};
+use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
+use dspk_synapse::clustering::{HdbscanOptions, cluster_hdbscan};
 
 /// Samples per clip (Kilosort4 / EMUsort `nt`).
 const DIMS: usize = 61;
@@ -76,15 +76,26 @@ impl ComputeTask for Run {
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_and_compare_hdbscan() {
     let n = std::env::var("HDBSCAN_POINTS").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_POINTS);
-    let (labels, secs, runtime, clusters, noise) = ComputeTarget::from_env().expect("a runtime").run(Run(n)).expect("runtime");
-    let mut record = Report::new("kernels/hdbscan", &runtime, &format!("HDBSCAN of {n} synthetic clips × {DIMS} features (min cluster size {MIN_CLUSTER_SIZE}), one run"));
-    record.case(&format!("hdbscan {n} points"), &[n, DIMS], secs * 1e3, &[("clusters", clusters as f64), ("noise_points", noise as f64)]);
+    let (labels, secs, runtime, clusters, noise) =
+        ComputeTarget::from_env().expect("a runtime").run(Run(n)).expect("runtime");
+    let mut record = Report::new(
+        "kernels/hdbscan",
+        &runtime,
+        &format!("HDBSCAN of {n} synthetic clips × {DIMS} features (min cluster size {MIN_CLUSTER_SIZE}), one run"),
+    );
+    record.case(
+        &format!("hdbscan {n} points"),
+        &[n, DIMS],
+        secs * 1e3,
+        &[("clusters", clusters as f64), ("noise_points", noise as f64)],
+    );
     record.write().expect("writing the record");
     let Ok(path) = std::env::var("HDBSCAN_REFERENCE") else { return };
     let bytes: Vec<u8> = labels.iter().flat_map(|l| l.to_le_bytes()).collect();
     match std::fs::read(&path) {
         Ok(reference) => {
-            let want: Vec<i32> = reference.chunks_exact(4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let want: Vec<i32> =
+                reference.chunks_exact(4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             let differ = labels.iter().zip(&want).filter(|(a, b)| a != b).count();
             assert_eq!(labels.len(), want.len(), "point counts differ from the reference");
             assert_eq!(differ, 0, "{differ} labels differ from the reference {path}");

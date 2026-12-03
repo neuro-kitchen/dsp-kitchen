@@ -1,0 +1,26 @@
+[package]
+name = "dspk-sort-kilosort"
+description = "Kilosort4 and EMUsort on the GPU or CPU (GPL-3.0): a dspk sorter program on the sorter protocol (describe, run, progress as JSON lines)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "GPL-3.0-only"
+# Released as files of each GitHub release (one per platform), not on crates.io
+publish = false
+
+[[bin]]
+name = "dspk-sort-kilosort"
+path = "src/main.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu", "hub"]
+wgpu = ["dspk-sorter-kilosort/wgpu"]
+cpu = ["dspk-sorter-kilosort/cpu"]
+cuda = ["dspk-sorter-kilosort/cuda"]
+hip = ["dspk-sorter-kilosort/hip"]
+# Kilosort4's predefined universal templates, downloaded through dspk-hub (network access)
+hub = ["dspk-sorter-kilosort/hub"]
+
+[dependencies]
+dspk-sorter-cli.workspace = true
+dspk-sorter-kilosort = { workspace = true, default-features = false, features = ["ks4", "emusort"] }

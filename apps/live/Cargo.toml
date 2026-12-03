@@ -1,0 +1,36 @@
+[package]
+name = "dspk-live"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "dsp-kitchen's live app: devices, streaming, a director and its viewers (work starts 2026-12-02)"
+publish = false
+
+[[bin]]
+name = "dspk-live"
+path = "src/main.rs"
+
+# The program a device runs next to its sensor: live sources, a causal chain, taps, recording, one
+# director and many viewers (the library is dspk's `live` feature)
+[[bin]]
+name = "dspk-device"
+path = "src/bin/dspk-device.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk/hip", "dspk-pipeline/hip"]
+
+[dependencies]
+dspk = { workspace = true, features = ["live-source"] }
+dspk-stream = { workspace = true, features = ["live"] }
+dspk-pipeline.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+anyhow.workspace = true

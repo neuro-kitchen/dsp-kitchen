@@ -1,0 +1,47 @@
+[package]
+name = "dspk-pipeline"
+description = "dspk pipelines as data: a versioned node-graph spec (JSON, or TOML to write by hand) and an executor that streams a recording through dspk-ops stages on the device"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu"]
+cpu = ["dspk/cpu"]
+cuda = ["dspk/cuda"]
+hip = ["dspk/hip"]
+# Pipelines on a live source (`live`): the live rule and the block runner (dspk-stream's devices)
+live = ["dspk/live-source"]
+
+[dependencies]
+dspk = { workspace = true, features = ["view-gpu"] }
+dspk-ops = { workspace = true, features = ["schema"] }
+cubecl.workspace = true
+tracing.workspace = true
+web-time.workspace = true
+rayon.workspace = true
+glob.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+sha2.workspace = true
+# Event tables (Arrow; Parquet off the browser)
+kitchen-table.workspace = true
+# The `script` node: a script's text read everywhere (the catalog, the inspector); Python and Rust
+# functions run out of process off the browser (batch runs)
+kitchen-scripts.workspace = true
+# A script's parameters (ParamSpec)
+kitchen-contract.workspace = true
+
+# Zarr outputs and events: off the browser
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dspk = { workspace = true, features = ["view-gpu", "zarr"] }

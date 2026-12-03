@@ -1,0 +1,31 @@
+[package]
+name = "dspk-app-api"
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
+description = "DSP App plugin API: what a plugin of the desktop app may use (the plugin contract, the store, navigation, servers, the UI kit, the time view's panel)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["electrophysiology", "neuroscience", "gui", "signal-processing"]
+categories = ["science", "gui", "visualization"]
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-app-viewmodels/wgpu"]
+cpu = ["dspk-app-viewmodels/cpu"]
+cuda = ["dspk-app-viewmodels/cuda"]
+hip = ["dspk-app-viewmodels/hip"]
+device = ["dspk-app-viewmodels/device"]
+
+[dependencies]
+dspk-app-viewmodels.workspace = true
+dspk.workspace = true
+dspk-pipeline.workspace = true
+dspk-session.workspace = true
+image.workspace = true
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+kitchen-shell.workspace = true

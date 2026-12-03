@@ -14,15 +14,16 @@ Install it with `cargo install dspk-app` ([Linux needs a few system libraries](/
 
 ## Workspaces
 
-The tabs along the top are workspaces. They share one session and one timeline.
+The views along the top share one session and one timeline. Pipeline sits apart, in the corner at
+the right of the title bar (Ctrl/⌘+Alt+P).
 
-| Workspace | What it's for |
+| View | What it's for |
 |---|---|
 | [Explore](/dsp-kitchen/app/explore/) | Look at the recording: traces, heatmaps, channels, timeline |
-| [Pipeline](/dsp-kitchen/app/pipeline/) | The processing graph: recordings, operations, views and writes on a canvas |
 | [Sorting](/dsp-kitchen/plugins/synapse/learn/sorting-in-the-app/) | Run the installed sorters and compare their units (Synapse plugin) |
 | [Curation](/dsp-kitchen/plugins/synapse/learn/curation/) | Judge a sorting: label, merge, split (Synapse plugin) |
-| Analytics | Signals and units aligned to events (averages, rasters, PETHs), and what this session made |
+| Analysis | Signals and units aligned to events (averages, rasters, PETHs), and what this session made |
+| [Pipeline](/dsp-kitchen/app/pipeline/) | The processing graph: recordings, operations, views and writes on a canvas |
 
 ![The start screen, with Open file, Open folder and Synthetic recording](/dsp-kitchen/img/app/00_main-dark.png)
 

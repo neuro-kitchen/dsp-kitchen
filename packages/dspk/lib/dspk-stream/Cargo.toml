@@ -1,0 +1,86 @@
+[package]
+name = "dspk-stream"
+description = "Network sessions for continuous multi-channel signals (QUIC + TLS, WebTransport, WebSocket, protobuf) and, with `live`, a device next to a sensor"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+[features]
+# Real time (`live`): the live protocol for devices (messages, the Device trait, the QUIC
+# transport) and the device library (`device`: live sources, a causal chain, taps, recording)
+live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:anyhow"]
+# A view's processing for the clients that ask for it (`pipeline`): dspk-pipeline's chains answer
+# `ViewProcessor` (what `dspk serve` and a browser page's engine run)
+pipeline = ["dep:dspk-pipeline"]
+
+[dependencies]
+# Host envelopes only: a server answers views from its recording and pyramid
+dspk = { workspace = true, features = ["view"] }
+dspk-ops.workspace = true
+dspk-pipeline = { workspace = true, optional = true }
+prost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+spake2.workspace = true
+hmac.workspace = true
+toml.workspace = true
+anyhow = { workspace = true, optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+quinn.workspace = true
+rcgen = { workspace = true, features = ["x509-parser"] }
+rustls.workspace = true
+rustls-pki-types = { workspace = true, features = ["std"] }
+getrandom.workspace = true
+hyper = { version = "1.12.0", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+wtransport = "0.7.2"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+tokio.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+web-sys = { version = "0.3", features = ["WebSocket", "BinaryType", "MessageEvent", "Worker", "WorkerOptions", "WorkerType", "ErrorEvent", "Window", "Location"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+futures-channel = "0.3"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+wasm_thread = { version = "0.3.3", features = ["es_modules"] }
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+
+[dev-dependencies]
+# A page's WebSocket to a device in the device tests
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+
+[[test]]
+name = "device_compression"
+required-features = ["live"]
+
+[[test]]
+name = "device_features_end_to_end"
+required-features = ["live"]
+
+[[test]]
+name = "device_generator_end_to_end"
+required-features = ["live"]
+
+[[test]]
+name = "device_reconnect"
+required-features = ["live"]

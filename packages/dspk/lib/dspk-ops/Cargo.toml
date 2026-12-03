@@ -1,0 +1,44 @@
+[package]
+name = "dspk-ops"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "dspk's base types and its operations, written once in CubeCL: recordings, buffers, time, windows, compute targets (kitchen-compute); filters, resampling, linear algebra, statistics, peak finding, spatial operators"
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["cubecl/wgpu", "kitchen-compute/wgpu", "kitchen-math/wgpu"]
+cpu = ["cubecl/cpu", "kitchen-compute/cpu", "kitchen-math/cpu"]
+cuda = ["cubecl/cuda", "kitchen-compute/cuda", "kitchen-math/cuda"]
+hip = ["cubecl/hip", "kitchen-compute/hip", "kitchen-math/hip"]
+# JSON Schemas of the base types (pipelines as data, the session document)
+schema = ["dep:schemars"]
+
+[dependencies]
+web-time.workspace = true
+# The device layer: backend choice, device lifetime, memory budget, the fall back to the CPU
+kitchen-compute = { workspace = true, features = ["compute"] }
+# The shared math: compute helpers, device arrays, statistics, linear algebra, clustering
+kitchen-math = { workspace = true, features = ["device"] }
+num-rational.workspace = true
+# The file layer: errors convert, recordings adapt (`io::neuro`)
+neuro-io.workspace = true
+schemars = { workspace = true, optional = true }
+serde.workspace = true
+cubecl.workspace = true
+cubek-matmul.workspace = true
+# FFT convolution (overlap-save) for long FIR filters
+cubek-fft.workspace = true
+cubek-std.workspace = true
+thiserror.workspace = true
+num-complex.workspace = true
+num-traits.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

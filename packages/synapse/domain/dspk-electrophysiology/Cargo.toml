@@ -1,0 +1,25 @@
+[package]
+name = "dspk-electrophysiology"
+description = "synapse's domain: the Curation views' charts and the unit table, computed from a sorting, and the curation a server serves to a page; no UI, no device of its own"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
+
+[dependencies]
+dspk-synapse.workspace = true
+dspk-ops.workspace = true
+# The unit table (Arrow; the same in a browser)
+kitchen-table.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+dspk-synapse = { workspace = true, features = ["cpu"] }
+neuro-io.workspace = true
