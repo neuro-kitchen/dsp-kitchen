@@ -6976,7 +6976,7 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "schemars",
  "serde",
@@ -6988,7 +6988,7 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "flate2",
  "serde",
@@ -7001,7 +7001,7 @@ dependencies = [
 [[package]]
 name = "kitchen-editor"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -7017,7 +7017,7 @@ dependencies = [
 [[package]]
 name = "kitchen-engine"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7046,7 +7046,7 @@ dependencies = [
 [[package]]
 name = "kitchen-pipeline"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "gpui-kit",
  "kitchen-contract",
@@ -7061,7 +7061,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scripts"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "kitchen-contract",
  "kitchen-engine",
@@ -7075,7 +7075,7 @@ dependencies = [
 [[package]]
 name = "kitchen-services"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "serde",
  "serde_json",
@@ -7085,7 +7085,7 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7117,7 +7117,7 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7128,7 +7128,7 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7140,7 +7140,7 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.13"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#f5a0e12e581b3ab91b0f6eb56bc169d3492310b3"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.13#a59032d2f7d9df84363834ad5f4269c1485b5fcf"
 dependencies = [
  "gpui-kit",
  "image",
