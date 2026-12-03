@@ -43,13 +43,18 @@ gh attestation verify oci://ghcr.io/neuro-kitchen/dspk:latest -R neuro-kitchen/d
 `nvidia` target yourself, or add NVRTC on top of the published image:
 
 ```dockerfile
+# Debian 13 refuses the signature on NVIDIA's CUDA 13.0 packages, so a Debian 12 stage fetches them
+FROM docker.io/library/debian:bookworm-slim AS nvrtc
+ADD --checksum=sha256:e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && dpkg -i /tmp/cuda-keyring.deb && apt-get update \
+    && apt-get install -y --no-install-recommends cuda-nvrtc-13-0
+
 FROM ghcr.io/neuro-kitchen/dspk:latest
 USER root
-ADD https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
-RUN dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
-    && apt-get update && apt-get install -y --no-install-recommends cuda-nvrtc-13-0 \
-    && rm -rf /var/lib/apt/lists/* \
-    && echo /usr/local/cuda-13.0/targets/x86_64-linux/lib > /etc/ld.so.conf.d/cuda-nvrtc.conf && ldconfig
+COPY --from=nvrtc /usr/local/cuda-13.0 /usr/local/cuda-13.0
+COPY --from=nvrtc /usr/share/doc/cuda-nvrtc-13-0 /usr/share/doc/cuda-nvrtc-13-0
+RUN echo /usr/local/cuda-13.0/targets/x86_64-linux/lib > /etc/ld.so.conf.d/cuda-nvrtc.conf && ldconfig
 USER dspk
 ```
 
