@@ -4,7 +4,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
-## 0.0.14 — 2026-12-01
+## 0.0.14 — 2026-12-03
 
 The repository is cut by what each crate is for (plan 52), on kitchen's shared core: packages
 (libraries), apps (how people use them), tools (programs the apps run). Fewer crates on crates.io;
@@ -115,16 +115,22 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
 
 ### Fixed
 
+- **A pairing code never reaches a log.** `dspk serve --pair` and `dspk clients pair` show it on the terminal only;
+  without one, `dspk clients pair --out FILE` writes it to a file only you can read. The container does not
+  make a code at start any more: `podman exec -it <container> dspk clients pair`.
+- **MountainSort 5 gives the same units every time.** The result could change with the matrix routine the
+  autotuner had saved (167 or 179 units on one 45 s, 384-channel recording). `reproducible` (default `true`, as
+  Kilosort4's) fixes those choices, on the threads the sorter starts too. SpyKING CIRCUS 2 and Tridesclous 2
+  have it as well; on that recording their units are the same and their spike counts move by less than 0.05 %.
+- **EMUsort on many channels.** Its channel-delay step asked the device for 4.2 GB at once on 384 channels
+  (a crash on an 8 GB GPU); it now works through groups of channel pairs, 256 MB at a time.
 - App tests open their recordings in emptied folders of their own (they shared one, and a run
   could open the previous run's graph).
 - `url` 2.5.9 (RUSTSEC-2026-0592); `zstd-safe` 7.4.2.
 
-### Known issues
-
-- **MountainSort 5 may not give the same units every time.** On one 45 s, 384-channel recording (CUDA), five of
-  six runs were identical (167 units) and one differed (179 units). The cause is not known yet.
-
 ## 0.0.13 — 2026-11-21
+
+Never fully released: only `dspk-app` reached PyPI. These changes are part of 0.0.14.
 
 ### Added
 
