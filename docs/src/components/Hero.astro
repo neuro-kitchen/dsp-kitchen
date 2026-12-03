@@ -1,0 +1,128 @@
+---
+// The landing page's hero: what dsp-kitchen is, the ways to install it (one tab each, no script
+// needed), and a simulated recording to switch between raw and filtered (src/scripts/hero-trace.ts).
+import { Icon } from '@astrojs/starlight/components';
+import { readFileSync } from 'node:fs';
+import { copyText, shellParts } from '../lib/shell';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+const version = /^version = "([^"]+)"/m.exec(readFileSync('../Cargo.toml', 'utf8'))?.[1];
+
+const ways = [
+  ['python', 'Python', 'pip install dspk'],
+  ['rust', 'Rust', 'cargo add dspk'],
+  ['app', 'App', 'cargo install dspk-app'],
+  ['server', 'Server', 'podman pull ghcr.io/neuro-kitchen/dspk'],
+];
+---
+
+<div class="hero landing">
+  <div class="intro">
+    <p class="eyebrow">
+      <span>v{version}</span><span>Neuropixels</span><span>HD-EMG</span><span class="on">GPU · CubeCL</span>
+    </p>
+    <h1 id="_top" data-page-title set:html={title} />
+    {tagline && <p class="tagline" set:html={tagline} />}
+    <div class="actions not-content">
+      {
+        actions.map((a) => (
+          <a class:list={['btn', a.variant]} href={a.link}>
+            {a.text}
+            {a.icon?.name && <Icon name={a.icon.name} size="1rem" />}
+          </a>
+        ))
+      }
+    </div>
+    <div class="install not-content">
+      <fieldset>
+        <legend class="sr-only">Ways to install</legend>
+        {
+          ways.map(([id, label], i) => (
+            <label>
+              <input type="radio" name="install" value={id} checked={i === 0} />
+              <span>{label}</span>
+            </label>
+          ))
+        }
+      </fieldset>
+      {ways.map(([id, , command]) => (
+        <pre data-way={id} data-copy={copyText(command)}><code>{shellParts(command).map((p) => <span class={p.kind}>{p.text}</span>)}</code></pre>
+      ))}
+      <button type="button" class="copy" aria-label="Copy command" title="Copy" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
+        <svg class="done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+      </button>
+    </div>
+  </div>
+
+  <figure class="stage not-content">
+    <figcaption>
+      <span>Simulated recording · 8 channels</span>
+      <span class="chain" data-chain>bandpass 300–6000 Hz → CAR → detect</span>
+    </figcaption>
+    <canvas role="img" aria-label="Eight channels of a simulated recording, with the spikes marked"></canvas>
+    <div class="foot">
+      <button type="button" data-filter="off" aria-pressed="false">Raw</button>
+      <button type="button" data-filter="on" aria-pressed="true">Filtered</button>
+      <span class="count" data-count></span>
+    </div>
+  </figure>
+</div>
+
+<script>
+  import '../scripts/hero-trace';
+</script>
+
+<style>
+  .landing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: center; padding-block: 2rem 1.5rem; }
+  @media (min-width: 64rem) {
+    .landing { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr); }
+  }
+  .intro, .stage { min-width: 0; margin: 0; }
+  .eyebrow { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font: 0.8rem var(--sl-font-mono); color: var(--sl-color-gray-2); }
+  .eyebrow .on { color: var(--sl-color-text-accent); }
+  h1 { margin: 0.6rem 0 0.9rem; max-width: 17ch; color: var(--sl-color-white); font-size: clamp(1.9rem, 7vw, 3.25rem); font-weight: 600; letter-spacing: -0.03em; line-height: 1.06; text-wrap: balance; overflow-wrap: break-word; }
+  h1 :global(em) { font-style: normal; color: var(--sl-color-text-accent); }
+  .tagline { margin: 0 0 1.4rem; max-width: 46ch; font-size: 1.07rem; line-height: 1.6; color: var(--sl-color-gray-1); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-block-end: 1.4rem; }
+  .btn { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; padding: 0.4rem 1.05rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.55rem; color: var(--sl-color-white); font-weight: 600; text-decoration: none; }
+  .btn.primary { background: var(--sl-color-accent); border-color: var(--sl-color-accent); color: var(--sl-color-text-invert); }
+  .btn.minimal { border-color: transparent; color: var(--sl-color-gray-2); }
+
+  .install { position: relative; max-width: 34rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.6rem; background: var(--sl-color-gray-6); }
+  fieldset { display: flex; flex-wrap: wrap; margin: 0; padding: 0 0.3rem; border: 0; border-block-end: 1px solid var(--sl-color-gray-5); }
+  label { position: relative; }
+  label input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  label span { display: flex; align-items: center; min-height: 2.6rem; padding-inline: 0.75rem; border-block-end: 2px solid transparent; margin-block-end: -1px; font-size: 0.85rem; font-weight: 500; color: var(--sl-color-gray-2); }
+  input:checked + span { color: var(--sl-color-white); border-color: var(--sl-color-accent); }
+  input:focus-visible + span { outline: 2px solid var(--sl-color-accent); outline-offset: -3px; }
+  /* A long command wraps; room is kept for the copy button */
+  pre { display: none; margin: 0; padding: 0.85rem 3.25rem 0.85rem 0.9rem; font: 0.86rem/1.5 var(--sl-font-mono); color: var(--sl-color-white); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+  .install:has([value='python']:checked) [data-way='python'],
+  .install:has([value='rust']:checked) [data-way='rust'],
+  .install:has([value='app']:checked) [data-way='app'],
+  .install:has([value='server']:checked) [data-way='server'] { display: block; }
+  .copy { position: absolute; inset-inline-end: 0.2rem; inset-block-end: 0.1rem; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--sl-color-gray-2); cursor: pointer; }
+  .copy[hidden] { display: none; }
+  .copy:hover { color: var(--sl-color-white); }
+  .copy svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .done, .copied .icon { display: none; }
+  .copied .done { display: block; color: var(--sl-color-text-accent); }
+  .landing { --code-string: #fdba74; --code-flag: #93c5fd; }
+  :global([data-theme='light']) .landing { --code-string: #9a3412; --code-flag: #1d4ed8; }
+  .program { color: var(--sl-color-text-accent); font-weight: 500; }
+  .string { color: var(--code-string); }
+  .flag { color: var(--code-flag); }
+  .comment { color: var(--sl-color-gray-3); }
+
+  .stage { border: 1px solid var(--sl-color-gray-5); border-radius: 0.8rem; background: var(--sl-color-gray-6); overflow: hidden; }
+  figcaption, .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.55rem 0.8rem; font: 0.76rem/1.4 var(--sl-font-mono); color: var(--sl-color-gray-2); }
+  figcaption { justify-content: space-between; border-block-end: 1px solid var(--sl-color-gray-5); }
+  .foot { border-block-start: 1px solid var(--sl-color-gray-5); }
+  canvas { display: block; width: 100%; height: clamp(15rem, 45vw, 21rem); }
+  .foot button { min-height: 2.25rem; padding-inline: 0.8rem; border: 1px solid var(--sl-color-gray-5); border-radius: 999px; background: var(--sl-color-black); color: var(--sl-color-gray-2); font: inherit; cursor: pointer; }
+  .foot button[aria-pressed='true'] { border-color: var(--sl-color-accent); background: var(--sl-color-accent-low); color: var(--sl-color-white); }
+  .count { margin-inline-start: auto; }
+  :is(.btn, button):focus-visible { outline: 2px solid var(--sl-color-accent); outline-offset: 2px; }
+</style>

@@ -1,0 +1,37 @@
+---
+// The landing page's three readers, each with two links at the same place in every card.
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const paths = [
+  { who: 'Electrophysiologist', tag: 'App', body: 'Look at Neuropixels and HD-EMG recordings without code, preview a <strong>bandpass + CAR</strong> chain live, sort, and check units in <strong>Curation</strong>.', links: [['Explore the app', 'app/'], ['Sorting in the app', 'plugins/synapse/learn/sorting-in-the-app/']] },
+  { who: 'Python & Rust researcher', tag: 'API', body: 'Read <code>.bin</code>, NWB, Zarr or WAV a piece at a time, and run <strong>30+ GPU operations</strong> in one pipeline. A course goes with it.', links: [['Python guide', 'learn/python/operations/'], ['Python API', 'reference/python/']] },
+  { who: 'Lab server admin', tag: 'Server', body: 'Serve recordings with <code>dspk serve</code>, run sorts in a container on <strong>CUDA or wgpu</strong>, and open the app in a browser.', links: [['Deploy a server', 'deploy/'], ['Rust crates', 'reference/rust/']] },
+];
+---
+
+<section class="not-content">
+  <h2>Pick your way in</h2>
+  <div class="paths">
+    {
+      paths.map((p) => (
+        <article>
+          <h3>{p.who} <span>{p.tag}</span></h3>
+          <p set:html={p.body} />
+          <div class="go">{p.links.map(([label, href]) => <a href={`${base}/${href}`}>{label} →</a>)}</div>
+        </article>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  section { margin-block: 2rem; }
+  h2 { margin: 0 0 1rem; font-size: 1.3rem; font-weight: 600; letter-spacing: -0.02em; color: var(--sl-color-white); }
+  .paths { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+  article { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; padding: 1.15rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.7rem; }
+  h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.55rem; margin: 0; font-size: 1rem; font-weight: 600; color: var(--sl-color-white); }
+  h3 span { padding: 0.1rem 0.4rem; border: 1px solid; border-radius: 0.3rem; font: 0.72rem var(--sl-font-mono); color: var(--sl-color-text-accent); }
+  p { flex: 1; margin: 0; line-height: 1.55; color: var(--sl-color-gray-1); overflow-wrap: break-word; }
+  .go { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+  .go a { display: inline-flex; align-items: center; min-height: 2.5rem; font-weight: 600; color: var(--sl-color-text-accent); text-decoration: none; }
+  .go a:hover { text-decoration: underline; }
+</style>
