@@ -9,6 +9,7 @@ repository.workspace = true
 description = "The Kilosort family of spike sorters for dspk on GPU kernels (CubeCL): Kilosort4 and its fork EMUsort, GPL-3.0 like their upstreams"
 keywords = ["spike-sorting", "kilosort", "electrophysiology", "gpu", "dspk"]
 categories = ["science"]
+publish = false
 
 [features]
 default = ["wgpu", "cuda", "cpu", "ks4", "emusort"]

@@ -9,6 +9,7 @@ repository.workspace = true
 description = "MountainSort 5 spike sorter for dspk, ported from flatironinstitute/mountainsort5 (with isosplit6) to GPU kernels (CubeCL)"
 keywords = ["spike-sorting", "mountainsort", "electrophysiology", "gpu", "dspk"]
 categories = ["science"]
+publish = false
 
 [features]
 default = ["wgpu", "cuda", "cpu"]

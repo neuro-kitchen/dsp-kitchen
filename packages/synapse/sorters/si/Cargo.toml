@@ -9,6 +9,7 @@ repository.workspace = true
 description = "SpikeInterface's internal spike sorters for dspk, SpyKING CIRCUS 2 and Tridesclous 2, ported to GPU kernels (CubeCL)"
 keywords = ["spike-sorting", "spikeinterface", "electrophysiology", "gpu", "dspk"]
 categories = ["science"]
+publish = false
 
 [features]
 default = ["wgpu", "cuda", "cpu", "sc2", "tdc2"]

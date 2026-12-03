@@ -9,6 +9,7 @@ repository.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
+publish = false
 
 [features]
 # Real time (`live`): the live protocol for devices (messages, the Device trait, the QUIC
