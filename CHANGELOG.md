@@ -156,8 +156,8 @@ Never fully released: only `dspk-app` reached PyPI. These changes are part of 0.
   reused device buffers with `download_prefix`, added amplitude-only `spike_amplitudes_kernel` for
   `STAGE_DRIFT`, and precomputed per-batch kriging matrices in `DriftCorrector` (within a 256 MiB
   budget). Cuts 383-channel Neuropixels `wgpu` sorting from `250.5 s` to `23.6 s` (`22×` faster
-  drift pass, `21×` faster detection pass) and CUDA from `17.5 s` to `15.8 s` (**7.1×** and
-  **4.8×** faster than upstream Kilosort4 `4.1.3`) with 100% bit-exact output parity.
+  drift pass, `21×` faster detection pass) and CUDA from `17.5 s` to `15.8 s`, with output
+  byte-identical to before.
 - **Signal ops, clustering & view caching:** precomputed FIR tap spectra/vector tables, skipped
   zero-phase IIR intermediate transposes, fused KS4 detection pooling & compact subtree bimodality,
   cropped SI windows and kept `f32` ML weights on device, and added a resumable mmapped minmax

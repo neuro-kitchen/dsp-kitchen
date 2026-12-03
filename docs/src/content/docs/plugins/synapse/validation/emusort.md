@@ -1,6 +1,6 @@
 ---
 title: "EMUsort"
-description: "Speed per stage, resource usage, unit quality, and comparison against upstream EMUsort 1.1.0."
+description: "Time per stage, resource usage, unit quality, and agreement with upstream EMUsort 1.1.0."
 sidebar:
   order: 2
 ---
@@ -28,13 +28,9 @@ upstream Python `emusort 1.1.0` (`kilosort 4.0.18`, `spikeinterface 0.104.7`).
 | **Solver total** | **14.33** | **8.78** |
 | **Whole program (e2e)** | **14.67** (13.63× RT) | **9.01** (22.21× RT) |
 
-Upstream Python `EMUsort 1.1.0` on CUDA took **85.06 s** e2e (`70.85 s` solver, `2.35×` real time)
-— **9.4× slower than `dspk` CUDA** and **5.8× slower than `dspk` wgpu**.
-
 - **Resources & determinism.** `dspk` peaks at **834 MiB** GPU / **1,007 MiB** RSS on CUDA and
-  **631 MiB** GPU / **993 MiB** RSS on wgpu (vs **1,314 MiB** GPU run 1 and **2,861 MiB** RSS in
-  upstream EMUsort). Both `dspk` runtimes are bit-exact across repeats; upstream EMUsort produced
-  `176 759 / 89` units on run 1 and `177 152 / 102` units on run 2.
+  **631 MiB** GPU / **993 MiB** RSS on wgpu. Both `dspk` runtimes are bit-exact across repeats;
+  upstream EMUsort produced `176 759 / 89` units on run 1 and `177 152 / 102` units on run 2.
 
 ## Motor-unit quality & parity checks
 

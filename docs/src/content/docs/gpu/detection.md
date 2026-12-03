@@ -129,6 +129,3 @@ Measured impact on the 45 s 383-channel Neuropixels recording (`dspk 0.0.13`, wa
 | `Computing drift` | `119.53 s` | **`5.44 s`** | **21.95×** | `4.69 s` (from `5.86 s`) |
 | `Detecting spikes` | `118.61 s` | **`5.75 s`** | **20.64×** | `4.26 s` (from `5.41 s`) |
 | **Whole run (e2e)** | `250.53 s` | **`23.56 s`** | **10.63×** | **`15.76 s`** (`1.11×`) |
-
-Both backends now beat upstream PyTorch CUDA Kilosort4 `4.1.3` (`112.42 s`): **7.13× faster** on
-CUDA and **4.77× faster** on `wgpu`.
