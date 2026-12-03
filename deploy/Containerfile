@@ -25,15 +25,15 @@
 
 # Rust toolchain of the build (edition 2024 needs >= 1.85; CI uses the latest stable)
 ARG RUST_VERSION=1.99
-# Debian release of every stage: glibc >= 2.34 for the CPU runtime's prebuilt LLVM (bookworm: 2.36)
-ARG DEBIAN=bookworm
+# Debian release of every stage: glibc >= 2.34 for the CPU runtime's prebuilt LLVM (trixie: 2.41)
+ARG DEBIAN=trixie
 # Where the programs come from: `build` (compiled in this file) or `prebuilt` (deploy/prebuilt/)
 ARG BINARIES=build
 # Base images pinned by digest (multi-architecture index), so a re-tagged or tampered image cannot
 # enter a build; the tags above only document what the digests are. To update: the new tag's
 # digest from the registry (e.g. `podman manifest inspect`), then build and test again.
-ARG RUST_DIGEST=sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
-ARG DEBIAN_DIGEST=sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+ARG RUST_DIGEST=sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
+ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 FROM docker.io/library/rust:${RUST_VERSION}-${DEBIAN}@${RUST_DIGEST} AS build
 # CubeCL runtimes compiled in, and the artifact hub (`dspk hub`): the defaults of dspk-cli
@@ -42,6 +42,7 @@ WORKDIR /src
 COPY . .
 # Caches: the crates.io registry, the build, and the LLVM bundle the CPU runtime downloads at
 # build time (~/.local/share/tracel); the binaries are copied out of the cached target folder.
+# `install -s`: without symbol names, as the released programs (220 MB less in all).
 # The sorter programs sit next to dspk, where `dspk sort` looks for them; `hub` (Kilosort4's
 # templates download) is the Kilosort program's alone.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -50,11 +51,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p dspk-cli -p dspk-sort-kilosort --no-default-features --features "${FEATURES}" \
     && cargo build --release --locked -p dspk-sort-ms5 -p dspk-sort-si --no-default-features \
        --features "$(echo "${FEATURES}" | sed 's/,hub//')" \
-    && install -D -m 0755 target/release/dspk /out/dspk \
-    && for p in dspk-sort-kilosort dspk-sort-ms5 dspk-sort-si; do install -D -m 0755 "target/release/$p" "/out/$p"; done
+    && for p in dspk dspk-sort-kilosort dspk-sort-ms5 dspk-sort-si; do install -s -D -m 0755 "target/release/$p" "/out/$p"; done
 
 # What every target shares: the programs, a non-root user, /data
-# Programs built outside this file (glibc <= the base image's: Ubuntu 22.04 builds run on bookworm)
+# Programs built outside this file (glibc <= the base image's: Ubuntu 22.04 builds run on trixie)
 FROM scratch AS prebuilt
 COPY deploy/prebuilt/dspk deploy/prebuilt/dspk-sort-kilosort deploy/prebuilt/dspk-sort-ms5 deploy/prebuilt/dspk-sort-si /out/
 
@@ -75,6 +75,8 @@ COPY apps/desktop/web/dist/mt /usr/share/dspk/web/mt
 # Not root (uid 10001); /data holds the recordings, their pyramids (written next to them, so the
 # volume is writable), sortings and the certificate the server writes for clients
 RUN useradd --create-home --uid 10001 dspk && install -d -o dspk -g dspk /data
+# Nothing in the image needs to become root (su, mount, passwd, ...): no setuid or setgid programs
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 WORKDIR /data
 VOLUME /data
 # Kernels compiled and autotuned once survive restarts when this is a volume too; with a
@@ -111,22 +113,38 @@ CMD ["serve", "--bind", "0.0.0.0:50051", "--pair", "--web", "/usr/share/dspk/web
 # Container Toolkit (CDI); the image brings what the driver does not: NVRTC, which CubeCL uses to
 # compile kernels at run time, the Vulkan loader for wgpu, and libX11 / libXext, which the
 # driver's Vulkan library (libGLX_nvidia) links even without a display.
-FROM base AS nvidia
-USER root
+# Of NVIDIA's packages only what compiles kernels at run time is kept (stage `nvrtc`): not nvcc, the
+# C++ compiler it brings, nor the static libraries (about 750 MB).
+# From Debian 12: NVIDIA has CUDA 13.0 for it, not for 13. Nothing else of this stage is kept.
+FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS nvrtc
 # NVRTC of CUDA 13.0 works with every CUDA 13 driver (a newer driver accepts what an older NVRTC
 # emits); a newer one: --build-arg CUDA_NVRTC=13-5 (at most the CUDA version of the host's driver)
 ARG CUDA_NVRTC=13-0
 ARG CUDA_REPO=https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64
 # Pinned: the build fails if the downloaded keyring is not this file
 ADD --checksum=sha256:e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d ${CUDA_REPO}/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
-RUN dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends libvulkan1 libx11-6 libxext6 cuda-nvrtc-${CUDA_NVRTC} cuda-nvcc-${CUDA_NVRTC} \
-    && rm -rf /var/lib/apt/lists/* \
-    && CUDA_VER=$(echo ${CUDA_NVRTC} | tr - .) \
-    && ln -sfn "/usr/local/cuda-${CUDA_VER}" /usr/local/cuda \
-    && echo "/usr/local/cuda-${CUDA_VER}/targets/x86_64-linux/lib" > /etc/ld.so.conf.d/cuda-nvrtc.conf \
-    && ldconfig
+# The compiler and its built-ins (not the .alt build), the headers kernels include, libdevice and
+# the licence texts, under /out
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && dpkg -i /tmp/cuda-keyring.deb && apt-get update \
+    && apt-get install -y --no-install-recommends cuda-nvrtc-${CUDA_NVRTC} cuda-nvcc-${CUDA_NVRTC} \
+    && cuda="/usr/local/cuda-$(echo ${CUDA_NVRTC} | tr - .)" && lib="$cuda/targets/x86_64-linux/lib" \
+    && install -d "/out$lib" "/out$cuda/nvvm" /out/etc/ld.so.conf.d /out/usr/share/doc \
+    && cp -a "$lib"/libnvrtc.so* "$lib"/libnvrtc-builtins.so* "/out$lib/" \
+    && cp -a "$cuda/targets/x86_64-linux/include" "/out$cuda/targets/x86_64-linux/" \
+    && cp -a "$cuda/nvvm/libdevice" "/out$cuda/nvvm/" \
+    && cp -a "$cuda/include" "$cuda/lib64" "/out$cuda/" \
+    && cp -a /usr/share/doc/cuda-nvrtc-* /usr/share/doc/cuda-cccl-* /usr/share/doc/cuda-crt-* /out/usr/share/doc/ \
+    && ln -s "$cuda" /out/usr/local/cuda \
+    && echo "$lib" > /out/etc/ld.so.conf.d/cuda-nvrtc.conf
+
+FROM base AS nvidia
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvulkan1 libx11-6 libxext6 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=nvrtc /out/ /
+RUN ldconfig
 ENV CUDA_PATH=/usr/local/cuda
 # Vulkan through the driver's EGL library: the toolkit passes in a driver file naming
 # libGLX_nvidia, whose vkCreateInstance fails without an X server ("Found no drivers");

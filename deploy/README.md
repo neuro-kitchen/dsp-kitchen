@@ -31,6 +31,13 @@ podman run --rm --device nvidia.com/gpu=all --security-opt=label=disable ghcr.io
 podman run --rm --device /dev/dri --group-add keep-groups --security-opt=label=disable ghcr.io/neuro-kitchen/dspk doctor
 ```
 
+**Where it comes from.** Each image has two signed attestations made by the release workflow: the
+commit it was built from, and the list of what is in it (CycloneDX). Check them with GitHub's CLI:
+
+```bash
+gh attestation verify oci://ghcr.io/neuro-kitchen/dspk:latest -R neuro-kitchen/dsp-kitchen
+```
+
 **CUDA.** The image holds no NVIDIA software. CUDA is compiled into `dspk`, and works once NVRTC
 (CUDA's run-time compiler, which the driver does not bring) is in the image. Either build the
 `nvidia` target yourself, or add NVRTC on top of the published image:
