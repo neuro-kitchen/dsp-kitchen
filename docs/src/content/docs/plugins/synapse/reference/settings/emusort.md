@@ -54,11 +54,11 @@ dspk sort emusort [OPTIONS] --output <OUTPUT> <RECORDING>
 - **`--templates <templates>`**  
   Predefined universal templates (.npz with wPCA, wTEMP) when templates_from_data is false
 - **`--nt <nt>`**: default `61`  
-  Waveform window (samples, odd); see [`Kilosort4Config::nt`].
+  Samples per waveform (odd). Used unless `nt_ms` is set.
 - **`--nt-ms <nt_ms>`**: default `none`  
-  Waveform window in ms, converted per recording; see [`Kilosort4Config::nt_ms`].
+  Waveform length in ms: when set, `nt` is computed from it for each recording, so one setting fits every sampling rate.
 - **`--nt0min <nt0min>`**: default `none`  
-  Trough sample of the window; see [`Kilosort4Config::nt0min`].
+  Sample a waveform's peak is aligned to; `None`: `int(20 · nt / 61)`.
 - **`--th-universal <th_universal>`**: default `9.0`  
   Universal-template detection threshold (whitened σ). EMUsort: upstream's 9.
 - **`--th-learned <th_learned>`**: default `8.0`  
@@ -76,14 +76,17 @@ dspk sort emusort [OPTIONS] --output <OUTPUT> <RECORDING>
 - **`--do-car <do_car>`**: default `false`  
   Common average reference. EMUsort: off (signals span most channels of a muscle array).
 - **`--do-bandpass <do_bandpass>`**: default `true`  
-  Butterworth band-pass; see [`Kilosort4Config::do_bandpass`]. EMUsort: on.
+  Butterworth band-pass from `bandpass_low_hz` to `bandpass_high_hz`; off for data already filtered. EMUsort: on.
 - **`--bandpass-low-hz <bandpass_low_hz>`**: default `300.0`  
-  Band edges (Hz). EMUsort: the EMG band [`NeuralBand::Emg`], 300–5000 Hz.
-- **`--bandpass-high-hz <bandpass_high_hz>`**: default `5000.0`
+  Lower edge of the band-pass (Hz). EMUsort: the EMG band, 300–5000 Hz.
+- **`--bandpass-high-hz <bandpass_high_hz>`**: default `5000.0`  
+  Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
 - **`--do-notch <do_notch>`**: default `false`  
   Line-noise notch. EMUsort: off (the paper uses 60 Hz; the 300 Hz edge already attenuates it by ~84 dB, and the notch makes every run ~45% slower).
-- **`--notch-hz <notch_hz>`**: default `60.0`
-- **`--notch-q <notch_q>`**: default `30.0`
+- **`--notch-hz <notch_hz>`**: default `60.0`  
+  Line-noise frequency the notch removes (Hz): 60, or 50 outside the Americas.
+- **`--notch-q <notch_q>`**: default `30.0`  
+  Sharpness of the notch: its bandwidth is `notch_hz / notch_q`, so a higher value removes less around it.
 - **`--whitening-range <whitening_range>`**: default `32`  
   Channels per whitening neighbourhood.
 - **`--batch-size <batch_size>`**: default `60000`  
@@ -95,11 +98,11 @@ dspk sort emusort [OPTIONS] --output <OUTPUT> <RECORDING>
 - **`--global-merge-min-similarity <global_merge_min_similarity>`**: default `0.5`  
   Candidates need at least this waveform similarity (correlation over lags).
 - **`--duplicate-spike-ms <duplicate_spike_ms>`**: default `0.25`  
-  Duplicate-spike window (ms); see [`Kilosort4Config::duplicate_spike_ms`].
+  Spikes of one unit within this many ms of its previous spike are duplicates and removed; 0 keeps them.
 - **`--reproducible <reproducible>`**: default `true`  
-  Pin the result-changing tuned choices; see [`Kilosort4Config::reproducible`].
+  Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are fixed for the run.
 - **`--template-clustering <template_clustering>`**: default `emeans`  
-  See [`Kilosort4Config::template_clustering`].
+  How the universal templates are clustered: Kilosort4's k-means, or e-means.
 - **`--drift-nblocks <drift_nblocks>`**: default `0`  
   Non-overlapping depth blocks; `nblocks − 1` half-overlapping ones are added between them. 1: rigid correction (Kilosort4's default); 0: no drift correction (EMUsort's default).
 - **`--drift-binning-depth-um <drift_binning_depth_um>`**: default `5.0`  
@@ -109,11 +112,12 @@ dspk sort emusort [OPTIONS] --output <OUTPUT> <RECORDING>
 - **`--drift-smoothing <drift_smoothing>`**: default `0.5,0.5,0.5`  
   Gaussian σ of the block-match smoothing along (shift, batch, block); the block axis has no effect with one block.
 - **`--invert-sign <invert_sign>`**: default `false`  
-  See [`Kilosort4Config::invert_sign`].
+  Flip the data's sign first, for recordings whose spikes are positive.
 - **`--artifact-threshold <artifact_threshold>`**: default `none`  
-  See [`Kilosort4Config::artifact_threshold`].
+  Windows holding a whitened value at or above this (σ) are zeroed as artifacts; `None`: off.
 - **`--remove-channel-delays <remove_channel_delays>`**: default `true`  
   Estimate and remove per-channel delays (`remove_chan_delays`).
 - **`--remove-spike-outliers <remove_spike_outliers>`**: default `true`  
   HDBSCAN outlier removal before k-means of the universal templates (`remove_spike_outliers`).
-- **`--hdbscan-min-cluster-size <hdbscan_min_cluster_size>`**: default `20`
+- **`--hdbscan-min-cluster-size <hdbscan_min_cluster_size>`**: default `20`  
+  Smallest group of clips the outlier removal (HDBSCAN) keeps as a cluster.

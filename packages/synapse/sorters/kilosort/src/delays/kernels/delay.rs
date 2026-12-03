@@ -39,7 +39,7 @@ pub fn delay_envelope_kernel<F: Float>(input: &[F], std: &[F], env: &mut [F], ch
 }
 
 /// Partial lagged products of one channel pair over one tile of the batch interior, one cube per
-/// `(pair, tile)` (`CUBE_POS_X` = tile, `CUBE_POS_Y` = pair `a · channels + b`), one unit per lag
+/// `(pair, tile)` (`CUBE_POS_X` = tile, `CUBE_POS_Y` = pair, of `first_pair + pair = a · channels + b`), one unit per lag
 /// `li` (`lag = li − max_lag`): `partial[(pair · tiles + tile) · lags + li] = Σ_t env[a, t_a] ·
 /// env[b, col_start + t]` over the tile's samples `t`, with `t_a = col_start + t + max_lag − li`
 /// clamped to the row (lagged reads past the buffer repeat the edge sample, as upstream pads its
@@ -57,12 +57,13 @@ pub fn delay_cc_tile_kernel<F: Float>(
     samples: u32,
     max_lag: u32,
     tiles: u32,
+    first_pair: u32,
     #[comptime] tile: u32,
     #[comptime] margin: u32,
     #[comptime] units: u32,
 ) {
     let (t_index, pair) = (CUBE_POS_X, CUBE_POS_Y);
-    let (a, b) = (pair / channels, pair % channels);
+    let (a, b) = ((first_pair + pair) / channels, (first_pair + pair) % channels);
     let t0 = t_index * tile;
     let count = u32::min(tile, samples - t0);
     let mut env_b = Shared::<[F]>::new_slice(comptime!(tile as usize));
@@ -102,8 +103,8 @@ pub fn delay_cc_tile_kernel<F: Float>(
     }
 }
 
-/// `cc[q] += Σ_tile partial[(pair · tiles + tile) · lags + li] / samples` for `q = pair · lags +
-/// li` (tiles summed in order). One unit per `q`.
+/// `cc[first + q] += Σ_tile partial[(pair · tiles + tile) · lags + li] / samples` for `q = pair · lags +
+/// li` (tiles summed in order); the group's values start at `cc[first]`. One unit per `q`.
 #[cube(launch)]
 pub fn delay_cc_accumulate_kernel<F: Float>(
     partial: &[F],
@@ -112,6 +113,7 @@ pub fn delay_cc_accumulate_kernel<F: Float>(
     lags: u32,
     tiles: u32,
     samples: u32,
+    first: u32,
 ) {
     let q = element_position() as u32;
     if q < triples {
@@ -122,6 +124,6 @@ pub fn delay_cc_accumulate_kernel<F: Float>(
             acc += partial[((pair * tiles + tile) * lags + li) as usize];
             tile += 1u32;
         }
-        cc[q as usize] += acc / F::cast_from(u32::max(samples, 1u32));
+        cc[(first + q) as usize] += acc / F::cast_from(u32::max(samples, 1u32));
     }
 }

@@ -29,6 +29,13 @@ use self::kernels::{
 /// memory on every device we target (`(2 · DELAY_TILE_SAMPLES + 2 · max_lag) · 4` bytes).
 pub const DELAY_TILE_SAMPLES: usize = 1024;
 
+/// Most values of partial sums held at once (256 MB): the channel pairs are summed in groups of
+/// this size. A pair's tiles are added in the same order whatever the grouping.
+const PARTIAL_VALUES: usize = 1 << 26;
+
+/// Most pairs in a group: a launch's cube count along an axis (wgpu allows 65535).
+const GROUP_PAIRS: usize = 65_535;
+
 /// `(delays, reference)` from a `[channels, channels, 2·max_lag + 1]` mean cross-correlation: the
 /// reference channel maximizes `Σ_a max_lag CC[a, b, ·]`; each channel's delay is the lag of its
 /// best correlation with the reference. Ties keep the first (smallest lag, lowest channel).
@@ -65,8 +72,10 @@ pub struct ChannelDelayEstimator {
     /// `[channels, capacity]` envelope of the current batch.
     env: Handle,
     capacity: usize,
-    /// `[pairs, tiles, lags]` partial sums of the current batch.
+    /// `[pairs of a group, tiles, lags]` partial sums of the current batch.
     partial: Scratch,
+    /// Most partial values at once ([`PARTIAL_VALUES`]).
+    partial_values: usize,
 }
 
 impl ChannelDelayEstimator {
@@ -82,6 +91,7 @@ impl ChannelDelayEstimator {
             env: buffer::empty::<f32>(client, 1),
             capacity: 0,
             partial: Scratch::new(),
+            partial_values: PARTIAL_VALUES,
         }
     }
 
@@ -116,44 +126,53 @@ impl ChannelDelayEstimator {
         }
 
         let lags = 2 * self.max_lag + 1;
-        let triples = channels * channels * lags;
         let samples = cols.len();
         let tiles = samples.div_ceil(DELAY_TILE_SAMPLES);
-        let partial = self.partial.get::<f32>(client, triples * tiles);
+        let pairs = channels * channels;
+        let group = (self.partial_values / (tiles * lags)).clamp(1, GROUP_PAIRS).min(pairs);
+        let partial = self.partial.get::<f32>(client, group * tiles * lags);
         // One unit per lag: the cube is the lag count rounded up to the plane width
         let plane = LaunchGeometry::plane_lanes(client).max(1) as usize;
         let units = lags.div_ceil(plane) * plane;
-        unsafe {
-            delay_cc_tile_kernel::launch::<f32>(
-                client,
-                CubeCount::Static(tiles as u32, (channels * channels) as u32, 1),
-                CubeDim::new_1d(units as u32),
-                BufferArg::from_raw_parts(self.env.clone(), total),
-                BufferArg::from_raw_parts(partial.clone(), triples * tiles),
-                channels as u32,
-                row_len as u32,
-                cols.start as u32,
-                samples as u32,
-                self.max_lag as u32,
-                tiles as u32,
-                DELAY_TILE_SAMPLES as u32,
-                self.max_lag as u32,
-                units as u32,
-            );
-        }
-        let geom = LaunchGeometry::elementwise(client, triples);
-        unsafe {
-            delay_cc_accumulate_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(partial, triples * tiles),
-                BufferArg::from_raw_parts(self.cc.clone(), triples),
-                triples as u32,
-                lags as u32,
-                tiles as u32,
-                samples as u32,
-            );
+        // Every value is written before it is read: `partial` is reused by the next group
+        let cc_len = pairs * lags;
+        for first in (0..pairs).step_by(group) {
+            let n = group.min(pairs - first);
+            let values = n * tiles * lags;
+            unsafe {
+                delay_cc_tile_kernel::launch::<f32>(
+                    client,
+                    CubeCount::Static(tiles as u32, n as u32, 1),
+                    CubeDim::new_1d(units as u32),
+                    BufferArg::from_raw_parts(self.env.clone(), total),
+                    BufferArg::from_raw_parts(partial.clone(), values),
+                    channels as u32,
+                    row_len as u32,
+                    cols.start as u32,
+                    samples as u32,
+                    self.max_lag as u32,
+                    tiles as u32,
+                    first as u32,
+                    DELAY_TILE_SAMPLES as u32,
+                    self.max_lag as u32,
+                    units as u32,
+                );
+            }
+            let geom = LaunchGeometry::elementwise(client, n * lags);
+            unsafe {
+                delay_cc_accumulate_kernel::launch::<f32>(
+                    client,
+                    geom.cube_count,
+                    geom.cube_dim,
+                    BufferArg::from_raw_parts(partial.clone(), values),
+                    BufferArg::from_raw_parts(self.cc.clone(), cc_len),
+                    (n * lags) as u32,
+                    lags as u32,
+                    tiles as u32,
+                    samples as u32,
+                    (first * lags) as u32,
+                );
+            }
         }
         self.batches += 1;
     }
@@ -338,6 +357,38 @@ mod tests {
                 &aligned[20..380],
                 "channel {c} not aligned (delays {delays:?})"
             );
+        }
+    }
+
+    struct Grouped(Vec<f32>, usize, usize, usize, Vec<usize>);
+    impl ComputeTask for Grouped {
+        type Output = Vec<Vec<f64>>;
+        fn run(self, client: Client) -> Self::Output {
+            let Grouped(x, channels, row_len, max_lag, limits) = self;
+            let input = buffer::upload(&client, &x);
+            let estimate = |limit: usize| {
+                let mut est = ChannelDelayEstimator::new(&client, channels, max_lag);
+                est.partial_values = limit;
+                est.add(&input, row_len, 0..row_len);
+                est.add(&input, row_len, 20..row_len - 20);
+                est.cross_correlation()
+            };
+            limits.into_iter().map(estimate).collect()
+        }
+    }
+
+    /// One pair at a time, a few, or all at once: the same bits.
+    #[test]
+    fn pair_groups_do_not_change_the_cross_correlation() {
+        let Ok(target) = ComputeTarget::from_env() else { return };
+        let (channels, row_len, max_lag) = (5usize, 3000usize, 8usize);
+        let x = delayed_batch(channels, row_len, &[0, 3, 6, 1, 4]);
+        let pair = 3 * (2 * max_lag + 1);
+        let limits = vec![PARTIAL_VALUES, 1, 4 * pair, 7 * pair];
+        let got = target.run(Grouped(x, channels, row_len, max_lag, limits)).expect("target run");
+        assert!(got[0].iter().any(|&v| v != 0.0));
+        for (k, other) in got.iter().enumerate().skip(1) {
+            assert_eq!(&got[0], other, "grouping {k}");
         }
     }
 
