@@ -52,27 +52,37 @@ dspk sort spykingcircus2 [OPTIONS] --output <OUTPUT> <RECORDING>
 - **`--show-config`**  
   Print every parameter of the run and exit
 - **`--ms-before <ms_before>`**: default `0.5`  
-  Waveform window around a peak (ms).
-- **`--ms-after <ms_after>`**: default `1.5`
+  Waveform window before a peak (ms).
+- **`--ms-after <ms_after>`**: default `1.5`  
+  Waveform window after a peak (ms).
 - **`--radius-um <radius_um>`**: default `100.0`  
   Feature neighbourhood (µm); detection uses half of it.
 - **`--do-bandpass <do_bandpass>`**: default `true`  
   Bessel band-pass (a high-pass without an upper edge), forward-backward.
-- **`--bandpass-low-hz <bandpass_low_hz>`**: default `150.0`
-- **`--bandpass-high-hz <bandpass_high_hz>`**: default `7000.0`
-- **`--filter-order <filter_order>`**: default `2`
+- **`--bandpass-low-hz <bandpass_low_hz>`**: default `150.0`  
+  Lower edge of the band-pass (Hz).
+- **`--bandpass-high-hz <bandpass_high_hz>`**: default `7000.0`  
+  Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
+- **`--filter-order <filter_order>`**: default `2`  
+  Order of the Bessel band-pass; higher is steeper.
 - **`--do-common-reference <do_common_reference>`**: default `true`  
   Common median reference, on recordings of at least `common_reference_min_channels`.
-- **`--common-reference-min-channels <common_reference_min_channels>`**: default `32`
-- **`--do-whiten <do_whiten>`**: default `true`
+- **`--common-reference-min-channels <common_reference_min_channels>`**: default `32`  
+  Fewest channels a recording needs for the common reference to be used.
+- **`--do-whiten <do_whiten>`**: default `true`  
+  Whiten the channels (remove the noise they share) before detection.
 - **`--whitening-radius-um <whitening_radius_um>`**: default `100.0`  
   Local whitening over this radius (µm); `None`: global.
-- **`--whitening-chunks <whitening_chunks>`**: default `20`
-- **`--whitening-chunk-ms <whitening_chunk_ms>`**: default `500.0`
-- **`--whitening-epsilon <whitening_epsilon>`**: default `1.0000000168623835e-16`
+- **`--whitening-chunks <whitening_chunks>`**: default `20`  
+  Pieces of the recording, evenly spaced, that whitening is fitted on.
+- **`--whitening-chunk-ms <whitening_chunk_ms>`**: default `500.0`  
+  Length of each of those pieces (ms).
+- **`--whitening-epsilon <whitening_epsilon>`**: default `1.0000000168623835e-16`  
+  Small value added while fitting the whitening, so that near-silent directions are not amplified.
 - **`--noise-chunks <noise_chunks>`**: default `20`  
-  Noise levels: chunks and their length.
-- **`--noise-chunk-ms <noise_chunk_ms>`**: default `500.0`
+  Pieces of the recording the noise levels are measured on.
+- **`--noise-chunk-ms <noise_chunk_ms>`**: default `500.0`  
+  Length of each piece of the recording the noise levels are measured on (ms).
 - **`--detect-threshold <detect_threshold>`**: default `5.0`  
   Detection threshold (× noise; matched filtering: × the filtered rows' noise).
 - **`--prototype-peaks <prototype_peaks>`**: default `10000`  
@@ -81,24 +91,42 @@ dspk sort spykingcircus2 [OPTIONS] --output <OUTPUT> <RECORDING>
   Chunks the matched filter's thresholds are fitted on.
 - **`--n-peaks-per-channel <n_peaks_per_channel>`**: default `5000`  
   Peaks clustered: `max(min_n_peaks, n_peaks_per_channel · channels)`.
-- **`--min-n-peaks <min_n_peaks>`**: default `100000`
-- **`--svd-components <svd_components>`**: default `5`
-- **`--svd-peaks-fit <svd_peaks_fit>`**: default `5000`
-- **`--split-radius-um <split_radius_um>`**: default `75.0`
-- **`--split-depth <split_depth>`**: default `3`
-- **`--min-cluster-size <min_cluster_size>`**: default `20`
-- **`--split-pca-features <split_pca_features>`**: default `3`
-- **`--sparsify-threshold <sparsify_threshold>`**: default `1.0`
-- **`--min-snr <min_snr>`**: default `5.0`
-- **`--max-jitter-ms <max_jitter_ms>`**: default `0.2`
-- **`--mean-sd-ratio-threshold <mean_sd_ratio_threshold>`**: default `3.0`
-- **`--merge-similarity <merge_similarity>`**: default `0.8`
-- **`--merge-num-shifts <merge_num_shifts>`**: default `3`
-- **`--min-firing-rate <min_firing_rate>`**: default `0.1`
-- **`--omp-min-amplitude <omp_min_amplitude>`**: default `0.6000000238418579`
-- **`--omp-max-failures <omp_max_failures>`**: default `5`
-- **`--omp-rank <omp_rank>`**: default `5`
-- **`--omp-vicinity <omp_vicinity>`**: default `2`
+- **`--min-n-peaks <min_n_peaks>`**: default `100000`  
+  Fewest peaks selected for clustering when the recording has that many: the larger of this and `n_peaks_per_channel` × channels is used.
+- **`--svd-components <svd_components>`**: default `5`  
+  Waveform components per channel used as clustering features.
+- **`--svd-peaks-fit <svd_peaks_fit>`**: default `5000`  
+  Peaks the waveform components are learned from.
+- **`--split-radius-um <split_radius_um>`**: default `75.0`  
+  Channels within this distance (µm) are used when a cluster is examined for splitting.
+- **`--split-depth <split_depth>`**: default `3`  
+  Most times a cluster can be split again.
+- **`--min-cluster-size <min_cluster_size>`**: default `20`  
+  Smallest cluster HDBSCAN makes; groups under twice this are not split.
+- **`--split-pca-features <split_pca_features>`**: default `3`  
+  Features a group is reduced to before it is split.
+- **`--sparsify-threshold <sparsify_threshold>`**: default `1.0`  
+  A template keeps the channels whose peak-to-peak is at least this many times the noise.
+- **`--min-snr <min_snr>`**: default `5.0`  
+  Templates without a channel whose peak-to-peak is at least this many times the noise are removed.
+- **`--max-jitter-ms <max_jitter_ms>`**: default `0.2`  
+  Templates whose trough is further than this from where the peak should be are removed (ms).
+- **`--mean-sd-ratio-threshold <mean_sd_ratio_threshold>`**: default `3.0`  
+  Templates whose waveforms vary more than this many times the noise, on average over their channels, are removed.
+- **`--merge-similarity <merge_similarity>`**: default `0.8`  
+  Clusters with template similarity above this (0 to 1) are merged.
+- **`--merge-num-shifts <merge_num_shifts>`**: default `3`  
+  Time shifts tried each way when templates are compared (samples).
+- **`--min-firing-rate <min_firing_rate>`**: default `0.1`  
+  Clusters firing less than this are removed (spikes per second).
+- **`--omp-min-amplitude <omp_min_amplitude>`**: default `0.6000000238418579`  
+  Matched spikes need an amplitude above this (1 is the template's own size).
+- **`--omp-max-failures <omp_max_failures>`**: default `5`  
+  Matching of a window stops after this many rounds that find nothing new.
+- **`--omp-rank <omp_rank>`**: default `5`  
+  Components each template is compressed to for matching; more is closer to the template and slower.
+- **`--omp-vicinity <omp_vicinity>`**: default `2`  
+  Spikes closer than this many template widths are fitted together.
 - **`--final-merges <final_merges>`**: default `true`  
   Final cleaning (`auto_merge_units`, cross-contamination presets).
 - **`--final-merge-max-distance-um <final_merge_max_distance_um>`**: default `50.0`  
@@ -111,4 +139,7 @@ dspk sort spykingcircus2 [OPTIONS] --output <OUTPUT> <RECORDING>
   Template similarity lag each side (ms).
 - **`--chunk-sec <chunk_sec>`**: default `1.0`  
   Window length (s): SpikeInterface's chunk.
-- **`--seed <seed>`**: default `42`
+- **`--seed <seed>`**: default `42`  
+  Seed of the window order and of the peak selection.
+- **`--reproducible <reproducible>`**: default `true`  
+  Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are fixed for the run. Off, small differences between runs can change the units.

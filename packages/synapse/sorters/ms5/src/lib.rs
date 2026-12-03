@@ -137,6 +137,9 @@ pub struct Mountainsort5Config {
     /// classifiers and the halves of the isosplit6 subdivision. Same result either way; default
     /// `true`.
     pub parallel: bool,
+    /// Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are
+    /// fixed for the run. Off, small differences between runs can change the units.
+    pub reproducible: bool,
 }
 
 impl Default for Mountainsort5Config {
@@ -181,6 +184,7 @@ impl Default for Mountainsort5Config {
             classifier_dual_max_rows: 1024,
             seed: 0,
             parallel: true,
+            reproducible: true,
         }
     }
 }

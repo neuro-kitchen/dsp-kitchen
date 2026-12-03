@@ -140,6 +140,9 @@ pub struct Tridesclous2Config {
     pub chunk_sec: f64,
     /// Seed of the peak selection and of the clustering.
     pub seed: u64,
+    /// Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are
+    /// fixed for the run. Off, small differences between runs can change the units.
+    pub reproducible: bool,
 }
 
 impl Default for Tridesclous2Config {
@@ -205,6 +208,7 @@ impl Default for Tridesclous2Config {
             final_merge_sparsity_overlap: 0.5,
             chunk_sec: 1.0,
             seed: 0,
+            reproducible: true,
         }
     }
 }

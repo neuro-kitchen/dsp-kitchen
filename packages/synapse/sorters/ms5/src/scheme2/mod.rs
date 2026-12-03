@@ -31,7 +31,7 @@ pub mod kernels;
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use dspk_ops::base::compute::LaunchGeometry;
+use dspk_ops::base::compute::{LaunchGeometry, pin_tuned_choices, tuned_choices_pinned};
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{DeviceRows, TopComponents, TopComponentsOptions};
 use dspk_synapse::features::ChannelNeighbourhoods;
@@ -229,7 +229,15 @@ impl Classifiers {
             ChannelFit { nm, k: pca.k, labels, offsets, mean: pca.mean, components, features }
         };
         let fits: Vec<ChannelFit> = if params.parallel {
-            (0..m).into_par_iter().map(fit_channel).collect()
+            // The pin belongs to a thread: each worker takes over this thread's
+            let pinned = tuned_choices_pinned();
+            (0..m)
+                .into_par_iter()
+                .map(|channel| {
+                    let _pinned = pinned.then(pin_tuned_choices);
+                    fit_channel(channel)
+                })
+                .collect()
         } else {
             (0..m).map(fit_channel).collect()
         };

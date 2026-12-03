@@ -52,58 +52,82 @@ dspk sort mountainsort5 [OPTIONS] --output <OUTPUT> <RECORDING>
 - **`--show-config`**  
   Print every parameter of the run and exit
 - **`--scheme <scheme>`**: default `two`  
-  One pass (scheme 1) or train on a stretch and classify everything (scheme 2, the default).
+  Sorting scheme: `one` clusters the whole recording; `two` trains on part of it, then classifies every spike.
 - **`--do-car <do_car>`**: default `false`  
   Common average reference first (not in the wrapper: off).
 - **`--do-bandpass <do_bandpass>`**: default `true`  
   Band-pass (a high-pass without an upper edge): SpikeInterface's `bandpass_filter`, Butterworth order 5, forward-backward.
-- **`--bandpass-low-hz <bandpass_low_hz>`**: default `300.0`
-- **`--bandpass-high-hz <bandpass_high_hz>`**: default `6000.0`
-- **`--do-notch <do_notch>`**: default `false`
-- **`--notch-hz <notch_hz>`**: default `60.0`
-- **`--notch-q <notch_q>`**: default `30.0`
+- **`--bandpass-low-hz <bandpass_low_hz>`**: default `300.0`  
+  Lower edge of the band-pass (Hz).
+- **`--bandpass-high-hz <bandpass_high_hz>`**: default `6000.0`  
+  Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
+- **`--do-notch <do_notch>`**: default `false`  
+  Line-noise notch after the band-pass.
+- **`--notch-hz <notch_hz>`**: default `60.0`  
+  Line-noise frequency the notch removes (Hz): 60, or 50 outside the Americas.
+- **`--notch-q <notch_q>`**: default `30.0`  
+  Sharpness of the notch: its bandwidth is `notch_hz / notch_q`, so a higher value removes less around it.
 - **`--do-whiten <do_whiten>`**: default `true`  
   Global ZCA whitening (SpikeInterface's `whiten`).
 - **`--whitening-chunks <whitening_chunks>`**: default `20`  
   The whitening is fitted on this many chunks of `whitening_chunk_ms`, evenly spaced.
-- **`--whitening-chunk-ms <whitening_chunk_ms>`**: default `500.0`
+- **`--whitening-chunk-ms <whitening_chunk_ms>`**: default `500.0`  
+  Length of each of those pieces (ms).
 - **`--whitening-epsilon <whitening_epsilon>`**: default `1.0000000168623835e-16`  
   SpikeInterface's `eps` for data in µV (median square ≥ 1); values below `dspk_ops::spatial::MIN_WHITENING_EPSILON` act as that floor.
-- **`--detect-threshold <detect_threshold>`**: default `5.5`
+- **`--detect-threshold <detect_threshold>`**: default `5.5`  
+  Detection threshold (whitened units). Scheme 2: of the classification phase.
 - **`--detect-sign <detect_sign>`**: default `-1`  
   −1 negative peaks, +1 positive, 0 both.
-- **`--detect-time-radius-ms <detect_time_radius_ms>`**: default `0.5`
+- **`--detect-time-radius-ms <detect_time_radius_ms>`**: default `0.5`  
+  Peaks closer than this (ms) on neighbouring channels count as one; the largest is kept.
 - **`--scheme1-detect-channel-radius-um <scheme1_detect_channel_radius_um>`**: default `150.0`  
   Scheme 1's detection neighbourhood (µm; `None`: all channels).
 - **`--phase1-detect-channel-radius-um <phase1_detect_channel_radius_um>`**: default `200.0`  
-  Scheme 2's phase 1 (training) detection.
-- **`--phase1-detect-threshold <phase1_detect_threshold>`**: default `5.5`
-- **`--phase1-detect-time-radius-ms <phase1_detect_time_radius_ms>`**: default `1.5`
+  Detection neighbourhood of scheme 2's training phase (µm; `None`: all channels).
+- **`--phase1-detect-threshold <phase1_detect_threshold>`**: default `5.5`  
+  Detection threshold of scheme 2's training phase (whitened units).
+- **`--phase1-detect-time-radius-ms <phase1_detect_time_radius_ms>`**: default `1.5`  
+  As `detect_time_radius_ms`, for scheme 2's training phase (ms).
 - **`--detect-channel-radius-um <detect_channel_radius_um>`**: default `50.0`  
-  Scheme 2's phase 2 (classification) detection neighbourhood.
-- **`--snippet-t1 <snippet_t1>`**: default `20`
-- **`--snippet-t2 <snippet_t2>`**: default `20`
-- **`--snippet-mask-radius-um <snippet_mask_radius_um>`**: default `250.0`
-- **`--npca-per-channel <npca_per_channel>`**: default `3`
-- **`--npca-per-subdivision <npca_per_subdivision>`**: default `10`
-- **`--skip-alignment <skip_alignment>`**: default `false`
-- **`--isocut-threshold <isocut_threshold>`**: default `2.0`
-- **`--min-cluster-size <min_cluster_size>`**: default `10`
-- **`--k-init <k_init>`**: default `200`
-- **`--max-iterations-per-pass <max_iterations_per_pass>`**: default `500`
+  Detection neighbourhood of scheme 2's classification phase (µm; `None`: all channels).
+- **`--snippet-t1 <snippet_t1>`**: default `20`  
+  Samples kept before each spike's peak.
+- **`--snippet-t2 <snippet_t2>`**: default `20`  
+  Samples kept after each spike's peak.
+- **`--snippet-mask-radius-um <snippet_mask_radius_um>`**: default `250.0`  
+  A spike's waveform uses the channels within this distance of its channel (µm; `None`: all channels).
+- **`--npca-per-channel <npca_per_channel>`**: default `3`  
+  Principal components per channel: the clustering features are this many times the channels.
+- **`--npca-per-subdivision <npca_per_subdivision>`**: default `10`  
+  Principal components recomputed each time a cluster is examined for splitting.
+- **`--skip-alignment <skip_alignment>`**: default `false`  
+  Skip aligning the units' templates to each other in time.
+- **`--isocut-threshold <isocut_threshold>`**: default `2.0`  
+  Two clusters merge when the dip between them scores below this; higher merges more.
+- **`--min-cluster-size <min_cluster_size>`**: default `10`  
+  Clusters smaller than this always merge into another.
+- **`--k-init <k_init>`**: default `200`  
+  Pieces the spikes are first divided into before clusters are merged.
+- **`--max-iterations-per-pass <max_iterations_per_pass>`**: default `500`  
+  Most comparison rounds per clustering pass.
 - **`--training-duration-sec <training_duration_sec>`**: default `300.0`  
-  `None`: the whole recording.
+  Part of the recording scheme 2 trains on (s); `None`: the whole recording.
 - **`--training-sampling <training_sampling>`**: default `uniform`  
   Where scheme 2's training stretch comes from.
-- **`--max-num-snippets-per-training-batch <max_num_snippets_per_training_batch>`**: default `200`
+- **`--max-num-snippets-per-training-batch <max_num_snippets_per_training_batch>`**: default `200`  
+  Most waveforms of a unit (and of noise) each channel's classifier is trained on.
 - **`--classifier-npca <classifier_npca>`**: default `none`  
-  `None`: `max(12, 3 · mask channels)`.
+  Principal components of each channel's classifier; `None`: `max(12, 3 · mask channels)`.
 - **`--classification-chunk-sec <classification_chunk_sec>`**: default `none`  
-  Samples per window; `None`: `⌈10⁸ / channels⌉` (upstream's classification chunk).
+  Length of each window processed (s); `None`: `⌈10⁸ / channels⌉` samples (upstream's classification chunk).
 - **`--pca-exact-cap <pca_exact_cap>`**: default `8000`  
   Above this many features PCA is randomized (scikit-learn's `covariance_eigh` cap).
 - **`--classifier-dual-max-rows <classifier_dual_max_rows>`**: default `1024`  
   The per-channel classifiers' PCA of at most this many snippets (fewer than their features) is exact through the snippets' Gram matrix (`dspk_ops::linalg::TopComponentsOptions::dual_max_rows`; upstream's is exact too, through scikit-learn's covariance), else randomized. Measured on 2 s × 384 ch: classifiers 42 s → 13 s. Not used for clustering: there the Gram matrix of thousands of events costs more than the randomized solver. 0: never.
-- **`--seed <seed>`**: default `0`
+- **`--seed <seed>`**: default `0`  
+  Seed of the randomized principal components.
 - **`--parallel <parallel>`**: default `true`  
   Independent work on several threads (each with its own device stream): the per-channel classifiers and the halves of the isosplit6 subdivision. Same result either way; default `true`.
+- **`--reproducible <reproducible>`**: default `true`  
+  Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are fixed for the run. Off, small differences between runs can change the units.

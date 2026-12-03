@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::isosplit6::{IsosplitOptions, isosplit6};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use dspk_ops::base::compute::{pin_tuned_choices, tuned_choices_pinned};
 use dspk_ops::core::buffer;
 use dspk_ops::linalg::{DeviceRows, TopComponents, TopComponentsOptions};
 use rayon::prelude::*;
@@ -67,7 +68,9 @@ pub fn isosplit6_subdivision_with_progress(
     // this thread passes the count on to `done`, which need not be thread-safe
     let finished = AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        let worker = scope.spawn(|| subdivide(client, &device, &all, opts, &finished));
+        // The pin belongs to a thread: the worker takes over this thread's
+        let pinned = tuned_choices_pinned();
+        let worker = scope.spawn(move_pin(pinned, || subdivide(client, &device, &all, opts, &finished)));
         let mut reported = 0;
         let mut report = |reported: &mut usize| {
             let now = finished.load(Ordering::Relaxed);
@@ -91,6 +94,15 @@ struct Points<'a> {
     host: &'a [f32],
     device: Handle,
     dim: usize,
+}
+
+/// `work`, holding the tuned choices pinned on the thread that runs it when `pinned`
+/// ([`pin_tuned_choices`] belongs to one thread, and a new thread starts without it).
+pub(crate) fn move_pin<T>(pinned: bool, work: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    move || {
+        let _pinned = pinned.then(pin_tuned_choices);
+        work()
+    }
 }
 
 fn subdivide(
@@ -149,10 +161,11 @@ fn subdivide(
         }
     }
     // The halves are independent: their labels are combined in the same order either way
+    let pinned = tuned_choices_pinned();
     let (labels1, labels2) = if opts.parallel {
         rayon::join(
-            || subdivide(client, points, &i1, opts, finished),
-            || subdivide(client, points, &i2, opts, finished),
+            move_pin(pinned, || subdivide(client, points, &i1, opts, finished)),
+            move_pin(pinned, || subdivide(client, points, &i2, opts, finished)),
         )
     } else {
         (subdivide(client, points, &i1, opts, finished), subdivide(client, points, &i2, opts, finished))
@@ -243,6 +256,17 @@ mod tests {
         assert_eq!(single_linkage_halves(&pts), vec![true, false, true, false, true]);
         assert_eq!(median(&mut [3.0, 1.0, 2.0, 10.0]), 2.5);
         assert_eq!(median(&mut [3.0, 1.0, 2.0]), 2.0);
+    }
+
+    /// A new thread starts unpinned; work moved to it keeps the caller's choice.
+    #[test]
+    fn a_pin_moves_with_the_work() {
+        let on_thread =
+            |pinned| std::thread::scope(|s| s.spawn(move_pin(pinned, tuned_choices_pinned)).join().unwrap());
+        let _pin = pin_tuned_choices();
+        assert!(!std::thread::scope(|s| s.spawn(tuned_choices_pinned).join().unwrap()));
+        assert!(on_thread(true));
+        assert!(!on_thread(false));
     }
 
     /// Five well separated blobs in 30 dimensions are recovered exactly.

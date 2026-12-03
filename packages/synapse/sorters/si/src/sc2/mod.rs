@@ -109,6 +109,9 @@ pub struct Spykingcircus2Config {
     pub chunk_sec: f64,
     /// Seed of the window order and of the peak selection.
     pub seed: u64,
+    /// Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are
+    /// fixed for the run. Off, small differences between runs can change the units.
+    pub reproducible: bool,
 }
 
 impl Default for Spykingcircus2Config {
@@ -159,6 +162,7 @@ impl Default for Spykingcircus2Config {
             final_merge_max_lag_ms: 0.1,
             chunk_sec: 1.0,
             seed: 42,
+            reproducible: true,
         }
     }
 }

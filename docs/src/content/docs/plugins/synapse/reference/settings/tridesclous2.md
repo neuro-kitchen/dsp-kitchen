@@ -51,65 +51,125 @@ dspk sort tridesclous2 [OPTIONS] --output <OUTPUT> <RECORDING>
   Write only the units labelled good (as SpikeInterface's `keep_good_only`)
 - **`--show-config`**  
   Print every parameter of the run and exit
-- **`--do-bandpass <do_bandpass>`**: default `true`
-- **`--bandpass-low-hz <bandpass_low_hz>`**: default `150.0`
-- **`--bandpass-high-hz <bandpass_high_hz>`**: default `6000.0`
-- **`--filter-order <filter_order>`**: default `2`
-- **`--do-common-reference <do_common_reference>`**: default `true`
-- **`--common-reference-min-channels <common_reference_min_channels>`**: default `32`
-- **`--do-whiten <do_whiten>`**: default `true`
-- **`--whitening-radius-um <whitening_radius_um>`**: default `100.0`
-- **`--whitening-chunks <whitening_chunks>`**: default `20`
-- **`--whitening-chunk-ms <whitening_chunk_ms>`**: default `500.0`
-- **`--whitening-epsilon <whitening_epsilon>`**: default `1.0000000168623835e-16`
-- **`--noise-chunks <noise_chunks>`**: default `20`
-- **`--noise-chunk-ms <noise_chunk_ms>`**: default `500.0`
-- **`--detect-threshold <detect_threshold>`**: default `5.0`
-- **`--detection-radius-um <detection_radius_um>`**: default `150.0`
-- **`--detection-exclude-sweep-ms <detection_exclude_sweep_ms>`**: default `1.5`
-- **`--n-peaks-per-channel <n_peaks_per_channel>`**: default `5000`
-- **`--min-n-peaks <min_n_peaks>`**: default `20000`
+- **`--do-bandpass <do_bandpass>`**: default `true`  
+  Bessel band-pass (a high-pass without an upper edge), forward-backward.
+- **`--bandpass-low-hz <bandpass_low_hz>`**: default `150.0`  
+  Lower edge of the band-pass (Hz).
+- **`--bandpass-high-hz <bandpass_high_hz>`**: default `6000.0`  
+  Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
+- **`--filter-order <filter_order>`**: default `2`  
+  Order of the Bessel band-pass; higher is steeper.
+- **`--do-common-reference <do_common_reference>`**: default `true`  
+  Common median reference, on recordings of at least `common_reference_min_channels`.
+- **`--common-reference-min-channels <common_reference_min_channels>`**: default `32`  
+  Fewest channels a recording needs for the common reference to be used.
+- **`--do-whiten <do_whiten>`**: default `true`  
+  Whiten the channels (remove the noise they share) before detection.
+- **`--whitening-radius-um <whitening_radius_um>`**: default `100.0`  
+  Local whitening over this radius (µm); `None`: global.
+- **`--whitening-chunks <whitening_chunks>`**: default `20`  
+  Pieces of the recording, evenly spaced, that whitening is fitted on.
+- **`--whitening-chunk-ms <whitening_chunk_ms>`**: default `500.0`  
+  Length of each of those pieces (ms).
+- **`--whitening-epsilon <whitening_epsilon>`**: default `1.0000000168623835e-16`  
+  Small value added while fitting the whitening, so that near-silent directions are not amplified.
+- **`--noise-chunks <noise_chunks>`**: default `20`  
+  Pieces of the recording the noise levels are measured on.
+- **`--noise-chunk-ms <noise_chunk_ms>`**: default `500.0`  
+  Length of each piece of the recording the noise levels are measured on (ms).
+- **`--detect-threshold <detect_threshold>`**: default `5.0`  
+  Detection threshold (× noise), for detection and matching.
+- **`--detection-radius-um <detection_radius_um>`**: default `150.0`  
+  Peaks on channels within this distance (µm) and `detection_exclude_sweep_ms` count as one.
+- **`--detection-exclude-sweep-ms <detection_exclude_sweep_ms>`**: default `1.5`  
+  Peaks closer than this in time (ms), on nearby channels, count as one.
+- **`--n-peaks-per-channel <n_peaks_per_channel>`**: default `5000`  
+  Peaks per channel selected for clustering (see `min_n_peaks`).
+- **`--min-n-peaks <min_n_peaks>`**: default `20000`  
+  Fewest peaks selected for clustering when the recording has that many: the larger of this and `n_peaks_per_channel` × channels is used.
 - **`--clustering-ms-before <clustering_ms_before>`**: default `0.5`  
-  Clustering waveform window (ms).
-- **`--clustering-ms-after <clustering_ms_after>`**: default `1.5`
-- **`--features-radius-um <features_radius_um>`**: default `120.0`
-- **`--n-svd-components-per-channel <n_svd_components_per_channel>`**: default `5`
-- **`--svd-peaks-fit <svd_peaks_fit>`**: default `5000`
-- **`--split-radius-um <split_radius_um>`**: default `60.0`
-- **`--clustering-recursive-depth <clustering_recursive_depth>`**: default `3`
-- **`--min-size-split <min_size_split>`**: default `25`
-- **`--n-pca-features <n_pca_features>`**: default `6`
-- **`--isosplit-n-init <isosplit_n_init>`**: default `15`
-- **`--isosplit-min-cluster-size <isosplit_min_cluster_size>`**: default `10`
-- **`--isosplit-max-iterations-per-pass <isosplit_max_iterations_per_pass>`**: default `500`
-- **`--isocut-threshold <isocut_threshold>`**: default `2.0`
-- **`--clustering-sparsify-threshold <clustering_sparsify_threshold>`**: default `1.5`
-- **`--clustering-min-snr <clustering_min_snr>`**: default `3.5`
-- **`--merge-similarity <merge_similarity>`**: default `0.8`
-- **`--merge-similarity-lag-ms <merge_similarity_lag_ms>`**: default `0.5`
-- **`--min-firing-rate <min_firing_rate>`**: default `0.1`
+  Clustering waveform window before a peak (ms).
+- **`--clustering-ms-after <clustering_ms_after>`**: default `1.5`  
+  Clustering waveform window after a peak (ms).
+- **`--features-radius-um <features_radius_um>`**: default `120.0`  
+  A peak's features use the channels within this distance (µm).
+- **`--n-svd-components-per-channel <n_svd_components_per_channel>`**: default `5`  
+  Waveform components per channel used as clustering features.
+- **`--svd-peaks-fit <svd_peaks_fit>`**: default `5000`  
+  Peaks the waveform components are learned from.
+- **`--split-radius-um <split_radius_um>`**: default `60.0`  
+  Channels within this distance (µm) are used when a cluster is examined for splitting.
+- **`--clustering-recursive-depth <clustering_recursive_depth>`**: default `3`  
+  Most times a cluster can be split again.
+- **`--min-size-split <min_size_split>`**: default `25`  
+  Groups with fewer peaks than this are not split.
+- **`--n-pca-features <n_pca_features>`**: default `6`  
+  Features a group is reduced to before it is split.
+- **`--isosplit-n-init <isosplit_n_init>`**: default `15`  
+  Pieces a group is first divided into before clusters are merged (fewer for small groups).
+- **`--isosplit-min-cluster-size <isosplit_min_cluster_size>`**: default `10`  
+  Clusters smaller than this merge into another, or become noise.
+- **`--isosplit-max-iterations-per-pass <isosplit_max_iterations_per_pass>`**: default `500`  
+  Most comparison rounds per clustering pass.
+- **`--isocut-threshold <isocut_threshold>`**: default `2.0`  
+  Two clusters merge when the dip between them scores below this; higher merges more.
+- **`--clustering-sparsify-threshold <clustering_sparsify_threshold>`**: default `1.5`  
+  While clustering, a template keeps the channels whose peak-to-peak is at least this many times the noise.
+- **`--clustering-min-snr <clustering_min_snr>`**: default `3.5`  
+  While clustering, templates without a channel whose peak-to-peak is at least this many times the noise are removed.
+- **`--merge-similarity <merge_similarity>`**: default `0.8`  
+  Clusters with template similarity above this (0 to 1) are merged.
+- **`--merge-similarity-lag-ms <merge_similarity_lag_ms>`**: default `0.5`  
+  Time shifts tried each way when templates are compared (ms).
+- **`--min-firing-rate <min_firing_rate>`**: default `0.1`  
+  Clusters firing less than this are removed (spikes per second).
 - **`--ms-before <ms_before>`**: default `1.0`  
-  Matching templates' window (ms) and channels (µm around the peaks' barycentre).
-- **`--ms-after <ms_after>`**: default `2.5`
-- **`--template-radius-um <template_radius_um>`**: default `100.0`
-- **`--template-sparsify-threshold <template_sparsify_threshold>`**: default `1.5`
-- **`--template-min-snr-ptp <template_min_snr_ptp>`**: default `3.5`
-- **`--template-max-jitter-ms <template_max_jitter_ms>`**: default `0.2`
-- **`--peeler-exclude-sweep-ms <peeler_exclude_sweep_ms>`**: default `0.8`
-- **`--peeler-detection-radius-um <peeler_detection_radius_um>`**: default `80.0`
-- **`--peeler-cluster-radius-um <peeler_cluster_radius_um>`**: default `150.0`
-- **`--peeler-amplitude-fitting-radius-um <peeler_amplitude_fitting_radius_um>`**: default `150.0`
-- **`--peeler-sample-shift <peeler_sample_shift>`**: default `2`
-- **`--peeler-ms-before <peeler_ms_before>`**: default `0.5`
-- **`--peeler-ms-after <peeler_ms_after>`**: default `0.8`
-- **`--peeler-max-loop <peeler_max_loop>`**: default `2`
-- **`--peeler-amplitude-min <peeler_amplitude_min>`**: default `0.7`
-- **`--peeler-amplitude-max <peeler_amplitude_max>`**: default `1.4`
-- **`--peeler-fine-detector <peeler_fine_detector>`**: default `true`
-- **`--fine-detector-chunks <fine_detector_chunks>`**: default `5`
-- **`--final-merges <final_merges>`**: default `true`
-- **`--final-merge-max-distance-um <final_merge_max_distance_um>`**: default `50.0`
-- **`--final-merge-censor-ms <final_merge_censor_ms>`**: default `3.0`
-- **`--final-merge-sparsity-overlap <final_merge_sparsity_overlap>`**: default `0.5`
-- **`--chunk-sec <chunk_sec>`**: default `1.0`
-- **`--seed <seed>`**: default `0`
+  Matching templates' window before a peak (ms).
+- **`--ms-after <ms_after>`**: default `2.5`  
+  Matching templates' window after a peak (ms).
+- **`--template-radius-um <template_radius_um>`**: default `100.0`  
+  A matching template uses the channels within this distance of its unit (µm).
+- **`--template-sparsify-threshold <template_sparsify_threshold>`**: default `1.5`  
+  A matching template keeps the channels whose peak-to-peak is at least this many times the noise.
+- **`--template-min-snr-ptp <template_min_snr_ptp>`**: default `3.5`  
+  Matching templates without a channel whose peak-to-peak is at least this many times the noise are removed.
+- **`--template-max-jitter-ms <template_max_jitter_ms>`**: default `0.2`  
+  Templates whose trough is further than this from where the peak should be are removed (ms).
+- **`--peeler-exclude-sweep-ms <peeler_exclude_sweep_ms>`**: default `0.8`  
+  Matching: peaks closer than this in time (ms), on nearby channels, count as one.
+- **`--peeler-detection-radius-um <peeler_detection_radius_um>`**: default `80.0`  
+  Matching: peaks on channels within this distance (µm) count as one.
+- **`--peeler-cluster-radius-um <peeler_cluster_radius_um>`**: default `150.0`  
+  Matching: units whose main channel is within this distance of a peak (µm) are tried for it.
+- **`--peeler-amplitude-fitting-radius-um <peeler_amplitude_fitting_radius_um>`**: default `150.0`  
+  Matching: peaks within this distance (µm) are fitted together.
+- **`--peeler-sample-shift <peeler_sample_shift>`**: default `2`  
+  Matching: time shifts tried each way around a peak (samples).
+- **`--peeler-ms-before <peeler_ms_before>`**: default `0.5`  
+  Matching: part of the template before its peak used to choose the unit (ms).
+- **`--peeler-ms-after <peeler_ms_after>`**: default `0.8`  
+  Matching: part of the template after its peak used to choose the unit (ms).
+- **`--peeler-max-loop <peeler_max_loop>`**: default `2`  
+  Matching: most rounds with the fast detector; each subtracts the spikes it found and looks again.
+- **`--peeler-amplitude-min <peeler_amplitude_min>`**: default `0.7`  
+  Matching: spikes with a smaller amplitude are dropped (1 is the template's own size).
+- **`--peeler-amplitude-max <peeler_amplitude_max>`**: default `1.4`  
+  Matching: spikes with a larger amplitude are kept with amplitude 1 and not subtracted.
+- **`--peeler-fine-detector <peeler_fine_detector>`**: default `true`  
+  Matching: a last round with a more sensitive detector, for small spikes.
+- **`--fine-detector-chunks <fine_detector_chunks>`**: default `5`  
+  Pieces of the recording the fine detector's thresholds are fitted on.
+- **`--final-merges <final_merges>`**: default `true`  
+  Merge units at the end that look alike and do not fire as separate cells would.
+- **`--final-merge-max-distance-um <final_merge_max_distance_um>`**: default `50.0`  
+  Furthest apart (µm) two units' locations may be to merge.
+- **`--final-merge-censor-ms <final_merge_censor_ms>`**: default `3.0`  
+  Merged units drop spikes closer than this (ms).
+- **`--final-merge-sparsity-overlap <final_merge_sparsity_overlap>`**: default `0.5`  
+  Units merge only when their channels overlap (intersection / union) at least this much.
+- **`--chunk-sec <chunk_sec>`**: default `1.0`  
+  Length of each window processed (s).
+- **`--seed <seed>`**: default `0`  
+  Seed of the peak selection and of the clustering.
+- **`--reproducible <reproducible>`**: default `true`  
+  Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are fixed for the run. Off, small differences between runs can change the units.

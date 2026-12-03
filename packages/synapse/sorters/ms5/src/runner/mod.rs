@@ -203,6 +203,8 @@ pub fn run(
     cfg: &Mountainsort5Config,
     progress: &dyn ProgressSink,
 ) -> DspResult<Mountainsort5Result> {
+    // Held for the whole run, on this thread; the threads a stage starts take it over
+    let _pinned = cfg.reproducible.then(dspk_ops::base::compute::pin_tuned_choices);
     let info = source.info();
     let (channels, total, fs) = (info.channel_count(), info.samples, info.sample_rate_hz());
     if probe.total_channels() != channels {
