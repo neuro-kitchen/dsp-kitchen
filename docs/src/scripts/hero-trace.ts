@@ -1,5 +1,5 @@
-// The hero's simulated recording: eight channels scrolling by. Raw shows slow waves over the
-// spikes; filtered takes them off and marks each spike in the rows below. Nothing here is measured data.
+// The hero's simulated recording: eight filtered channels scrolling by, with each spike
+// marked in the rows below. Nothing here is measured data.
 const N = 8;
 const SPIKE = [-0.15, -0.55, -1.7, -1.1, 0.35, 0.7, 0.45, 0.2, 0.05];
 const RATE = 0.0016;
@@ -11,12 +11,11 @@ const hash = (a: number, b: number) => {
 };
 const fires = (s: number, ch: number) => hash(s, ch * 31 + 7) < RATE;
 
-function sample(s: number, ch: number, filtered: boolean) {
+function sample(s: number, ch: number) {
   let v = (hash(s, ch + 11) - 0.5) * 0.36 + (hash(s, ch + 97) - 0.5) * 0.18;
   SPIKE.forEach((w, k) => {
     if (fires(s - k, ch)) v += w * (0.8 + 0.6 * hash(s - k, ch));
   });
-  if (!filtered) v += 0.55 * Math.sin((s + ch * 40) / 140) + 0.25 * Math.sin((s - ch * 13) / 37) + 0.3 * Math.sin(s / 260);
   return v;
 }
 
@@ -25,10 +24,7 @@ const canvas = stage?.querySelector('canvas');
 const ctx = canvas?.getContext('2d');
 if (stage && canvas && ctx) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const chain = stage.querySelector<HTMLElement>('[data-chain]')!;
   const count = stage.querySelector<HTMLElement>('[data-count]')!;
-  const buttons = [...stage.querySelectorAll<HTMLButtonElement>('[data-filter]')];
-  let filtered = true;
   let visible = true;
   let time = 40;
   let colors = { trace: '', accent: '', line: '', muted: '', font: '' };
@@ -66,9 +62,8 @@ if (stage && canvas && ctx) {
       ctx!.strokeStyle = colors.trace;
       ctx!.lineWidth = 1;
       ctx!.beginPath();
-      for (let x = left; x < right; x++) ctx!.lineTo(x, y0 - sample(s0 + x, ch, filtered) * lane * 0.32);
+      for (let x = left; x < right; x++) ctx!.lineTo(x, y0 - sample(s0 + x, ch) * lane * 0.32);
       ctx!.stroke();
-      if (!filtered) continue;
       ctx!.fillStyle = colors.accent;
       for (let x = left; x < right - 2; x++) {
         if (!fires(s0 + x, ch)) continue;
@@ -81,7 +76,7 @@ if (stage && canvas && ctx) {
     ctx!.moveTo(left, h - raster);
     ctx!.lineTo(right, h - raster);
     ctx!.stroke();
-    const text = filtered ? `${spikes} spikes in view` : 'slow waves hide the spikes';
+    const text = `${spikes} spikes in view`;
     if (count.textContent !== text) count.textContent = text;
   }
 
@@ -108,14 +103,6 @@ if (stage && canvas && ctx) {
     frame = requestAnimationFrame(tick);
   };
 
-  for (const b of buttons) {
-    b.addEventListener('click', () => {
-      filtered = b.dataset.filter === 'on';
-      for (const o of buttons) o.setAttribute('aria-pressed', String(o === b));
-      chain.textContent = filtered ? 'bandpass 300–6000 Hz → CAR → detect' : 'no filter';
-      draw();
-    });
-  }
   let running = false;
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
