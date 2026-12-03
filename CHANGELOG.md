@@ -80,7 +80,7 @@ every vendor file read by neuro-io; one table (kitchen-table) on every target.
   ship as binaries, wheels and releases (`publish = false`).
 - **Pipeline** sits in the shared corner of the title bar and left Explore; Analytics is named
   Analysis (sessions that say Analytics still load).
-- On kitchen 0.0.12 (gpui-kit 0.11, kitchen-table) and kitchen-compute 0.0.2: the backend choice
+- On kitchen 0.0.14 (gpui-kit 0.11, kitchen-table) and kitchen-compute 0.0.2: the backend choice
   (`DSPK_BACKEND`; `DSPK_RUNTIME` still read), the device-memory budget and the lost-GPU fallback
   are kitchen-compute's; downloads and their cache are kitchen-downloads'.
 - `rustfmt.toml` (120 wide); the workspace is formatted and CI checks it.

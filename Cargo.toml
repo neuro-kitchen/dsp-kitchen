@@ -129,18 +129,18 @@ gpui-kit = "=0.11.0"
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
 # Ops described as data (a script's parameters: ParamSpec)
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.14", version = "0.0.13" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.14", version = "0.0.14" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU (from crates.io, as kitchen-math's:
 # one copy in the build).
