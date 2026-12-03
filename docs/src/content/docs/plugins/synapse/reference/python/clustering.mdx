@@ -69,6 +69,7 @@ gmm(
     regularization: float = DEFAULT_GMM_REGULARIZATION,
     outlier_mahalanobis_sq: float | None = None,
     mask=None,
+    e_step: str = 'auto',
     runtime: str | None = None,
 ) -> dict
 ```
@@ -95,6 +96,8 @@ A Gaussian mixture on the device, its number of components chosen by BIC.
   Points beyond this squared Mahalanobis distance get the label `-1` (`25`: beyond 5 sigma).
 - **`mask`** : `array_like`, default `None`  
   `(n, d)`: a weight for each feature of each point (`"masked"` only).
+- **`e_step`** : `{"auto", "original", "whitened"}`, default `'auto'`  
+  How the E-step runs: `"original"` element by element, `"whitened"` through the precisions' Cholesky factors and one batched matmul (same fit within rounding, faster from about 16 features), `"auto"` the faster one at this size.
 - **`runtime`** : `str`, default `None`  
   A runtime from [`runtime.available`](/dsp-kitchen/reference/python/runtime/#available); by default the current one.
 
@@ -171,6 +174,7 @@ kmeans(
     max_iter: int = DEFAULT_MAX_ITER,
     tol: float = DEFAULT_TOL,
     seed: int = 0,
+    assign: str = 'auto',
     runtime: str | None = None,
 ) -> dict
 ```
@@ -191,6 +195,8 @@ k-means clustering on the device: k-means++ starts, the best of `n_init` runs.
   Convergence tolerance, relative to the data's mean per-feature variance (as scikit-learn).
 - **`seed`** : `int`, default `0`  
   Seed of the starts.
+- **`assign`** : `{"auto", "original", "norm-identity"}`, default `'auto'`  
+  How each point's nearest centre is found: `"original"` element by element, `"norm-identity"` through a matmul (faster with many features and centres, same labels up to near-ties), `"auto"` the faster one at this size.
 - **`runtime`** : `str`, default `None`  
   A runtime from [`runtime.available`](/dsp-kitchen/reference/python/runtime/#available); by default the current one.
 
