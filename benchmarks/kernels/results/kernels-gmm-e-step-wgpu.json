@@ -4,22 +4,22 @@
   "date": "2026-12-02",
   "dspk": {
     "version": "0.0.14",
-    "commit": "e9235a49",
+    "commit": "12b85cb3",
     "runtime": "wgpu"
   },
   "reference": null,
   "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · linux 7.3.6-300.fc45.x86_64",
-  "notes": "10 EM iterations of a full-covariance GMM on 50000 float32 spikes: pinned (element by element) against unpinned (whitened, matmul); median of 7 fits",
+  "notes": "10 EM iterations of a full-covariance GMM on 50000 float32 spikes: original E-step against the whitened one; median of 7 fits",
   "cases": [
     {
-      "name": "d  8 k  4 Direct",
+      "name": "d  8 k  4 original",
       "shape": [
         50000,
         8,
         4
       ],
       "dtype": "float32",
-      "dspk_ms": 231.589246,
+      "dspk_ms": 249.396841,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -28,14 +28,14 @@
       "extra": {}
     },
     {
-      "name": "d  8 k  4 Whitened",
+      "name": "d  8 k  4 whitened",
       "shape": [
         50000,
         8,
         4
       ],
       "dtype": "float32",
-      "dspk_ms": 266.10186899999997,
+      "dspk_ms": 243.296763,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -44,14 +44,30 @@
       "extra": {}
     },
     {
-      "name": "d  8 k 16 Direct",
+      "name": "d  8 k  4 turbo-gmm",
+      "shape": [
+        50000,
+        8,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 264.994653,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k 16 original",
       "shape": [
         50000,
         8,
         16
       ],
       "dtype": "float32",
-      "dspk_ms": 406.834932,
+      "dspk_ms": 398.215509,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -60,14 +76,14 @@
       "extra": {}
     },
     {
-      "name": "d  8 k 16 Whitened",
+      "name": "d  8 k 16 whitened",
       "shape": [
         50000,
         8,
         16
       ],
       "dtype": "float32",
-      "dspk_ms": 445.955178,
+      "dspk_ms": 408.294442,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -76,14 +92,30 @@
       "extra": {}
     },
     {
-      "name": "d  8 k 32 Direct",
+      "name": "d  8 k 16 turbo-gmm",
+      "shape": [
+        50000,
+        8,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 407.82371,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d  8 k 32 original",
       "shape": [
         50000,
         8,
         32
       ],
       "dtype": "float32",
-      "dspk_ms": 512.8249959999999,
+      "dspk_ms": 493.158965,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -92,14 +124,14 @@
       "extra": {}
     },
     {
-      "name": "d  8 k 32 Whitened",
+      "name": "d  8 k 32 whitened",
       "shape": [
         50000,
         8,
         32
       ],
       "dtype": "float32",
-      "dspk_ms": 501.28672900000004,
+      "dspk_ms": 519.2359260000001,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -108,14 +140,30 @@
       "extra": {}
     },
     {
-      "name": "d 16 k  4 Direct",
+      "name": "d  8 k 32 turbo-gmm",
+      "shape": [
+        50000,
+        8,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 523.633043,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k  4 original",
       "shape": [
         50000,
         16,
         4
       ],
       "dtype": "float32",
-      "dspk_ms": 307.661056,
+      "dspk_ms": 298.965568,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -124,14 +172,14 @@
       "extra": {}
     },
     {
-      "name": "d 16 k  4 Whitened",
+      "name": "d 16 k  4 whitened",
       "shape": [
         50000,
         16,
         4
       ],
       "dtype": "float32",
-      "dspk_ms": 362.267283,
+      "dspk_ms": 344.28342,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -140,14 +188,30 @@
       "extra": {}
     },
     {
-      "name": "d 16 k 16 Direct",
+      "name": "d 16 k  4 turbo-gmm",
+      "shape": [
+        50000,
+        16,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 415.206609,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 16 original",
       "shape": [
         50000,
         16,
         16
       ],
       "dtype": "float32",
-      "dspk_ms": 556.984277,
+      "dspk_ms": 558.428661,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -156,14 +220,14 @@
       "extra": {}
     },
     {
-      "name": "d 16 k 16 Whitened",
+      "name": "d 16 k 16 whitened",
       "shape": [
         50000,
         16,
         16
       ],
       "dtype": "float32",
-      "dspk_ms": 526.524532,
+      "dspk_ms": 502.2827439999999,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -172,14 +236,30 @@
       "extra": {}
     },
     {
-      "name": "d 16 k 32 Direct",
+      "name": "d 16 k 16 turbo-gmm",
+      "shape": [
+        50000,
+        16,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 562.671485,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 16 k 32 original",
       "shape": [
         50000,
         16,
         32
       ],
       "dtype": "float32",
-      "dspk_ms": 739.212388,
+      "dspk_ms": 722.1800059999999,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -188,14 +268,14 @@
       "extra": {}
     },
     {
-      "name": "d 16 k 32 Whitened",
+      "name": "d 16 k 32 whitened",
       "shape": [
         50000,
         16,
         32
       ],
       "dtype": "float32",
-      "dspk_ms": 656.1785060000001,
+      "dspk_ms": 650.114652,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -204,14 +284,30 @@
       "extra": {}
     },
     {
-      "name": "d 32 k  4 Direct",
+      "name": "d 16 k 32 turbo-gmm",
+      "shape": [
+        50000,
+        16,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 687.294895,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k  4 original",
       "shape": [
         50000,
         32,
         4
       ],
       "dtype": "float32",
-      "dspk_ms": 703.653904,
+      "dspk_ms": 685.638331,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -220,14 +316,14 @@
       "extra": {}
     },
     {
-      "name": "d 32 k  4 Whitened",
+      "name": "d 32 k  4 whitened",
       "shape": [
         50000,
         32,
         4
       ],
       "dtype": "float32",
-      "dspk_ms": 646.486314,
+      "dspk_ms": 595.798497,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -236,14 +332,30 @@
       "extra": {}
     },
     {
-      "name": "d 32 k 16 Direct",
+      "name": "d 32 k  4 turbo-gmm",
+      "shape": [
+        50000,
+        32,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 900.608223,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 16 original",
       "shape": [
         50000,
         32,
         16
       ],
       "dtype": "float32",
-      "dspk_ms": 1214.213311,
+      "dspk_ms": 1198.084537,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -252,14 +364,14 @@
       "extra": {}
     },
     {
-      "name": "d 32 k 16 Whitened",
+      "name": "d 32 k 16 whitened",
       "shape": [
         50000,
         32,
         16
       ],
       "dtype": "float32",
-      "dspk_ms": 836.721175,
+      "dspk_ms": 838.911197,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -268,14 +380,14 @@
       "extra": {}
     },
     {
-      "name": "d 32 k 32 Direct",
+      "name": "d 32 k 16 turbo-gmm",
       "shape": [
         50000,
         32,
-        32
+        16
       ],
       "dtype": "float32",
-      "dspk_ms": 1920.466984,
+      "dspk_ms": 1045.47151,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
@@ -284,14 +396,190 @@
       "extra": {}
     },
     {
-      "name": "d 32 k 32 Whitened",
+      "name": "d 32 k 32 original",
       "shape": [
         50000,
         32,
         32
       ],
       "dtype": "float32",
-      "dspk_ms": 1180.924165,
+      "dspk_ms": 1828.0129120000001,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 32 whitened",
+      "shape": [
+        50000,
+        32,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1128.366494,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 32 k 32 turbo-gmm",
+      "shape": [
+        50000,
+        32,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1292.693482,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k  4 original",
+      "shape": [
+        50000,
+        64,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1551.5516730000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k  4 whitened",
+      "shape": [
+        50000,
+        64,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1416.4103269999998,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k  4 turbo-gmm",
+      "shape": [
+        50000,
+        64,
+        4
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1600.484633,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 16 original",
+      "shape": [
+        50000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 3625.296272,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 16 whitened",
+      "shape": [
+        50000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1896.4939969999998,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 16 turbo-gmm",
+      "shape": [
+        50000,
+        64,
+        16
+      ],
+      "dtype": "float32",
+      "dspk_ms": 2093.6561110000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 32 original",
+      "shape": [
+        50000,
+        64,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 6392.266051,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 32 whitened",
+      "shape": [
+        50000,
+        64,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 2944.2725140000002,
+      "reference_ms": null,
+      "max_abs_err": null,
+      "rel_err": null,
+      "tolerance": null,
+      "pass": null,
+      "extra": {}
+    },
+    {
+      "name": "d 64 k 32 turbo-gmm",
+      "shape": [
+        50000,
+        64,
+        32
+      ],
+      "dtype": "float32",
+      "dspk_ms": 2884.234025,
       "reference_ms": null,
       "max_abs_err": null,
       "rel_err": null,
