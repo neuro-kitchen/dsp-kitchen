@@ -13,25 +13,34 @@ const frame = (bytes) => {
   out.set(bytes, 4);
   return out;
 };
+// The bytes received sit in `buf[start..end]`, which doubles when full: a large answer comes in
+// thousands of pieces, and copying all of them again at each piece held the page for seconds.
 const framed = (reader) => {
-  let buf = new Uint8Array(0);
+  let buf = new Uint8Array(1 << 16), start = 0, end = 0;
   const need = async (n) => {
-    while (buf.length < n) {
+    while (end - start < n) {
       const { value, done } = await reader.read();
       if (done) throw new Error("the stream closed");
-      const grown = new Uint8Array(buf.length + value.length);
-      grown.set(buf);
-      grown.set(value, buf.length);
-      buf = grown;
+      if (end + value.length > buf.length) {
+        const kept = end - start;
+        const roomy = new Uint8Array(Math.max(2 * buf.length, kept + value.length));
+        roomy.set(buf.subarray(start, end));
+        buf = roomy;
+        start = 0;
+        end = kept;
+      }
+      buf.set(value, end);
+      end += value.length;
     }
   };
   return {
     async next() {
       await need(4);
-      const len = new DataView(buf.buffer, buf.byteOffset).getUint32(0);
+      const len = new DataView(buf.buffer, buf.byteOffset + start).getUint32(0);
       await need(4 + len);
-      const out = buf.slice(4, 4 + len);
-      buf = buf.slice(4 + len);
+      // A view, not a copy: a later piece is written after it, or into a new buffer
+      const out = buf.subarray(start + 4, start + 4 + len);
+      start += 4 + len;
       return out;
     },
   };

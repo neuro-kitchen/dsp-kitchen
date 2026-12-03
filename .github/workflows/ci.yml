@@ -115,7 +115,7 @@ jobs:
         run: cargo run --quiet --package xtask -- check-layers
       # The page's overview fold (JS) against the Rust fold's fixture (dspk-view checks the fixture)
       - name: Browser overview fold equals the engine's
-        run: node --test apps/desktop/engine-web/tests/*.test.mjs
+        run: node --test apps/desktop/engine-web/tests/*.test.mjs apps/desktop/web/tests/*.test.mjs
       - name: Unit tests of the host-side crates
         if: needs.changes.outputs.full == 'true'
         run: >
