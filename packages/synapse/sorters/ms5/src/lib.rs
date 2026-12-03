@@ -51,54 +51,76 @@ pub enum TrainingSampling {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Mountainsort5Config {
+    /// Sorting scheme: `one` clusters the whole recording; `two` trains on part of it, then classifies every spike.
     pub scheme: Scheme,
     /// Common average reference first (not in the wrapper: off).
     pub do_car: bool,
     /// Band-pass (a high-pass without an upper edge): SpikeInterface's `bandpass_filter`,
     /// Butterworth order 5, forward-backward.
     pub do_bandpass: bool,
+    /// Lower edge of the band-pass (Hz).
     pub bandpass_low_hz: f64,
+    /// Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
     pub bandpass_high_hz: Option<f64>,
+    /// Line-noise notch after the band-pass.
     pub do_notch: bool,
+    /// Line-noise frequency the notch removes (Hz): 60, or 50 outside the Americas.
     pub notch_hz: f64,
+    /// Sharpness of the notch: its bandwidth is `notch_hz / notch_q`, so a higher value removes less around it.
     pub notch_q: f64,
     /// Global ZCA whitening (SpikeInterface's `whiten`).
     pub do_whiten: bool,
     /// The whitening is fitted on this many chunks of `whitening_chunk_ms`, evenly spaced.
     pub whitening_chunks: usize,
+    /// Length of each of those pieces (ms).
     pub whitening_chunk_ms: f64,
     /// SpikeInterface's `eps` for data in µV (median square ≥ 1); values below
     /// `dspk_ops::spatial::MIN_WHITENING_EPSILON` act as that floor.
     pub whitening_epsilon: f32,
+    /// Detection threshold (whitened units). Scheme 2: of the classification phase.
     pub detect_threshold: f32,
     /// −1 negative peaks, +1 positive, 0 both.
     pub detect_sign: i8,
+    /// Peaks closer than this (ms) on neighbouring channels count as one; the largest is kept.
     pub detect_time_radius_ms: f64,
     /// Scheme 1's detection neighbourhood (µm; `None`: all channels).
     pub scheme1_detect_channel_radius_um: Option<f32>,
-    /// Scheme 2's phase 1 (training) detection.
+    /// Detection neighbourhood of scheme 2's training phase (µm; `None`: all channels).
     pub phase1_detect_channel_radius_um: Option<f32>,
+    /// Detection threshold of scheme 2's training phase (whitened units).
     pub phase1_detect_threshold: f32,
+    /// As `detect_time_radius_ms`, for scheme 2's training phase (ms).
     pub phase1_detect_time_radius_ms: f64,
-    /// Scheme 2's phase 2 (classification) detection neighbourhood.
+    /// Detection neighbourhood of scheme 2's classification phase (µm; `None`: all channels).
     pub detect_channel_radius_um: Option<f32>,
+    /// Samples kept before each spike's peak.
     pub snippet_t1: usize,
+    /// Samples kept after each spike's peak.
     pub snippet_t2: usize,
+    /// A spike's waveform uses the channels within this distance of its channel (µm; `None`: all channels).
     pub snippet_mask_radius_um: Option<f32>,
+    /// Principal components per channel: the clustering features are this many times the channels.
     pub npca_per_channel: usize,
+    /// Principal components recomputed each time a cluster is examined for splitting.
     pub npca_per_subdivision: usize,
+    /// Skip aligning the units' templates to each other in time.
     pub skip_alignment: bool,
+    /// Two clusters merge when the dip between them scores below this; higher merges more.
     pub isocut_threshold: f64,
+    /// Clusters smaller than this always merge into another.
     pub min_cluster_size: usize,
+    /// Pieces the spikes are first divided into before clusters are merged.
     pub k_init: usize,
+    /// Most comparison rounds per clustering pass.
     pub max_iterations_per_pass: usize,
-    /// `None`: the whole recording.
+    /// Part of the recording scheme 2 trains on (s); `None`: the whole recording.
     pub training_duration_sec: Option<f64>,
     pub training_sampling: TrainingSampling,
+    /// Most waveforms of a unit (and of noise) each channel's classifier is trained on.
     pub max_num_snippets_per_training_batch: usize,
-    /// `None`: `max(12, 3 · mask channels)`.
+    /// Principal components of each channel's classifier; `None`: `max(12, 3 · mask channels)`.
     pub classifier_npca: Option<usize>,
-    /// Samples per window; `None`: `⌈10⁸ / channels⌉` (upstream's classification chunk).
+    /// Length of each window processed (s); `None`: `⌈10⁸ / channels⌉` samples (upstream's classification chunk).
     pub classification_chunk_sec: Option<f64>,
     /// Above this many features PCA is randomized (scikit-learn's `covariance_eigh` cap).
     pub pca_exact_cap: usize,
@@ -109,6 +131,7 @@ pub struct Mountainsort5Config {
     /// 13 s. Not used for clustering: there the Gram matrix of thousands of events costs more than
     /// the randomized solver. 0: never.
     pub classifier_dual_max_rows: usize,
+    /// Seed of the randomized principal components.
     pub seed: u64,
     /// Independent work on several threads (each with its own device stream): the per-channel
     /// classifiers and the halves of the isosplit6 subdivision. Same result either way; default

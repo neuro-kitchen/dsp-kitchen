@@ -18,27 +18,37 @@ use dspk_synapse::provenance::{Attributed, Paper, Provenance, ProvenanceKind, Up
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Spykingcircus2Config {
-    /// Waveform window around a peak (ms).
+    /// Waveform window before a peak (ms).
     pub ms_before: f64,
+    /// Waveform window after a peak (ms).
     pub ms_after: f64,
     /// Feature neighbourhood (µm); detection uses half of it.
     pub radius_um: f32,
     /// Bessel band-pass (a high-pass without an upper edge), forward-backward.
     pub do_bandpass: bool,
+    /// Lower edge of the band-pass (Hz).
     pub bandpass_low_hz: f64,
+    /// Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
     pub bandpass_high_hz: Option<f64>,
+    /// Order of the Bessel band-pass; higher is steeper.
     pub filter_order: usize,
     /// Common median reference, on recordings of at least `common_reference_min_channels`.
     pub do_common_reference: bool,
+    /// Fewest channels a recording needs for the common reference to be used.
     pub common_reference_min_channels: usize,
+    /// Whiten the channels (remove the noise they share) before detection.
     pub do_whiten: bool,
     /// Local whitening over this radius (µm); `None`: global.
     pub whitening_radius_um: Option<f32>,
+    /// Pieces of the recording, evenly spaced, that whitening is fitted on.
     pub whitening_chunks: usize,
+    /// Length of each of those pieces (ms).
     pub whitening_chunk_ms: f64,
+    /// Small value added while fitting the whitening, so that near-silent directions are not amplified.
     pub whitening_epsilon: f32,
-    /// Noise levels: chunks and their length.
+    /// Pieces of the recording the noise levels are measured on.
     pub noise_chunks: usize,
+    /// Length of each piece of the recording the noise levels are measured on (ms).
     pub noise_chunk_ms: f64,
     /// Detection threshold (× noise; matched filtering: × the filtered rows' noise).
     pub detect_threshold: f64,
@@ -48,23 +58,42 @@ pub struct Spykingcircus2Config {
     pub matched_filter_chunks: usize,
     /// Peaks clustered: `max(min_n_peaks, n_peaks_per_channel · channels)`.
     pub n_peaks_per_channel: usize,
+    /// Fewest peaks selected for clustering when the recording has that many: the larger of this and
+    /// `n_peaks_per_channel` × channels is used.
     pub min_n_peaks: usize,
+    /// Waveform components per channel used as clustering features.
     pub svd_components: usize,
+    /// Peaks the waveform components are learned from.
     pub svd_peaks_fit: usize,
+    /// Channels within this distance (µm) are used when a cluster is examined for splitting.
     pub split_radius_um: f32,
+    /// Most times a cluster can be split again.
     pub split_depth: usize,
+    /// Smallest cluster HDBSCAN makes; groups under twice this are not split.
     pub min_cluster_size: usize,
+    /// Features a group is reduced to before it is split.
     pub split_pca_features: usize,
+    /// A template keeps the channels whose peak-to-peak is at least this many times the noise.
     pub sparsify_threshold: f64,
+    /// Templates without a channel whose peak-to-peak is at least this many times the noise are removed.
     pub min_snr: f64,
+    /// Templates whose trough is further than this from where the peak should be are removed (ms).
     pub max_jitter_ms: f64,
+    /// Templates whose waveforms vary more than this many times the noise, on average over their channels, are removed.
     pub mean_sd_ratio_threshold: f64,
+    /// Clusters with template similarity above this (0 to 1) are merged.
     pub merge_similarity: f64,
+    /// Time shifts tried each way when templates are compared (samples).
     pub merge_num_shifts: usize,
+    /// Clusters firing less than this are removed (spikes per second).
     pub min_firing_rate: f64,
+    /// Matched spikes need an amplitude above this (1 is the template's own size).
     pub omp_min_amplitude: f32,
+    /// Matching of a window stops after this many rounds that find nothing new.
     pub omp_max_failures: usize,
+    /// Components each template is compressed to for matching; more is closer to the template and slower.
     pub omp_rank: usize,
+    /// Spikes closer than this many template widths are fitted together.
     pub omp_vicinity: usize,
     /// Final cleaning (`auto_merge_units`, cross-contamination presets).
     pub final_merges: bool,
@@ -78,6 +107,7 @@ pub struct Spykingcircus2Config {
     pub final_merge_max_lag_ms: f64,
     /// Window length (s): SpikeInterface's chunk.
     pub chunk_sec: f64,
+    /// Seed of the window order and of the peak selection.
     pub seed: u64,
 }
 

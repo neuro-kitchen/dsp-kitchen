@@ -89,7 +89,9 @@ pub struct Kilosort4Config {
     pub th_single_ch: Vec<f32>,
     /// Learn `wPCA` / `wTEMP` from the recording (else load the predefined `wTEMP.npz`).
     pub templates_from_data: bool,
+    /// Number of universal templates: the basic spike shapes used for the first detection.
     pub n_templates: usize,
+    /// Number of temporal principal components that describe a waveform.
     pub n_pcs: usize,
     /// Every `nskip`-th batch is used for template learning.
     pub nskip: usize,
@@ -101,16 +103,15 @@ pub struct Kilosort4Config {
     /// Butterworth band-pass `bandpass_low_hz .. bandpass_high_hz` (order 3 per edge,
     /// forward-backward); off: no Butterworth (data already filtered).
     pub do_bandpass: bool,
-    /// Band edges (Hz). Default: the action-potential band, [`NeuralBand::Ap`] (300–6000 Hz). The
-    /// upper edge must be below Nyquist; `None`: no upper edge, a high-pass at `bandpass_low_hz`
-    /// (upstream Kilosort4's filter).
+    /// Lower edge of the band-pass (Hz).
     pub bandpass_low_hz: f64,
+    /// Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
     pub bandpass_high_hz: Option<f64>,
     /// Line-noise notch after the band (off by default for Kilosort4).
     pub do_notch: bool,
-    /// Notch frequency (Hz; 60, or 50 outside the Americas) and quality factor (−3 dB bandwidth
-    /// `notch_hz / notch_q`).
+    /// Line-noise frequency the notch removes (Hz): 60, or 50 outside the Americas.
     pub notch_hz: f64,
+    /// Sharpness of the notch: its bandwidth is `notch_hz / notch_q`, so a higher value removes less around it.
     pub notch_q: f64,
     /// Channels in each local whitening neighbourhood.
     pub whitening_range: usize,
@@ -124,7 +125,7 @@ pub struct Kilosort4Config {
     #[serde(skip)]
     #[schemars(skip)]
     pub template_merge: TemplateMergeOptions,
-    /// Matching pursuit rounds per window of learned-template matching ([`matching`]).
+    /// Most rounds of template matching per window; each round subtracts the spikes it found and looks again.
     pub max_peels: usize,
     /// Global merges of the final units ([`merges`]).
     pub global_merge: GlobalMergeOptions,
@@ -132,10 +133,8 @@ pub struct Kilosort4Config {
     /// (`duplicate_spike_ms`; 0 keeps them). EMUsort's `duplicate_spike_bins = 7` is the same
     /// setting in samples (0.23 ms at 30 kHz).
     pub duplicate_spike_ms: f64,
-    /// Same input on the same device gives the same spikes: the autotuned choices that change the
-    /// numbers (IIR time blocks, matrix-product routine) are pinned for the run
-    /// ([`dspk_ops::base::compute::pin_tuned_choices`]). Off, the tuner may pick differently between runs
-    /// (last-bit differences that can move a spike across a threshold).
+    /// Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are
+    /// fixed for the run. Off, small differences between runs can move a spike across a threshold.
     pub reproducible: bool,
     /// How the universal templates are clustered: Kilosort4's k-means, or e-means to compare.
     pub template_clustering: TemplateClustering,
@@ -144,8 +143,7 @@ pub struct Kilosort4Config {
     pub drift: DriftOptions,
     /// Flip the data's sign first (`invert_sign`), for recordings whose spikes are positive.
     pub invert_sign: bool,
-    /// Windows holding a whitened value at or above this (σ) are zeroed as artifacts
-    /// ([`artifacts`]); `None`: off, upstream's default.
+    /// Windows holding a whitened value at or above this (σ) are zeroed as artifacts; `None`: off, upstream's default.
     pub artifact_threshold: Option<f32>,
 }
 

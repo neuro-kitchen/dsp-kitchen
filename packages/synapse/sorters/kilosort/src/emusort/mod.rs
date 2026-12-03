@@ -41,11 +41,12 @@ pub const HDBSCAN_MIN_CLUSTER_SIZE: usize = 20;
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct EmusortConfig {
-    /// Waveform window (samples, odd); see [`Kilosort4Config::nt`].
+    /// Samples per waveform (odd). Used unless `nt_ms` is set.
     pub nt: usize,
-    /// Waveform window in ms, converted per recording; see [`Kilosort4Config::nt_ms`].
+    /// Waveform length in ms: when set, `nt` is computed from it for each recording, so one setting fits every sampling
+    /// rate.
     pub nt_ms: Option<f64>,
-    /// Trough sample of the window; see [`Kilosort4Config::nt0min`].
+    /// Sample a waveform's peak is aligned to; `None`: `int(20 · nt / 61)`.
     pub nt0min: Option<usize>,
     /// Universal-template detection threshold (whitened σ). EMUsort: upstream's 9.
     pub th_universal: f32,
@@ -67,15 +68,18 @@ pub struct EmusortConfig {
     pub centres: CentreOptions,
     /// Common average reference. EMUsort: off (signals span most channels of a muscle array).
     pub do_car: bool,
-    /// Butterworth band-pass; see [`Kilosort4Config::do_bandpass`]. EMUsort: on.
+    /// Butterworth band-pass from `bandpass_low_hz` to `bandpass_high_hz`; off for data already filtered. EMUsort: on.
     pub do_bandpass: bool,
-    /// Band edges (Hz). EMUsort: the EMG band [`NeuralBand::Emg`], 300–5000 Hz.
+    /// Lower edge of the band-pass (Hz). EMUsort: the EMG band, 300–5000 Hz.
     pub bandpass_low_hz: f64,
+    /// Upper edge of the band-pass (Hz), below half the sample rate; `None`: no upper edge (a high-pass).
     pub bandpass_high_hz: Option<f64>,
     /// Line-noise notch. EMUsort: off (the paper uses 60 Hz; the 300 Hz edge already attenuates it
     /// by ~84 dB, and the notch makes every run ~45% slower).
     pub do_notch: bool,
+    /// Line-noise frequency the notch removes (Hz): 60, or 50 outside the Americas.
     pub notch_hz: f64,
+    /// Sharpness of the notch: its bandwidth is `notch_hz / notch_q`, so a higher value removes less around it.
     pub notch_q: f64,
     /// Channels per whitening neighbourhood.
     pub whitening_range: usize,
@@ -93,23 +97,25 @@ pub struct EmusortConfig {
     pub max_peels: usize,
     /// Global merges; see [`Kilosort4Config::global_merge`].
     pub global_merge: GlobalMergeOptions,
-    /// Duplicate-spike window (ms); see [`Kilosort4Config::duplicate_spike_ms`].
+    /// Spikes of one unit within this many ms of its previous spike are duplicates and removed; 0 keeps them.
     pub duplicate_spike_ms: f64,
-    /// Pin the result-changing tuned choices; see [`Kilosort4Config::reproducible`].
+    /// Same input on the same device gives the same spikes: the choices the autotuner makes that change the numbers are
+    /// fixed for the run.
     pub reproducible: bool,
-    /// See [`Kilosort4Config::template_clustering`].
+    /// How the universal templates are clustered: Kilosort4's k-means, or e-means.
     pub template_clustering: crate::TemplateClustering,
     /// See [`Kilosort4Config::drift`]. Off by default: EMUsort's configs set `nblocks: 0` (muscle
     /// arrays do not drift along a shank).
     pub drift: crate::DriftOptions,
-    /// See [`Kilosort4Config::invert_sign`].
+    /// Flip the data's sign first, for recordings whose spikes are positive.
     pub invert_sign: bool,
-    /// See [`Kilosort4Config::artifact_threshold`].
+    /// Windows holding a whitened value at or above this (σ) are zeroed as artifacts; `None`: off.
     pub artifact_threshold: Option<f32>,
     /// Estimate and remove per-channel delays (`remove_chan_delays`).
     pub remove_channel_delays: bool,
     /// HDBSCAN outlier removal before k-means of the universal templates (`remove_spike_outliers`).
     pub remove_spike_outliers: bool,
+    /// Smallest group of clips the outlier removal (HDBSCAN) keeps as a cluster.
     pub hdbscan_min_cluster_size: usize,
 }
 
