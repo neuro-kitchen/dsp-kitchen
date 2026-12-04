@@ -8,6 +8,8 @@
 
 # dspk
 
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/BSNxQrhVJ8)
+
 > [!WARNING]
 > **Early development (0.0.x).** APIs change between releases.
 
