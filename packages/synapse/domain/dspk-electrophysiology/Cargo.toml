@@ -16,7 +16,7 @@ publish = false
 dspk-synapse.workspace = true
 dspk-ops.workspace = true
 # The unit table (Arrow; the same in a browser)
-kitchen-table.workspace = true
+kitchen-dataframe.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

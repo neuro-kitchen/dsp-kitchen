@@ -27,6 +27,7 @@ pub mod sorting_ws;
 pub mod strip;
 pub mod table;
 pub mod templates;
+mod thumbnails;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
