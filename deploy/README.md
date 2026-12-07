@@ -103,8 +103,8 @@ folder for a look) and always removes its container.
 
 ## On this computer, over your recordings
 
-`deploy/serve-local.sh` runs the image you built over a folder of recordings (the repository's
-`.datasets` unless `--data <folder>`), with the web app and pairing on, both ports published to
+`deploy/serve-local.sh` runs the image you built over a folder of recordings (neuro-kitchen's
+`datasets/` beside the checkout unless `--data <folder>`), with the web app and pairing on, both ports published to
 `127.0.0.1` only. The folder is the data root: the page lists it, sortings and pyramids are written
 next to the recordings. It is mounted as you and without SELinux relabelling (a large folder is not
 relabelled file by file); the authority and compiled kernels stay in the `dspk-local` volume. Open

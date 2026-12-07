@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The server image on this computer, over a folder of recordings (by default the repository's
-# `.datasets`), with the web app: for trying the server, its sorters and the browser page against
+# neuro-kitchen's `datasets/` beside the checkout), with the web app: for trying the server, its sorters and the browser page against
 # real data. Not for other computers: both ports are published to 127.0.0.1 only.
 #
-#   deploy/serve-local.sh                         .datasets, image dspk-serve:<this machine's GPU>
+#   deploy/serve-local.sh                         ../datasets, image dspk-serve:<this machine's GPU>
 #   deploy/serve-local.sh --data ~/recordings     another folder
 #   deploy/serve-local.sh --image localhost/dspk-serve:cpu
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DATA="$PWD/.datasets"
+DATA="$(cd "$PWD/.." && pwd)/datasets"
 IMAGE=""
 while [ $# -gt 0 ]; do
     case "$1" in

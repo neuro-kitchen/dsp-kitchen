@@ -9,7 +9,7 @@
 # Writes `results/zarr_codecs.json`. Read times come from the page cache (the store was just
 # written): they measure decompression, not the disk.
 #
-# Data (local, git-ignored): `.datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`).
+# Data (local, git-ignored): `datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`).
 
 # %%
 import os
@@ -24,7 +24,7 @@ import dspk
 from plating import results
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = Path(os.environ.get("DSP_KITCHEN_DATA", ROOT / ".datasets"))
+DATA_DIR = Path(os.environ.get("DSP_KITCHEN_DATA", ROOT.parent / "datasets"))
 RECORDING = DATA_DIR / "kilosort4" / "ZFM-02370_mini.imec0.ap.short.bin"
 #: On the real disk, not tmpfs, inside the build folder (git-ignored).
 WORK = ROOT / "target" / "zarr_codecs"

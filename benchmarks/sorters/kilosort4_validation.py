@@ -8,8 +8,8 @@
 #
 # Writes `results/kilosort4_validation.json`. Needs the sorter program (see `sorter_cli.py`).
 #
-# Data (local, git-ignored): `.datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`),
-# `.datasets/kilosort4/saved_results/` (see benchmarks/README.md).
+# Data (local, git-ignored): `datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `.meta`),
+# `datasets/kilosort4/saved_results/` (see benchmarks/README.md).
 
 # %%
 import json
