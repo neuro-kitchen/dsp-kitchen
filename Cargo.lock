@@ -3399,6 +3399,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "half",
+ "kitchen-scene-store",
  "kitchen-threads",
  "memmap2",
  "neuro-io",
@@ -3488,6 +3489,7 @@ dependencies = [
  "dspk-synapse",
  "gpui-kit",
  "image",
+ "kitchen-plot",
  "kitchen-shell",
  "kitchen-table",
  "kitchen-ui",
@@ -3512,6 +3514,7 @@ dependencies = [
  "image",
  "js-sys",
  "kitchen-contract",
+ "kitchen-plot",
  "kitchen-shell",
  "kitchen-ui",
  "schemars",
@@ -3626,6 +3629,7 @@ dependencies = [
  "dspk-ops",
  "dspk-synapse",
  "kitchen-dataframe",
+ "kitchen-plot",
  "neuro-io",
  "serde",
  "serde_json",
@@ -7149,6 +7153,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-plot"
+version = "0.0.15"
+dependencies = [
+ "bytemuck",
+ "gpui-kit",
+ "image",
+ "kitchen-scene",
+ "kitchen-time",
+ "kitchen-ui",
+ "serde",
+ "smallvec",
+]
+
+[[package]]
+name = "kitchen-scene"
+version = "0.0.15"
+dependencies = [
+ "getrandom 0.4.3",
+ "kitchen-contract",
+ "kitchen-time",
+ "schemars",
+ "serde",
+ "serde_json",
+ "web-time",
+]
+
+[[package]]
+name = "kitchen-scene-store"
+version = "0.0.15"
+dependencies = [
+ "getrandom 0.4.3",
+ "half",
+ "kitchen-dataframe",
+ "kitchen-scene",
+ "kitchen-threads",
+ "kitchen-time",
+ "memmap2",
+ "rayon",
+ "serde_json",
+ "tracing",
+ "wasm_thread",
+ "zarrs",
+]
+
+[[package]]
 name = "kitchen-scripts"
 version = "0.0.15"
 dependencies = [
@@ -7251,6 +7300,7 @@ dependencies = [
 name = "kitchen-time"
 version = "0.0.15"
 dependencies = [
+ "schemars",
  "serde",
  "web-time",
 ]
@@ -7282,9 +7332,12 @@ version = "0.0.15"
 dependencies = [
  "gpui-kit",
  "image",
+ "kitchen-plot",
+ "kitchen-scene",
  "kitchen-time",
  "kitchen-ui",
  "serde",
+ "serde_json",
  "smallvec",
 ]
 
