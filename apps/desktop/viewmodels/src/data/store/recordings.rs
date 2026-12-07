@@ -1,0 +1,419 @@
+use super::*;
+
+impl Store {
+    // ------------------------------------------------------------------------
+    // Recording
+    // ------------------------------------------------------------------------
+
+    /// Lists and opens `path`'s sources on a background thread.
+    pub fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.recording.as_ref().is_some_and(|r| r.path.as_ref() == Some(&path)) {
+            return;
+        }
+        if let Some(at) = self.loaded.iter().position(|r| r.path.as_ref() == Some(&path)) {
+            let recording = self.loaded.remove(at);
+            self.install(recording, cx);
+            return;
+        }
+        let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        self.opening = Some(name.clone());
+        self.set_status(format!("Opening {name}…"), cx);
+        let task = cx.background_spawn({
+            let path = path.clone();
+            async move { SourceSet::open(&path) }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |store, cx| {
+                store.opening = None;
+                match result {
+                    Ok(sources) => {
+                        store.session.push_recent(&path);
+                        let source = sources.default_entry().id.clone();
+                        store.install(Recording::new(sources, Some(path.clone())), cx);
+                        // Automatic per-recording session.json sidecar in `<dir>/cache/<rec>.cache/session.json`
+                        // so reopening restores views, ops, and linked curation automatically.
+                        #[cfg(not(target_family = "wasm"))]
+                        if store.doc_path.is_none() && path.exists() {
+                            let cache = dspk::view::cache_dir(&path);
+                            if std::fs::create_dir_all(&cache).is_ok() {
+                                store.attach_document(cache.join("session.json"), cx);
+                            }
+                        }
+                        store.ensure_view(&path, &source, cx);
+                        store.load_extras(&path, cx);
+                    }
+                    Err(e) => store.set_status(format!("Could not open {name}: {e:#}"), cx),
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Loads the recording at `path` beside the open one (it stays the active one), for views of
+    /// both; [`AppEvent::RecordingLoaded`] when it is ready (at once when already loaded).
+    pub fn load_beside(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.recordings().any(|r| r.path.as_ref() == Some(&path)) {
+            cx.emit(AppEvent::RecordingLoaded(path));
+            return;
+        }
+        let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        self.set_status(format!("Loading {name}…"), cx);
+        let task = cx.background_spawn({
+            let path = path.clone();
+            async move { SourceSet::open(&path) }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |store, cx| match result {
+                Ok(sources) => {
+                    store.loaded.retain(|r| r.path.as_ref() != Some(&path));
+                    store.loaded.push(Recording::new(sources, Some(path.clone())));
+                    store.set_status(format!("Loaded {name} beside the open recording"), cx);
+                    cx.emit(AppEvent::RecordingLoaded(path));
+                }
+                Err(e) => store.set_status(format!("Could not load {name}: {e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// The sources of the loaded recording at `path` (the open one, or one loaded beside it).
+    pub fn sources_of(&self, path: &Path) -> Option<&Arc<SourceSet>> {
+        self.recordings().find(|r| r.path.as_deref() == Some(path)).map(|r| &r.sources)
+    }
+
+    /// Seconds to add to the open recording's time to get `path`'s: the difference of their
+    /// placements on the session's time (0 when either is not placed).
+    pub fn time_offset_of(&self, path: &Path) -> f64 {
+        let open = self.recording.as_ref().and_then(|r| r.path.clone());
+        let at = |p: &Path| self.doc.placements.iter().find(|pl| pl.path == p).map(|pl| pl.start_sec);
+        match (open.as_deref().and_then(at), at(path)) {
+            (Some(a), Some(b)) => a - b,
+            _ => 0.0,
+        }
+    }
+
+    /// Opens the recording at `path` on a server (a `dspk://` path: drawn from the server's
+    /// pyramid, read there, nothing copied whole), like any recording: a view, recent files.
+    pub fn open_remote(&mut self, profile: crate::data::remote::ServerProfile, path: String, cx: &mut Context<Self>) {
+        crate::data::remote::set_profiles(&self.session.servers);
+        self.open(crate::data::remote::uri(&profile.name, &path), cx);
+    }
+
+    /// Opens a procedural recording (noise, hum, drifting units) computed on demand.
+    pub fn open_synthetic(&mut self, channels: usize, sample_rate: f64, duration_sec: f64, cx: &mut Context<Self>) {
+        match Dataset::procedural(channels, sample_rate, duration_sec) {
+            Ok(ds) => self.install(Recording::new(SourceSet::single(ds), None), cx),
+            Err(e) => self.set_status(format!("Could not make a synthetic recording: {e:#}"), cx),
+        }
+    }
+
+    /// Opens a device's run in progress (`first`: what it holds now) and keeps it growing with
+    /// `grow` (a longer snapshot as the run goes on); the view follows the head until the user
+    /// scrolls away ([`Self::follow_live`] returns to it).
+    pub fn open_live(
+        &mut self,
+        label: String,
+        first: Dataset,
+        grow: LiveGrow,
+        send: Option<LiveSend>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut recording = Recording::new(SourceSet::single(first), None);
+        recording.name = label.clone();
+        self.install(recording, cx);
+        let end = self.timeline.total_duration_sec;
+        self.timeline.set_window_range((end - LIVE_WINDOW_SEC).max(0.0), end);
+        self.live = Some(LiveFollow {
+            follow: true,
+            last_end: self.timeline.window_start_sec + self.timeline.visible_window_sec,
+            label,
+            send,
+        });
+        self.live_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(LIVE_POLL).await;
+                let g = grow.clone();
+                let grown = cx.background_spawn(async move { g() }).await;
+                let alive = this.update(cx, |s, cx| {
+                    if s.live.is_none() {
+                        return false;
+                    }
+                    if let Some(ds) = grown {
+                        s.grow_live(ds, cx);
+                    }
+                    true
+                });
+                if !matches!(alive, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+        self.set_status("Live: the view follows the newest data; scroll back any time, ● Live returns to it", cx);
+    }
+
+    /// The run grew: its longer snapshot replaces the source; the window follows the head unless
+    /// the user moved it.
+    pub(super) fn grow_live(&mut self, dataset: Dataset, cx: &mut Context<Self>) {
+        let (Some(rec), Some(live)) = (self.recording.as_mut(), self.live.as_mut()) else { return };
+        let secs = if dataset.sample_rate > 0.0 { dataset.total_samples as f64 / dataset.sample_rate } else { 0.0 };
+        rec.sources = Arc::new(SourceSet::single(dataset));
+        let t = &mut self.timeline;
+        if (t.window_start_sec + t.visible_window_sec - live.last_end).abs() > 1e-6 {
+            live.follow = false;
+        }
+        t.total_duration_sec = secs.max(0.001);
+        if live.follow {
+            let w = t.visible_window_sec.min(secs.max(0.001));
+            t.set_window_range((secs - w).max(0.0), secs);
+            t.current_time_sec = secs;
+        }
+        live.last_end = t.window_start_sec + t.visible_window_sec;
+        cx.emit(AppEvent::WindowMoved);
+        cx.notify();
+    }
+
+    /// Back to the head of the run in progress, following it.
+    pub fn follow_live(&mut self, cx: &mut Context<Self>) {
+        let Some(live) = self.live.as_mut() else { return };
+        live.follow = true;
+        let t = &mut self.timeline;
+        let end = t.total_duration_sec;
+        let w = t.visible_window_sec;
+        t.set_window_range((end - w).max(0.0), end);
+        live.last_end = t.window_start_sec + t.visible_window_sec;
+        cx.emit(AppEvent::WindowMoved);
+        cx.notify();
+    }
+
+    /// Installs a recording directly (tests, command line).
+    pub fn install(&mut self, recording: Recording, cx: &mut Context<Self>) {
+        // Another recording: a run in progress shown before stops being followed
+        self.live = None;
+        self.live_task = None;
+        self.stop_clock();
+        self.timeline = TimelineState::new(recording.sources.extent_sec());
+        self.selection =
+            recording.sources.entries().iter().map(|e| (e.id.clone(), (0..e.channels).collect())).collect();
+        self.pyramids.clear();
+        self.pyramid_clock.clear();
+        self.pyramid_ready = None;
+        self.previews.clear();
+        self.remote_previews.clear();
+        self.chains = Arc::new(ProcessedChains::new(""));
+        self.applied_view = None;
+        self.picked_channel = None;
+        self.picked_op = None;
+        self.status = format!("Opened {} ({})", recording.name, recording.summary());
+        // The one it replaces stays loaded (files only: a synthetic one is gone once replaced)
+        if let Some(old) = self.recording.take().filter(|r| r.path.is_some() && r.path != recording.path) {
+            self.loaded.retain(|r| r.path != old.path);
+            self.loaded.push(old);
+        }
+        self.loaded.retain(|r| r.path.is_none() || r.path != recording.path);
+        self.recording = Some(recording);
+        self.save_session();
+        cx.emit(AppEvent::RecordingChanged);
+        cx.emit(AppEvent::Status);
+    }
+
+    /// Shows `source` of the recording at `path` in the Inspector (`None`: back to the view).
+    pub fn inspect(&mut self, what: Option<(PathBuf, String)>, cx: &mut Context<Self>) {
+        if self.inspected != what {
+            let show = what.is_some();
+            self.inspected = what;
+            cx.emit(if show { AppEvent::Picked } else { AppEvent::Status });
+            cx.notify();
+        }
+    }
+
+    /// Every loaded recording, the active one first.
+    pub fn recordings(&self) -> impl Iterator<Item = &Recording> {
+        self.recording.iter().chain(self.loaded.iter())
+    }
+
+    /// Unloads the recording at `path` (`None`: the active one). Its views stay in the session
+    /// document; closing the active one switches to the last loaded, or to no recording.
+    pub fn close_recording(&mut self, path: Option<&Path>, cx: &mut Context<Self>) {
+        let active = self.recording.as_ref().is_some_and(|r| path.is_none() || r.path.as_deref() == path);
+        if !active {
+            self.loaded.retain(|r| r.path.as_deref() != path);
+            cx.emit(AppEvent::RecordingChanged);
+            return;
+        }
+        let closed = self.recording.take().map(|r| r.name).unwrap_or_default();
+        if let Some(next) = self.loaded.pop() {
+            self.install(next, cx);
+        } else {
+            self.stop_clock();
+            self.timeline = TimelineState::new(1.0);
+            self.selection.clear();
+            self.pyramids.clear();
+            self.pyramid_clock.clear();
+            self.pyramid_ready = None;
+            self.previews.clear();
+            self.remote_previews.clear();
+            self.chains = Arc::new(ProcessedChains::new(""));
+            self.applied_view = None;
+            self.picked_channel = None;
+            self.picked_op = None;
+            cx.emit(AppEvent::RecordingChanged);
+        }
+        self.set_status(format!("Closed {closed}"), cx);
+    }
+
+    pub fn set_workspace(&mut self, workspace: Workspace, cx: &mut Context<Self>) {
+        if self.workspace != workspace {
+            self.workspace = workspace;
+            self.save_session();
+            cx.emit(AppEvent::WorkspaceChanged);
+        }
+    }
+
+    /// Views of `source` look at `focus_sec`: its backend builds the min/max pyramid there first
+    /// (the build starts on the first call; later calls move the focus). Progress is followed
+    /// once per source and emitted as [`AppEvent::PyramidProgress`].
+    pub fn focus_pyramid(&mut self, source: &str, focus_sec: f64, cx: &mut Context<Self>) {
+        let Some(sources) = self.sources().cloned() else { return };
+        let ds = sources.get(source);
+        let signal = ds.signal().clone();
+        let progress = signal.progress();
+        if progress.done >= progress.total {
+            return;
+        }
+        if !self.pyramids.contains_key(source) {
+            self.pyramids.insert(source.to_string(), (progress.done, progress.total));
+            self.pyramid_clock.insert(source.to_string(), (Instant::now(), progress.done));
+            let (tx, mut rx) = crate::data::channel::unbounded::<Progress>();
+            let id = source.to_string();
+            cx.spawn(async move |this, cx| {
+                while let Ok(p) = rx.recv().await {
+                    let alive = this.update(cx, |s, cx| {
+                        if let Some(entry) = s.pyramids.get_mut(&id) {
+                            let was_building = entry.0 < entry.1;
+                            *entry = (p.done, p.total);
+                            if was_building && p.done >= p.total {
+                                s.overview_finished(&id, cx);
+                            }
+                            cx.emit(AppEvent::PyramidProgress(id.clone()));
+                        }
+                    });
+                    if alive.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+            signal.watch(Arc::new(move |p| {
+                let _ = tx.try_send(p);
+            }));
+        }
+        let focus = ((focus_sec - ds.start_time_sec) * ds.sample_rate).max(0.0) as u64;
+        signal.focus(focus);
+    }
+
+    /// Seconds an "Overview ready" notice stays.
+    const READY_NOTICE_SEC: f64 = 6.0;
+
+    /// Source `id`'s overview has just finished: say so for a few seconds.
+    pub(super) fn overview_finished(&mut self, id: &str, cx: &mut Context<Self>) {
+        let took = self.pyramid_clock.get(id).map_or(0.0, |(t0, _)| t0.elapsed().as_secs_f64());
+        self.pyramid_ready = Some((id.to_string(), took, Instant::now()));
+        // Redraw once the notice is over, so it goes
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs_f64(Self::READY_NOTICE_SEC + 0.1)).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.pyramid_ready
+                    .as_ref()
+                    .is_some_and(|(_, _, at)| at.elapsed().as_secs_f64() >= Self::READY_NOTICE_SEC)
+                {
+                    s.pyramid_ready = None;
+                    cx.emit(AppEvent::PyramidProgress(String::new()));
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The default source's overview while it builds: (fraction built, seconds left once the
+    /// rate is known).
+    pub fn pyramid_status(&self) -> Option<(f64, Option<f64>)> {
+        let id = &self.sources()?.default_entry().id;
+        let &(done, total) = self.pyramids.get(id)?;
+        if done >= total || total == 0 {
+            return None;
+        }
+        let left = self.pyramid_clock.get(id).and_then(|&(t0, from)| {
+            let elapsed = t0.elapsed().as_secs_f64();
+            // A rate from a few seconds of building, not the first jump
+            (elapsed >= 3.0 && done > from).then(|| (total - done) as f64 * elapsed / (done - from) as f64)
+        });
+        Some((done as f64 / total as f64, left))
+    }
+
+    /// `Overview 19 % · 2 min 10 s left` while the default source's overview builds, then
+    /// `Overview ready · built in 3 min 04 s` for a few seconds.
+    pub fn pyramid_label(&self) -> Option<String> {
+        if let Some((fraction, left)) = self.pyramid_status() {
+            let percent = (fraction * 100.0).floor().min(99.0);
+            return Some(match left {
+                Some(sec) => format!("Overview {percent:.0} % · {} left", duration(sec.max(1.0))),
+                None => format!("Overview {percent:.0} %"),
+            });
+        }
+        let (id, took, at) = self.pyramid_ready.as_ref()?;
+        (at.elapsed().as_secs_f64() < Self::READY_NOTICE_SEC
+            && self.sources().is_some_and(|s| s.default_entry().id == *id))
+        .then(|| {
+            if *took >= 1.0 {
+                format!("Overview ready · built in {}", duration(*took))
+            } else {
+                "Overview ready".to_string()
+            }
+        })
+    }
+
+    /// What the overview label's tooltip explains: what the overview is, how far, where it is
+    /// built, how fast, and whether it is kept for next time.
+    pub fn pyramid_detail(&self) -> Option<String> {
+        let sources = self.sources()?;
+        let e = sources.default_entry();
+        let (fraction, _) = self.pyramid_status()?;
+        let info = sources.get(&e.id).signal().info().clone();
+        let total_sec = info.samples as f64 / info.sample_rate_hz().max(1e-9);
+        let (where_, kept) = if crate::platform::remote::runs_alone() {
+            (
+                "in this browser (nothing is uploaded)",
+                "kept in this browser once complete: the next open of these files is instant",
+            )
+        } else if cfg!(target_family = "wasm") {
+            ("on the server", "kept by the server next to the recording")
+        } else {
+            ("on this computer", "kept next to the recording when its folder can be written")
+        };
+        let mut lines = vec![
+            "Zoomed-out views fill in as the overview is built, nearest what you look at first; zoomed-in views read the recording directly.".to_string(),
+            format!("Built: {} of {} ({:.0} %).", duration(fraction * total_sec), duration(total_sec), fraction * 100.0),
+            format!("Where: {where_}."),
+        ];
+        if let Some(&(t0, from)) = self.pyramid_clock.get(&e.id) {
+            let elapsed = t0.elapsed().as_secs_f64();
+            let done = (fraction * info.samples as f64) as u64;
+            if elapsed >= 3.0 && done > from {
+                let bytes = (done - from) as f64 * info.channel_count() as f64 * info.format.bytes() as f64;
+                lines.push(format!("Speed: {:.0} MB/s of samples.", bytes / elapsed / 1e6));
+            }
+        }
+        lines.push(format!("It is {kept}."));
+        Some(lines.join("\n"))
+    }
+
+    /// Which of `columns` equal parts of the default source have their overview, while it builds
+    /// (`None` once complete): the band under the timeline.
+    pub fn pyramid_built(&self, columns: usize) -> Option<Vec<bool>> {
+        self.pyramid_status()?;
+        let sources = self.sources()?;
+        Some(sources.get(&sources.default_entry().id).signal().built(columns))
+    }
+}

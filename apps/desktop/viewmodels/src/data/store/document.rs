@@ -1,0 +1,404 @@
+use super::*;
+
+impl Store {
+    // ------------------------------------------------------------------------
+    // Session document (one code path for the UI and an agent)
+    // ------------------------------------------------------------------------
+
+    /// Loads the session document at `path` (an unreadable one is reported and replaced by an
+    /// empty one when first saved) and follows the file: edits made outside the app (an agent)
+    /// are applied as they land. The file is read off the UI thread, first when attached, then
+    /// every [`DOCUMENT_POLL`] while it changes; only its text crosses to the UI thread.
+    pub fn attach_document(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.doc_path = Some(path.clone());
+        self._doc_watch = Some(cx.spawn(async move |this, cx| {
+            let first = read_in_background(&path, cx).await;
+            let attached = this.update(cx, |s, cx| {
+                match first {
+                    Ok(text) => match SessionDoc::from_json(&text) {
+                        Ok(doc) => {
+                            s.doc = doc;
+                            s.doc_text = text;
+                        }
+                        Err(e) => tracing::warn!("{}: {e}", path.display()),
+                    },
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => tracing::warn!("{}: {e}", path.display()),
+                }
+                cx.emit(AppEvent::Document(Changed::Views));
+                cx.notify();
+            });
+            if attached.is_err() {
+                return;
+            }
+            let mut seen = modified(&path);
+            loop {
+                cx.background_executor().timer(DOCUMENT_POLL).await;
+                // Its time asked off the UI thread; the file read only when it changed
+                let now = cx.background_spawn({
+                    let path = path.clone();
+                    async move { modified(&path) }
+                });
+                let now = now.await;
+                if now == seen {
+                    continue;
+                }
+                seen = now;
+                let text = read_in_background(&path, cx).await.unwrap_or_default();
+                if this.update(cx, |s, cx| s.document_file_changed(text, cx)).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// Applies an edit of the document file made outside the app.
+    pub(super) fn document_file_changed(&mut self, text: String, cx: &mut Context<Self>) {
+        if text.is_empty() || text == self.doc_text {
+            return;
+        }
+        self.doc_text = text;
+        match SessionDoc::from_json(&self.doc_text) {
+            Ok(doc) if doc != self.doc => {
+                let before = std::mem::replace(&mut self.doc, doc);
+                for change in diff(&before, &self.doc) {
+                    self.changed(&change, cx);
+                    cx.emit(AppEvent::Document(change));
+                }
+                self.set_status("Session updated from its file", cx);
+            }
+            Ok(_) => {}
+            Err(e) => self.set_status(format!("Session file not applied: {e}"), cx),
+        }
+    }
+
+    /// As [`Self::execute`], one of the commands of a continuous `gesture` (a number dragged):
+    /// the gesture's commands, while no other command comes between them, are one undo step.
+    pub fn execute_gesture(
+        &mut self,
+        gesture: &str,
+        cmd: SessionCommand,
+        cx: &mut Context<Self>,
+    ) -> Result<Changed, CommandError> {
+        let continuing = self.gesture.as_deref() == Some(gesture);
+        let depth = self.history.len();
+        let result = self.execute(cmd, cx);
+        // The document before the gesture is already the undo step
+        if continuing && self.history.len() > depth {
+            self.history.truncate(depth);
+        }
+        self.gesture = Some(gesture.to_string());
+        result
+    }
+
+    /// Runs a command on the session document, saves it and emits what changed.
+    pub fn execute(&mut self, cmd: SessionCommand, cx: &mut Context<Self>) -> Result<Changed, CommandError> {
+        self.gesture = None;
+        let before = self.doc.clone();
+        let result = apply(&mut self.doc, cmd);
+        match &result {
+            Ok(_) => {
+                if before != self.doc {
+                    self.history.push(before.clone());
+                    if self.history.len() > UNDO_DEPTH {
+                        self.history.remove(0);
+                    }
+                    self.future.clear();
+                }
+                self.save_document();
+                // What the command changed in the views (a graph edit can change several chains)
+                for change in diff(&before, &self.doc) {
+                    self.changed(&change, cx);
+                    cx.emit(AppEvent::Document(change));
+                }
+                // A chain built in the Pipeline becomes the one shown, while the shown one holds
+                // no work yet (the view a recording opens with): Explore then draws it at once
+                // (a view whose chain changed, or a new view at the end of one)
+                let edited = self.doc.views.iter().find(|v| {
+                    !v.ops.is_empty()
+                        && self.doc.active_view.as_deref() != Some(v.id.as_str())
+                        && before.view(&v.id).is_none_or(|b| b.ops != v.ops)
+                });
+                let idle = self.doc.active().is_none_or(|a| a.ops.is_empty());
+                if let Some(id) = edited.filter(|_| idle).map(|v| v.id.clone()) {
+                    let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
+                }
+            }
+            Err(e) => self.set_status(e.to_string(), cx),
+        }
+        if result.is_ok() && before.epochs != self.doc.epochs {
+            self.write_epochs(&before, cx);
+        }
+        result
+    }
+
+    /// Back to the document before the last change (`redo`: forward again).
+    pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
+        // A drag after an undo is a new undo step
+        self.gesture = None;
+        let next = if redo { self.future.pop() } else { self.history.pop() };
+        let Some(doc) = next else {
+            self.set_status(if redo { "Nothing to redo" } else { "Nothing to undo" }, cx);
+            return;
+        };
+        let before = std::mem::replace(&mut self.doc, doc);
+        if redo {
+            self.history.push(before.clone())
+        } else {
+            self.future.push(before.clone())
+        }
+        self.save_document();
+        for change in diff(&before, &self.doc) {
+            self.changed(&change, cx);
+            cx.emit(AppEvent::Document(change));
+        }
+        if before.epochs != self.doc.epochs {
+            self.write_epochs(&before, cx);
+        }
+        self.set_status(if redo { "Redone" } else { "Undone" }, cx);
+    }
+
+    /// Writes the epochs file of every recording whose epochs changed.
+    pub(super) fn write_epochs(&mut self, before: &SessionDoc, cx: &mut Context<Self>) {
+        let of = |d: &SessionDoc, r: &Path| d.epochs.iter().filter(|e| e.recording == r).cloned().collect::<Vec<_>>();
+        let mut paths: Vec<PathBuf> =
+            before.epochs.iter().chain(&self.doc.epochs).map(|e| e.recording.clone()).collect();
+        paths.sort();
+        paths.dedup();
+        for r in paths {
+            let now = of(&self.doc, &r);
+            if now == of(before, &r) || !r.exists() {
+                continue;
+            }
+            if let Err(e) = crate::data::epochs::save(&r, &now) {
+                self.set_status(format!("Epochs of {} not saved: {e}", dspk_session::paths::short_path(&r)), cx);
+            }
+        }
+    }
+
+    /// The events of `set`, once its table is read ([`Self::add_event_set`], or on opening the
+    /// recording).
+    pub fn events_of(&self, set: &dspk_session::epoch::EventSetDoc) -> Option<Arc<Vec<crate::data::events::Event>>> {
+        self.event_tables.get(&set.table).cloned()
+    }
+
+    /// Reads `set`'s table (again) and adds the set to the session, or updates it.
+    pub fn add_event_set(&mut self, set: dspk_session::epoch::EventSetDoc, cx: &mut Context<Self>) {
+        match crate::data::events::read(&set.table) {
+            Ok(events) => {
+                self.event_tables.insert(set.table.clone(), Arc::new(events));
+            }
+            Err(e) => self.set_status(format!("Events {}: {e}", set.name), cx),
+        }
+        let _ = self.execute(SessionCommand::SetEventSet { set }, cx);
+    }
+
+    /// Every event of set `id` that has an offset becomes an epoch of type `response`, named after
+    /// the set (one change: one undo step).
+    pub fn epochs_from_events(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(set) = self.doc.event_sets.iter().find(|s| s.id == id).cloned() else { return };
+        let Some(events) = self.events_of(&set) else {
+            self.set_status(format!("Events {}: not read", set.name), cx);
+            return;
+        };
+        let epochs: Vec<dspk_session::epoch::EpochDoc> = events
+            .iter()
+            .filter_map(|e| Some((e.onset_s, e.offset_s?)))
+            .filter(|(a, b)| b > a)
+            .enumerate()
+            .map(|(i, (a, b))| dspk_session::epoch::EpochDoc {
+                id: String::new(),
+                recording: set.recording.clone(),
+                name: format!("{} {}", set.name, i + 1),
+                kind: "response".into(),
+                start_sec: a,
+                end_sec: b,
+                notes: String::new(),
+            })
+            .collect();
+        let n = epochs.len();
+        if self.execute(SessionCommand::SetEpochs { epochs }, cx).is_ok() {
+            self.set_status(format!("{n} epochs from {}", set.name), cx);
+        }
+    }
+
+    /// Moves the window to the first event of set `id` after the window's centre (wrapping to the
+    /// first), and returns its onset.
+    pub fn next_event(&mut self, id: &str, cx: &mut Context<Self>) -> Option<f64> {
+        let set = self.doc.event_sets.iter().find(|s| s.id == id)?.clone();
+        let events = self.events_of(&set)?;
+        let (a, w) = (self.timeline.window_start_sec, self.timeline.visible_window_sec);
+        let mid = a + w / 2.0;
+        let e = events.iter().find(|e| e.onset_s > mid + 1e-9).or_else(|| events.first())?;
+        let t = e.onset_s;
+        self.set_window(t - w / 2.0, t + w / 2.0, cx);
+        Some(t)
+    }
+
+    /// Reads what recording `path` brings along off the UI thread: its saved epochs (and those the
+    /// file holds itself), the event tables of its derived store and those the session lists. Only
+    /// what was read crosses to the UI thread, where the session takes what it lacks.
+    pub(super) fn load_extras(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let start = self.sources().map_or(0.0, |s| s.get(&s.default_entry().id.clone()).start_time_sec);
+        let known: Vec<PathBuf> = self
+            .doc
+            .event_sets
+            .iter()
+            .map(|s| s.table.clone())
+            .filter(|t| !self.event_tables.contains_key(t))
+            .collect();
+        let read = cx.background_spawn({
+            let path = path.to_path_buf();
+            async move { RecordingExtras::read(&path, start, known) }
+        });
+        let path = path.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            let extras = read.await;
+            let _ = this.update(cx, |s, cx| s.apply_extras(&path, extras, cx));
+        })
+        .detach();
+    }
+
+    /// Takes what [`Self::load_extras`] read.
+    pub(super) fn apply_extras(&mut self, path: &Path, extras: RecordingExtras, cx: &mut Context<Self>) {
+        self.load_epochs(path, extras.epochs, cx);
+        for (table, events) in extras.events {
+            self.event_tables.insert(table, Arc::new(events));
+        }
+        self.load_event_sets(path, extras.tables, cx);
+        // The tables of the sets just added
+        let missing: Vec<PathBuf> = self
+            .doc
+            .event_sets
+            .iter()
+            .map(|s| s.table.clone())
+            .filter(|t| !self.event_tables.contains_key(t))
+            .collect();
+        if !missing.is_empty() {
+            let read = cx.background_spawn(async move {
+                missing
+                    .into_iter()
+                    .filter_map(|t| crate::data::events::read(&t).ok().map(|e| (t, e)))
+                    .collect::<Vec<_>>()
+            });
+            cx.spawn(async move |this, cx| {
+                let read = read.await;
+                let _ = this.update(cx, |s, cx| {
+                    for (table, events) in read {
+                        s.event_tables.insert(table, Arc::new(events));
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// The event sets in `path`'s derived store (`tables`, read off the UI thread) that the
+    /// session does not list yet.
+    pub(super) fn load_event_sets(&mut self, path: &Path, tables: Vec<PathBuf>, cx: &mut Context<Self>) {
+        for table in tables {
+            if self.doc.event_sets.iter().any(|s| s.table == table) {
+                continue;
+            }
+            let name = table.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            self.add_event_set(dspk_session::epoch::EventSetDoc::new(path.to_path_buf(), name, table), cx);
+        }
+    }
+
+    /// The epochs saved next to `path` and those the file holds (`found`, read off the UI thread)
+    /// that the session does not have yet.
+    pub(super) fn load_epochs(
+        &mut self,
+        path: &Path,
+        found: Result<Vec<dspk_session::epoch::EpochDoc>, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let found = match found {
+            Ok(found) => found,
+            Err(e) => {
+                self.set_status(format!("Epochs of {}: {e}", dspk_session::paths::short_path(&path)), cx);
+                Vec::new()
+            }
+        };
+        let same = |a: &dspk_session::epoch::EpochDoc, b: &dspk_session::epoch::EpochDoc| {
+            a.recording == b.recording
+                && (a.start_sec - b.start_sec).abs() < 1e-9
+                && (a.end_sec - b.end_sec).abs() < 1e-9
+        };
+        let mut new: Vec<dspk_session::epoch::EpochDoc> = Vec::new();
+        for mut e in found {
+            if self.doc.epochs.iter().chain(&new).any(|d| same(d, &e)) {
+                continue;
+            }
+            if self.doc.epochs.iter().chain(&new).any(|d| d.id == e.id) {
+                e.id.clear();
+            }
+            new.push(e);
+        }
+        // Ids for the ones without, unique among the new ones too
+        let mut next = 1;
+        for e in new.iter_mut().filter(|e| e.id.is_empty()) {
+            while self.doc.epochs.iter().any(|d| d.id == format!("e{next}")) {
+                next += 1;
+            }
+            e.id = format!("e{next}");
+            next += 1;
+        }
+        if !new.is_empty() {
+            let _ = self.execute(SessionCommand::SetEpochs { epochs: new }, cx);
+        }
+    }
+
+    /// Opens a floating window (one of each kind and target).
+    pub fn open_floating(&mut self, f: Floating, cx: &mut Context<Self>) {
+        self.floating.retain(|x| {
+            std::mem::discriminant(x) != std::mem::discriminant(&f)
+                || matches!((x, &f), (Floating::Metadata { path: a, .. }, Floating::Metadata { path: b, .. }) if a != b)
+        });
+        self.floating.push(f);
+        cx.emit(AppEvent::Floating);
+        cx.notify();
+    }
+
+    pub fn close_floating(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.floating.len() {
+            self.floating.remove(index);
+            cx.emit(AppEvent::Floating);
+            cx.notify();
+        }
+    }
+
+    /// Writes the session document off the UI thread, once it stops changing
+    /// ([`crate::data::writer`]).
+    pub(super) fn save_document(&mut self) {
+        let Some(path) = &self.doc_path else { return };
+        let text = self.doc.to_json();
+        if text == self.doc_text {
+            return;
+        }
+        crate::data::writer::write_later(path.clone(), text.clone().into_bytes());
+        self.doc_text = text;
+    }
+
+    /// A view of `path`'s `source` (the active one if it shows it; else the first; else a new one).
+    pub(super) fn ensure_view(&mut self, path: &Path, source: &str, cx: &mut Context<Self>) {
+        let shows = |v: &ViewDoc| v.recording.path == path && v.recording.source.as_deref().unwrap_or(source) == source;
+        if !self.doc.active().is_some_and(shows) {
+            if let Some(id) = self.doc.views.iter().find(|v| shows(v)).map(|v| v.id.clone()) {
+                let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
+            } else {
+                let recording =
+                    RecordingRef { path: path.to_path_buf(), source: Some(source.to_string()), channels: None };
+                let _ = self.execute(SessionCommand::OpenView { recording, name: None }, cx);
+            }
+        }
+        // The previews of every view of this recording, and the active view's channels
+        let ids: Vec<String> = self.doc.views.iter().map(|v| v.id.clone()).collect();
+        for id in ids {
+            self.rebuild_preview(&id, cx);
+        }
+        self.apply_active_view(cx);
+    }
+}
