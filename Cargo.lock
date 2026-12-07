@@ -7146,9 +7146,9 @@ dependencies = [
 
 [[package]]
 name = "kitchen-table"
-version = "0.0.13"
+version = "0.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "214f5ad2df9f9b7990a04fade43887e47954911996a4b6fd8b76fbd1c50d0fcc"
+checksum = "ebe52c8b783fbed9843ba6f923810ff742942b6b8ad9720d08d0fdbe917c8983"
 dependencies = [
  "arrow",
  "bytes",

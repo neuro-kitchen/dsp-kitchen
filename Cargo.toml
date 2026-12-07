@@ -178,7 +178,7 @@ thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
 # Tables: kitchen-table (Arrow; the same in a browser), from crates.io
-kitchen-table = { version = "0.0.13", default-features = false }
+kitchen-table = { version = "0.0.15", default-features = false }
 anyhow = "1.0.104"
 num-traits = "0.2.19"
 num-complex = "0.4.6"
