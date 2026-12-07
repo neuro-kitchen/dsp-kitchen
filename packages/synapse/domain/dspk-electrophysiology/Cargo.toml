@@ -17,6 +17,8 @@ dspk-synapse.workspace = true
 dspk-ops.workspace = true
 # The unit table (Arrow; the same in a browser)
 kitchen-dataframe.workspace = true
+# The Curation charts as data (kitchen-plot's model and builders; no drawing here)
+kitchen-plot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
