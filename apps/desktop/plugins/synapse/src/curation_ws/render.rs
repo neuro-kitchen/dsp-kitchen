@@ -82,7 +82,7 @@ impl Render for CurationWorkspace {
             h_flex()
                 .gap_1()
                 .flex_none()
-                .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))
+                .child(div().size(px(8.)).rounded_full().bg(color(palette.instance(u as u64))))
                 .child(div().text_xs().child(format!("Unit {}", sorting.units[u].info.unit_id)))
         }));
         let status = if self.computing { "Computing…".to_string() } else { self.plots.note.clone() };

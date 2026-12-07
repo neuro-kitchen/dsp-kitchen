@@ -128,7 +128,7 @@ fn draw_channel(sorting: &SortingData, found: &ChannelUnits, palette: &Palette) 
     let card = |w: &UnitWave| {
         let isi = compute_isi_histogram(&sorting.unit_times(w.unit), sorting.sample_rate, ISI_MAX_MS, ISI_BIN_MS);
         let refractory = (REFRACTORY_MS / ISI_BIN_MS) as f32;
-        let colour = palette.unit(w.unit);
+        let colour = palette.instance(w.unit as u64);
         let frame = plots::unit_card(&w.mean, &w.sd, &isi, refractory, colour, palette, CARD_PX.0, CARD_PX.1, 1.5);
         plots::to_image(frame).map(|i| (w.unit, i))
     };
@@ -325,7 +325,7 @@ impl SortingWorkspace {
         };
         let (data, rows) = table::channels(&sorting);
         let palette = self.store.read(cx).palette();
-        let colors = rows.iter().map(|&(_, u)| Some(color(palette.unit(u)).into())).collect();
+        let colors = rows.iter().map(|&(_, u)| Some(color(palette.instance(u as u64)).into())).collect();
         self.table.update(cx, |t, cx| {
             t.update_data(data, cx);
             t.set_row_colors(colors, cx);
@@ -444,11 +444,11 @@ impl SortingWorkspace {
                     .gap_3()
                     .border_b_1()
                     .border_color(border)
-                    .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(u))))
+                    .child(div().size(px(8.)).rounded_full().bg(color(palette.instance(u as u64))))
                     .child(div().w(px(80.)).text_xs().child(format!("Unit {}", sorting.units[u].info.unit_id)))
                     .child(div().w(px(80.)).text_xs().child(format!("↔ unit {other_id}")))
                     .child(div().w(px(50.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{sc:.2}")))
-                    .child(div().h(px(4.)).w(px(120. * sc)).rounded_sm().bg(color(palette.unit(u))))
+                    .child(div().h(px(4.)).w(px(120. * sc)).rounded_sm().bg(color(palette.instance(u as u64))))
                     .child(
                         div().text_xs().text_color(muted).child(format!("{} spikes", sorting.units[u].info.num_spikes)),
                     )

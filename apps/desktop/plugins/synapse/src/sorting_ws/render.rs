@@ -284,7 +284,7 @@ impl SortingWorkspace {
                         .h(px(24.))
                         .px_2()
                         .gap_1p5()
-                        .child(div().size(px(8.)).rounded_full().bg(color(palette.unit(*u))))
+                        .child(div().size(px(8.)).rounded_full().bg(color(palette.instance(*u as u64))))
                         .child(
                             div().text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("Unit {}", info.unit_id)),
                         )

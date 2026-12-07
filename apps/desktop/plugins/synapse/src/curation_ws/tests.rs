@@ -10,6 +10,7 @@ mod bench {
     use dspk_electrophysiology::curation::views::{ACG_BIN_MS, ACG_HALF_MS};
 
     use super::*;
+    use crate::plots;
     use crate::sorting::Snippets;
 
     #[test]
@@ -41,7 +42,7 @@ mod bench {
             let t = Instant::now();
             let times = sorting.unit_times(lead);
             let acg = crate::sorting::autocorrelogram(&times, sorting.sample_rate, ACG_HALF_MS, ACG_BIN_MS);
-            let _ = plots::to_image(plots::bars(&acg, palette.unit(lead), None, &palette, PLOT_W, PLOT_H));
+            let _ = plots::to_image(plots::bars(&acg, palette.instance(lead as u64), None, &palette, PLOT_W, PLOT_H));
             let fast = t.elapsed();
             let ch = sorting.units[lead].info.primary_channel;
             let snippets = Snippets::read(&sorting, &windows, &[lead], ch, SPIKES_PER_UNIT);

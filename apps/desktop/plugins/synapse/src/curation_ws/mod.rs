@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use dspk_app_api::data::store::{AppEvent, Store};
 use dspk_app_api::screens::explore::trace::trace_panel::color;
-use dspk_app_api::ui::theme::palette::Palette;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_api::ui::widgets::{EmptyState, icon_button};
 use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
@@ -28,13 +27,12 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Si
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, RenderImage, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, img, px,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, px,
 };
 
-use crate::chart::{ChartGrid, GridView as _, Range2};
+use dspk_electrophysiology::curation::charts::ChartGrid;
 use crate::curation::{CurationOp, LABELS, next_unit_id, similar};
-use crate::plots;
 use crate::sorting::SortingData;
 use crate::strip::BottomStrip;
 use crate::table::{self, TableEvent, TableView};
@@ -299,11 +297,11 @@ impl CurationWorkspace {
             let rgb_colors: Vec<[u8; 3]> = rows
                 .iter()
                 .map(|&u| {
-                    let c = palette.unit(u);
+                    let c = palette.instance(u as u64);
                     [c.r, c.g, c.b]
                 })
                 .collect();
-            let colors = rows.iter().map(|&u| Some(color(palette.unit(u)).into())).collect();
+            let colors = rows.iter().map(|&u| Some(color(palette.instance(u as u64)).into())).collect();
             let provider = Arc::new(crate::thumbnails::UnitThumbnails::new(sorting.clone(), rows.clone(), rgb_colors));
             self.table.update(cx, |t, cx| {
                 let thumb_state = t

@@ -1,46 +1,23 @@
 //! The Sorting workspace's plots, drawn on the CPU into frames (as the trace renderer does) on a
 //! background thread: waveform overlays and the 2-D feature space.
 
-use std::sync::Arc;
-
-use dspk_app_api::ui::plot::canvas::{Canvas, Frame, Pixel};
+use dspk_app_api::ui::plot::canvas::{Frame, Pixel};
 use dspk_app_api::ui::theme::palette::Palette;
-use gpui_kit::RenderImage;
 
 use crate::sorting::Snippets;
+
+/// A frame as an image GPUI shows (kitchen-plot's).
+pub use kitchen_plot::gpui::to_image;
+/// A line through `points` (pixels), anti-aliased, in either direction (kitchen-plot's).
+pub use kitchen_plot::raster::marks::line::polyline;
 
 /// Opacity of one spike's waveform (many overlap).
 const WAVE_ALPHA: f32 = 0.12;
 /// Opacity of a point of the feature space.
 const POINT_ALPHA: f32 = 0.5;
 
-/// A frame as an image GPUI shows.
-pub fn to_image(frame: Frame) -> Option<Arc<RenderImage>> {
-    let (w, h) = (frame.width, frame.height);
-    let buffer = image::RgbaImage::from_raw(w, h, frame.into_bgra())?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
-}
-
 fn colour(unit: Option<u32>, palette: &Palette) -> Pixel {
-    unit.map_or(palette.unsorted(), |u| palette.unit(u as usize))
-}
-
-/// A line through `points` (pixels), one vertical span per column between consecutive points.
-pub fn polyline(canvas: &mut Canvas, points: &[(f32, f32)], c: Pixel, alpha: f32, width: f32) {
-    for w in points.windows(2) {
-        let ((x0, y0), (x1, y1)) = (w[0], w[1]);
-        let (xa, xb) = (x0.round() as i64, x1.round() as i64);
-        for x in xa.max(0)..=xb.max(xa) {
-            if x as usize >= canvas.width {
-                break;
-            }
-            let f = if xb > xa { (x - xa) as f32 / (xb - xa) as f32 } else { 0.0 };
-            let f2 = if xb > xa { ((x + 1 - xa) as f32 / (xb - xa) as f32).min(1.0) } else { 1.0 };
-            let (ya, yb) = (y0 + (y1 - y0) * f, y0 + (y1 - y0) * f2);
-            let (top, bottom) = (ya.min(yb) - width * 0.5, ya.max(yb) + width * 0.5);
-            canvas.span_aa_alpha(x as usize, top, bottom, c, alpha);
-        }
-    }
+    unit.map_or(palette.unsorted(), |u| palette.instance(u as u64))
 }
 
 /// Every snippet in its unit's colour (unsorted grey), then each unit's mean on top.
@@ -166,7 +143,7 @@ pub fn amplitude_time(
     let (w, h) = (width as f32, height as f32);
     let r = 1.2 * scale;
     for (u, pts) in points {
-        let c = palette.unit(*u as usize);
+        let c = palette.instance(*u as u64);
         for &(t, a) in pts {
             let (x, y) = (t / duration_sec.max(1e-6) * w, h - (a - lo) / span * h);
             canvas.rect(x - r, y - r, x + r, y + r, c, POINT_ALPHA);

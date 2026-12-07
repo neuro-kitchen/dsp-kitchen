@@ -15,7 +15,6 @@
 //! - the bottom strip of both: a simple trace view or raster over the shared timeline — [`strip`].
 
 pub mod aligned;
-pub mod chart;
 pub mod curation;
 pub mod curation_ws;
 pub mod opener;
@@ -636,7 +635,7 @@ impl AppPlugin for SynapsePlugin {
                     })
                     .collect();
                 channels.sort_unstable();
-                OverlayUnit { color: palette.unit(i), channels }
+                OverlayUnit { color: palette.instance(i as u64), channels }
             })
             .collect();
         let (max_before, max_after) =
@@ -688,7 +687,7 @@ impl AppPlugin for SynapsePlugin {
         let mut rows: Vec<RasterRow> = order
             .iter()
             .map(|&u| RasterRow {
-                color: palette.unit(u),
+                color: palette.instance(u as u64),
                 label: format!("Unit {}", sorting.units[u].info.unit_id),
                 times: Vec::new(),
             })

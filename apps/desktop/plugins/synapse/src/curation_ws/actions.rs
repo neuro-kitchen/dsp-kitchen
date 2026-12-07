@@ -399,14 +399,9 @@ impl CurationWorkspace {
                     relayout,
                     kind,
                     focus: cx.focus_handle(),
-                    lasso: Vec::new(),
-                    drawing: false,
-                    plot: Default::default(),
-                    view: None,
-                    image: None,
-                    drawn: None,
-                    pan: None,
-                    _draw: None,
+                    chart: None,
+                    held: false,
+                    _chart: None,
                 })
             })
             .clone()

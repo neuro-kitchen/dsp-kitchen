@@ -48,9 +48,9 @@ pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: 
                     .cursor_pointer()
                     .rounded_sm()
                     .child(div().size(px(9.)).rounded_full().bg(if hidden {
-                        color(palette.unit(u)).opacity(0.25)
+                        color(palette.instance(u as u64)).opacity(0.25)
                     } else {
-                        color(palette.unit(u))
+                        color(palette.instance(u as u64))
                     }))
                     .child(
                         div()

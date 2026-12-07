@@ -31,6 +31,8 @@ neuro-io.workspace = true
 dspk-electrophysiology.workspace = true
 dspk-session.workspace = true
 kitchen-shell.workspace = true
+# Curation's charts: kitchen-plot's chart view (zoom, pan, lasso, picks)
+kitchen-plot = { workspace = true, features = ["gpui"] }
 kitchen-table.workspace = true
 kitchen-ui.workspace = true
 serde.workspace = true

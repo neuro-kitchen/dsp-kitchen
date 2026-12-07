@@ -45,6 +45,8 @@ sysinfo.workspace = true
 # GPUI's entities and contexts (no drawing here), the shared UI's models and the frame's commands
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
+# Plot drawing (canvas, ticks, palette) and the chart view: kitchen-plot's
+kitchen-plot = { workspace = true, features = ["gpui"] }
 kitchen-shell.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]

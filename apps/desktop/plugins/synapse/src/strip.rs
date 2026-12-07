@@ -219,7 +219,7 @@ impl BottomStrip {
             for &u in self.units.iter().take(8) {
                 let times = sorting.unit_times(u);
                 let step = (times.len() / TICKS_PER_UNIT).max(1);
-                let c = color(palette.unit(u));
+                let c = color(palette.instance(u as u64));
                 ticks.extend(times.iter().step_by(step).map(|&t| ((t as f64 / sorting.sample_rate / total) as f32, c)));
             }
         }
