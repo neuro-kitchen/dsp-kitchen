@@ -7248,6 +7248,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-time"
+version = "0.0.15"
+dependencies = [
+ "serde",
+ "web-time",
+]
+
+[[package]]
 name = "kitchen-tools"
 version = "0.0.15"
 dependencies = [
@@ -7274,6 +7282,7 @@ version = "0.0.15"
 dependencies = [
  "gpui-kit",
  "image",
+ "kitchen-time",
  "kitchen-ui",
  "serde",
  "smallvec",
