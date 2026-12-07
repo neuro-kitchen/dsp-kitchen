@@ -9,11 +9,11 @@ use dspk_ops::base::RecordingSource;
 use tokio::task::JoinHandle;
 use tokio::time::{MissedTickBehavior, interval};
 
-use super::auth::{Authority, Peer, Permission};
 use super::files::{DataRoot, kind_of};
 use super::jobs::Jobs;
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{PROTOCOL_VERSION, frame_from_envelope, header_from_info, read_message, wire, write_message};
+use kitchen_network::auth::{Authority, Peer, Permission};
 
 /// Seconds of signal per frame by default.
 pub const DEFAULT_FRAME_SEC: f64 = 0.02;
@@ -79,6 +79,7 @@ pub const REFUSED_CLIENT: u32 = 1;
 impl Server {
     /// Listens on `addr` (UDP), at most [`DEFAULT_MAX_CONNECTIONS`] clients at once.
     pub fn bind(addr: SocketAddr, config: quinn::ServerConfig) -> StreamResult<Self> {
+        crate::init();
         Ok(Self {
             endpoint: quinn::Endpoint::server(config, addr)?,
             max_connections: DEFAULT_MAX_CONNECTIONS,
@@ -89,15 +90,15 @@ impl Server {
     }
 
     /// Checks every client's certificate against `authority`'s registry after the handshake (use
-    /// with a configuration from [`super::tls::server_config_with_clients`]): enrolled and not
+    /// with a configuration from [`kitchen_network::tls::server_config_with_clients`]): enrolled and not
     /// revoked, or the connection is closed.
     pub fn with_authority(mut self, authority: Arc<Authority>) -> Self {
         self.authority = Some(authority);
         self
     }
 
-    /// Answers computers that pair with a code (`transport::pairing`; needs an authority and a
-    /// configuration from [`super::tls::server_config_with_pairing`]). `names`: the names this
+    /// Answers computers that pair with a code (`kitchen_network::pairing`; needs an authority and a
+    /// configuration from [`kitchen_network::tls::server_config_with_pairing`]). `names`: the names this
     /// server's certificate carries, told to the computer so it knows how to connect.
     /// `anonymous`: whether a computer without a certificate may also open a session (read
     /// only); otherwise it can only pair.
@@ -149,12 +150,14 @@ impl Server {
                 }
             };
             // A computer pairing with a code: answered here, never handed to a session
-            if super::pairing::is_pairing(&connection) {
+            if kitchen_network::pairing::is_pairing(&connection) {
                 match (&self.authority, &self.pairing) {
                     (Some(authority), Some(names)) => {
                         let (authority, names) = (authority.clone(), names.clone());
                         tokio::spawn(async move {
-                            if let Err(e) = super::pairing::serve_pairing(&authority, &names, &connection).await {
+                            if let Err(e) =
+                                kitchen_network::pairing::serve_pairing(&authority, &names, &connection).await
+                            {
                                 tracing::warn!("pairing with {} failed: {e}", connection.remote_address());
                             }
                         });

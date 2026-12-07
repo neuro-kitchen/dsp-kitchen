@@ -29,6 +29,7 @@ impl Session {
     /// Connects to `addr` (certificate checked against `server_name` per `config`) and reads the
     /// server's info. The local endpoint uses the address family of `addr`.
     pub async fn connect(addr: SocketAddr, server_name: &str, config: quinn::ClientConfig) -> StreamResult<Self> {
+        crate::init();
         let local: SocketAddr =
             if addr.is_ipv6() { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };
         let mut endpoint = quinn::Endpoint::client(local)?;

@@ -2,20 +2,15 @@
 //! signal stream and one stream per view request (see `proto/dspk_stream.proto`), so a view
 //! never waits behind signal data.
 
-pub mod auth;
 mod client;
 pub mod files;
 pub mod jobs;
-pub mod pairing;
 mod remote_signal;
 mod server;
-pub mod tls;
 pub mod web;
 /// The live protocol over a page's WebSocket (a device serving pages).
 #[cfg(feature = "live")]
 mod web_live;
-
-pub use auth::{Authority, ClientIdentity, ClientRecord, Enrollment, Peer, Permission};
 
 pub use crate::remote::{RemoteSignal, RemoteSource};
 pub use client::{Session, SignalReceiver};
@@ -25,12 +20,6 @@ pub use server::{
     MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, OpenRecording, Pacing, REFUSED_CLIENT, RecordingOpener, ServeOptions, Server,
     ViewProcessor, checked_view, serve_recording, serve_session,
 };
-pub use tls::{
-    ServerIdentity, ServerTls, ServerTrust, client_config, client_config_with, server_config,
-    server_config_with_clients, server_config_with_pairing,
-};
-#[cfg(feature = "live")]
-pub use tls::{live_client_config, server_config_live};
 
 #[cfg(test)]
 mod tests {
@@ -41,6 +30,10 @@ mod tests {
     use dspk_ops::base::{MemoryRecording, RecordingSource};
 
     use super::*;
+    use kitchen_network::auth::{Authority, ClientIdentity, Permission};
+    use kitchen_network::tls::{
+        ServerIdentity, ServerTrust, client_config, client_config_with, server_config, server_config_with_clients,
+    };
 
     /// A plugin of a test server: says what it was given.
     struct EchoPlugin;
@@ -93,6 +86,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_signal_arrives_whole_and_exact() {
+        crate::init();
         let rec = recording();
         let options = ServeOptions { pacing: Pacing::Unpaced, frame_sec: 0.3, ..Default::default() };
         let (addr, config) = start(rec.clone(), None, options);
@@ -121,6 +115,7 @@ mod tests {
 
     #[tokio::test]
     async fn views_are_answered_from_the_pyramid_or_raw() {
+        crate::init();
         let rec = recording();
         let pyramid = Arc::new(Pyramid::in_memory(rec.as_ref(), 16).unwrap());
         assert!(pyramid.fill(rec.as_ref(), 0, 5_000, 1 << 20, || false).unwrap());
@@ -140,6 +135,7 @@ mod tests {
     /// and before any read: repeated channels, too many columns, too many values.
     #[tokio::test]
     async fn oversized_views_are_refused() {
+        crate::init();
         let (addr, config) = start(recording(), None, ServeOptions::default());
         let session = Session::connect(addr, LOCALHOST, config).await.unwrap();
         let twice = View { channels: vec![1, 1], start: 0, end: 100, width: 10 };
@@ -200,6 +196,7 @@ mod tests {
     /// another authority and a revoked one are refused; anonymous only when allowed.
     #[tokio::test]
     async fn only_enrolled_clients_connect() {
+        crate::init();
         let dir = std::env::temp_dir().join(format!("dspk-stream-mtls-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let authority = Arc::new(Authority::open_or_create(&dir.join("server")).unwrap());
@@ -238,12 +235,13 @@ mod tests {
     /// pairing it may do nothing else, a wrong code and a used code are refused.
     #[tokio::test]
     async fn a_computer_pairs_with_a_code_then_connects() {
-        use super::pairing::pair;
+        crate::init();
+        use kitchen_network::pairing::pair;
         let dir = std::env::temp_dir().join(format!("dspk-stream-pair-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let authority = Arc::new(Authority::open_or_create(&dir).unwrap());
         let names = vec![LOCALHOST.to_string()];
-        let tls = super::tls::server_config_with_pairing(
+        let tls = kitchen_network::tls::server_config_with_pairing(
             &authority,
             &ServerIdentity::SelfSigned { names: names.clone() },
             false,
@@ -309,6 +307,7 @@ mod tests {
     /// outside, hidden or not recordings are refused; nothing streams before a recording is open.
     #[tokio::test]
     async fn files_are_listed_and_opened_under_the_data_root() {
+        crate::init();
         let base = std::env::temp_dir().join(format!("dspk-stream-device-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let root = base.join("data");
@@ -390,6 +389,7 @@ mod tests {
     /// pieces larger than one request (the server's limits), views from the server's pyramid.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_remote_signal_reads_and_views_like_the_local_one() {
+        crate::init();
         use dspk::view::SignalBackend;
         let rec = recording();
         let pyramid = Arc::new(Pyramid::in_memory(rec.as_ref(), 16).unwrap());
@@ -442,6 +442,7 @@ mod tests {
 
     #[tokio::test]
     async fn untrusted_servers_are_refused_unless_told_otherwise() {
+        crate::init();
         let (addr, _) = start(recording(), None, ServeOptions::default());
         let other = server_config(&ServerIdentity::SelfSigned { names: vec![LOCALHOST.into()] }).unwrap();
         let wrong = client_config(&ServerTrust::Certificates(vec![other.certificate])).unwrap();

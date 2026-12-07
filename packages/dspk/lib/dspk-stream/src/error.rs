@@ -65,3 +65,25 @@ impl StreamError {
 }
 
 pub type StreamResult<T> = Result<T, StreamError>;
+
+/// kitchen-network's errors (authority, TLS, pairing), kind for kind.
+impl From<kitchen_network::NetError> for StreamError {
+    fn from(e: kitchen_network::NetError) -> Self {
+        use kitchen_network::NetError as N;
+        match e {
+            N::Io(e) => Self::Io(e),
+            N::Tls(m) => Self::Tls(m),
+            #[cfg(not(target_family = "wasm"))]
+            N::Connect(e) => Self::Connect(e),
+            #[cfg(not(target_family = "wasm"))]
+            N::Connection(e) => Self::Connection(e),
+            #[cfg(not(target_family = "wasm"))]
+            N::Read(e) => Self::Read(e),
+            #[cfg(not(target_family = "wasm"))]
+            N::Write(e) => Self::Write(e),
+            N::TooLarge { len, max } => Self::TooLarge { len, max },
+            N::Protocol(m) => Self::Protocol(m),
+            N::Server(m) => Self::Server(m),
+        }
+    }
+}

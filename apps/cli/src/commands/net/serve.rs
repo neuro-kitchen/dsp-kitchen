@@ -14,11 +14,12 @@ use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 use dspk_ops::base::{ProgressEvent, ProgressSink, RecordingSource};
 use dspk_pipeline::view::ProcessedChains;
 use dspk_stream::files::DataRoot;
-use dspk_stream::transport::server_config_with_pairing;
 use dspk_stream::{
-    Authority, Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, ServerIdentity, StreamError,
-    StreamResult, serve_session,
+    Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, StreamError, StreamResult, serve_session,
 };
+use kitchen_network::auth::Authority;
+use kitchen_network::tls::ServerIdentity;
+use kitchen_network::tls::server_config_with_pairing;
 
 use crate::progress::TerminalProgress;
 
@@ -452,18 +453,21 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         );
     }
     if args.pair {
-        let permission =
-            if args.pair_control { dspk_stream::Permission::Control } else { dspk_stream::Permission::Read };
+        let permission = if args.pair_control {
+            kitchen_network::auth::Permission::Control
+        } else {
+            kitchen_network::auth::Permission::Read
+        };
         // A code is a secret: on the terminal itself, never in a container's or a service's log
-        if super::secret::terminal().is_ok() {
+        if kitchen_server::admin::has_terminal() {
             let code = authority.new_pairing_code(permission)?;
             let shown = code.display();
             let text = format!(
                 "Pairing code: {shown}   ({permission}; once, {} minutes)\nOn the other computer: dspk pair <this host>:{} {shown}",
-                dspk_stream::transport::pairing::CODE_MINUTES,
+                kitchen_network::pairing::CODE_MINUTES,
                 args.bind.port()
             );
-            super::secret::show(&text, None)?;
+            kitchen_server::admin::show_secret(&text, None).map_err(anyhow::Error::msg)?;
         } else {
             let control = if args.pair_control { " --control" } else { "" };
             println!(
@@ -566,6 +570,22 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         .await?;
         let scheme = if web.is_tls() { "https" } else { "http" };
         println!("Web app: {scheme}://{} (browsers: a pairing code, then a token; {note})", web.local_addr()?);
+        // Where the page is, for `dspk clients pair` to print a whole link (never a code)
+        let page_host = self_signed_names(args)
+            .into_iter()
+            .find(|n| !matches!(n.as_str(), "localhost" | "127.0.0.1" | "::1"))
+            .unwrap_or_else(|| "localhost".into());
+        let running = kitchen_server::admin::Running {
+            addr: format!("{page_host}:{}", web.local_addr()?.port()),
+            certificate_sha256: web.serve_info().certificate_sha256.clone(),
+        };
+        let _running_guard = match running.keep(authority.dir()) {
+            Ok(g) => Some(g),
+            Err(e) => {
+                tracing::warn!("could not note where the page is ({e}): `dspk clients pair` prints the code only");
+                None
+            }
+        };
         tokio::spawn(web.run());
     }
 

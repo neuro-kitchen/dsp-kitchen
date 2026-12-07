@@ -14,6 +14,7 @@ cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda"]
 hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip"]
 
 [dependencies]
+kitchen-network.workspace = true
 dspk = { workspace = true, features = ["zarr"] }
 dspk-pipeline.workspace = true
 dspk-stream.workspace = true

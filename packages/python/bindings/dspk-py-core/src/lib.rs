@@ -13,6 +13,8 @@ use pyo3::prelude::*;
 
 /// Adds the `runtime`, `io`, `ops`, `pipeline` and `remote` submodules to the extension module `m`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // dspk's names on the wire, before any TLS configuration is made
+    dspk_stream::init();
     let runtime = PyModule::new(m.py(), "runtime")?;
     runtime::register(&runtime)?;
     m.add_submodule(&runtime)?;

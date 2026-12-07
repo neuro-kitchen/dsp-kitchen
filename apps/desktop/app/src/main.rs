@@ -79,6 +79,8 @@ fn register_plugins() {
 }
 
 fn main() -> Result<()> {
+    // dspk's names on the wire, before any authority, TLS configuration or connection
+    dspk_stream::init();
     tracing_subscriber::fmt::init();
     register_plugins();
     let mut args = Args::parse();

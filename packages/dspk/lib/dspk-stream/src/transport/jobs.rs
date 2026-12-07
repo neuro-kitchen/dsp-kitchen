@@ -21,10 +21,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::auth::Peer;
 use super::files::{DataRoot, kind_of};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::wire;
+use kitchen_network::auth::Peer;
 
 /// Log lines a server keeps of the current or last job.
 pub const MAX_LOG_LINES: usize = 2_000;
@@ -484,7 +484,7 @@ fn free_name(root: &std::path::Path, rel: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transport::auth::Permission;
+    use kitchen_network::auth::Permission;
 
     /// Writes the output folder after a few progress reports, or waits to be cancelled.
     struct FakeRunner {
@@ -554,7 +554,7 @@ mod tests {
         let root = base.join("data");
         std::fs::create_dir_all(root.join("m1")).unwrap();
         std::fs::write(root.join("m1/rec.bin"), [0u8; 8]).unwrap();
-        let ctl = Peer { name: "lab".into(), permission: Permission::Control };
+        let ctl = Peer { name: "lab".into(), permission: Permission::Control, pairing_only: false };
         let job =
             || wire::Configure { sorter: "kilosort4".into(), recording: "m1/rec.bin".into(), ..Default::default() };
         let output = root.join("m1/rec.kilosort4.sorting.zarr");
@@ -594,8 +594,8 @@ mod tests {
         std::fs::create_dir_all(root.join("m1")).unwrap();
         std::fs::write(root.join("m1/rec.ap.bin"), [0u8; 8]).unwrap();
         let audit = base.join("audit.jsonl");
-        let ctl = Peer { name: "lab".into(), permission: Permission::Control };
-        let reader = Peer { name: "alice".into(), permission: Permission::Read };
+        let ctl = Peer { name: "lab".into(), permission: Permission::Control, pairing_only: false };
+        let reader = Peer { name: "alice".into(), permission: Permission::Read, pairing_only: false };
         let ok = |sorter: &str| wire::Configure {
             sorter: sorter.into(),
             recording: "m1/rec.ap.bin".into(),

@@ -3,7 +3,8 @@
 #
 #   index.html  kitchen's start page (kitchen-web `web/start/`, branded by app.json): it checks
 #               the browser (hardware drawing, WebGPU, threads) while the app downloads, with its
-#               progress, then starts the app; page.js is dsp-kitchen's own page scripts
+#               progress, then starts the app; it loads kitchen-web's page scripts (the WebTransport
+#               link, picking files and drops)
 #   mt/         the app, threaded: drawing on web workers. Needs the page cross-origin isolated
 #               (`dspk serve --web` sends the headers; elsewhere isolate-sw.js adds them)
 #   engine/     the engine (dspk-engine-web) for a page that runs alone (GitHub Pages): a
@@ -70,7 +71,8 @@ build() {
 
 mkdir -p "$dist"
 rm -f "$dist/loader.js" "$dist/loader.js.br"
-cp "$here/page.js" "$here/montserrat-dspk.woff2" "$dist/"
+rm -f "$dist/page.js" "$dist/page.js.br" "$dist/page.js.gz"
+cp "$here/montserrat-dspk.woff2" "$dist/"
 # A page on its own says so; `dspk serve` answers this address with its name instead
 echo '{"server": null}' > "$dist/dspk-serve.json"
 

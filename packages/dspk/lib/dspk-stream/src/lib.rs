@@ -18,7 +18,6 @@ pub mod error;
 /// Devices (live sources, taps, a director): not in a browser page yet.
 #[cfg(all(feature = "live", not(target_family = "wasm")))]
 pub mod live;
-pub mod pair;
 pub mod plugin;
 pub mod protocol;
 pub mod remote;
@@ -31,6 +30,18 @@ pub mod web_client;
 #[cfg(target_family = "wasm")]
 pub mod worker_client;
 
+/// dspk's names on the wire (kitchen-network uses them everywhere): the protocols, the pairing
+/// identities, `/dspk`, and the authority's name. Changing one would break every pairing made.
+pub const SERVICE: kitchen_network::Service =
+    kitchen_network::Service { name: "dspk", alpn: protocol::ALPN, pair_alpn: protocol::PAIR_ALPN };
+
+/// Puts dspk's names in place (kitchen-network's [`kitchen_network::set_service`]). Every program
+/// calls it first; the servers, clients and pairing here call it too.
+pub fn init() {
+    let ours = kitchen_network::set_service(SERVICE);
+    debug_assert!(ours, "another project's service was set before dspk's");
+}
+
 pub use error::{StreamError, StreamResult};
 pub use plugin::{PluginContext, ServerPlugin};
 pub use remote::{Link, RemoteSignal, RemoteSource, Target, plugin_call, sources_over};
@@ -42,8 +53,7 @@ pub use transport::files;
 pub use transport::jobs;
 #[cfg(not(target_family = "wasm"))]
 pub use transport::{
-    Authority, ClientIdentity, ClientRecord, DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_REQUEST_BYTES, Device, Enrollment,
-    MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, OpenRecording, Pacing, Peer, Permission, REFUSED_CLIENT, RecordingOpener,
-    ServeOptions, Server, ServerIdentity, ServerTls, ServerTrust, Session, SignalReceiver, ViewProcessor, checked_view,
-    client_config, client_config_with, serve_recording, serve_session, server_config, server_config_with_clients,
+    DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_REQUEST_BYTES, Device, MAX_VIEW_COLUMNS, MAX_VIEW_VALUES, OpenRecording,
+    Pacing, REFUSED_CLIENT, RecordingOpener, ServeOptions, Server, Session, SignalReceiver, ViewProcessor,
+    checked_view, serve_recording, serve_session,
 };

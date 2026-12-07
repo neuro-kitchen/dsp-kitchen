@@ -8,10 +8,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use dspk_stream::pair::{WS_PATH, WebWelcome};
 use dspk_stream::web_client::{self, Hello, WebLink};
 use dspk_stream::worker_client::{self, WorkerLink};
 use dspk_stream::{Link, RemoteSignal};
+use kitchen_network::pair::{WS_PATH, WebWelcome};
 
 use crate::data::jobs::{Cancel, JobMessage};
 use crate::data::remote::{DEFAULT_SERVER_NAME, ServerProfile, parse_uri, remember, wire};
@@ -172,8 +172,9 @@ pub fn drops() -> futures_channel::mpsc::UnboundedReceiver<Vec<(String, web_sys:
             let _ = tx.unbounded_send(entries_of(&entries));
         },
     );
-    if let Some(window) = web_sys::window() {
-        let _ = js_sys::Reflect::set(&window, &"dspkDrop".into(), handler.as_ref());
+    // kitchen-web's `files.js` (loaded by the start page) calls `kitchenFiles.onDrop`
+    if let Some(files) = kitchen_files() {
+        let _ = js_sys::Reflect::set(&files, &"onDrop".into(), handler.as_ref());
     }
     // The page's for its whole life
     handler.forget();
@@ -315,11 +316,21 @@ fn not_a_recording(paths: &[String]) -> String {
     format!("No recording among the {} files (a .zarr, an .nwb.zarr, a .wav, or a .bin with its .meta)", paths.len())
 }
 
-/// The loader's folder picker (`window.dspkPickFolder`), where the browser has the File System
-/// Access API.
+/// kitchen-web's page files (`window.kitchenFiles`, from `files.js`).
+fn kitchen_files() -> Option<wasm_bindgen::JsValue> {
+    let window = web_sys::window()?;
+    js_sys::Reflect::get(&window, &"kitchenFiles".into()).ok().filter(|f| f.is_object())
+}
+
+/// kitchen's folder picker (`kitchenFiles.pickFolder`), where the browser has the File System
+/// Access API (elsewhere the page's own file input, below).
 fn folder_picker() -> Option<js_sys::Function> {
     let window = web_sys::window()?;
-    let pick: wasm_bindgen::JsValue = js_sys::Reflect::get(&window, &"dspkPickFolder".into()).ok()?;
+    let access = js_sys::Reflect::get(&window, &"showDirectoryPicker".into()).ok().is_some_and(|f| f.is_function());
+    if !access {
+        return None;
+    }
+    let pick = js_sys::Reflect::get(&kitchen_files()?, &"pickFolder".into()).ok()?;
     wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(pick).ok()
 }
 
@@ -417,6 +428,21 @@ pub async fn connect_page() -> anyhow::Result<Option<WebWelcome>> {
     let Some(url) = socket_url() else { return Ok(None) };
     // Where the server's WebTransport is, and its certificate's hash (dspk-serve.json)
     let serve_info = fetch_serve_info().await;
+    // A pairing link (`…/#pair=<code>`, from `dspk clients pair`): its code, taken out of the
+    // address bar at once (kitchen-web's sign-in)
+    let mut why = None;
+    if let Some(code) = kitchen_web::sign_in::link_code() {
+        let hello = Hello::Code { code, name: kitchen_web::sign_in::browser_name() };
+        match web_client::connect_best(&url, serve_info.as_ref(), hello).await {
+            Ok((link, token)) => {
+                if let Some(token) = token {
+                    kitchen_web::sign_in::keep_token(&token);
+                }
+                return Ok(Some(keep(link)));
+            }
+            Err(e) => why = Some(format!("the link's code did not work ({e})")),
+        }
+    }
     let kept = storage().and_then(|s| s.get_item(TOKEN_KEY).ok().flatten()).filter(|t| !t.is_empty());
     if let Some(token) = kept {
         match web_client::connect_best(&url, serve_info.as_ref(), Hello::Token(token)).await {
@@ -433,18 +459,24 @@ pub async fn connect_page() -> anyhow::Result<Option<WebWelcome>> {
     if matches!(&probe, Err(dspk_stream::StreamError::Protocol(m)) if m.starts_with(web_client::UNREACHED)) {
         return Ok(None);
     }
-    let prompt = "Pairing code (shown by `dspk serve --pair`, or `dspk clients pair`)";
-    let code = web_sys::window().and_then(|w| w.prompt_with_message(prompt).ok().flatten()).unwrap_or_default();
-    if code.trim().is_empty() {
-        anyhow::bail!("no pairing code was given: reload the page to try again");
+    // Asked until a code works (kitchen-web's `prompt()`; told why the last one did not)
+    let mut ask = kitchen_web::sign_in::ask_with_prompt();
+    loop {
+        let Some(code) = ask(why.take()).await else {
+            anyhow::bail!("no pairing code was given: reload the page to try again");
+        };
+        // A name of its own: the server knows each paired browser by name
+        let hello = Hello::Code { code: code.trim().to_string(), name: kitchen_web::sign_in::browser_name() };
+        match web_client::connect_best(&url, serve_info.as_ref(), hello).await {
+            Ok((link, token)) => {
+                if let Some(token) = token {
+                    kitchen_web::sign_in::keep_token(&token);
+                }
+                return Ok(Some(keep(link)));
+            }
+            Err(e) => why = Some(e.to_string()),
+        }
     }
-    // A name of its own: the server knows each paired browser by name
-    let name = format!("browser-{:06x}", (js_sys::Math::random() * 16_777_216.0) as u32);
-    let (link, token) = web_client::connect_best(&url, serve_info.as_ref(), Hello::Code { code, name }).await?;
-    if let (Some(token), Some(s)) = (token, storage()) {
-        let _ = s.set_item(TOKEN_KEY, &token);
-    }
-    Ok(Some(keep(link)))
 }
 
 fn keep(link: Arc<WebLink>) -> WebWelcome {
@@ -655,7 +687,7 @@ async fn sleep_ms(ms: i32) {
 }
 
 /// What `dspk serve` says about itself (`dspk-serve.json` next to the page), if anything.
-async fn fetch_serve_info() -> Option<dspk_stream::pair::ServeInfo> {
+async fn fetch_serve_info() -> Option<kitchen_network::pair::ServeInfo> {
     let window = web_sys::window()?;
     let response = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str("./dspk-serve.json")).await.ok()?;
     let response: web_sys::Response = wasm_bindgen::JsCast::dyn_into(response).ok()?;

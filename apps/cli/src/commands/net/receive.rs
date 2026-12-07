@@ -12,8 +12,10 @@ use anyhow::Context;
 use clap::Args;
 use dspk::io::RawParams;
 use dspk_ops::base::{MemoryOrder, RecordingInfo, SampleFormat};
+use dspk_stream::Session;
 use dspk_stream::protocol::wire::SignalFrame;
-use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
+use kitchen_network::auth::ClientIdentity;
+use kitchen_network::tls::{ServerTrust, client_config_with};
 
 const DEFAULT_ADDR: &str = "127.0.0.1:50051";
 const DEFAULT_SERVER_NAME: &str = "localhost";

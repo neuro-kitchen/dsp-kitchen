@@ -25,6 +25,7 @@ device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source"]
 test-support = ["dep:dspk-synapse"]
 
 [dependencies]
+kitchen-network.workspace = true
 web-time.workspace = true
 dspk-ops.workspace = true
 # Generic formats (raw + .meta, Zarr); domain formats come from plugins (`sources`)
@@ -54,6 +55,8 @@ tokio.workspace = true
 # A browser tab (`platform::web`): web workers when the build has threads; the page's address
 # and storage (its server's name, the token kept between visits)
 [target.'cfg(target_family = "wasm")'.dependencies]
+# A page's sign-in (the pairing link's code, the kept token, the prompt)
+kitchen-web.workspace = true
 wasm_thread = { version = "0.3.3", features = ["es_modules"] }
 web-sys = { version = "0.3", features = ["Window", "Location", "Storage", "Document", "Element", "HtmlElement", "HtmlInputElement", "Blob", "BlobPropertyBag", "File", "FileList", "HtmlAnchorElement", "Url", "Response"] }
 js-sys = "0.3"

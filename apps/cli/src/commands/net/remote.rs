@@ -7,8 +7,10 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
+use dspk_stream::Session;
 use dspk_stream::protocol::wire;
-use dspk_stream::{ClientIdentity, ServerTrust, Session, client_config_with};
+use kitchen_network::auth::ClientIdentity;
+use kitchen_network::tls::{ServerTrust, client_config_with};
 
 /// How often `sort --wait` and `status --follow` ask for the status.
 const FOLLOW_EVERY: Duration = Duration::from_secs(2);

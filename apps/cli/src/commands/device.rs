@@ -21,8 +21,10 @@ use clap::{Args, Subcommand};
 use dspk::io::live::GeneratorParams;
 use dspk_stream::device::{DEFAULT_PORT, DeviceConfig, LiveDevice, serve};
 use dspk_stream::live::quic::DeviceClient;
+use dspk_stream::live::quic::live_client_config;
 use dspk_stream::live::wire;
-use dspk_stream::transport::{ClientIdentity, ServerTrust, live_client_config};
+use kitchen_network::auth::ClientIdentity;
+use kitchen_network::tls::ServerTrust;
 
 #[derive(Args, Debug)]
 pub struct DeviceArgs {

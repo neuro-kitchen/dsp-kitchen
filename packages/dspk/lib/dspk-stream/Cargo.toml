@@ -24,6 +24,7 @@ pipeline = ["dep:dspk-pipeline"]
 dspk = { workspace = true, features = ["view"] }
 dspk-ops.workspace = true
 dspk-pipeline = { workspace = true, optional = true }
+kitchen-network.workspace = true
 prost.workspace = true
 serde.workspace = true
 serde_json.workspace = true

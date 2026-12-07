@@ -26,6 +26,7 @@ hub = []
 device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source"]
 
 [dependencies]
+kitchen-network.workspace = true
 dspk-ops.workspace = true
 dspk = { workspace = true, features = ["zarr", "view"] }
 # Verified downloads: the artifact catalog, the sorter program
@@ -34,6 +35,7 @@ dspk-pipeline.workspace = true
 # Code's Run for the pages it serves (the `scripts` plugin): a script run out of process
 kitchen-scripts.workspace = true
 kitchen-contract.workspace = true
+kitchen-server.workspace = true
 dspk-stream = { workspace = true, features = ["pipeline"] }
 dspk-session.workspace = true
 dspk-synapse = { workspace = true, features = ["hub"] }
