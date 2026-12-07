@@ -1957,7 +1957,7 @@ checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
  "serde",
  "termcolor",
- "unicode-width 0.2.3",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -3399,6 +3399,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "half",
+ "kitchen-threads",
  "memmap2",
  "neuro-io",
  "rayon",
@@ -3421,6 +3422,7 @@ dependencies = [
  "dspk-app-synapse",
  "dspk-app-views",
  "dspk-session",
+ "dspk-stream",
  "gpui-kit",
  "image",
  "tracing",
@@ -3455,6 +3457,8 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "js-sys",
+ "kitchen-network",
+ "kitchen-web",
  "serde",
  "serde_json",
  "tokio",
@@ -3485,6 +3489,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "kitchen-shell",
+ "kitchen-table",
  "kitchen-ui",
  "neuro-io",
  "serde",
@@ -3604,7 +3609,9 @@ dependencies = [
  "dspk-stream",
  "dspk-synapse",
  "kitchen-contract",
+ "kitchen-network",
  "kitchen-scripts",
+ "kitchen-server",
  "serde",
  "serde_json",
  "tokio",
@@ -3618,7 +3625,7 @@ version = "0.0.15"
 dependencies = [
  "dspk-ops",
  "dspk-synapse",
- "kitchen-table",
+ "kitchen-dataframe",
  "neuro-io",
  "serde",
  "serde_json",
@@ -3702,8 +3709,8 @@ dependencies = [
  "dspk-ops",
  "glob",
  "kitchen-contract",
+ "kitchen-dataframe",
  "kitchen-scripts",
- "kitchen-table",
  "rayon",
  "schemars",
  "serde",
@@ -3734,6 +3741,7 @@ dependencies = [
  "dspk-ops",
  "dspk-pipeline",
  "dspk-stream",
+ "kitchen-network",
  "numpy",
  "pyo3",
  "pyo3-stub-gen",
@@ -3870,6 +3878,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "js-sys",
+ "kitchen-network",
  "prost",
  "prost-build",
  "protox",
@@ -7001,6 +7010,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "kitchen-client"
+version = "0.0.15"
+dependencies = [
+ "jiff",
+ "kitchen-contract",
+ "kitchen-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kitchen-compute"
 version = "0.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7017,7 +7038,6 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "schemars",
  "serde",
@@ -7027,9 +7047,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-dataframe"
+version = "0.0.15"
+dependencies = [
+ "arrow",
+ "bytes",
+ "parquet",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kitchen-downloads"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "flate2",
  "rustls",
@@ -7043,7 +7073,6 @@ dependencies = [
 [[package]]
 name = "kitchen-editor"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -7059,7 +7088,6 @@ dependencies = [
 [[package]]
 name = "kitchen-engine"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7087,9 +7115,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-network"
+version = "0.0.15"
+dependencies = [
+ "getrandom 0.2.17",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
+ "quinn",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "spake2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "x509-parser",
+]
+
+[[package]]
 name = "kitchen-pipeline"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "gpui-kit",
  "kitchen-contract",
@@ -7104,7 +7151,6 @@ dependencies = [
 [[package]]
 name = "kitchen-scripts"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "kitchen-contract",
  "kitchen-engine",
@@ -7116,9 +7162,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-server"
+version = "0.0.15"
+dependencies = [
+ "bytes",
+ "getrandom 0.4.3",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "kitchen-client",
+ "kitchen-network",
+ "kitchen-wire",
+ "prost",
+ "prost-reflect",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "wtransport",
+]
+
+[[package]]
 name = "kitchen-services"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "serde",
  "serde_json",
@@ -7128,7 +7198,6 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7145,22 +7214,42 @@ dependencies = [
 ]
 
 [[package]]
-name = "kitchen-table"
-version = "0.0.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "214f5ad2df9f9b7990a04fade43887e47954911996a4b6fd8b76fbd1c50d0fcc"
+name = "kitchen-store"
+version = "0.0.15"
 dependencies = [
- "arrow",
- "bytes",
- "parquet",
+ "kitchen-contract",
  "serde",
+ "serde_json",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
+ "zarrs",
+]
+
+[[package]]
+name = "kitchen-table"
+version = "0.0.15"
+dependencies = [
+ "gpui-kit",
+ "image",
+ "kitchen-dataframe",
+ "kitchen-ui",
+ "serde",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
+name = "kitchen-threads"
+version = "0.0.15"
+dependencies = [
+ "rayon",
+ "tracing",
+ "wasm_thread",
 ]
 
 [[package]]
 name = "kitchen-tools"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7171,7 +7260,6 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7183,13 +7271,45 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.15#140d3ecb25228fd6bce7255812890b92dc720501"
 dependencies = [
  "gpui-kit",
  "image",
  "kitchen-ui",
  "serde",
  "smallvec",
+]
+
+[[package]]
+name = "kitchen-web"
+version = "0.0.15"
+dependencies = [
+ "futures-channel",
+ "futures-util",
+ "js-sys",
+ "kitchen-client",
+ "kitchen-network",
+ "kitchen-wire",
+ "prost",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "kitchen-wire"
+version = "0.0.15"
+dependencies = [
+ "kitchen-client",
+ "kitchen-contract",
+ "lz4_flex 0.14.2",
+ "prost",
+ "prost-build",
+ "protox",
+ "ruzstd",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -8911,6 +9031,15 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "ordered-float"
+version = "2.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68f19d67e5a2795c94e73e0bb1cc1a7edeb2e28efd39e2e1c9b7a40c1108b11c"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "ordered-float"
 version = "5.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f59006ce1e204c30956638535b74d317bca99477b9356dfaec54c37f6f600ab"
@@ -9301,7 +9430,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.17.2",
+ "hashbrown 0.13.2",
  "hi_sparse_bitset 0.10.0",
  "indexmap",
  "inventory",
@@ -9683,10 +9812,13 @@ version = "0.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "01b80ea363c31af2de2b92e3c07ed1156628f7838c4afb4df75ee78a37fedbd1"
 dependencies = [
+ "base64 0.22.1",
  "logos",
  "miette",
  "prost",
  "prost-types",
+ "serde",
+ "serde-value",
 ]
 
 [[package]]
@@ -9879,7 +10011,7 @@ dependencies = [
  "maplit",
  "num-complex",
  "numpy",
- "ordered-float",
+ "ordered-float 5.5.1",
  "pyo3",
  "pyo3-stub-gen-derive",
  "serde",
@@ -10890,6 +11022,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11091,6 +11232,16 @@ dependencies = [
  "serde_core",
  "smallvec",
  "zmij",
+]
+
+[[package]]
+name = "serde-value"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a1a3341211875ef120e117ea7fd5228530ae7e7036a779fdc9117be6b3282c"
+dependencies = [
+ "ordered-float 2.10.1",
+ "serde",
 ]
 
 [[package]]
@@ -13648,7 +13799,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "once_cell",
- "ordered-float",
+ "ordered-float 5.5.1",
  "parking_lot",
  "portable-atomic",
  "portable-atomic-util",

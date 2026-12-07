@@ -141,6 +141,12 @@ kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.
 kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # Verified downloads and their cache (dspk-hub)
 kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+# Who may connect (authority, pairing, TLS), the admin commands' core and paired servers, a page's
+# sign-in and the threads data work is split over: kitchen's, every app the same
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU (from crates.io, as kitchen-math's:
 # one copy in the build).
@@ -177,8 +183,9 @@ schemars = "1.2.3"
 thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
-# Tables: kitchen-table (Arrow; the same in a browser), from crates.io
-kitchen-table = { version = "0.0.13", default-features = false }
+# Tables: kitchen-dataframe (Arrow; the same in a browser) + kitchen-table (GPUI surface)
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15" }
 anyhow = "1.0.104"
 num-traits = "0.2.19"
 num-complex = "0.4.6"

@@ -48,22 +48,24 @@ parts = ["lib", "sorters", "domain", "bindings"]
 # brings kitchen-engine with it; the check reads direct dependencies only)
 [places.lib]
 forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-table", "kitchen-downloads", "kitchen-scripts"]
+allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads"]
 
 [places.sorters]
 forbid = ["kitchen-", "gpui"]
 allow = ["kitchen-compute"]
 
 [places.domain]
-forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
+forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
 
 [places.bindings]
-forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
 
 [places.tools]
-forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
 
 [rules]
 # Dependencies against the rules that exist today, each with why and the step that drops it; the
 # check fails if one is added without being listed here, or if one listed no longer happens.
 exceptions = []
+max_file_lines = 1000
+line_exceptions = []
