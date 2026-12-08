@@ -49,10 +49,23 @@ impl SortingWorkspace {
                     })
                 };
                 let about = d.sorters.get(self.sorter).map(|s| s.about.clone()).unwrap_or_default();
+                let steps = self.store.read(cx).active_view().map_or(0, |v| v.ops.iter().filter(|o| o.enabled).count());
+                let input = match d.sorters.get(self.sorter) {
+                    Some(s) if s.raw_input && steps > 0 => format!(
+                        "Reads the raw recording: {} filters, re-references and whitens it itself, so the view's {steps} processing step{} {} not applied.",
+                        s.name,
+                        if steps == 1 { "" } else { "s" },
+                        if steps == 1 { "is" } else { "are" }
+                    ),
+                    Some(s) if s.raw_input => format!("Reads the raw recording ({} preprocesses it itself).", s.name),
+                    Some(_) => "Reads the view's processed recording.".to_string(),
+                    None => String::new(),
+                };
                 let recipes: Vec<String> = self.store.read(cx).doc.recipes.values().filter(|r| r.is_sorter()).map(|r| r.name.clone()).collect();
                 Section::new("Sorter")
                     .child(pick)
                     .child(div().text_xs().text_color(muted).child(about))
+                    .child(div().text_xs().text_color(muted).child(input))
                     .when(!recipes.is_empty(), |d| {
                         d.child(div().text_xs().text_color(muted).child(format!(
                             "Recipes labelled sorter: {}. They chain ops only: detection and clustering are not Pipeline nodes yet, so they cannot run here yet.",

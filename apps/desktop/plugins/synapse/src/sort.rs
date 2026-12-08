@@ -122,6 +122,9 @@ pub struct Param {
 pub struct SorterInfo {
     pub name: String,
     pub about: String,
+    /// Reads the raw recording (it filters, re-references and whitens itself); false: the view's
+    /// processed recording. Programs older than the `input` field are dspk's sorters: raw.
+    pub raw_input: bool,
     pub params: Vec<Param>,
 }
 
@@ -198,6 +201,7 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                 .map(|s| SorterInfo {
                     name: text(&s["name"]),
                     about: text(&s["about"]),
+                    raw_input: s["input"].as_str() != Some("processed"),
                     params: s["parameters"]
                         .as_array()
                         .map(|ps| {
@@ -312,6 +316,9 @@ mod tests {
         let d = parse_describe(PathBuf::from("p"), &v).unwrap();
         assert_eq!(d.sorters[0].params[0].default, "9");
         assert_eq!(d.sorters[0].params[1].choices, ["a", "b"]);
+        assert!(d.sorters[0].raw_input, "no input field: a dspk sorter, raw");
+        let v = serde_json::json!({"interface": 1, "sorters": [{"name": "x", "input": "processed"}]});
+        assert!(!parse_describe(PathBuf::from("p"), &v).unwrap().sorters[0].raw_input);
         assert!(parse_describe(PathBuf::from("p"), &serde_json::json!({"interface": 2})).is_err());
     }
 

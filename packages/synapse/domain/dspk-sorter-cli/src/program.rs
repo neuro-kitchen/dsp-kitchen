@@ -122,6 +122,7 @@ pub fn describe(program: &Program<'_>) -> Value {
                 "title": info.title,
                 "about": info.about,
                 "license": info.license,
+                "input": info.input,
                 "parameters": parameters,
                 "schema": info.parameters,
                 "defaults": info.defaults,

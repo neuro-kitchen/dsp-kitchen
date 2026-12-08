@@ -5,7 +5,7 @@ use cubecl::prelude::Client;
 use dspk_ops::base::{DspResult, ProgressSink, RecordingSource};
 use dspk_synapse::SortingOutput;
 use dspk_synapse::probe::SensorLayout;
-use dspk_synapse::sorter::{Sorter, SorterInfo, describe_config, read_config};
+use dspk_synapse::sorter::{Sorter, SorterInfo, SorterInput, describe_config, read_config};
 
 use crate::Mountainsort5Config;
 
@@ -26,6 +26,8 @@ impl Sorter for Mountainsort5Sorter {
             parameters,
             defaults,
             files: &[],
+            // It band-passes, re-references and whitens the recording itself
+            input: SorterInput::Raw,
         }
     }
 

@@ -649,7 +649,9 @@ impl SortingWorkspace {
         };
         self.run_error = None;
         let Some(Ok(d)) = &self.described else { return };
-        let Some(sorter) = d.sorters.get(self.sorter).map(|s| s.name.clone()) else { return };
+        let Some((sorter, raw_input)) = d.sorters.get(self.sorter).map(|s| (s.name.clone(), s.raw_input)) else {
+            return;
+        };
         let Some(view) = self.store.read(cx).active_view().cloned() else { return };
         let (start, duration) = match (Self::seconds(&self.start, cx), Self::seconds(&self.duration, cx)) {
             (Ok(s), Ok(d)) => (s.filter(|s| *s > 0.0), d),
@@ -663,7 +665,9 @@ impl SortingWorkspace {
                 (!v.is_empty() && v != p.default).then(|| (p.flag.clone(), v))
             })
             .collect();
-        let processed = view.ops.iter().any(|o| o.enabled);
+        // A sorter that preprocesses itself reads the recording as stored, never the view's output
+        // (filtering twice); the others read what the view's processing writes
+        let processed = !raw_input && view.ops.iter().any(|o| o.enabled);
         let probe = state(cx).map_or(0, |s| s.read(cx).probe);
         let part = match (start, duration) {
             (None, None) => "the whole recording".to_string(),
