@@ -12,7 +12,11 @@ document and writes it back as you work.
 Because it's a plain file, you can read it, keep it with your data, and edit it while the app is
 open: the app watches the file and picks up the change.
 
-On Linux the current session is `~/.config/dspk-app/current-session.json`.
+A recording's folder is its project: opening a recording opens `session.json` in the same folder,
+creating it the first time. Every recording in that folder shares it, and the Pipeline shows the
+chains of the recording that is open. A recording in another folder opens that folder's session. If
+the app cannot write in the folder, the session goes in the recording's cache folder instead. Until
+a recording is opened, the app uses `~/.config/dspk-app/current-session.json` (on Linux).
 
 | Part | What it holds |
 |---|---|

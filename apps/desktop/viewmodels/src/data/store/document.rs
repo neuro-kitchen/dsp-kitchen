@@ -1,5 +1,8 @@
 use super::*;
 
+/// What runs once a session document is read ([`Store::switch_document`]).
+pub type Loaded = Box<dyn FnOnce(&mut Store, &mut Context<Store>)>;
+
 impl Store {
     // ------------------------------------------------------------------------
     // Session document (one code path for the UI and an agent)
@@ -10,6 +13,43 @@ impl Store {
     /// are applied as they land. The file is read off the UI thread, first when attached, then
     /// every [`DOCUMENT_POLL`] while it changes; only its text crosses to the UI thread.
     pub fn attach_document(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.attach_document_then(path, None, cx);
+    }
+
+    /// The session document of the folder `recording` is in: `<folder>/session.json`, so the
+    /// folder is the project (its recordings, views, pipelines and sortings in one file beside
+    /// them); a folder the app cannot write keeps it in the recording's cache folder. Not in a
+    /// browser.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn session_file_of(recording: &Path) -> Option<PathBuf> {
+        let dir = recording.parent()?;
+        let writable = std::fs::metadata(dir).is_ok_and(|m| !m.permissions().readonly());
+        let cache = dspk::view::cache_dir(recording);
+        if writable {
+            let file = dir.join("session.json");
+            // A session kept in the cache by an earlier version: it moves beside the recording
+            let old = cache.join("session.json");
+            if !file.exists() && old.exists() {
+                let _ = std::fs::copy(&old, &file);
+            }
+            return Some(file);
+        }
+        std::fs::create_dir_all(&cache).ok()?;
+        Some(cache.join("session.json"))
+    }
+
+    /// Makes `path` the session document (the one before stays as written; undo starts again),
+    /// then runs `then` once it is read.
+    pub fn switch_document(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {
+        self.save_document();
+        self.history.clear();
+        self.future.clear();
+        self.gesture = None;
+        self.attach_document_then(path, then, cx);
+    }
+
+    /// The session document to keep, and what to do once it is read.
+    pub fn attach_document_then(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {
         self.doc_path = Some(path.clone());
         self._doc_watch = Some(cx.spawn(async move |this, cx| {
             let first = read_in_background(&path, cx).await;
@@ -26,6 +66,9 @@ impl Store {
                     Err(e) => tracing::warn!("{}: {e}", path.display()),
                 }
                 cx.emit(AppEvent::Document(Changed::Views));
+                if let Some(then) = then {
+                    then(s, cx);
+                }
                 cx.notify();
             });
             if attached.is_err() {
@@ -390,7 +433,7 @@ impl Store {
                 let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
             } else {
                 let recording =
-                    RecordingRef { path: path.to_path_buf(), source: Some(source.to_string()), channels: None };
+                    RecordingRef { path: path.to_path_buf(), source: Some(source.to_string()), channels: None, start_sec: None, end_sec: None };
                 let _ = self.execute(SessionCommand::OpenView { recording, name: None }, cx);
             }
         }

@@ -31,17 +31,24 @@ impl Store {
                         store.session.push_recent(&path);
                         let source = sources.default_entry().id.clone();
                         store.install(Recording::new(sources, Some(path.clone())), cx);
-                        // Automatic per-recording session.json sidecar in `<dir>/cache/<rec>.cache/session.json`
-                        // so reopening restores views, ops, and linked curation automatically.
+                        // The session of the recording's folder (`<folder>/session.json`): opening a
+                        // recording opens its project, so another folder's views and pipelines stay
+                        // in their own file; its view once the file is read
+                        let follow: super::document::Loaded = {
+                            let (path, source) = (path.clone(), source.clone());
+                            Box::new(move |s: &mut Store, cx: &mut Context<Store>| {
+                                s.ensure_view(&path, &source, cx);
+                                s.load_extras(&path, cx);
+                            })
+                        };
                         #[cfg(not(target_family = "wasm"))]
-                        if store.doc_path.is_none() && path.exists() {
-                            let cache = dspk::view::cache_dir(&path);
-                            if std::fs::create_dir_all(&cache).is_ok() {
-                                store.attach_document(cache.join("session.json"), cx);
-                            }
+                        let session = path.exists().then(|| Store::session_file_of(&path)).flatten();
+                        #[cfg(target_family = "wasm")]
+                        let session: Option<PathBuf> = None;
+                        match session {
+                            Some(doc) if store.doc_path.as_ref() != Some(&doc) => store.switch_document(doc, Some(follow), cx),
+                            _ => follow(store, cx),
                         }
-                        store.ensure_view(&path, &source, cx);
-                        store.load_extras(&path, cx);
                     }
                     Err(e) => store.set_status(format!("Could not open {name}: {e:#}"), cx),
                 }
