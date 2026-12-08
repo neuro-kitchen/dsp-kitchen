@@ -197,6 +197,36 @@ impl SortingWorkspace {
             }
         }
         let n = changed.len();
-        self.store.update(cx, |s, cx| s.set_status(format!("Reused {n} changed parameter{}", if n == 1 { "" } else { "s" }), cx));
+        self.store.update(cx, |s, cx| s.set_status(format!("Set {n} changed parameter{}", if n == 1 { "" } else { "s" }), cx));
+    }
+
+    /// The sorter shown's name.
+    pub(super) fn sorter_name(&self) -> Option<String> {
+        self.described.as_ref()?.as_ref().ok()?.sorters.get(self.sorter).map(|s| s.name.clone())
+    }
+
+    /// Puts preset `name`'s parameters in the inputs.
+    pub(super) fn apply_preset(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(root), Some(sorter)) = (crate::presets::root(), self.sorter_name()) else { return };
+        if let Some(p) = crate::presets::read(&root, &sorter, name) {
+            self.reusing = Some(p);
+            self.apply_reuse(window, cx);
+            self.preset_name.update(cx, |t, cx| t.set_value(name.to_string(), window, cx));
+            cx.notify();
+        }
+    }
+
+    /// Saves the changed parameters as a preset under the name typed.
+    pub(super) fn save_preset(&mut self, cx: &mut Context<Self>) {
+        let name = self.preset_name.read(cx).value().trim().to_string();
+        let (Some(root), Some(sorter)) = (crate::presets::root(), self.sorter_name()) else { return };
+        let changed: Vec<(String, String)> =
+            self.inputs.iter().filter_map(|p| Some((p.param.name.clone(), p.value(cx)?))).collect();
+        let status = match crate::presets::save(&root, &sorter, &name, &changed) {
+            Ok(_) => format!("Saved preset “{name}” ({} parameter{})", changed.len(), if changed.len() == 1 { "" } else { "s" }),
+            Err(e) => format!("The preset was not saved: {e}"),
+        };
+        self.store.update(cx, |s, cx| s.set_status(status, cx));
+        cx.notify();
     }
 }

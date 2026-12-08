@@ -51,6 +51,7 @@ use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 mod compare;
 mod params;
 mod params_panel;
+mod presets_panel;
 mod render;
 mod run;
 mod sorters;
@@ -123,6 +124,8 @@ pub struct SortingWorkspace {
     right_tab: RightTab,
     /// The parameters' search, and whether only the changed ones are listed.
     param_search: Entity<InputState>,
+    /// The name a preset is saved under.
+    preset_name: Entity<InputState>,
     changed_only: bool,
     /// A run's changed parameters to put in the inputs at the next draw (Reuse).
     reusing: Option<Vec<(String, String)>>,
@@ -152,6 +155,7 @@ impl SortingWorkspace {
         });
         let range = cx.new(|cx| RangeInput::new(Some(DEFAULT_DURATION_SEC), window, cx));
         let param_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search parameters"));
+        let preset_name = cx.new(|cx| InputState::new(window, cx).placeholder("Preset name"));
         let table = cx.new(|cx| {
             let mut t = TableView::new("sorting-channels").with_options(table::channels_options());
             t.set_spec(table::channels_spec(), cx);
@@ -168,6 +172,7 @@ impl SortingWorkspace {
         })];
         subs.push(cx.subscribe(&range, |_, _, _: &RangeChanged, cx| cx.notify()));
         subs.push(cx.subscribe(&param_search, |_, _, _: &gpui_kit::component::input::InputEvent, cx| cx.notify()));
+        subs.push(cx.subscribe(&preset_name, |_, _, _: &gpui_kit::component::input::InputEvent, cx| cx.notify()));
         subs.push(cx.subscribe(&table, |this, _, e: &TableEvent, cx| {
             if let TableEvent::RowsSelected(rows) = e
                 && let Some(&(channel, _)) = rows.first().and_then(|&r| this.rows.get(r))
@@ -206,6 +211,7 @@ impl SortingWorkspace {
             tab: CenterTab::Channel,
             right_tab: RightTab::Parameters,
             param_search,
+            preset_name,
             changed_only: false,
             reusing: None,
             grid,

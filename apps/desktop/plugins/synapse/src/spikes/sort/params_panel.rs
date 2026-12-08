@@ -101,6 +101,7 @@ impl SortingWorkspace {
                             }),
                     ),
             );
+        let head = head.child(self.presets_row(changed, cx));
         let mut col = v_flex().id("sorting-parameters").size_full().overflow_y_scroll().p_3().gap_4().child(head);
         for (stage, entries) in self.by_stage(&stages) {
             let mut rows: Vec<AnyElement> = Vec::new();

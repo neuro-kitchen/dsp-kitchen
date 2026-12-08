@@ -23,6 +23,7 @@ pub mod opener;
 pub mod plots;
 mod plugin;
 mod programs;
+pub mod presets;
 pub mod run_record;
 pub mod sort;
 pub mod sorting;
