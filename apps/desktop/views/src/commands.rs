@@ -62,7 +62,7 @@ pub fn op_id(label: &str) -> String {
 
 /// The workspace ids the frame uses (`shell.workspace.<id>`).
 pub fn workspace_id(w: Workspace) -> SharedString {
-    w.title().to_lowercase().into()
+    w.id().into()
 }
 
 /// Asks for a recording (a file, or a folder) and opens it.
@@ -313,10 +313,6 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .group("File")
         .hint("Close the recording shown")
         .enabled(needs_recording(s)),
-        CommandSpec::new("app.quit", "Quit", IconName::Power, |_, cx| cx.quit())
-            .group("File")
-            .hint("Close dsp-kitchen")
-            .key("secondary-q"),
         // Edit
         CommandSpec::new("edit.undo", "Undo", IconName::Undo2, st(|s, cx| s.undo(false, cx)))
             .group("Edit")
@@ -551,7 +547,8 @@ pub fn app_menu(cx: &App) -> Vec<MenuItem> {
         MenuItem::Separator,
         MenuItem::command("file.close_recording"),
         MenuItem::Separator,
-        MenuItem::command("app.quit"),
+        // Quit is the shell's (Ctrl+Q)
+        MenuItem::command("shell.quit"),
     ]);
     items
 }
@@ -607,7 +604,8 @@ pub fn other_menus() -> Vec<MenuSpec> {
     ]
 }
 
-/// Curation's menu row: Edit, View, Process, Export (Export to Phy… lives here instead of cluttering the toolbar).
+/// Spike sorting's menu row: Edit, View, Process, Export (Curate's Export to Phy… lives here instead of
+/// cluttering the toolbar).
 pub fn curation_menus() -> Vec<MenuSpec> {
     let c = |id: &str| MenuItem::command(id.to_string());
     vec![

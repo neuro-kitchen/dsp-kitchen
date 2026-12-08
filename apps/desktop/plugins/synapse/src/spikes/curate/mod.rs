@@ -42,15 +42,20 @@ use crate::{SynapseEvent, state};
 pub use dspk_electrophysiology::curation::views::{FEATURE_GRID_CHANNELS, PlotSettings, SPIKES_PER_UNIT, ViewKind};
 use dspk_electrophysiology::curation::views::{Views, ViewsRequest};
 
-mod actions;
+mod compute;
+mod edits;
 mod keys;
+mod layout;
 mod panel;
 mod render;
+mod selection;
+mod source;
+mod split;
 #[cfg(test)]
 mod tests;
 
 pub use keys::{CURATION_KEYS, curation_keys};
-use keys::{curation_command, keys_help};
+use keys::keys_help;
 pub use panel::CurationPanel;
 
 /// Plot sizes (physical pixels; shown scaled to their panels).
@@ -180,7 +185,7 @@ impl CurationWorkspace {
             DockArea::new("curation", Some(1), window, cx).with_renderer(skin)
         });
         let strip =
-            cx.new(|cx| BottomStrip::new(store.clone(), dspk_app_api::navigation::route::Workspace::Curation, cx));
+            cx.new(|cx| BottomStrip::new(store.clone(), crate::spikes::Mode::Curate, cx));
         let relayout: std::rc::Rc<std::cell::Cell<bool>> = Default::default();
         let me = cx.weak_entity();
         let templates = cx.new(|_| {
@@ -224,7 +229,7 @@ impl CurationWorkspace {
                     }
                     this.refresh(cx);
                 }
-                SynapseEvent::UnitsChanged => {}
+                SynapseEvent::UnitsChanged | SynapseEvent::ModeChanged => {}
             }));
         }
         let visible = vec![
@@ -265,19 +270,6 @@ impl CurationWorkspace {
         this.apply_layout(window, cx);
         this.refresh(cx);
         this
-    }
-
-    fn sorting(&self, cx: &App) -> Option<Arc<SortingData>> {
-        state(cx)?.read(cx).active_sorting(cx)
-    }
-
-    /// Why the active sorting does not fit the open recording ([`SortingData::mismatch`]), if it
-    /// does not: views that read the recording at its spikes say this instead of drawing.
-    fn mismatch(&self, cx: &App) -> Option<String> {
-        let sorting = self.sorting(cx)?;
-        let sources = self.store.read(cx).sources()?.clone();
-        let e = sources.default_entry();
-        sorting.mismatch(e.channels, e.sample_rate.rate_hz())
     }
 
     /// The table of the loaded sorting (built once per sorting), its order, a default selection.
@@ -324,118 +316,4 @@ impl CurationWorkspace {
         self.compute(cx);
     }
 
-    /// Rows selected in the table: units already selected keep their place (the first leads).
-    fn rows_picked(&mut self, rows: &[usize], cx: &mut Context<Self>) {
-        let units: Vec<usize> = rows.iter().filter_map(|&r| self.rows.get(r).copied()).collect();
-        self.selected.retain(|u| units.contains(u));
-        let added: Vec<usize> = units.into_iter().filter(|u| !self.selected.contains(u)).collect();
-        self.selected.extend(added);
-        self.compute(cx);
-    }
-
-    /// The selection shown in the table.
-    fn select_rows(&mut self, cx: &mut Context<Self>) {
-        let rows: Vec<usize> = self.selected.iter().filter_map(|u| self.rows.iter().position(|r| r == u)).collect();
-        self.table.update(cx, |t, cx| {
-            let mut now = rows.clone();
-            now.sort_unstable();
-            // As it is already (a click in the table): its anchor stays
-            if t.selected_rows() != now {
-                t.set_selected_rows(rows, cx);
-            }
-        });
-    }
-
-    fn toggle_unit(&mut self, unit: usize, cx: &mut Context<Self>) {
-        match self.selected.iter().position(|&u| u == unit) {
-            Some(i) => {
-                self.selected.remove(i);
-            }
-            None => self.selected.push(unit),
-        }
-        self.compute(cx);
-    }
-
-    /// The lead and `units` (Similar units' All; an empty list: the lead alone).
-    fn select_with_lead(&mut self, units: &[usize], cx: &mut Context<Self>) {
-        let Some(&lead) = self.selected.first() else { return };
-        self.selected = std::iter::once(lead).chain(units.iter().copied().filter(|&u| u != lead)).collect();
-        self.compute(cx);
-    }
-
-    /// Selects `unit` alone (a click without Ctrl / Shift, as in Phy).
-    fn pick_unit(&mut self, unit: usize, add: bool, cx: &mut Context<Self>) {
-        if add {
-            self.toggle_unit(unit, cx);
-        } else {
-            self.selected = vec![unit];
-            self.compute(cx);
-        }
-    }
-
-    fn sorting_path(&self, cx: &App) -> Option<std::path::PathBuf> {
-        state(cx)?.read(cx).active_sorting_path(cx)
-    }
-
-    fn set_source(&mut self, source: Option<String>, use_raw: bool, cx: &mut Context<Self>) {
-        self.source_override = source.clone();
-        self.use_raw_signal = use_raw;
-        if let Some(src) = source {
-            self.strip.update(cx, |s, cx| s.set_source(&src, cx));
-        }
-        self.compute(cx);
-    }
-
-    /// Resolves the signal, dataset, and source id Curation uses (respecting `source_override` and `use_raw_signal`).
-    fn curation_signal(
-        &self,
-        cx: &App,
-    ) -> Option<(Arc<dyn dspk::view::SignalBackend>, Arc<dspk_app_api::data::recording::Dataset>, String, bool)> {
-        let store = self.store.read(cx);
-        let sources = store.sources()?;
-        let source = self
-            .source_override
-            .clone()
-            .filter(|id| sources.entries().iter().any(|e| &e.id == id))
-            .or_else(|| store.active_view().map(|v| store.view_source(v)))
-            .unwrap_or_else(|| sources.default_entry().id.clone());
-        let dataset = sources.get(&source);
-        let processed_sig = (!self.use_raw_signal).then(|| store.signal_for(&source)).flatten();
-        let is_processed = processed_sig.is_some();
-        let signal = processed_sig.unwrap_or_else(|| dataset.signal().clone());
-        Some((signal, dataset, source, is_processed))
-    }
-
-    /// The next (`dir` 1) or previous (−1) unit of the table's order, alone.
-    fn step_unit(&mut self, dir: i64, cx: &mut Context<Self>) {
-        let shown = self.table.read(cx).shown_rows();
-        let order: Vec<usize> = shown.into_iter().filter_map(|r| self.rows.get(r).copied()).collect();
-        if order.is_empty() {
-            return;
-        }
-        let at = self.selected.first().and_then(|u| order.iter().position(|o| o == u));
-        let next = match at {
-            Some(i) => (i as i64 + dir).clamp(0, order.len() as i64 - 1) as usize,
-            None => 0,
-        };
-        self.selected = vec![order[next]];
-        self.compute(cx);
-    }
-
-    /// The lead unit with the next (or previous) unit most like it, for a merge decision
-    /// (Phy's space / shift+space).
-    fn step_similar(&mut self, dir: i64, cx: &mut Context<Self>) {
-        let (Some(sorting), Some(&lead)) = (self.sorting(cx), self.selected.first()) else { return };
-        let list = similar(&sorting, lead, SIMILAR_MAX);
-        if list.is_empty() {
-            return;
-        }
-        let at = self.selected.get(1).and_then(|u| list.iter().position(|(o, _)| o == u));
-        let next = match at {
-            Some(i) => (i as i64 + dir).clamp(0, list.len() as i64 - 1) as usize,
-            None => 0,
-        };
-        self.selected = vec![lead, list[next].0];
-        self.compute(cx);
-    }
 }

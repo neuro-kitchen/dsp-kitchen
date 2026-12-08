@@ -125,7 +125,6 @@ fn every_command_runs(cx: &mut TestAppContext) {
         "file.tune",
         "file.close_recording",
         "file.clear_recent",
-        "app.quit",
         "pipeline.add_recording_file",
         "pipeline.write",
         "process.op.recording_from_file",
@@ -522,11 +521,11 @@ fn start_screen_then_workspaces(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("start-screen").is_some(), "no recording: the start screen");
-        window.click("workspace-curation", cx);
+        window.click("workspace-sorting", cx);
     })
     .unwrap();
     cx.run_until_parked();
-    cx.update(|cx| assert_eq!(store.read(cx).workspace, Workspace::Curation));
+    cx.update(|cx| assert_eq!(store.read(cx).workspace, Workspace::Sorting));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("planned-workspace").is_some(), "a workspace still to come says what it will hold");

@@ -165,7 +165,7 @@ impl DspApp {
                 let menus = match w {
                     Workspace::Explore => commands::explore_menus(),
                     Workspace::Pipeline => crate::screens::pipeline::kitchen_host::KitchenPipeline::menu_specs(),
-                    Workspace::Curation => commands::curation_menus(),
+                    Workspace::Sorting => commands::curation_menus(),
                     _ => commands::other_menus(),
                 };
                 // Pipeline sits in the shared corner at the right (Ctrl/⌘+Alt+P), the views in the switcher

@@ -108,3 +108,40 @@ pub(super) fn keys_help(cx: &App) -> impl IntoElement + use<> {
                 }))
         }))
 }
+
+impl CurationWorkspace {
+    pub(super) fn on_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        if k.key == "escape" && self.show_keys {
+            self.show_keys = false;
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        let Some(command) =
+            curation_command(k.modifiers.control || k.modifiers.platform, k.modifiers.alt, k.modifiers.shift, &k.key)
+        else {
+            return;
+        };
+        match command {
+            "label_good" => self.label_selected("good", cx),
+            "label_mua" => self.label_selected("mua", cx),
+            "label_noise" => self.label_selected("noise", cx),
+            "label_unsorted" => self.label_selected("unsorted", cx),
+            "next_unit" => self.step_unit(1, cx),
+            "previous_unit" => self.step_unit(-1, cx),
+            "next_similar" => self.step_similar(1, cx),
+            "previous_similar" => self.step_similar(-1, cx),
+            "show_keys" => {
+                self.show_keys = !self.show_keys;
+                cx.notify();
+            }
+            "merge" => self.merge_selected(cx),
+            "undo" => self.undo(false, cx),
+            "redo" => self.undo(true, cx),
+            "save" => self.save(cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+}

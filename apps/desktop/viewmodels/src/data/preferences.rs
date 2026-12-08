@@ -316,7 +316,7 @@ mod tests {
             s.push_recent(Path::new(p));
         }
         assert_eq!(s.recent, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
-        s.workspace = Workspace::Curation;
+        s.workspace = Workspace::Sorting;
         s.save(Some(&path)).unwrap();
         assert_eq!(Session::load(Some(&path)), s);
     }
