@@ -13,11 +13,14 @@ categories = ["science"]
 [dependencies]
 anyhow.workspace = true
 dirs.workspace = true
-hex.workspace = true
 kitchen-downloads.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 # TLS for the downloads (native only: the crate is not built for a browser)
 rustls.workspace = true
+
+[dev-dependencies]
+# The tests hash their fixture bytes
+hex.workspace = true
+sha2.workspace = true
