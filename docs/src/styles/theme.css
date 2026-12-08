@@ -1,58 +1,16 @@
-/* The website's palette (neuro-kitchen.github.io src/styles/global.css) on Starlight's tokens.
-   Starlight's dark theme is the base (:root); light is :root[data-theme='light']. Its gray
-   scale runs from "white" (strongest text) to "black" (page background) in both themes. */
+/* This site's accent: dsp-kitchen (Lime), from knowledge/app-design/tokens.css. Everything else is the
+   family's, in neuro-kitchen.css. */
 
 :root {
-  --sl-font: 'Inter Tight Variable', system-ui, sans-serif;
-  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  --sl-color-accent-low: #26330d;
-  --sl-color-accent: #c6f26b;
-  --sl-color-accent-high: #e2faa8;
-  --sl-color-white: #ffffff;
-  --sl-color-gray-1: #e8ecf4;
-  --sl-color-gray-2: #a7b0c0;
-  --sl-color-gray-3: #8691a3;
-  --sl-color-gray-4: #3a4458;
-  --sl-color-gray-5: #2c3546;
-  --sl-color-gray-6: #1a2130;
-  --sl-color-black: #0a0e17;
-  --sl-color-text-invert: #0a0e17;
+  --nk-accent: #c6f26b;
+  --nk-on-accent: #0a0e17;
+  --nk-mark: #c6f26b;
 }
 
 :root[data-theme='light'] {
-  --sl-color-accent-low: #e3f5c0;
-  --sl-color-accent: #3f6212;
-  --sl-color-accent-high: #2c4709;
-  --sl-color-white: #0a0e17;
-  --sl-color-gray-1: #1a2130;
-  --sl-color-gray-2: #4a5466;
-  --sl-color-gray-3: #5d6778;
-  --sl-color-gray-4: #aeb6c2;
-  --sl-color-gray-5: #cfd5de;
-  --sl-color-gray-6: #e9ecf1;
-  --sl-color-gray-7: #f6f7f9;
-  --sl-color-black: #ffffff;
-  --sl-color-text-invert: #ffffff;
-}
-
-/* Reading rhythm: about 68 characters a line, body 1.6 and headings 1.2. */
-.sl-markdown-content {
-  line-height: 1.6;
-}
-.sl-markdown-content :is(p, li, blockquote):not(:where(.not-content *)) {
-  max-width: 68ch;
-}
-.sl-markdown-content :is(h1, h2, h3, h4) {
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-/* Notes in the brand's accent instead of Starlight's blue. */
-.starlight-aside--note {
-  --sl-color-asides-text-accent: var(--sl-color-text-accent);
-  --sl-color-asides-border: var(--sl-color-accent);
-  background-color: var(--sl-color-accent-low);
+  --nk-accent: #c6f26b;
+  --nk-on-accent: #0a0e17;
+  --nk-mark: #3f6212;
 }
 
 /* Single-row desktop header (76rem+); compact 2-row fallback on narrow screens. */
@@ -75,35 +33,11 @@
   top: calc((var(--dk-nav-base) - var(--sl-menu-button-size)) / 2);
 }
 
-/* Reference pages: a function's name as the heading, in the code face but without a code box. */
-.sl-markdown-content :is(h3, h4) > code {
-  padding: 0;
-  background: none;
-  font-size: 0.9em;
-  font-weight: 600;
-}
+/* Python reference: a function's name as a larger heading. */
 .sl-markdown-content h3:has(> code) {
   font-size: var(--sl-text-2xl);
   margin-top: 2.5rem;
 }
 .sl-markdown-content h4:has(> code) {
   font-size: var(--sl-text-xl);
-}
-/* Parameter lists (a name in bold code first): no bullets, a gap between entries. */
-.sl-markdown-content ul:has(> li > strong:first-child > code) {
-  list-style: none;
-  padding-inline-start: 0;
-}
-.sl-markdown-content li:has(> strong:first-child > code) + li {
-  margin-top: 0.85rem;
-}
-
-/* Keyboard keys. */
-.sl-markdown-content kbd {
-  padding: 0.05rem 0.4rem;
-  border: 1px solid var(--sl-color-gray-4);
-  border-block-end-width: 2px;
-  border-radius: 0.3rem;
-  font-family: var(--sl-font-mono);
-  font-size: 0.85em;
 }
