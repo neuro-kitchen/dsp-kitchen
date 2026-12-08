@@ -1,5 +1,6 @@
 //! The Sort mode's side panels: the sorter and what it reads, the part of the recording, the
-//! probe, Run / Cancel and its progress (left); the sorter's parameters (right).
+//! probe, what Run will do and the run's progress (left, [`super::cards`]); the sorter's
+//! parameters (right, [`super::super::params`]).
 
 use super::*;
 
@@ -110,35 +111,10 @@ impl SortingWorkspace {
                     .child("Sort a minute first to try settings; an empty duration sorts to the end."),
             )
             .child(row("Probe", probe_pick));
-        // Each parameter: its name over a full-width input (its default as the placeholder), its
-        // help under it; nothing wider than the panel
-        let params = v_flex().gap_3().children(self.inputs.iter().map(|(p, input)| {
-            v_flex()
-                .gap_1()
-                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).truncate().child(p.name.replace('_', " ")))
-                .child(div().w_full().child(Input::new(input).small()))
-                .when(!p.help.is_empty(), |d| {
-                    d.child(div().text_xs().text_color(muted).line_clamp(3).child(p.help.clone()))
-                })
-        }));
         let run = match running {
-            Some((label, fraction, line)) => v_flex()
-                .gap_1()
-                .child(div().text_xs().child(format!(
-                    "{label}{}",
-                    fraction.map(|f| format!(" · {:.0} %", f * 100.0)).unwrap_or_default()
-                )))
-                .child(div().text_xs().text_color(muted).truncate().child(line))
-                .child({
-                    let store = self.store.clone();
-                    Button::new("sorting-cancel")
-                        .outline()
-                        .small()
-                        .label("Cancel")
-                        .on_click(move |_, _, cx| store.update(cx, |s, cx| s.cancel_job(cx)))
-                })
-                .into_any_element(),
+            Some((_, fraction, line)) => self.run_card(fraction, line, cx),
             None => {
+                self.run_started = None;
                 let me = me.clone();
                 let me_ask = me.clone();
                 let ready = matches!(self.described, Some(Ok(_))) && self.store.read(cx).active_view().is_some();
@@ -185,7 +161,6 @@ impl SortingWorkspace {
                     .into_any_element()
             }
         };
-        let n = self.inputs.len();
         let left = v_flex()
             .id("sorting-controls")
             .size_full()
@@ -194,26 +169,11 @@ impl SortingWorkspace {
             .gap_4()
             .child(sorter_section)
             .child(part)
+            .child(self.settings_card(cx))
             .child(run)
             .child(crate::spikes::runs::list(&self.store, cx))
             .into_any_element();
-        let right = v_flex()
-            .id("sorting-parameters")
-            .size_full()
-            .overflow_y_scroll()
-            .p_3()
-            .gap_3()
-            .child(
-                div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(format!("PARAMETERS · {n}")),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Empty: the default (shown in grey). Typed values go to the sorter."),
-            )
-            .child(params)
-            .into_any_element();
+        let right = self.params_panel(cx);
         (left, right)
     }
 }

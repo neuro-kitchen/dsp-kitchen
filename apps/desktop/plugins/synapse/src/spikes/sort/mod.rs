@@ -48,6 +48,7 @@ use dspk_app_api::ui::theme::palette::Palette;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 
 mod compare;
+mod params;
 mod render;
 mod run;
 mod sorters;
@@ -92,7 +93,10 @@ pub struct SortingWorkspace {
     /// Index into the described sorters.
     sorter: usize,
     /// The sorter's parameters and their inputs (empty: the default).
-    inputs: Vec<(Param, Entity<InputState>)>,
+    inputs: Vec<params::ParamInput>,
+    /// When the run in progress was first seen (its elapsed time), and whether a redraw is due.
+    run_started: Option<web_time::Instant>,
+    ticking: bool,
     inputs_for: String,
     start: Entity<InputState>,
     duration: Entity<InputState>,
@@ -168,6 +172,8 @@ impl SortingWorkspace {
             described: None,
             sorter: 0,
             inputs: Vec::new(),
+            run_started: None,
+            ticking: false,
             inputs_for: String::new(),
             start,
             duration,

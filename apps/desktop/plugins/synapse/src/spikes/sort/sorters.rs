@@ -54,37 +54,6 @@ impl SortingWorkspace {
         }));
     }
 
-    /// Inputs for the chosen sorter's parameters (rebuilt when it changes).
-    pub(super) fn sync_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Ok(d)) = &self.described else { return };
-        let Some(s) = d.sorters.get(self.sorter) else { return };
-        if self.inputs_for == s.name {
-            return;
-        }
-        self.inputs_for = s.name.clone();
-        self.inputs = s
-            .params
-            .iter()
-            .map(|p| {
-                let hint = if p.choices.is_empty() {
-                    p.default.clone()
-                } else {
-                    format!("{} ({})", p.default, p.choices.join(" / "))
-                };
-                (
-                    p.clone(),
-                    cx.new(|cx| {
-                        InputState::new(window, cx).placeholder(if hint.is_empty() {
-                            "unset".to_string()
-                        } else {
-                            hint
-                        })
-                    }),
-                )
-            })
-            .collect();
-    }
-
     /// `Some(seconds)` from an input; empty: `None`.
     pub(super) fn seconds(input: &Entity<InputState>, cx: &App) -> Result<Option<f64>, String> {
         let text = input.read(cx).value().trim().to_string();

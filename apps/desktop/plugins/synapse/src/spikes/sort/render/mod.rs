@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod cards;
 mod controls;
 mod units;
 

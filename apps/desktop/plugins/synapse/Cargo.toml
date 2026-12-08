@@ -20,6 +20,8 @@ cuda = ["dspk-app-api/cuda", "dspk-synapse/cuda"]
 hip = ["dspk-app-api/hip", "dspk-synapse/hip"]
 
 [dependencies]
+# Elapsed time of a run (also in the browser)
+web-time.workspace = true
 dspk-app-api.workspace = true
 dspk-ops.workspace = true
 dspk = { workspace = true, features = ["zarr", "view"] }

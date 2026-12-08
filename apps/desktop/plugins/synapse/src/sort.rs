@@ -115,6 +115,47 @@ pub struct Param {
     /// The default as text (lists joined by commas); empty when it has none.
     pub default: String,
     pub choices: Vec<String>,
+    /// What kind of value it takes (from its default and choices): the control the app shows.
+    pub kind: ParamKind,
+}
+
+/// The kind of a sorter parameter, read from its description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamKind {
+    /// One of its `choices`: a dropdown.
+    Choice,
+    /// On or off (a `true` / `false` default): a switch.
+    Switch,
+    /// A whole number.
+    Int,
+    /// A number.
+    Float,
+    /// Several values, comma-separated.
+    List,
+    /// No default: the sorter decides unless a value is typed.
+    Auto,
+    /// Any text.
+    Text,
+}
+
+impl ParamKind {
+    /// The kind of parameter `p` of a `describe`.
+    pub fn of(p: &serde_json::Value) -> Self {
+        use serde_json::Value;
+        if p["choices"].as_array().is_some_and(|c| !c.is_empty()) {
+            return ParamKind::Choice;
+        }
+        if p["list"].as_bool() == Some(true) || p["default"].is_array() {
+            return ParamKind::List;
+        }
+        match &p["default"] {
+            Value::Bool(_) => ParamKind::Switch,
+            Value::Number(n) if n.is_i64() || n.is_u64() => ParamKind::Int,
+            Value::Number(_) => ParamKind::Float,
+            Value::Null => ParamKind::Auto,
+            _ => ParamKind::Text,
+        }
+    }
 }
 
 /// A sorter and its parameters.
@@ -215,6 +256,7 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                                         .as_array()
                                         .map(|c| c.iter().map(text).collect())
                                         .unwrap_or_default(),
+                                    kind: ParamKind::of(p),
                                 })
                                 .collect()
                         })
@@ -311,11 +353,13 @@ mod tests {
             PathBuf::from("/d/rec.kilosort4.sorting.zarr")
         );
         let v = serde_json::json!({"interface": 1, "version": "0.0.5", "sorters": [{"name": "kilosort4", "about": "KS4", "parameters": [
-            {"name": "th_universal", "flag": "--th-universal", "help": "h", "default": "9", "choices": [], "list": false},
+            {"name": "th_universal", "flag": "--th-universal", "help": "h", "default": 9, "choices": [], "list": false},
             {"name": "mode", "flag": "--mode", "help": "", "default": null, "choices": ["a", "b"], "list": false}]}]});
         let d = parse_describe(PathBuf::from("p"), &v).unwrap();
         assert_eq!(d.sorters[0].params[0].default, "9");
         assert_eq!(d.sorters[0].params[1].choices, ["a", "b"]);
+        assert_eq!(d.sorters[0].params[0].kind, ParamKind::Int);
+        assert_eq!(d.sorters[0].params[1].kind, ParamKind::Choice);
         assert!(d.sorters[0].raw_input, "no input field: a dspk sorter, raw");
         let v = serde_json::json!({"interface": 1, "sorters": [{"name": "x", "input": "processed"}]});
         assert!(!parse_describe(PathBuf::from("p"), &v).unwrap().sorters[0].raw_input);

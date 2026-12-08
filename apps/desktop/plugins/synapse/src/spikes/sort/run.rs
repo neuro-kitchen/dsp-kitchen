@@ -23,14 +23,15 @@ impl SortingWorkspace {
             (Ok(s), Ok(d)) => (s.filter(|s| *s > 0.0), d),
             (Err(e), _) | (_, Err(e)) => return status(self, e, cx),
         };
-        let params: Vec<(String, String)> = self
+        let params: Vec<(String, String)> = match self
             .inputs
             .iter()
-            .filter_map(|(p, input)| {
-                let v = input.read(cx).value().trim().to_string();
-                (!v.is_empty() && v != p.default).then(|| (p.flag.clone(), v))
-            })
-            .collect();
+            .map(|p| p.checked(cx).map(|v| v.map(|v| (p.param.flag.clone(), v))))
+            .collect::<Result<Vec<_>, _>>()
+        {
+            Ok(v) => v.into_iter().flatten().collect(),
+            Err(e) => return status(self, e, cx),
+        };
         // A sorter that preprocesses itself reads the recording as stored, never the view's output
         // (filtering twice); the others read what the view's processing writes
         let processed = !raw_input && view.ops.iter().any(|o| o.enabled);
