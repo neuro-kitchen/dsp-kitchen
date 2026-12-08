@@ -33,6 +33,16 @@ impl Mode {
     }
 }
 
+/// The mode to show: the plugin's, Curate only once there is something to curate.
+pub fn shown(store: &Entity<Store>, cx: &App) -> Mode {
+    let mode = state(cx).map_or(Mode::Sort, |s| s.read(cx).mode);
+    if mode == Mode::Curate && super::runs::shown(cx).is_none() && super::runs::runs(store, cx).is_empty() {
+        Mode::Sort
+    } else {
+        mode
+    }
+}
+
 /// Sets the workspace's mode (it shows when the workspace is in front).
 pub fn set(mode: Mode, cx: &mut App) {
     if let Some(st) = state(cx) {

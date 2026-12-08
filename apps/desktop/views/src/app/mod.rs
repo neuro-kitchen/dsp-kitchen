@@ -174,7 +174,16 @@ impl DspApp {
                 } else {
                     WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), body(w, cx))
                 };
-                spec.hint(w.hint()).menus(menus)
+                let spec = spec.hint(w.hint()).menus(menus);
+                // A plugin's controls in the menu row (Spike sorting: the run, Sort | Curate)
+                let bar = crate::plugin::plugins()
+                    .iter()
+                    .filter(|p| p.provides(w))
+                    .find_map(|p| p.menu_bar(w, &store, window, cx));
+                match bar {
+                    Some(bar) => spec.bar(bar),
+                    None => spec,
+                }
             })
             .collect();
         // kitchen's Code workspace at the right, beside Pipeline (Ctrl/⌘+Alt+C): the user's scripts,

@@ -1,10 +1,10 @@
 //! The Spike sorting workspace: one tab, two modes. **Sort** runs the installed sorters on the
 //! recording (or a part of it) and shows what they found, channel by channel; **Curate** judges
-//! and edits a run's units (Phy style). Both show the same run, picked in the header; Curate
+//! and edits a run's units (Phy style). Both show the same run, picked in the menu row; Curate
 //! waits until there is a run (or a sorting opened on its own). Each mode keeps its layout and
 //! keys; the one in front is remembered per recording.
 //!
-//! - [`header`]: Sort | Curate, the run, Open sorting…
+//! - [`header`]: in the menu row: the run, Open sorting…, Sort | Curate (right corner)
 //! - [`runs`]: the recording's runs (session and disk) and their curation state
 //! - [`mode`]: the modes, and opening the workspace in one
 //! - [`sort`], [`curate`]: the two modes
@@ -16,12 +16,7 @@ pub mod runs;
 pub mod sort;
 
 use dspk_app_api::data::store::{AppEvent, Store};
-use dspk_app_api::ui::theme::PANE_GAP;
-use gpui_kit::component::v_flex;
-use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Subscription, Window, div,
-    px,
-};
+use gpui_kit::{AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Subscription, Window, div};
 
 pub use mode::Mode;
 
@@ -57,16 +52,6 @@ impl SpikesWorkspace {
         Self { store, sort, curate, drawn: None, _subs: subs }
     }
 
-    /// The mode to draw: the plugin's, Curate only once there is something to curate.
-    fn mode(&self, cx: &Context<Self>) -> Mode {
-        let mode = state(cx).map_or(Mode::Sort, |s| s.read(cx).mode);
-        if mode == Mode::Curate && runs::shown(cx).is_none() && runs::runs(&self.store, cx).is_empty() {
-            Mode::Sort
-        } else {
-            mode
-        }
-    }
-
     /// The mode in front draws its strip; the other's waits (the work pool stays free).
     fn front(&mut self, mode: Mode, cx: &mut Context<Self>) {
         if self.drawn == Some(mode) {
@@ -80,16 +65,12 @@ impl SpikesWorkspace {
 
 impl Render for SpikesWorkspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mode = self.mode(cx);
+        let mode = mode::shown(&self.store, cx);
         self.front(mode, cx);
         let body = match mode {
             Mode::Sort => self.sort.clone().into_any_element(),
             Mode::Curate => self.curate.clone().into_any_element(),
         };
-        v_flex()
-            .size_full()
-            .bg(dspk_app_api::ui::theme::color::chrome())
-            .child(div().px(px(PANE_GAP)).pt(px(PANE_GAP)).child(header::header(&self.store, mode, cx)))
-            .child(div().flex_1().min_h_0().child(body))
+        div().size_full().bg(dspk_app_api::ui::theme::color::chrome()).child(body)
     }
 }

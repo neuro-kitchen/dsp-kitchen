@@ -86,6 +86,10 @@ impl AppPlugin for SynapsePlugin {
         (ws == Workspace::Sorting).then(|| cx.new(|cx| SpikesWorkspace::new(store.clone(), window, cx)).into())
     }
 
+    fn menu_bar(&self, ws: Workspace, store: &Entity<Store>, _: &mut Window, cx: &mut App) -> Option<AnyView> {
+        (ws == Workspace::Sorting).then(|| cx.new(|cx| crate::spikes::header::SpikesBar::new(store.clone(), cx)).into())
+    }
+
     fn aligned(
         &self,
         store: &Entity<Store>,
