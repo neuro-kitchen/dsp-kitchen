@@ -224,11 +224,14 @@ impl SettingsPanel {
                 let (start, end) = (start.clamp(1, total.max(1)), end.clamp(1, total.max(1)));
                 let (start, end) = (start.min(end), end.max(start));
                 let step = step.clamp(1, (end - start + 1).max(1));
-                let channels: Vec<usize> = (start - 1..end).step_by(step).collect();
-                let n = channels.len();
+                // Every channel of the source (at this step) stays selected; the range is the page
+                // shown, so the wheel and the channel keys scroll past it
+                let channels: Vec<usize> = (0..total).step_by(step).collect();
+                let first = channels.partition_point(|&c| c < start - 1);
+                let n = channels[first..].iter().take_while(|&&c| c < end).count().max(1);
                 vm.update(cx, |vm, cx| {
                     vm.set_selection(channels, cx);
-                    vm.set_lanes(n, cx);
+                    vm.show_page(n, first, cx);
                 })
             })
         };

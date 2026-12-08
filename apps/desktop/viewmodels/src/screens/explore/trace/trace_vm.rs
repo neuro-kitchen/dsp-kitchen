@@ -557,6 +557,13 @@ impl TraceVm {
         self.request_render(cx);
     }
 
+    /// `lanes` channels at once from the selection's `first` (the selection is kept).
+    pub fn show_page(&mut self, lanes: usize, first: usize, cx: &mut Context<Self>) {
+        self.view.show_page(lanes, first);
+        cx.emit(TraceEvent::Changed);
+        self.request_render(cx);
+    }
+
     pub fn scroll_by(&mut self, delta: i64, cx: &mut Context<Self>) {
         let before = self.view.scroll;
         self.view.scroll_by(delta);
