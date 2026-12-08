@@ -48,7 +48,8 @@ parts = ["lib", "sorters", "domain", "bindings"]
 # brings kitchen-engine with it; the check reads direct dependencies only)
 [places.lib]
 forbid = ["kitchen-", "gpui"]
-allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads"]
+# kitchen-scene-store: dspk's signals served as a scene's series (`view::scene`; runtime, no UI)
+allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads", "kitchen-scene-store"]
 
 [places.sorters]
 forbid = ["kitchen-", "gpui"]
