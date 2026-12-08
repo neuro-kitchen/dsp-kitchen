@@ -22,7 +22,7 @@ run time. Two rules shape the code:
 fit, clip collection, detection):
 
 - A background thread reads the next window while the device works on the current one
-  (`dspk_core::WindowLoader`, two recycled buffers: host memory stays at two windows whatever the
+  (`dspk::core::WindowLoader`, two recycled buffers: host memory stays at two windows whatever the
   recording length).
 - At start it asks the source once whether it can return **stored** values
   (`RecordingSource::read_stored`; the NWB, raw binary, Zarr and mtscomp readers can). If so, the

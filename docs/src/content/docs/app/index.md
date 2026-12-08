@@ -10,12 +10,13 @@ sidebar:
 
 ![dspk-app showing 385 channels of a Neuropixels recording as traces and a heatmap](/dsp-kitchen/img/dsp-app_main-darkmode.png)
 
-Install it with `cargo install dspk-app` ([Linux needs a few system libraries](/dsp-kitchen/learn/get-started/install/#the-desktop-app-on-linux)).
+Install it with `pip install "dspk[app]"` and run `dspk app`, or see [Install](/dsp-kitchen/learn/get-started/install/) (a source build on Linux needs [a few system libraries](/dsp-kitchen/learn/get-started/install/#the-desktop-app-on-linux)).
 
 ## Workspaces
 
-The views along the top share one session and one timeline. Pipeline sits apart, in the corner at
-the right of the title bar (Ctrl/⌘+Alt+P).
+The views along the top share one session and one timeline. Pipeline and Code sit apart, in the
+corner at the right of the title bar (Ctrl/⌘+Alt+P, Ctrl/⌘+Alt+C): they are kitchen's, the same in
+every kitchen app.
 
 | View | What it's for |
 |---|---|
@@ -23,6 +24,7 @@ the right of the title bar (Ctrl/⌘+Alt+P).
 | Spike sorting | Two modes (Synapse plugin): [Sort](/dsp-kitchen/plugins/synapse/learn/sorting-in-the-app/) runs the installed sorters and compares their runs; [Curate](/dsp-kitchen/plugins/synapse/learn/curation/) judges a run's units: label, merge, split |
 | Analysis | Signals and units aligned to events (averages, rasters, PETHs), and what this session made |
 | [Pipeline](/dsp-kitchen/app/pipeline/) | The processing graph: recordings, operations, views and writes on a canvas |
+| [Code](/dsp-kitchen/app/code/) | Your Python and Rust scripts; a script marked `@dspk.op` is a pipeline step |
 
 ![The start screen, with Open file, Open folder and Synthetic recording](/dsp-kitchen/img/app/00_main-dark.png)
 

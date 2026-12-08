@@ -9,6 +9,8 @@ sidebar:
 
 | Keys | Action |
 |---|---|
+| Ctrl+1 / Ctrl+2 / Ctrl+3 | Explore / Spike sorting / Analysis |
+| Ctrl+Alt+P / Ctrl+Alt+C | Pipeline / Code |
 | Ctrl+O | Open a recording file |
 | Ctrl+Shift+O | Open a recording folder (Zarr) |
 | Ctrl+T / Ctrl+H | Add a traces / heatmap view |

@@ -43,7 +43,10 @@ To sort on a server, open the recording from it
 ([Settings and servers](/dsp-kitchen/app/settings/)), or use the page the container serves. The
 run happens there, with the server's sorters.
 
-A run is named with the time it started (`rec.kilosort4.0-20s.20261117-2032.sorting.zarr`, UTC).
+A run goes in the project's `results/` folder, named with the time it started
+(`results/rec.kilosort4.0-20s.20261117-2032.sorting.zarr`, UTC); on a server, beside the server's
+recording. Sorter presets you save go in the project's `.dspk/presets/`; one from your library
+(`dspk-app/sorter-presets/` in the app's folder) is copied there when used.
 Running the same sorter over the same part again asks first: **Run again** keeps the new run
 beside the earlier one (nothing is overwritten), **Open that run** shows the earlier one. On a
 server, a sort has the GPU to itself: views in progress finish, and the page's views are processed

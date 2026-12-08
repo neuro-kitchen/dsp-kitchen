@@ -29,7 +29,7 @@ Two fixes, each at a different level:
 
 - **Bound the benchmark.** A pass's cost per step doesn't change past a certain length. So passes longer
   than 2²⁰ steps are timed on their first 2²⁰ steps and share one result.
-- **Never tune during a preview.** A preview pins its choices with `dspk_core::compute::pin_tuned_choices`
+- **Never tune during a preview.** A preview pins its choices with `dspk::core::compute::pin_tuned_choices`
   (a thread-local guard), so it uses fixed launch choices.
 
 ## A pinned choice has to be good

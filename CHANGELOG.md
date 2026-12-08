@@ -42,6 +42,12 @@ version number.
   summary, and the table's columns are labelled.
 - The sorter's notes on the left (what it reads, steps not applied, licence, programs) are chips
   with their explanation on hover.
+- **Docs and README checked against 0.0.16.** A README for newcomers (what it does, how to get
+  each app, quick starts from the tests); the crate table moves to Reference › Organization,
+  which marks what is published. New: the Code page; the project folder (`.dspk/session.json`,
+  `results/`) on Sessions; Settings' sections as they are; `dspk::core` / `dspk::io` paths in
+  place of the former `dspk-core` / `dspk-io` crates; install commands for the app and the CLI
+  (`cargo install --git … --tag v0.0.16`).
 
 ### Added
 

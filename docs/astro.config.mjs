@@ -68,6 +68,7 @@ export default defineConfig({
           topic('Operations', 'operations'),
           topic('Reference', 'reference', [
             'reference',
+            'reference/organization',
             chapter('Python API', 'reference/python'),
             chapter('Rust API', 'reference/rust'),
             chapter('CLI', 'reference/cli'),

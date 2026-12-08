@@ -1,11 +1,11 @@
 ---
 title: Add a format
-description: "Teach dspk-io to read another file format."
+description: "Teach dspk to read another file format."
 sidebar:
   order: 2
 ---
 
-A format is a unit struct implementing `dspk_io::core::Format`, listed in the registry.
+A format is a unit struct implementing `dspk::io::core::Format`, listed in the registry.
 
 ```rust
 pub trait Format: Send + Sync {
@@ -24,7 +24,7 @@ pub trait Format: Send + Sync {
 
 ## The reader
 
-`open` returns a `dspk_core::RecordingSource`:
+`open` returns a `dspk::core::RecordingSource`:
 
 - `info()` describes the recording.
 - `read(channels, samples, out)` fills `out`, channel-major, scaled to each channel's unit.
@@ -37,7 +37,7 @@ Implement `read_stored` whenever the file holds integers. It's what lets pipelin
 
 | Kind | Crate |
 |---|---|
-| A generic format | `dspk-io`, listed in its registry |
+| A generic format | `dspk` (its `io` module), listed in its registry |
 | A neural format | `dspk-synapse`'s `io`, listed in its `formats()` |
 
 Order matters in the registry: formats are tried in order, so a more specific format goes first.

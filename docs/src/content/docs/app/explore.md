@@ -46,9 +46,8 @@ The Inspector shows what is selected, in one place. For a view:
   viewing sorted spikes.
 - **Processing:** its chain of operations. When a chain is empty, **Processing Quick Start**
   offers one-click preset recipes; once populated, **Add op** has one submenu per family, with
-  presets under each operation. Each op can be switched off to compare with and without it. Rapid
-  edits cooperatively cancel superseded window requests so previews stay responsive while dragging
-  parameters.
+  presets under each operation. Each op can be switched off to compare with and without it. While you
+  drag a parameter, the windows of earlier values are cancelled.
 - **Output:** write the chain to a file.
 
 ![Traces of the raw signal, before any processing](/dsp-kitchen/img/app/17-0_real-time-processing.png)
