@@ -1,6 +1,6 @@
 ---
 title: Metrics and curation
-description: "Check units with metrics and edit them in the Curation workspace."
+description: "Check units with metrics and edit them in Curate, the Spike sorting workspace's second mode."
 sidebar:
   order: 5
 ---
@@ -9,8 +9,12 @@ sidebar:
 
 ![Curation: the unit table, similar units, waveforms, features, correlograms, ISI, amplitude over time and template of one unit](/dsp-kitchen/img/app/18-data-curation.png)
 
-**Curation** shows the active view's sorting in views you arrange, or opens directly on a
-`.sorting.zarr` or Phy folder as a standalone workspace without a loaded recording: use the left
+**Curate** is the second mode of the **Spike sorting** workspace (the first is
+[Sort](/dsp-kitchen/plugins/synapse/learn/sorting-in-the-app/)); the toggle at the top switches
+between them, and the run picker beside it chooses the run, each with a badge saying whether it
+is curated, has unsaved edits, or is untouched. Until a run exists, Curate is greyed out. Curate
+shows the run in views you arrange, or opens directly on a `.sorting.zarr` or Phy folder
+(**Open sorting…**) without its recording: use the left
 **Affinity** rail and **Source** picker to move between units, and arrange each dock panel you can
 drag, snap or close. The **Views** menu toggles each one, and the **Layout** menu applies a grid.
 
@@ -64,7 +68,7 @@ The working format is the `.sorting.zarr`; a Phy / Kilosort folder goes in and o
 
 - **In:** *Attach sorting…* (Explore → Sorting) also takes a Phy folder. It is imported once as
   `<folder>.sorting.zarr` next to it; attaching the folder again opens the same store, with your edits.
-- **Out:** *To Phy* in Curation writes the curated sorting as phy's own save does:
+- **Out:** *To Phy* in Curate writes the curated sorting as phy's own save does:
   `spike_clusters.npy`, `cluster_group.tsv` and `cluster_info.tsv`, the originals kept as `.bak`.
   A sorting that came from a Phy folder goes back into it, so the folder still opens in phy; any
   other sorting goes to a folder you pick.

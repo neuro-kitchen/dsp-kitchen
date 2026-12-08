@@ -41,7 +41,7 @@ overview fills in while you look.
 ## Curate a sorting
 
 **Timeline → + → Sorting…** picks a `.sorting.zarr` folder, or a Phy / Kilosort folder, and opens it
-in [Curation](/dsp-kitchen/plugins/synapse/learn/curation/), over the recording that is open:
+in [Curate](/dsp-kitchen/plugins/synapse/learn/curation/), over the recording that is open:
 every view, label, merge and split, computed in the page on your CPU's threads. A page has no disk
 to write to: **Save** downloads `dspk-curation.json`. Put it into the `.sorting.zarr` folder, where
 the desktop app and `dspk` read it. A Phy folder is read without its per-spike features

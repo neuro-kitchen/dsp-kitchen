@@ -4,6 +4,28 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## Unreleased
+
+### Changed
+
+- **Sorting and Curation are one workspace, Spike sorting,** with a Sort / Curate toggle and a run
+  picker: each run carries a badge (curated, unsaved edits, untouched). Curate is greyed out until
+  a run exists; a sorting still opens on its own, without its recording. A recording opens in the
+  mode it was left in, or in Curate when a sorting is linked. Runs on disk beside the recording
+  are listed too. Sessions saved with the Curation workspace open in Spike sorting; Ctrl+1–3 are
+  Explore, Spike sorting, Analysis.
+- **Sorters read the raw recording.** Every dspk sorter preprocesses on its own; a sorter
+  declares `input` (`raw` or `processed`) in its description, and Sort says which one it reads.
+- **Table columns fit their contents** (sampled, up to 360 px) and can still be dragged; compact
+  lists fill their width. Right-click a row for the table's menu (Show thumbnails).
+- Quit (Ctrl+Q) is the shell's; the app's own Quit command, bound to the same key, is gone.
+
+### Fixed
+
+- Explore: choosing how many channels to show no longer stops scrolling through the rest.
+- Similar units: a click takes a unit out of the selection as well as adding it; All and None.
+- Progress bars: a sorter's log lines no longer move the bar backwards.
+
 ## 0.0.15 — 2026-12-03
 
 ### Added

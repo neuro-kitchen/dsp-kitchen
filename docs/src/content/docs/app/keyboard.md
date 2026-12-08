@@ -14,7 +14,7 @@ sidebar:
 | Ctrl+T / Ctrl+H | Add a traces / heatmap view |
 | Ctrl+B / Ctrl+Alt+B / Ctrl+J | Show or hide Channels / View settings / Timeline |
 | Ctrl+K | Command palette: any action, view, operation or recipe by name |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo any change of the session (in Curation: of the curation) |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo any change of the session (in Curate: of the curation) |
 | F1 | This list |
 | Ctrl+Q | Quit |
 
@@ -32,7 +32,7 @@ sidebar:
 | Double-click a heatmap | Show that channel in a traces view |
 | Drag a view's tab | Snap it beside another view (edges) or onto its tabs |
 
-## In Curation
+## In Curate
 
 | Keys | Action |
 |---|---|

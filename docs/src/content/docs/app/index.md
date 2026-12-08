@@ -20,8 +20,7 @@ the right of the title bar (Ctrl/⌘+Alt+P).
 | View | What it's for |
 |---|---|
 | [Explore](/dsp-kitchen/app/explore/) | Look at the recording: traces, heatmaps, channels, timeline |
-| [Sorting](/dsp-kitchen/plugins/synapse/learn/sorting-in-the-app/) | Run the installed sorters and compare their units (Synapse plugin) |
-| [Curation](/dsp-kitchen/plugins/synapse/learn/curation/) | Judge a sorting: label, merge, split (Synapse plugin) |
+| Spike sorting | Two modes (Synapse plugin): [Sort](/dsp-kitchen/plugins/synapse/learn/sorting-in-the-app/) runs the installed sorters and compares their runs; [Curate](/dsp-kitchen/plugins/synapse/learn/curation/) judges a run's units: label, merge, split |
 | Analysis | Signals and units aligned to events (averages, rasters, PETHs), and what this session made |
 | [Pipeline](/dsp-kitchen/app/pipeline/) | The processing graph: recordings, operations, views and writes on a canvas |
 
