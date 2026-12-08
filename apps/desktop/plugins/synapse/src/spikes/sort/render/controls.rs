@@ -36,7 +36,18 @@ impl SortingWorkspace {
                     Button::new("sorters-retry").outline().label("Look again").on_click(move |_, _, cx| {
                         let _ = me.update(cx, |w, cx| w.describe(cx));
                     })
-                }),
+                })
+                // What is installed, where, and each program's sorters
+                .child(
+                    Button::new("sorters-programs")
+                        .ghost()
+                        .icon(gpui_kit::assets::IconName::Package)
+                        .label("Programs…")
+                        .tooltip("What is installed, where, and what each program sorts with")
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(kitchen_shell::RunCommand { id: "shell.programs".into() }), cx)
+                        }),
+                ),
             Some(Ok(d)) => {
                 let names: Vec<SharedString> = d.sorters.iter().map(|s| SharedString::from(s.name.clone())).collect();
                 let pick = {
