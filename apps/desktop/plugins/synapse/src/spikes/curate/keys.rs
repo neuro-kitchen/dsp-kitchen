@@ -13,6 +13,7 @@ pub const CURATION_KEYS: &[(&str, &[&str])] = &[
     ("next_similar", &["space"]),
     ("previous_similar", &["shift-space"]),
     ("merge", &["g"]),
+    ("split", &["s"]),
     ("undo", &["ctrl-z"]),
     ("redo", &["ctrl-shift-z", "ctrl-y"]),
     ("save", &["ctrl-s"]),
@@ -35,6 +36,14 @@ pub fn curation_keys() -> &'static [(bool, bool, bool, String, &'static str)] {
         }
         out
     })
+}
+
+/// The first key bound to `command`, as keybindings write it (`alt-g`): shown as a chip beside
+/// its button.
+pub(super) fn key_of(command: &str) -> Option<String> {
+    let (cmd, alt, shift, key, _) = curation_keys().iter().find(|b| b.4 == command)?;
+    let mods = [(*cmd, "secondary-"), (*alt, "alt-"), (*shift, "shift-")];
+    Some(mods.iter().filter(|(on, _)| *on).map(|(_, m)| *m).collect::<String>() + key)
 }
 
 /// The command bound to a key press. Shift is not compared for a key that is a symbol (`?` is
@@ -62,6 +71,7 @@ const KEY_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Alt+G · Alt+M · Alt+N", "Label good · mua · noise"),
             ("Alt+U", "Label unsorted"),
             ("G", "Merge selected units"),
+            ("S", "Split the lead unit at the lasso (Features, Amplitude)"),
             ("Ctrl+Z / Ctrl+Shift+Z", "Undo / redo curation edit"),
             ("Ctrl+S", "Save curation log into .sorting.zarr"),
         ],
@@ -137,6 +147,7 @@ impl CurationWorkspace {
                 cx.notify();
             }
             "merge" => self.merge_selected(cx),
+            "split" => self.split_pending(cx),
             "undo" => self.undo(false, cx),
             "redo" => self.undo(true, cx),
             "save" => self.save(cx),

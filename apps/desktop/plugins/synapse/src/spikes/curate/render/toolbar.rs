@@ -35,18 +35,6 @@ impl CurationWorkspace {
             .first()
             .and_then(|&u| sorting.units.get(u))
             .map(|u| u.info.quality_label.to_ascii_lowercase());
-        let label_button = |label: &'static str, keys: &'static str| {
-            let me = me.clone();
-            let active = lead_label.as_deref() == Some(label);
-            Button::new(SharedString::from(format!("label-{label}")))
-                .map(|b| if active { b.primary().icon(IconName::Check) } else { b.ghost() })
-                .label(label)
-                .tooltip(format!("Label the selected units {label} ({keys})"))
-                .disabled(n == 0)
-                .on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |w, cx| w.label_selected(label, cx));
-                })
-        };
         let act = |id: &'static str,
                    icon: gpui_kit::assets::IconName,
                    tip: &'static str,
@@ -57,11 +45,30 @@ impl CurationWorkspace {
                 let _ = me.update(cx, |w, cx| f(w, cx));
             })
         };
-        let keys = ["Alt+G", "Alt+M", "Alt+N", "Alt+U"];
-        let mut labels = h_flex().gap_1().flex_none();
-        for (l, k) in LABELS.iter().zip(keys) {
-            labels = labels.child(label_button(l, k));
-        }
+        let labels = {
+            let me = me.clone();
+            let lead = lead_label.clone();
+            Button::new("curation-label")
+                .ghost()
+                .disabled(n == 0)
+                .child(named("Label", None).child(Icon::new(IconName::ChevronDown).xsmall()))
+                .tooltip("Label the selected units")
+                .dropdown_menu(move |menu: PopupMenu, _, _| {
+                    let mut menu = menu;
+                    for l in LABELS {
+                        let me = me.clone();
+                        let key = key_of(&format!("label_{l}"));
+                        menu = menu.item(
+                            PopupMenuItem::element(move |_, _| named(l, key.as_deref()).w_full())
+                                .checked(lead.as_deref() == Some(l))
+                                .on_click(move |_, _, cx| {
+                                    let _ = me.update(cx, |w, cx| w.label_selected(l, cx));
+                                }),
+                        );
+                    }
+                    menu
+                })
+        };
         let source_picker = self.source_picker(cx);
         let edit = h_flex()
             .gap_1()
@@ -72,8 +79,8 @@ impl CurationWorkspace {
                 Button::new("curation-merge")
                     .ghost()
                     .icon(Icon::new(gpui_kit::assets::IconName::Merge))
-                    .label("Merge")
-                    .tooltip("Merge the selected units into one (G)")
+                    .child(named("Merge", key_of("merge").as_deref()))
+                    .tooltip("Merge the selected units into one")
                     .disabled(n < 2)
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |w, cx| w.merge_selected(cx));
@@ -85,7 +92,7 @@ impl CurationWorkspace {
                 Button::new("curation-split")
                     .ghost()
                     .icon(Icon::new(gpui_kit::assets::IconName::Scissors))
-                    .label("Split")
+                    .child(named("Split", key_of("split").as_deref()))
                     .tooltip(if ready {
                         "Separate the lead unit's spikes inside the lasso into a new unit"
                     } else {
@@ -124,8 +131,8 @@ impl CurationWorkspace {
                 Button::new("curation-save")
                     .map(|b| if dirty { b.primary() } else { b.ghost() })
                     .icon(Icon::new(gpui_kit::assets::IconName::Save))
-                    .label(if dirty { format!("Save ({edits})") } else { "Saved".to_string() })
-                    .tooltip("Write the curation log into the .sorting.zarr (dspk-curation.json; Ctrl+S)")
+                    .child(named(&if dirty { format!("Save ({edits})") } else { "Saved".to_string() }, key_of("save").as_deref()))
+                    .tooltip("Write the curation log into the .sorting.zarr (dspk-curation.json)")
                     .disabled(!dirty)
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |w, cx| w.save(cx));
@@ -153,4 +160,9 @@ impl CurationWorkspace {
             .child(div().text_xs().text_color(muted).truncate().child(status));
         toolbar.into_any_element()
     }
+}
+
+/// A control's name with its key as a chip beside it (Merge `G`).
+fn named(name: &str, key: Option<&str>) -> gpui_kit::Div {
+    h_flex().gap_1().items_center().child(SharedString::from(name.to_string())).children(key.map(key_chip))
 }

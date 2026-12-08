@@ -19,6 +19,7 @@ use dspk_app_api::data::store::{AppEvent, Store};
 use dspk_app_api::screens::explore::trace::trace_panel::color;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_api::ui::widgets::{EmptyState, icon_button};
+use kitchen_ui::widgets::key_chip;
 use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::{DockSkin, Panel, panel_handle};
@@ -55,7 +56,7 @@ mod split;
 mod tests;
 
 pub use keys::{CURATION_KEYS, curation_keys};
-use keys::keys_help;
+use keys::{key_of, keys_help};
 pub use panel::CurationPanel;
 
 /// Plot sizes (physical pixels; shown scaled to their panels).
