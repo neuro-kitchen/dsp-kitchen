@@ -45,6 +45,14 @@ impl Section {
     pub const ALL: [Section; 6] =
         [Section::Display, Section::Compute, Section::Start, Section::Servers, Section::Results, Section::About];
 
+    /// The group it is listed under in Settings (none: General).
+    pub fn group(self) -> Option<&'static str> {
+        match self {
+            Section::Compute | Section::Start | Section::Servers | Section::Results => Some("Work"),
+            Section::Display | Section::About => None,
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Section::Display => "Display",

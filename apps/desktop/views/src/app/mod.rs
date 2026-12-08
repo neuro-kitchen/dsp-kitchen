@@ -339,9 +339,13 @@ impl DspApp {
             .into_iter()
             .map(|sec| {
                 let view = settings_view.clone();
-                SettingsSection::new(sec.title(), sec.icon(), move |window, cx| {
+                let s = SettingsSection::new(sec.title(), sec.icon(), move |window, cx| {
                     view.update(cx, |v, cx| v.body(sec, window, cx))
-                })
+                });
+                match sec.group() {
+                    Some(g) => s.group(g),
+                    None => s,
+                }
             })
             .collect();
         // uv, ruff and ty (kitchen's section; loading it sets the choices for the process). A
@@ -349,7 +353,7 @@ impl DspApp {
         if cfg!(not(target_family = "wasm"))
             && let Some(file) = crate::data::preferences::Session::python_tools_path()
         {
-            sections.push(kitchen_editor::python_tools::settings_section(file));
+            sections.push(kitchen_editor::python_tools::settings_section(file).group("Work"));
         }
         let readings = cx.new(|cx| StatusReadings {
             store: store.clone(),
@@ -360,7 +364,11 @@ impl DspApp {
         });
         let mut spec = ShellSpec::new("dsp-kitchen", registry.clone(), workspaces);
         spec.app_menu = commands::app_menu(cx);
-        spec.help_menu = vec![MenuItem::command("help.keys"), MenuItem::command("help.about")];
+        spec.help_menu = vec![MenuItem::command("help.about"), MenuItem::Separator, MenuItem::command("help.keys")];
+        spec.help_links = vec![
+            kitchen_shell::HelpLink::docs("dsp-kitchen", "https://neuro-kitchen.github.io/dsp-kitchen/"),
+            kitchen_shell::HelpLink::issues("https://github.com/neuro-kitchen/dsp-kitchen/issues"),
+        ];
         spec.settings = sections;
         spec.remote = Some(RemoteSpec {
             label: crate::platform::host_label().into(),
