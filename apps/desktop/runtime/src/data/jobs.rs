@@ -65,11 +65,13 @@ pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + S
         send(JobMessage::Failed("A page on its own writes no files yet: open it from dspk serve".into()));
         return Cancel::default();
     }
+    let range = view.recording.clone();
     let cancel = Cancel::default();
     let c = cancel.clone();
     std::thread::spawn(move || {
         let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
+        let spec = read_range(spec, &range);
         let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
             send(JobMessage::Progress(format!("Writing {} · {:.0} %", file_name(&output), f * 100.0), Some(f)));
@@ -87,11 +89,13 @@ pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + S
 /// (inside the recording's `.dspk.zarr`).
 pub fn write_events(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + Send + 'static) -> Cancel {
     let spec: PipelineSpec = view.pipeline(output.clone(), OutputFormat::Events);
+    let range = view.recording.clone();
     let cancel = Cancel::default();
     let c = cancel.clone();
     std::thread::spawn(move || {
         let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
+        let spec = read_range(spec, &range);
         let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
             send(JobMessage::Progress(format!("Finding events · {:.0} %", f * 100.0), Some(f)));
@@ -103,6 +107,24 @@ pub fn write_events(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) +
         });
     });
     cancel
+}
+
+/// `spec` reading only the part of the recording `rec` names (its `start_sec` / `end_sec`, in
+/// samples of the recording's rate); unchanged when it names none or the file does not open.
+fn read_range(mut spec: PipelineSpec, rec: &dspk_session::session::RecordingRef) -> PipelineSpec {
+    if rec.start_sec.is_none() && rec.end_sec.is_none() {
+        return spec;
+    }
+    let Ok(src) = crate::sources::open(&rec.path, rec.source.as_deref()) else { return spec };
+    let (hz, n) = (src.info().sample_rate.rate_hz(), src.info().samples);
+    let at = |s: f64| ((s.max(0.0) * hz).round() as u64).min(n);
+    for node in spec.nodes.values_mut() {
+        if let dspk_pipeline::Node::Read { start, stop, .. } = node {
+            *start = rec.start_sec.map(at);
+            *stop = rec.end_sec.map(at);
+        }
+    }
+    spec
 }
 
 /// Whether `view`'s chain gives events (its last enabled op is `crossings`).

@@ -606,7 +606,7 @@ fn a_node_card_edits_its_parameters(cx: &mut TestAppContext) {
     let (window, store, app) = open(cx);
     cx.update(|cx| {
         store.update(cx, |s, cx| {
-            let recording = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None };
+            let recording = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
             s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
             s.set_workspace(Workspace::Pipeline, cx);
         })

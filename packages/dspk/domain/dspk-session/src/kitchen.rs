@@ -336,7 +336,7 @@ mod tests {
 
     fn graph() -> GraphDoc {
         let mut g = GraphDoc::default();
-        let rec = RecordingRef { path: "a.bin".into(), source: None, channels: Some(vec![0, 1]) };
+        let rec = RecordingRef { path: "a.bin".into(), source: None, channels: Some(vec![0, 1]), start_sec: None, end_sec: None };
         let add = |g: &mut GraphDoc, id: &str, x: f32, kind: NodeKind| {
             g.nodes.push(GraphNode { id: id.into(), x, y: 10.0, kind });
         };

@@ -50,11 +50,13 @@ pub struct DspkPipelineHost {
     tables: RefCell<HashMap<String, AnyView>>,
     /// The recipe section of each recipe use shown in the inspector, by node id.
     recipes: RefCell<HashMap<String, AnyView>>,
+    /// The part-of-the-recording section of each source shown in the inspector, by node id.
+    ranges: RefCell<HashMap<String, AnyView>>,
 }
 
 impl DspkPipelineHost {
     pub fn new(store: Entity<Store>) -> Self {
-        Self { store, tables: RefCell::default(), recipes: RefCell::default() }
+        Self { store, tables: RefCell::default(), recipes: RefCell::default(), ranges: RefCell::default() }
     }
 
     /// The recordings loaded in the app, each as a source the canvas may add: a name free in the
@@ -80,7 +82,7 @@ impl DspkPipelineHost {
                 taken.push(name.clone());
                 let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let source = Some(r.sources.default_entry().id.clone());
-                Some((name, format!("Recording: {file}").into(), RecordingRef { path, source, channels: None }))
+                Some((name, format!("Recording: {file}").into(), RecordingRef { path, source, channels: None, start_sec: None, end_sec: None }))
             })
             .collect()
     }
@@ -144,6 +146,19 @@ impl PipelineHost for DspkPipelineHost {
         let view = tables.entry(node.to_string()).or_insert_with(|| {
             let (store, id) = (self.store.clone(), node.to_string());
             cx.new(|cx| RemapTable::new(store, id, cx)).into()
+        });
+        Some(view.clone())
+    }
+
+    /// A source's part of the recording (what Write outputs reads).
+    fn source_editor(&self, name: &str, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+        if !matches!(self.store.read(cx).doc.graph.node(name).map(|n| &n.kind), Some(NodeKind::Source { .. })) {
+            return None;
+        }
+        let mut views = self.ranges.borrow_mut();
+        let view = views.entry(name.to_string()).or_insert_with(|| {
+            let (store, id) = (self.store.clone(), name.to_string());
+            cx.new(|cx| super::source_range::SourceRange::new(store, id, window, cx)).into()
         });
         Some(view.clone())
     }
@@ -287,7 +302,9 @@ impl PipelineHost for DspkPipelineHost {
                 }
             });
         }
-        let mut base = self.store.read(cx).doc.graph.clone();
+        // Only the open recording's part is on the canvas: the rest is merged back unchanged
+        let full = self.store.read(cx).doc.graph.clone();
+        let (mut base, aside) = scoped(&self.store, cx);
         // A source added on the canvas from the loaded recordings: its node, with its recording
         let offered = self.recording_sources(cx);
         let new: Vec<&String> = pipeline.sources.keys().filter(|n| base.node(n).is_none()).collect();
@@ -304,7 +321,8 @@ impl PipelineHost for DspkPipelineHost {
         }
         let base = base;
         let (graph, errors) = to_graph(pipeline, &base, &|op| template(op, &scripts));
-        if same(&graph, &base) {
+        let graph = dspk_session::graph_scope::merge(graph, &aside);
+        if same(&graph, &full) {
             return;
         }
         self.store.update(cx, |s, cx| match s.execute(SessionCommand::SetGraph { graph }, cx) {
@@ -315,6 +333,17 @@ impl PipelineHost for DspkPipelineHost {
             }
             Err(e) => s.set_status(format!("The pipeline was not changed: {e}"), cx),
         });
+    }
+}
+
+/// The session's graph as the Pipeline shows it: the open recording's chains (and nodes not
+/// joined to any recording yet), and the other recordings' chains kept aside. No recording open:
+/// all of it.
+fn scoped(store: &Entity<Store>, cx: &App) -> (GraphDoc, GraphDoc) {
+    let s = store.read(cx);
+    match s.active_view() {
+        Some(v) => dspk_session::graph_scope::split(&s.doc.graph, &v.recording.path),
+        None => (s.doc.graph.clone(), GraphDoc::default()),
     }
 }
 
@@ -345,16 +374,16 @@ pub struct KitchenPipeline {
 impl KitchenPipeline {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let host: Rc<dyn PipelineHost> = Rc::new(DspkPipelineHost::new(store.clone()));
-        let pipeline = to_pipeline(&store.read(cx).doc.graph);
+        let pipeline = to_pipeline(&scoped(&store, cx).0);
         let workspace = cx.new(|cx| PipelineWorkspace::new(host, pipeline, window, cx));
         // A change made elsewhere (Explore, a command, undo): drawn again; the operations again
         // when recipes or scripts may have changed
         let ws = workspace.clone();
         cx.subscribe(&store, move |_, store, e: &AppEvent, cx| {
-            if !matches!(e, AppEvent::Document(_)) {
+            if !matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
                 return;
             }
-            let now = to_pipeline(&store.read(cx).doc.graph);
+            let now = to_pipeline(&scoped(&store, cx).0);
             let doc = ws.read(cx).doc().clone();
             doc.update(cx, |d, cx| {
                 d.refresh_catalog(cx);
@@ -401,7 +430,7 @@ impl KitchenPipeline {
                 let store = self.store.clone();
                 cx.spawn(async move |_, cx| {
                     let Some(path) = picked.await.and_then(|p| p.into_iter().next()) else { return };
-                    let kind = NodeKind::Source { recording: RecordingRef { path, source: None, channels: None } };
+                    let kind = NodeKind::Source { recording: RecordingRef { path, source: None, channels: None, start_sec: None, end_sec: None } };
                     let _ = store.update(cx, |s, cx| {
                         let _ = s.execute(SessionCommand::AddNode { kind, x: 0.0, y: 0.0, id: None, after: None }, cx);
                     });
@@ -418,7 +447,7 @@ impl KitchenPipeline {
                     return;
                 };
                 let source = s.sources().map(|ss| ss.default_entry().id.clone());
-                NodeKind::Source { recording: RecordingRef { path, source, channels: None } }
+                NodeKind::Source { recording: RecordingRef { path, source, channels: None, start_sec: None, end_sec: None } }
             }
             Template::Remap => {
                 // Every channel of the input in order: of the open recording's default source

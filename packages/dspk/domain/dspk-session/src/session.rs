@@ -106,7 +106,7 @@ pub struct ViewDoc {
 }
 
 /// The recording of a view: one source of one file, optionally a channel subset.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecordingRef {
     pub path: PathBuf,
@@ -116,6 +116,12 @@ pub struct RecordingRef {
     /// Channels of the source read by this view, in this order; default: all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<Vec<usize>>,
+    /// The part of the recording a pipeline run reads (s from its start); default: from the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_sec: Option<f64>,
+    /// Where that part ends (s); default: the end of the recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_sec: Option<f64>,
 }
 
 /// One op of a view's chain: a dspk-pipeline node with an id the commands address.
@@ -471,7 +477,7 @@ mod tests {
             id: "v1".into(),
             drv_id: None,
             name: "probe A".into(),
-            recording: RecordingRef { path: "/data/rec.bin".into(), source: None, channels: Some(vec![0, 1, 2]) },
+            recording: RecordingRef { path: "/data/rec.bin".into(), source: None, channels: Some(vec![0, 1, 2]), start_sec: None, end_sec: None },
             ops: vec![
                 OpDoc { id: "iir".into(), enabled: true, node: bandpass(300.0, 6000.0) },
                 OpDoc { id: "cmr".into(), enabled: false, node: Node::Cmr {} },

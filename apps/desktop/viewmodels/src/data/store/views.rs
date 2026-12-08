@@ -51,7 +51,7 @@ impl Store {
         if let Some(v) = self.doc.views.iter().find(|v| shows(v)) {
             return Some(v.id.clone());
         }
-        let recording = RecordingRef { path: path.clone(), source: Some(source.to_string()), channels: None };
+        let recording = RecordingRef { path: path.clone(), source: Some(source.to_string()), channels: None, start_sec: None, end_sec: None };
         self.execute(SessionCommand::OpenView { recording, name: None }, cx).ok()?;
         let id = self.doc.views.iter().find(|v| shows(v)).map(|v| v.id.clone());
         if let Some(id) = &id {
