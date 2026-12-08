@@ -195,6 +195,8 @@ pub fn write_branches(
 
 /// Runs a program (e.g. a plugin's sorter program) that writes `output`: its output lines are
 /// progress (bars redrawn with `\r` split, colour codes removed), success is a zero exit status.
+/// Once the program has sent a JSON progress line (`--progress json`), only those move the bar:
+/// its other lines (a library's log on stderr) are kept for the failure message only.
 pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
     let cancel = Cancel::default();
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
@@ -209,9 +211,13 @@ pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) 
     cancel.with_child(child);
     let send: Arc<dyn Fn(JobMessage) + Send + Sync> = Arc::new(send);
     let last = Arc::new(Mutex::new(String::new()));
+    // Asked for JSON progress (`--progress json`): plain lines are log from the first one
+    let asked_json = cmd.get_args().collect::<Vec<_>>().windows(2).any(|w| w[0] == "--progress" && w[1] == "json");
+    let json_seen = Arc::new(AtomicBool::new(asked_json));
     let follow = |pipe: Option<Box<dyn std::io::Read + Send>>,
                   send: Arc<dyn Fn(JobMessage) + Send + Sync>,
                   last: Arc<Mutex<String>>| {
+        let json_seen = json_seen.clone();
         std::thread::spawn(move || {
             let Some(pipe) = pipe else { return };
             let mut reader = BufReader::new(pipe);
@@ -224,12 +230,17 @@ pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) 
                     }
                     // A plugin program's JSON line (`--progress json`), else plain text
                     match json_progress(&line) {
-                        Some(JsonLine::Progress(text, fraction)) => send(JobMessage::Progress(text, fraction)),
+                        Some(JsonLine::Progress(text, fraction)) => {
+                            json_seen.store(true, Ordering::Relaxed);
+                            send(JobMessage::Progress(text, fraction));
+                        }
                         Some(JsonLine::Error(message)) => *last.lock().unwrap() = message,
                         Some(JsonLine::Other) => {}
                         None => {
                             *last.lock().unwrap() = line.clone();
-                            send(JobMessage::Progress(line, None));
+                            if !json_seen.load(Ordering::Relaxed) {
+                                send(JobMessage::Progress(line, None));
+                            }
                         }
                     }
                 }
