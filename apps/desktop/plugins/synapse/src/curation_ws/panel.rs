@@ -157,7 +157,8 @@ impl CurationPanel {
     }
 
     /// The units most like the lead unit (template similarity): a click adds one to the
-    /// selection, to compare or merge.
+    /// selection or takes it out (the lead stays: the list is its), to compare or merge; All and
+    /// None in the header.
     fn similarity(&self, ws: &Entity<CurationWorkspace>, cx: &mut Context<Self>) -> AnyElement {
         let t = cx.theme();
         let (muted, accent) = (t.muted_foreground, t.accent);
@@ -174,16 +175,48 @@ impl CurationPanel {
         let palette = w.store.read(cx).palette();
         let selected = w.selected.clone();
         let list = similar(&sorting, lead, SIMILAR_MAX);
+        let listed: Vec<usize> = list.iter().map(|&(u, _)| u).collect();
+        let all_on = listed.iter().all(|u| selected.contains(u));
+        let none_on = !listed.iter().any(|u| selected.contains(u));
         let me = self.ws.clone();
+        let (me_all, me_none) = (me.clone(), me.clone());
+        let header = h_flex()
+            .px_1()
+            .pb_1()
+            .gap_1()
+            .items_start()
+            .child(div().flex_1().text_xs().text_color(muted).child(format!(
+                "Like unit {} (template similarity); click to add or remove",
+                sorting.units[lead].info.unit_id
+            )))
+            .child(
+                Button::new("similar-all")
+                    .xsmall()
+                    .ghost()
+                    .label("All")
+                    .tooltip("Select every unit listed, with the lead")
+                    .disabled(all_on)
+                    .on_click(move |_, _, cx| {
+                        let _ = me_all.update(cx, |ws, cx| ws.select_with_lead(&listed, cx));
+                    }),
+            )
+            .child(
+                Button::new("similar-none")
+                    .xsmall()
+                    .ghost()
+                    .label("None")
+                    .tooltip("Back to the lead unit alone")
+                    .disabled(none_on)
+                    .on_click(move |_, _, cx| {
+                        let _ = me_none.update(cx, |ws, cx| ws.select_with_lead(&[], cx));
+                    }),
+            );
         v_flex()
             .id("similar-units")
             .size_full()
             .overflow_y_scroll()
             .p_1()
-            .child(div().px_1().pb_1().text_xs().text_color(muted).child(format!(
-                "Like unit {} (template similarity); click to add to the selection",
-                sorting.units[lead].info.unit_id
-            )))
+            .child(header)
             .children(list.into_iter().map(|(u, score)| {
                 let info = &sorting.units[u].info;
                 let on = selected.contains(&u);
@@ -206,7 +239,7 @@ impl CurationPanel {
                     )))
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |ws, cx| {
-                            if !ws.selected.contains(&u) {
+                            if u != lead {
                                 ws.toggle_unit(u, cx);
                             }
                         });

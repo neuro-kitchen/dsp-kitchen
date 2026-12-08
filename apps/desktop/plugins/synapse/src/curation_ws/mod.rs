@@ -356,6 +356,13 @@ impl CurationWorkspace {
         self.compute(cx);
     }
 
+    /// The lead and `units` (Similar units' All; an empty list: the lead alone).
+    fn select_with_lead(&mut self, units: &[usize], cx: &mut Context<Self>) {
+        let Some(&lead) = self.selected.first() else { return };
+        self.selected = std::iter::once(lead).chain(units.iter().copied().filter(|&u| u != lead)).collect();
+        self.compute(cx);
+    }
+
     /// Selects `unit` alone (a click without Ctrl / Shift, as in Phy).
     fn pick_unit(&mut self, unit: usize, add: bool, cx: &mut Context<Self>) {
         if add {
