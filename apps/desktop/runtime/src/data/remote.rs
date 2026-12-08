@@ -354,7 +354,7 @@ mod tests {
         let (mut progress, mut end) = (0, None);
         while let Ok(m) = rx.recv_timeout(Duration::from_secs(20)) {
             match m {
-                JobMessage::Progress(..) => progress += 1,
+                JobMessage::Progress(..) | JobMessage::Stage { .. } | JobMessage::Log(_) => progress += 1,
                 done => {
                     end = Some(done);
                     break;

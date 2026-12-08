@@ -5,7 +5,7 @@
 use super::*;
 
 /// A card: a small-caps title over label · value lines.
-fn card(title: String, cx: &App) -> gpui_kit::Div {
+pub(super) fn card(title: String, cx: &App) -> gpui_kit::Div {
     let t = cx.theme();
     v_flex()
         .gap_1p5()
@@ -17,7 +17,7 @@ fn card(title: String, cx: &App) -> gpui_kit::Div {
         .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(t.muted_foreground).child(title))
 }
 
-fn line(label: &'static str, value: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
+pub(super) fn line(label: &'static str, value: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
     h_flex()
         .gap_2()
         .text_sm()
@@ -47,47 +47,6 @@ impl SortingWorkspace {
                 div().pl(px(92.)).text_xs().truncate().font_family(kitchen_ui::theme::fonts::MONO).child(format!("{n} = {v}"))
             }))
             .child(line("Runtime", device, cx))
-            .into_any_element()
-    }
-
-    /// The sorter running: run number, bar, stage, elapsed, Cancel. Redraws every second.
-    pub(super) fn run_card(&mut self, fraction: Option<f32>, stage: String, cx: &mut Context<Self>) -> AnyElement {
-        let started = *self.run_started.get_or_insert_with(web_time::Instant::now);
-        if !self.ticking {
-            self.ticking = true;
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
-                let _ = this.update(cx, |w, cx| {
-                    w.ticking = false;
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
-        let secs = started.elapsed().as_secs();
-        let n = crate::spikes::runs::runs(&self.store, cx).len() + 1;
-        let t = cx.theme();
-        let (track, fill) = (t.border, t.primary);
-        let bar = div().h(px(4.)).w_full().rounded_full().bg(track).child(
-            div().h_full().rounded_full().bg(fill).w(gpui_kit::relative(fraction.unwrap_or(0.0).clamp(0.0, 1.0))),
-        );
-        let store = self.store.clone();
-        card(format!("RUN {n}"), cx)
-            .child(bar)
-            .child(line("Stage", if stage.is_empty() { "starting".to_string() } else { stage }, cx))
-            .child(line(
-                "Done",
-                fraction.map_or("—".to_string(), |f| format!("{:.0} %", f * 100.0)),
-                cx,
-            ))
-            .child(line("Elapsed", format!("{:02}:{:02}", secs / 60, secs % 60), cx))
-            .child(
-                Button::new("sorting-cancel")
-                    .outline()
-                    .small()
-                    .label("Cancel")
-                    .on_click(move |_, _, cx| store.update(cx, |s, cx| s.cancel_job(cx))),
-            )
             .into_any_element()
     }
 }

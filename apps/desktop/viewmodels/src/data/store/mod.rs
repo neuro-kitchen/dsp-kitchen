@@ -73,6 +73,8 @@ pub enum AppEvent {
     Floating,
     /// User asked to export the active Curation sorting to Phy from the top Export menu.
     ExportPhy,
+    /// Show the document `name` in Code (a plugin's, from `code_documents`: `runs/<run>.json`).
+    OpenInCode(String),
 }
 
 /// A floating window over the workspace.
@@ -90,9 +92,73 @@ pub struct RunningJob {
     pub fraction: Option<f32>,
     pub line: String,
     pub cancel: Cancel,
+    /// When it started.
+    pub started: Instant,
+    /// The stages the program named so far (stage 1 first), and how many it has
+    /// (`--progress json`; empty: it does not say).
+    pub stages: Vec<String>,
+    pub steps: usize,
+    /// The program's last lines (at most [`RunningJob::LOG_LINES`]).
+    pub log: std::collections::VecDeque<String>,
     /// Its entry in the frame's job list (kitchen-shell): the status bar shows it with a cancel
     /// button; it ends when this does.
     pub shell_job: Option<kitchen_shell::jobs::JobHandle>,
+}
+
+impl RunningJob {
+    /// Lines kept for Show log.
+    pub const LOG_LINES: usize = 400;
+
+    /// A job just started.
+    pub fn new(label: String, cancel: Cancel, shell_job: Option<kitchen_shell::jobs::JobHandle>) -> Self {
+        Self {
+            label,
+            fraction: None,
+            line: String::new(),
+            cancel,
+            started: Instant::now(),
+            stages: Vec::new(),
+            steps: 0,
+            log: std::collections::VecDeque::new(),
+            shell_job,
+        }
+    }
+
+    /// Seconds left, from the time so far and the fraction done (`None` before 2 % or 5 s).
+    pub fn seconds_left(&self) -> Option<u64> {
+        let f = self.fraction?;
+        let spent = self.started.elapsed().as_secs_f32();
+        (f > 0.02 && spent > 5.0 && f < 1.0).then(|| (spent * (1.0 - f) / f).round() as u64)
+    }
+
+    /// The fraction of the current stage (stages count equally, as the program's fraction does).
+    pub fn stage_fraction(&self) -> Option<f32> {
+        let (f, n) = (self.fraction?, self.steps);
+        (n > 0 && !self.stages.is_empty()).then(|| (f * n as f32 - (self.stages.len() - 1) as f32).clamp(0.0, 1.0))
+    }
+
+    fn push_log(&mut self, line: String) {
+        if self.log.len() == Self::LOG_LINES {
+            self.log.pop_front();
+        }
+        self.log.push_back(line);
+    }
+
+    /// Takes in a stage or log message (the others are handled by the store).
+    pub fn take(&mut self, m: &JobMessage) {
+        match m {
+            JobMessage::Stage { step, steps, name } => {
+                self.steps = *steps;
+                if self.stages.len() < *step {
+                    self.stages.resize(*step, String::new());
+                }
+                self.stages[step - 1] = name.clone();
+                self.push_log(format!("— {name} ({step}/{steps})"));
+            }
+            JobMessage::Log(line) => self.push_log(line.clone()),
+            _ => {}
+        }
+    }
 }
 
 /// What a graph node's last job is doing (the Pipeline canvas shows it on the node).

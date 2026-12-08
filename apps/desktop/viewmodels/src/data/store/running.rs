@@ -72,7 +72,7 @@ impl Store {
             let _ = tx.try_send(m);
         }));
         let shell_job = kitchen_shell::jobs::start("job", &label, false).ok();
-        self.job = Some(RunningJob { label: label.clone(), fraction: None, line: String::new(), cancel, shell_job });
+        self.job = Some(RunningJob::new(label.clone(), cancel, shell_job));
         self.set_status(format!("{label}…"), cx);
         cx.emit(AppEvent::JobChanged);
         // The frame's cancel button cancels the job (checked every 250 ms while it runs)
@@ -98,6 +98,11 @@ impl Store {
                 let finished = matches!(m, JobMessage::Done(_) | JobMessage::Failed(_));
                 let alive = this.update(cx, |s, cx| {
                     match m {
+                        JobMessage::Stage { .. } | JobMessage::Log(_) => {
+                            if let Some(j) = &mut s.job {
+                                j.take(&m);
+                            }
+                        }
                         JobMessage::Progress(line, fraction) => {
                             if let Some(j) = &mut s.job {
                                 j.line = line.clone();

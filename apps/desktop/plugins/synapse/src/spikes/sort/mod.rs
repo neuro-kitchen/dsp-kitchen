@@ -104,9 +104,10 @@ pub struct SortingWorkspace {
     sorter: usize,
     /// The sorter's parameters and their inputs (empty: the default).
     inputs: Vec<params::ParamInput>,
-    /// When the run in progress was first seen (its elapsed time), and whether a redraw is due.
-    run_started: Option<web_time::Instant>,
+    /// Whether a redraw of the Run card is due.
     ticking: bool,
+    /// Whether the Run card shows the program's log.
+    show_log: bool,
     inputs_for: String,
     /// The part of the recording to sort (whole, visible, an epoch, custom).
     range: Entity<RangeInput>,
@@ -126,6 +127,9 @@ pub struct SortingWorkspace {
     param_search: Entity<InputState>,
     /// The name a preset is saved under.
     preset_name: Entity<InputState>,
+    /// The Runs tab's search and order.
+    runs_query: Entity<InputState>,
+    runs_order: crate::spikes::runs::RunOrder,
     changed_only: bool,
     /// A run's changed parameters to put in the inputs at the next draw (Reuse).
     reusing: Option<Vec<(String, String)>>,
@@ -156,6 +160,7 @@ impl SortingWorkspace {
         let range = cx.new(|cx| RangeInput::new(Some(DEFAULT_DURATION_SEC), window, cx));
         let param_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search parameters"));
         let preset_name = cx.new(|cx| InputState::new(window, cx).placeholder("Preset name"));
+        let runs_query = cx.new(|cx| InputState::new(window, cx).placeholder("Find a run"));
         let table = cx.new(|cx| {
             let mut t = TableView::new("sorting-channels").with_options(table::channels_options());
             t.set_spec(table::channels_spec(), cx);
@@ -173,6 +178,7 @@ impl SortingWorkspace {
         subs.push(cx.subscribe(&range, |_, _, _: &RangeChanged, cx| cx.notify()));
         subs.push(cx.subscribe(&param_search, |_, _, _: &gpui_kit::component::input::InputEvent, cx| cx.notify()));
         subs.push(cx.subscribe(&preset_name, |_, _, _: &gpui_kit::component::input::InputEvent, cx| cx.notify()));
+        subs.push(cx.subscribe(&runs_query, |_, _, _: &gpui_kit::component::input::InputEvent, cx| cx.notify()));
         subs.push(cx.subscribe(&table, |this, _, e: &TableEvent, cx| {
             if let TableEvent::RowsSelected(rows) = e
                 && let Some(&(channel, _)) = rows.first().and_then(|&r| this.rows.get(r))
@@ -197,8 +203,8 @@ impl SortingWorkspace {
             described: None,
             sorter: 0,
             inputs: Vec::new(),
-            run_started: None,
             ticking: false,
+            show_log: false,
             inputs_for: String::new(),
             range,
             table,
@@ -212,6 +218,8 @@ impl SortingWorkspace {
             right_tab: RightTab::Parameters,
             param_search,
             preset_name,
+            runs_query,
+            runs_order: Default::default(),
             changed_only: false,
             reusing: None,
             grid,
