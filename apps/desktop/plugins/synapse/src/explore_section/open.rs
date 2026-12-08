@@ -177,11 +177,20 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
         } else {
             path
         };
+        // Its recording, when its run record names one that is there: opened with it
+        let recording = crate::run_record::recording(&path).filter(|r| r.exists());
         let _ = cx.update(|cx| {
-            if let Some(st) = state(cx) {
-                st.update(cx, |st, cx| st.set_standalone_sorting(path, cx));
+            let Some(st) = state(cx) else { return };
+            match recording {
+                Some(rec) => {
+                    st.update(cx, |st, _| st.opening_with = Some((rec.clone(), path)));
+                    store.update(cx, |s, cx| s.open(rec, cx));
+                }
+                None => {
+                    st.update(cx, |st, cx| st.set_standalone_sorting(path, cx));
+                    crate::spikes::mode::open_curate(&store, cx);
+                }
             }
-            crate::spikes::mode::open_curate(&store, cx);
         });
     })
     .detach();

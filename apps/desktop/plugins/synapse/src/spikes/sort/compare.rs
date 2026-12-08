@@ -35,6 +35,49 @@ impl SortingWorkspace {
         }));
     }
 
+    /// B from anywhere: a sorting picked from a folder (another computer's run, a copy), with
+    /// its folder named when it is not one of this recording's runs.
+    fn elsewhere_row(&self, runs: &[crate::spikes::runs::Run], cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !dspk_app_api::platform::LOCAL_FILES || dspk_app_api::platform::remote::served() {
+            return None;
+        }
+        let outside = self.compare_with.as_ref().filter(|p| !runs.iter().any(|r| &r.path == *p));
+        let muted = cx.theme().muted_foreground;
+        let me = cx.entity().downgrade();
+        Some(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .when_some(outside, |d, p| {
+                    d.child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).child(format!("B: {}", p.display())))
+                })
+                .when(outside.is_none(), |d| d.child(div().flex_1()))
+                .child(
+                    Button::new("compare-elsewhere")
+                        .ghost()
+                        .xsmall()
+                        .label("Compare with a sorting elsewhere…")
+                        .tooltip("Pick a .sorting.zarr made anywhere (another computer, a copy) as B")
+                        .on_click(move |_, _, cx| {
+                            let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                                files: false,
+                                directories: true,
+                                multiple: false,
+                                prompt: Some("Compare with a sorting (.sorting.zarr)".into()),
+                            });
+                            let me = me.clone();
+                            cx.spawn(async move |cx| {
+                                let Ok(Ok(Some(paths))) = rx.await else { return };
+                                let Some(path) = paths.into_iter().next() else { return };
+                                let _ = me.update(cx, |w, cx| w.compare_with(path, cx));
+                            })
+                            .detach();
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// How A's and B's settings differ (from their records), as a small table.
     fn settings_differences(&self, a: Option<&PathBuf>, cx: &App) -> Option<AnyElement> {
         let (a, b) = (a?, self.compare_with.as_ref()?);
@@ -146,6 +189,7 @@ impl SortingWorkspace {
                     .child(div().pt_2().text_sm().text_color(muted).child("vs"))
                     .child(side("B", pick_b, other.as_ref().map(|o| summary(o)), lb.as_ref().and_then(|l| l.when()))),
             )
+            .children(self.elsewhere_row(&runs, cx))
             .children(self.settings_differences(shown.as_ref(), cx))
             .when(runs.len() < 2, |d| {
                 d.child(div().text_xs().text_color(muted).child(

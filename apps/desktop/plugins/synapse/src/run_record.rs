@@ -30,6 +30,8 @@ pub struct RunRecord {
     pub program: Option<PathBuf>,
     pub program_sha256: Option<(String, u64)>,
     pub recording: PathBuf,
+    /// The recording's size and quick fingerprint ([`dspk_hub::quick_sha256`]), once known.
+    pub recording_id: Option<(u64, String)>,
     pub source: Option<String>,
     pub start_sec: Option<f64>,
     pub duration_sec: Option<f64>,
@@ -53,7 +55,12 @@ impl RunRecord {
                 "sha256": self.program_sha256.as_ref().map(|(h, _)| h),
                 "bytes": self.program_sha256.as_ref().map(|(_, n)| n),
             },
-            "recording": { "path": self.recording, "source": self.source },
+            "recording": {
+                "path": self.recording,
+                "source": self.source,
+                "bytes": self.recording_id.as_ref().map(|(n, _)| n),
+                "quick_sha256": self.recording_id.as_ref().map(|(_, h)| h),
+            },
             "part": {
                 "start_sec": self.start_sec.unwrap_or(0.0),
                 "end_sec": self.duration_sec.map(|d| self.start_sec.unwrap_or(0.0) + d),
@@ -88,11 +95,21 @@ impl RunRecord {
                     Err(e) => tracing::warn!("{}: {e:#}", p.display()),
                 }
             }
+            match dspk_hub::quick_sha256(&self.recording) {
+                Ok(id) => self.recording_id = Some(id),
+                Err(e) => tracing::warn!("{}: {e}", self.recording.display()),
+            }
             if let Err(e) = self.write(&sorting) {
                 tracing::warn!("{}: the run's parameters were not kept: {e}", sorting.display());
             }
         });
     }
+}
+
+/// The recording run `sorting` was made from, as its record names it.
+pub fn recording(sorting: &Path) -> Option<PathBuf> {
+    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    v.pointer("/recording/path")?.as_str().map(PathBuf::from)
 }
 
 /// The record kept in `sorting`, as text (none: a run made before records, or elsewhere).
@@ -168,6 +185,7 @@ mod tests {
             program: None,
             program_sha256: None,
             recording: PathBuf::from("/d/rec.bin"),
+            recording_id: None,
             source: None,
             start_sec: None,
             duration_sec: Some(60.0),

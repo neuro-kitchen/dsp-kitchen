@@ -41,6 +41,12 @@ pub struct SynapseState {
     /// What the sorter programs run (none: being asked), and whether they are being installed.
     pub sorters: Option<Result<crate::sort::Described, String>>,
     pub installing: bool,
+    /// A sorting opened before its recording: (recording, sorting), shown once the recording
+    /// is the open one.
+    pub opening_with: Option<(PathBuf, PathBuf)>,
+    /// Each sorter program's check against its release (none in the map: not checked; `None`:
+    /// checking).
+    pub checks: std::collections::HashMap<&'static str, Option<Result<bool, String>>>,
     /// Index into [`sort::SORTERS`] and [`sort::PROBES`].
     pub sorter: usize,
     pub probe: usize,
@@ -88,6 +94,9 @@ impl SynapseState {
             if matches!(e, AppEvent::RecordingChanged) {
                 this.recording_changed(cx);
             }
+            if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
+                this.show_waiting_sorting(cx);
+            }
         });
         let mut this = Self {
             store,
@@ -101,6 +110,8 @@ impl SynapseState {
             modes: HashMap::new(),
             sorters: None,
             installing: false,
+            opening_with: None,
+            checks: Default::default(),
             sorter: 0,
             probe: 0,
             served: HashSet::new(),
@@ -124,6 +135,21 @@ impl SynapseState {
     }
 
     /// Opens a sorting standalone (when no recording is open yet).
+    /// Shows the sorting opened before its recording, once that recording is the open one.
+    fn show_waiting_sorting(&mut self, cx: &mut Context<Self>) {
+        let Some((rec, _)) = &self.opening_with else { return };
+        let open = self.store.read(cx).active_view().is_some_and(|v| &v.recording.path == rec);
+        if !open {
+            return;
+        }
+        let Some((_, sorting)) = self.opening_with.take() else { return };
+        let store = self.store.clone();
+        cx.defer(move |cx| {
+            crate::spikes::runs::show(&store, sorting, cx);
+            crate::spikes::mode::open_curate(&store, cx);
+        });
+    }
+
     pub fn set_standalone_sorting(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.standalone_sorting = Some(path.clone());
         self.load(path, cx);

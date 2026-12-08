@@ -84,6 +84,7 @@ impl SortingWorkspace {
                 programs: d.map(|d| d.programs.clone()).unwrap_or_default(),
                 program: sort::locate(&sorter),
                 program_sha256: None,
+                recording_id: None,
                 recording: view.recording.path.clone(),
                 source: view.recording.source.clone(),
                 start_sec: start,
