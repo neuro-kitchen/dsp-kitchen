@@ -370,6 +370,8 @@ impl DspApp {
             kitchen_shell::HelpLink::issues("https://github.com/neuro-kitchen/dsp-kitchen/issues"),
         ];
         spec.settings = sections;
+        // What the plugins install beside the app (sorter programs…), registered by each
+        spec.programs = crate::plugin::plugins().iter().flat_map(|p| p.programs()).collect();
         spec.remote = Some(RemoteSpec {
             label: crate::platform::host_label().into(),
             icon: IconName::Server,

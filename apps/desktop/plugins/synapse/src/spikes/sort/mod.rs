@@ -119,10 +119,8 @@ pub struct SortingWorkspace {
     compare_with: Option<PathBuf>,
     matches: Option<(PathBuf, PathBuf, Vec<(usize, usize, f32)>)>,
     _compare: Option<Task<()>>,
-    _describe: Option<Task<()>>,
     /// Installing the sorters program, and the task doing it.
     installing: bool,
-    _install: Option<Task<()>>,
     _work: Option<Task<()>>,
     _subs: Vec<Subscription>,
 }
@@ -164,6 +162,9 @@ impl SortingWorkspace {
                     this.refresh(cx);
                     this.update_compare(cx);
                 }
+                if matches!(e, SynapseEvent::SortersChanged) {
+                    this.sync_sorters(cx);
+                }
             }));
         }
         let mut this = Self {
@@ -193,13 +194,11 @@ impl SortingWorkspace {
             compare_with: None,
             matches: None,
             _compare: None,
-            _describe: None,
             installing: false,
-            _install: None,
             _work: None,
             _subs: subs,
         };
-        this.describe(cx);
+        this.sync_sorters(cx);
         this.refresh(cx);
         this
     }

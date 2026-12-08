@@ -90,6 +90,10 @@ impl AppPlugin for SynapsePlugin {
         (ws == Workspace::Sorting).then(|| cx.new(|cx| crate::spikes::header::SpikesBar::new(store.clone(), cx)).into())
     }
 
+    fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
+        vec![crate::programs::page()]
+    }
+
     fn aligned(
         &self,
         store: &Entity<Store>,

@@ -230,7 +230,7 @@ impl CurationWorkspace {
                     }
                     this.refresh(cx);
                 }
-                SynapseEvent::UnitsChanged | SynapseEvent::ModeChanged => {}
+                SynapseEvent::UnitsChanged | SynapseEvent::ModeChanged | SynapseEvent::SortersChanged => {}
             }));
         }
         let visible = vec![

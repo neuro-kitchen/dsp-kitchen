@@ -20,6 +20,7 @@ use crate::spikes::Mode;
 
 mod curation;
 mod load;
+mod sorters;
 mod visibility;
 
 /// The plugin's state: loaded sortings (as the sorter wrote them) and their curation (the log
@@ -37,6 +38,9 @@ pub struct SynapseState {
     /// The Spike sorting workspace's mode, and the one last used per recording.
     pub mode: Mode,
     modes: HashMap<PathBuf, Mode>,
+    /// What the sorter programs run (none: being asked), and whether they are being installed.
+    pub sorters: Option<Result<crate::sort::Described, String>>,
+    pub installing: bool,
     /// Index into [`sort::SORTERS`] and [`sort::PROBES`].
     pub sorter: usize,
     pub probe: usize,
@@ -51,6 +55,8 @@ pub struct SynapseState {
 /// What changed in the plugin's state.
 pub enum SynapseEvent {
     SortingLoaded(PathBuf),
+    /// What the sorter programs run changed (asked again, installing, installed).
+    SortersChanged,
     UnitsChanged,
     /// The Spike sorting workspace's mode changed.
     ModeChanged,
@@ -93,6 +99,8 @@ impl SynapseState {
             focus: HashMap::new(),
             mode: Mode::Sort,
             modes: HashMap::new(),
+            sorters: None,
+            installing: false,
             sorter: 0,
             probe: 0,
             served: HashSet::new(),
@@ -100,6 +108,7 @@ impl SynapseState {
             _store: sub,
         };
         this.load_active(cx);
+        this.describe_sorters(cx);
         this
     }
 

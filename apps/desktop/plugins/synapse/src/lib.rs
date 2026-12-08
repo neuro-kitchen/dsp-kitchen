@@ -22,6 +22,7 @@ pub mod explore_section;
 pub mod opener;
 pub mod plots;
 mod plugin;
+mod programs;
 pub mod sort;
 pub mod sorting;
 pub mod spikes;

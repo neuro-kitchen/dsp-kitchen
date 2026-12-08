@@ -162,7 +162,11 @@ impl ParamKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SorterInfo {
     pub name: String,
+    /// Its name as people write it (`Kilosort4`); the name when the program gives none.
+    pub title: String,
     pub about: String,
+    /// Its licence (SPDX).
+    pub license: String,
     /// Reads the raw recording (it filters, re-references and whitens itself); false: the view's
     /// processed recording. Programs older than the `input` field are dspk's sorters: raw.
     pub raw_input: bool,
@@ -241,7 +245,9 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
             a.iter()
                 .map(|s| SorterInfo {
                     name: text(&s["name"]),
+                    title: s["title"].as_str().map_or_else(|| text(&s["name"]), str::to_string),
                     about: text(&s["about"]),
+                    license: text(&s["license"]),
                     raw_input: s["input"].as_str() != Some("processed"),
                     params: s["parameters"]
                         .as_array()

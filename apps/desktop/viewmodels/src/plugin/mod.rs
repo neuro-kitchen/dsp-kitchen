@@ -178,6 +178,11 @@ pub trait AppPlugin: Sources + 'static {
         None
     }
 
+    /// Its pages in the Programs window (what it installs beside the app: sorter programs…).
+    fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
+        Vec::new()
+    }
+
     /// Whether this plugin provides workspace `ws` (its tab is shown).
     fn provides(&self, _ws: Workspace) -> bool {
         false

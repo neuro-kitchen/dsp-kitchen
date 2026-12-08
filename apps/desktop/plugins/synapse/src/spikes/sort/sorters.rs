@@ -1,57 +1,36 @@
-//! The installed sorter programs: installing them, what they run (`describe`), the inputs of
-//! the chosen sorter's parameters, and the part of the recording to sort.
+//! The installed sorter programs as Sort sees them (the plugin's state asks and installs), and
+//! the part of the recording to sort.
 
 use super::*;
 
 impl SortingWorkspace {
-    /// Asks the installed program what it can run (in the background).
-    /// Installs the sorter programs (in the background), then asks them what they run.
+    /// Installs the sorter programs (the plugin's state does; Sort follows its answer).
     pub(super) fn install_sorters(&mut self, cx: &mut Context<Self>) {
-        self.installing = true;
-        self.store.update(cx, |s, cx| s.set_status("Installing the sorter programs…", cx));
-        let work = cx.background_spawn(async { sort::install() });
-        self._install = Some(cx.spawn(async move |this, cx| {
-            let installed = work.await;
-            let _ = this.update(cx, |w, cx| {
-                w.installing = false;
-                let status = match &installed {
-                    Ok(paths) => format!("Sorters installed: {} programs", paths.len()),
-                    Err(e) => format!("Sorters not installed: {e}"),
-                };
-                w.store.update(cx, |s, cx| s.set_status(status, cx));
-                w.describe(cx);
-            });
-        }));
-        cx.notify();
+        if let Some(st) = state(cx) {
+            st.update(cx, |s, cx| s.install_sorters(cx));
+        }
     }
 
+    /// Asks the sorter programs again.
     pub(super) fn describe(&mut self, cx: &mut Context<Self>) {
-        self.described = None;
-        // A page served by a server: the sorters are the server's
-        let work: Task<Result<sort::Described, String>> = if dspk_app_api::platform::remote::served() {
-            cx.spawn(async move |_, _| {
-                let reply = dspk_app_api::platform::remote::plugin_call(
-                    dspk_electrophysiology::curation::service::PLUGIN,
-                    "sorters",
-                    Vec::new(),
-                )
-                .await
-                .map_err(|e| format!("{e:#}"))?;
-                let v: serde_json::Value =
-                    serde_json::from_slice(&reply).map_err(|e| format!("the server's sorters: {e}"))?;
-                sort::parse_describe(PathBuf::from("the server's sorter programs"), &v)
-            })
-        } else {
-            cx.background_spawn(async { sort::describe() })
+        if let Some(st) = state(cx) {
+            st.update(cx, |s, cx| s.describe_sorters(cx));
+        }
+    }
+
+    /// Takes the state's answer (what the programs run, whether they are being installed).
+    pub(super) fn sync_sorters(&mut self, cx: &mut Context<Self>) {
+        let Some(st) = state(cx) else { return };
+        let (d, installing) = {
+            let s = st.read(cx);
+            (s.sorters.clone(), s.installing)
         };
-        self._describe = Some(cx.spawn(async move |this, cx| {
-            let d = work.await;
-            let _ = this.update(cx, |w, cx| {
-                w.described = Some(d);
-                w.inputs_for.clear();
-                cx.notify();
-            });
-        }));
+        if self.described != d {
+            self.described = d;
+            self.inputs_for.clear();
+        }
+        self.installing = installing;
+        cx.notify();
     }
 
     /// `Some(seconds)` from an input; empty: `None`.
