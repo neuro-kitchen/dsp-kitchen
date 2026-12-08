@@ -3,6 +3,7 @@
 //! parameters (right, [`super::super::params`]).
 
 use super::*;
+use super::chips::{about_line, chip, icon_chip, tone_chip};
 
 impl SortingWorkspace {
     /// The sorter's side (left: sorter, part, probe, Run) and the right panel (parameters, runs).
@@ -80,21 +81,30 @@ impl SortingWorkspace {
                     d.programs.iter().map(|p| dspk_session::paths::short_path(p)).collect::<Vec<_>>().join(", ")
                 );
                 let raw = d.sorters.get(self.sorter).is_some_and(|s| s.raw_input);
-                let license = d.sorters.get(self.sorter).map(|s| s.license.clone()).unwrap_or_default();
+                let info = d.sorters.get(self.sorter);
+                let license = info.map(|s| s.license.clone()).unwrap_or_default();
+                let program = info.filter(|s| !s.program.is_empty()).map(|s| (s.program.clone(), d.version.clone()));
+                let citation = info.map(|s| s.citation.clone()).unwrap_or_default();
+                // One chip for what it reads: green when the sorter takes the raw recording
+                let input_text = match (raw, steps) {
+                    (true, 0) => "✓ reads raw".to_string(),
+                    (true, n) => format!("✓ reads raw · {n} view step{} skipped", if n == 1 { "" } else { "s" }),
+                    (false, _) => "reads the processed view".to_string(),
+                };
                 let chips = h_flex()
                     .flex_wrap()
                     .gap_1()
-                    .child(chip("sorter-chip-input", if raw { "reads raw" } else { "reads processed view" }, input, cx))
-                    .when(raw && steps > 0, |d| {
-                        d.child(chip(
-                            "sorter-chip-skipped",
-                            format!("{steps} step{} not applied", if steps == 1 { "" } else { "s" }),
-                            "The sorter filters, re-references and whitens the raw recording itself: the view's processing would filter twice.".into(),
+                    .child(tone_chip("sorter-chip-input", input_text, input, raw.then_some(cx.theme().success), cx))
+                    .when_some(program, |d, (p, version)| {
+                        d.child(icon_chip(
+                            "sorter-chip-program",
+                            gpui_kit::assets::IconName::Package,
+                            format!("{p} {version}"),
+                            programs.clone(),
                             cx,
                         ))
                     })
                     .when(!license.is_empty(), |d| d.child(chip("sorter-chip-license", license.clone(), format!("Licence of the sorter: {license}"), cx)))
-                    .child(chip("sorter-chip-programs", format!("programs {}", d.version), programs, cx))
                     .when(!recipes.is_empty(), |d| {
                         d.child(chip(
                             "sorter-chip-recipes",
@@ -106,9 +116,10 @@ impl SortingWorkspace {
                             cx,
                         ))
                     });
+                let about = about_line(about, citation, cx);
                 Section::new("Sorter")
                     .child(pick)
-                    .child(div().text_xs().text_color(muted).line_clamp(2).child(about))
+                    .child(about)
                     .child(chips)
             }
         };
@@ -133,7 +144,6 @@ impl SortingWorkspace {
         let run = match running {
             Some((_, fraction, line)) => self.run_card(fraction, line, cx),
             None => {
-                self.run_started = None;
                 let me = me.clone();
                 let me_ask = me.clone();
                 let ready = matches!(self.described, Some(Ok(_))) && self.store.read(cx).active_view().is_some();
@@ -221,28 +231,24 @@ impl SortingWorkspace {
         let body = match self.right_tab {
             RightTab::Parameters => self.params_panel(cx),
             RightTab::Runs => {
+                let me_order = me.clone();
                 let me = me.clone();
                 let reuse: crate::spikes::runs::Reuse = std::rc::Rc::new(move |path, _, cx| {
                     let _ = me.update(cx, |w, cx| w.reuse(path, cx));
                 });
-                crate::spikes::runs::list(&self.store, Some(reuse), cx).into_any_element()
+                let controls = crate::spikes::runs::ListControls {
+                    query: self.runs_query.clone(),
+                    order: self.runs_order,
+                    set_order: std::rc::Rc::new(move |o, _, cx| {
+                        let _ = me_order.update(cx, |w, cx| {
+                            w.runs_order = o;
+                            cx.notify();
+                        });
+                    }),
+                };
+                crate::spikes::runs::list(&self.store, Some(reuse), Some(&controls), cx).into_any_element()
             }
         };
         v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(body)).into_any_element()
     }
-}
-
-/// A short fact with its explanation on hover (instead of a grey paragraph).
-fn chip(id: &'static str, text: impl Into<SharedString>, hover: String, cx: &App) -> impl IntoElement {
-    let t = cx.theme();
-    div()
-        .id(id)
-        .px_1p5()
-        .rounded_full()
-        .border_1()
-        .border_color(t.border)
-        .text_xs()
-        .text_color(t.muted_foreground)
-        .child(text.into())
-        .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(hover.clone()).build(w, cx))
 }

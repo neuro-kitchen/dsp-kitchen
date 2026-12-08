@@ -3,6 +3,8 @@
 use super::*;
 
 mod cards;
+mod chips;
+mod run_card;
 mod controls;
 mod units;
 
