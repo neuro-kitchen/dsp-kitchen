@@ -330,18 +330,67 @@ impl DspApp {
                 };
                 show(&store, &code, cx);
                 let code = code.downgrade();
+                let shell = shell_cell.clone();
                 cx.subscribe(&store, move |_, store, e: &AppEvent, cx| {
-                    if let (AppEvent::Document(_) | AppEvent::RecordingChanged, Some(code)) = (e, code.upgrade()) {
-                        show(&store, &code, cx);
+                    let Some(code) = code.upgrade() else { return };
+                    match e {
+                        AppEvent::Document(_) | AppEvent::RecordingChanged => show(&store, &code, cx),
+                        // A plugin's document (a run's record): made current, opened, Code shown
+                        AppEvent::OpenInCode(name) => {
+                            show(&store, &code, cx);
+                            if code.update(cx, |c, cx| c.open_document(name, cx))
+                                && let Some(shell) = shell.get().and_then(|s| s.upgrade())
+                            {
+                                shell.update(cx, |s, cx| s.set_workspace("code", cx));
+                            }
+                        }
+                        _ => {}
                     }
                 })
                 .detach();
+            }
+            // The Console under the editor: the plugins' tables by name (`units`, `channels`), their
+            // columns written in the project's `.dspk/variables/` when code uses them. Desktop
+            // only (a cell runs a process)
+            #[cfg(not(target_family = "wasm"))]
+            {
+                let project = |s: &Store| {
+                    s.active_view().map(|v| v.recording.path.clone()).filter(|p| p.is_file() || p.is_dir())
+                };
+                let fallback = crate::data::preferences::Session::scripts_dir()
+                    .and_then(|d| d.parent().map(std::path::Path::to_path_buf))
+                    .unwrap_or_else(std::env::temp_dir);
+                let (st_dir, st_tables, st_open, st_sent) = (store.clone(), store.clone(), store.clone(), store.clone());
+                let fb = fallback.clone();
+                let host = Rc::new(kitchen_editor::TablesHost {
+                    dir: Rc::new(move |cx| match project(st_dir.read(cx)) {
+                        Some(rec) => kitchen_shell::project::ProjectLayout::of_data(&rec, "dspk").variables_dir(),
+                        None => fb.join("variables"),
+                    }),
+                    tables: Rc::new(move |cx| {
+                        crate::plugin::plugins().iter().flat_map(|p| p.console_tables(&st_tables, cx)).collect()
+                    }),
+                    open: Rc::new(move |name, cx| {
+                        let name = name.to_string();
+                        st_open.update(cx, |s, cx| s.set_status(format!("{name}: shown in Sort and Curate"), cx));
+                    }),
+                    sent: Rc::new(move |tables, cx| {
+                        let names: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
+                        st_sent.update(cx, |s, cx| {
+                            s.set_status(format!("Code handed over {} (kept in the Console's folder)", names.join(", ")), cx)
+                        });
+                    }),
+                });
+                let folder = project(store.read(cx)).and_then(|r| r.parent().map(std::path::Path::to_path_buf)).unwrap_or(fallback.clone());
+                let console_dir = fallback.join("console");
+                let console = cx.new(|cx| kitchen_editor::ConsoleView::new(host, folder, console_dir, window, cx));
+                code.update(cx, |c, _| c.set_console(console));
             }
             workspaces.push(WorkspaceSpec::code(code));
             workspaces
         };
         let settings_view = cx.new(|cx| SettingsScreen::new(store.clone(), window, cx));
-        let mut sections: Vec<SettingsSection> = Section::ALL
+        let sections: Vec<SettingsSection> = Section::ALL
             .into_iter()
             .map(|sec| {
                 let view = settings_view.clone();
@@ -356,11 +405,7 @@ impl DspApp {
             .collect();
         // uv, ruff and ty (kitchen's section; loading it sets the choices for the process). A
         // browser runs no programs.
-        if cfg!(not(target_family = "wasm"))
-            && let Some(file) = crate::data::preferences::Session::python_tools_path()
-        {
-            sections.push(kitchen_editor::python_tools::settings_section(file).group("Work"));
-        }
+        // (uv, ruff and ty's choices are in Programs › Language servers, with their health)
         let readings = cx.new(|cx| StatusReadings {
             store: store.clone(),
             _subs: vec![
@@ -378,6 +423,12 @@ impl DspApp {
         spec.settings = sections;
         // What the plugins install beside the app (sorter programs…), registered by each
         spec.programs = crate::plugin::plugins().iter().flat_map(|p| p.programs()).collect();
+        // ty, ruff, rust-analyzer: found, their health, Install (kitchen's page; it loads the
+        // Python tools' choices and sets them for the process)
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(file) = crate::data::preferences::Session::python_tools_path() {
+            spec.programs.push(kitchen_editor::language_servers_page::page(file));
+        }
         spec.remote = Some(RemoteSpec {
             label: crate::platform::host_label().into(),
             icon: IconName::Server,

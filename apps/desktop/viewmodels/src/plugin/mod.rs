@@ -188,6 +188,16 @@ pub trait AppPlugin: Sources + 'static {
         None
     }
 
+    /// Its tables for code (Code's Console: there by name), as (title, table, version: another
+    /// version is written anew). Asked when a cell runs.
+    fn console_tables(
+        &self,
+        _store: &gpui_kit::Entity<crate::data::store::Store>,
+        _cx: &gpui_kit::App,
+    ) -> Vec<(String, std::sync::Arc<kitchen_dataframe::Table>, String)> {
+        Vec::new()
+    }
+
     /// Its pages in the Programs window (what it installs beside the app: sorter programs…).
     fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
         Vec::new()

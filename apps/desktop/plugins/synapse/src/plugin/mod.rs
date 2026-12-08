@@ -106,6 +106,23 @@ impl AppPlugin for SynapsePlugin {
         Some(("runs/", docs))
     }
 
+    /// The shown sorting's units and channels, by name (`units`, `channels`).
+    fn console_tables(
+        &self,
+        _store: &gpui_kit::Entity<dspk_app_api::data::store::Store>,
+        cx: &gpui_kit::App,
+    ) -> Vec<(String, std::sync::Arc<kitchen_dataframe::Table>, String)> {
+        let Some(st) = crate::state(cx) else { return Vec::new() };
+        let (Some(path), Some(sorting)) = (st.read(cx).active_sorting_path(cx), st.read(cx).active_sorting(cx)) else {
+            return Vec::new();
+        };
+        let version = format!("{}#{:p}", path.display(), std::sync::Arc::as_ptr(&sorting));
+        vec![
+            ("units".into(), std::sync::Arc::new(crate::table::units(&sorting).0.to_table()), version.clone()),
+            ("channels".into(), std::sync::Arc::new(crate::table::channels(&sorting).0.to_table()), version),
+        ]
+    }
+
     fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
         vec![crate::programs::page()]
     }
