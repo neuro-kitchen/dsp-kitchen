@@ -27,6 +27,7 @@ impl Store {
         use kitchen_shell::project::{DataFile, ProjectFile, ProjectLayout};
         let project = ProjectLayout::of_data(recording, "dspk");
         let cache = dspk::view::cache_dir(recording);
+        kitchen_shell::python_env::set_project(Some(project.root.clone()));
         if project.writable() && project.ensure().is_ok() {
             let file = project.session_file();
             for old in [project.root.join("session.json"), cache.join("session.json")] {
