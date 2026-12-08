@@ -26,6 +26,9 @@ pub struct RunRecord {
     pub sorter: String,
     pub programs_version: String,
     pub programs: Vec<PathBuf>,
+    /// The program that ran the sorter, and its SHA-256 and size once known.
+    pub program: Option<PathBuf>,
+    pub program_sha256: Option<(String, u64)>,
     pub recording: PathBuf,
     pub source: Option<String>,
     pub start_sec: Option<f64>,
@@ -45,6 +48,11 @@ impl RunRecord {
             "id": when,
             "sorter": self.sorter,
             "programs": { "version": self.programs_version, "paths": self.programs },
+            "program": {
+                "path": self.program,
+                "sha256": self.program_sha256.as_ref().map(|(h, _)| h),
+                "bytes": self.program_sha256.as_ref().map(|(_, n)| n),
+            },
             "recording": { "path": self.recording, "source": self.source },
             "part": {
                 "start_sec": self.start_sec.unwrap_or(0.0),
@@ -67,6 +75,23 @@ impl RunRecord {
         }
         let text = serde_json::to_string_pretty(&self.to_json()).map_err(std::io::Error::other)?;
         std::fs::write(sorting.join(FILE), text + "\n")
+    }
+
+    /// Writes the record into `sorting` off the UI thread, with its program's SHA-256 (read
+    /// from the file: a sorter program is a few hundred MB). Problems are logged.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn write_in_background(mut self, sorting: PathBuf) {
+        std::thread::spawn(move || {
+            if let Some(p) = &self.program {
+                match dspk_hub::compute_file_sha256(p) {
+                    Ok(h) => self.program_sha256 = Some(h),
+                    Err(e) => tracing::warn!("{}: {e:#}", p.display()),
+                }
+            }
+            if let Err(e) = self.write(&sorting) {
+                tracing::warn!("{}: the run's parameters were not kept: {e}", sorting.display());
+            }
+        });
     }
 }
 
@@ -93,6 +118,42 @@ pub fn changed(sorting: &Path) -> Option<Vec<(String, String)>> {
     )
 }
 
+/// How the records of runs `a` and `b` differ: (what, a's, b's) for the sorter, part, probe,
+/// input, device and every parameter whose value differs (none: either has no record).
+pub fn differences(a: &Path, b: &Path) -> Option<Vec<(String, String, String)>> {
+    let read = |p: &Path| serde_json::from_str::<Value>(&read(p)?).ok();
+    let (a, b) = (read(a)?, read(b)?);
+    let text = |v: &Value| match v {
+        Value::Null => "—".to_string(),
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    };
+    let mut out = Vec::new();
+    for (what, path) in [("sorter", "/sorter"), ("start (s)", "/part/start_sec"), ("end (s)", "/part/end_sec"), ("probe", "/probe"), ("input", "/input"), ("device", "/device")] {
+        let (x, y) = (text(a.pointer(path).unwrap_or(&Value::Null)), text(b.pointer(path).unwrap_or(&Value::Null)));
+        if x != y {
+            out.push((what.to_string(), x, y));
+        }
+    }
+    let params = |v: &Value| -> std::collections::BTreeMap<String, String> {
+        v["parameters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| Some((p["name"].as_str()?.to_string(), text(&p["value"]))))
+            .collect()
+    };
+    let (pa, pb) = (params(&a), params(&b));
+    let names: std::collections::BTreeSet<&String> = pa.keys().chain(pb.keys()).collect();
+    for n in names {
+        let (x, y) = (pa.get(n).cloned().unwrap_or_else(|| "—".into()), pb.get(n).cloned().unwrap_or_else(|| "—".into()));
+        if x != y {
+            out.push((n.clone(), x, y));
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,6 +165,8 @@ mod tests {
             sorter: "kilosort4".into(),
             programs_version: "0.0.16".into(),
             programs: vec![PathBuf::from("/p/dspk-sort-kilosort")],
+            program: None,
+            program_sha256: None,
             recording: PathBuf::from("/d/rec.bin"),
             source: None,
             start_sec: None,
@@ -124,6 +187,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         r.write(&dir).unwrap();
         assert_eq!(changed(&dir).unwrap(), [("th_learned".to_string(), "8".to_string())]);
+        // Another run with th_learned at 7 and a longer part: two differences
+        let other = dir.join("b");
+        std::fs::create_dir_all(&other).unwrap();
+        let mut r2 = r;
+        r2.params[0].value = "7".into();
+        r2.duration_sec = Some(120.0);
+        r2.write(&other).unwrap();
+        let d = differences(&dir, &other).unwrap();
+        assert_eq!(d, [("end (s)".to_string(), "60.0".into(), "120.0".into()), ("th_learned".to_string(), "8".into(), "7".into())]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

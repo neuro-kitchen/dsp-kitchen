@@ -82,6 +82,8 @@ impl SortingWorkspace {
                 sorter: sorter.clone(),
                 programs_version: d.map(|d| d.version.clone()).unwrap_or_default(),
                 programs: d.map(|d| d.programs.clone()).unwrap_or_default(),
+                program: sort::locate(&sorter),
+                program_sha256: None,
                 recording: view.recording.path.clone(),
                 source: view.recording.source.clone(),
                 start_sec: start,
@@ -111,9 +113,10 @@ impl SortingWorkspace {
                     s.set_status(format!("{}: {e}", dspk_session::paths::short_path(&path)), cx);
                 }
             }
-            if let Err(e) = record.write(&path) {
-                s.set_status(format!("{}: the run's parameters were not kept: {e}", dspk_session::paths::short_path(&path)), cx);
-            }
+            #[cfg(not(target_family = "wasm"))]
+            record.write_in_background(path.clone());
+            #[cfg(target_family = "wasm")]
+            let _ = &record;
             let Some(v) = s.doc.view(&id).cloned() else { return };
             let data = plugin_data(&v, Some(&path), Some(&path));
             let _ = s.execute(SessionCommand::SetPluginData { view: id.clone(), plugin: ID.into(), data }, cx);

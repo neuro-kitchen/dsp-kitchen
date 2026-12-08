@@ -35,6 +35,39 @@ impl SortingWorkspace {
         }));
     }
 
+    /// How A's and B's settings differ (from their records), as a small table.
+    fn settings_differences(&self, a: Option<&PathBuf>, cx: &App) -> Option<AnyElement> {
+        let (a, b) = (a?, self.compare_with.as_ref()?);
+        if a == b {
+            return None;
+        }
+        let diffs = crate::run_record::differences(a, b)?;
+        let t = cx.theme();
+        let (muted, border) = (t.muted_foreground, t.border);
+        let cell = |s: String, w: f32| div().w(px(w)).flex_none().truncate().text_xs().child(s);
+        Some(
+            v_flex()
+                .gap_0p5()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(border)
+                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(if diffs.is_empty() {
+                    "SETTINGS · the same in A and B".to_string()
+                } else {
+                    format!("SETTINGS · {} different", diffs.len())
+                }))
+                .children(diffs.into_iter().map(|(what, x, y)| {
+                    h_flex()
+                        .gap_3()
+                        .child(div().w(px(200.)).flex_none().truncate().text_xs().text_color(muted).child(what.replace('_', " ")))
+                        .child(cell(format!("A  {x}"), 140.))
+                        .child(cell(format!("B  {y}"), 140.))
+                }))
+                .into_any_element(),
+        )
+    }
+
     /// The comparison of two runs: A (the run shown; picking another shows it) against B, each
     /// named by sorter, part and when it ran; each A unit's best match in B and their agreement.
     pub(super) fn compare_view(&self, sorting: &SortingData, cx: &mut Context<Self>) -> AnyElement {
@@ -113,6 +146,7 @@ impl SortingWorkspace {
                     .child(div().pt_2().text_sm().text_color(muted).child("vs"))
                     .child(side("B", pick_b, other.as_ref().map(|o| summary(o)), lb.as_ref().and_then(|l| l.when()))),
             )
+            .children(self.settings_differences(shown.as_ref(), cx))
             .when(runs.len() < 2, |d| {
                 d.child(div().text_xs().text_color(muted).child(
                     "Run another sorter (or the same with other settings): every run of this recording can be compared.",
