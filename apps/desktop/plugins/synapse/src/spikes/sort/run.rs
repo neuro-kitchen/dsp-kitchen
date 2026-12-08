@@ -74,12 +74,45 @@ impl SortingWorkspace {
         self.rerun_ask = None;
         let started = dspk_synapse::curation::unix_now();
         let id = view.id.clone();
+        // What the run is asked to do, kept in its sorting when it is done (dspk-run.json)
+        let record = {
+            let d = self.described.as_ref().and_then(|d| d.as_ref().ok());
+            crate::run_record::RunRecord {
+                started_unix: started,
+                sorter: sorter.clone(),
+                programs_version: d.map(|d| d.version.clone()).unwrap_or_default(),
+                programs: d.map(|d| d.programs.clone()).unwrap_or_default(),
+                recording: view.recording.path.clone(),
+                source: view.recording.source.clone(),
+                start_sec: start,
+                duration_sec: duration,
+                probe: PROBES[probe].1.to_string(),
+                raw_input: !processed,
+                device: self.store.read(cx).device.as_ref().map(|d| d.label.clone()).unwrap_or_default(),
+                params: self
+                    .inputs
+                    .iter()
+                    .map(|p| {
+                        let v = p.value(cx);
+                        crate::run_record::ParamValue {
+                            name: p.param.name.clone(),
+                            changed: v.is_some(),
+                            value: v.unwrap_or_else(|| p.param.default.clone()),
+                            default: p.param.default.clone(),
+                        }
+                    })
+                    .collect(),
+            }
+        };
         // The result: its part's start recorded, then linked to the view (Explore, Curation follow)
         let done = move |s: &mut Store, path: PathBuf, cx: &mut Context<Store>| {
             if let Some(t) = start {
                 if let Err(e) = write_start_sec(&path, t) {
                     s.set_status(format!("{}: {e}", dspk_session::paths::short_path(&path)), cx);
                 }
+            }
+            if let Err(e) = record.write(&path) {
+                s.set_status(format!("{}: the run's parameters were not kept: {e}", dspk_session::paths::short_path(&path)), cx);
             }
             let Some(v) = s.doc.view(&id).cloned() else { return };
             let data = plugin_data(&v, Some(&path), Some(&path));

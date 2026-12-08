@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use dspk_app_api::data::store::{Store, file_label};
 use dspk_session::command::SessionCommand;
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -41,6 +42,8 @@ impl Curated {
 pub struct Run {
     pub path: PathBuf,
     pub name: String,
+    /// The name read back: sorter, part, when.
+    pub label: super::run_name::RunName,
     pub curated: Curated,
 }
 
@@ -60,7 +63,16 @@ pub fn runs(store: &Entity<Store>, cx: &App) -> Vec<Run> {
     let mut seen = std::collections::HashSet::new();
     paths.retain(|p| seen.insert(p.clone()));
     let stem = s.active_view().map(|v| stem_of(&v.recording.path)).unwrap_or_default();
-    paths.into_iter().map(|path| Run { name: name_of(&path, &stem), curated: curated(&path, cx), path }).collect()
+    let mut runs: Vec<Run> = paths
+        .into_iter()
+        .map(|path| {
+            let name = name_of(&path, &stem);
+            Run { label: super::run_name::RunName::parse(&name), name, curated: curated(&path, cx), path }
+        })
+        .collect();
+    // Newest first (unstamped, older runs last)
+    runs.sort_by_key(|r| std::cmp::Reverse(r.label.unix));
+    runs
 }
 
 /// The `<recording stem>.*.sorting.zarr` folders next to `recording`.
@@ -108,6 +120,9 @@ fn curated(path: &Path, cx: &App) -> Curated {
     }
 }
 
+/// What Reuse does with a run (Sort: its parameters for the next run).
+pub type Reuse = std::rc::Rc<dyn Fn(PathBuf, &mut gpui_kit::Window, &mut App)>;
+
 /// The run shown now (the active view's linked sorting, else the one opened on its own).
 pub fn shown(cx: &App) -> Option<PathBuf> {
     state(cx).and_then(|st| st.read(cx).active_sorting_path(cx))
@@ -131,40 +146,68 @@ pub fn show(store: &Entity<Store>, path: PathBuf, cx: &mut App) {
     }
 }
 
-/// The runs as a list (Sort's left panel): click one to show it.
-pub fn list(store: &Entity<Store>, cx: &mut App) -> impl IntoElement + use<> {
+/// The runs as a list (Sort's Runs tab), newest first, under Today and Earlier: each with its
+/// sorter and part, when it ran, its curation; click one to show it.
+/// `reuse`: a run with its parameters kept gets Reuse (its sorter and changed parameters for the
+/// next run).
+pub fn list(store: &Entity<Store>, reuse: Option<Reuse>, cx: &mut App) -> impl IntoElement + use<> {
     let t = cx.theme();
-    let (muted, accent) = (t.muted_foreground, t.accent);
+    let (muted, accent, border) = (t.muted_foreground, t.accent, t.border);
     let shown = shown(cx);
-    let rows: Vec<_> = runs(store, cx)
-        .into_iter()
-        .enumerate()
-        .map(|(i, run)| {
-            let on = shown.as_ref() == Some(&run.path);
-            let (store, path) = (store.clone(), run.path.clone());
-            h_flex()
-                .id(("spikes-run", i))
-                .h(px(26.))
-                .px_2()
-                .gap_1p5()
-                .rounded_md()
-                .cursor_pointer()
-                .when(on, |d| d.bg(accent))
-                .child(Icon::new(gpui_kit::assets::IconName::Activity).xsmall().text_color(muted))
-                .child(div().flex_1().min_w_0().truncate().text_xs().child(run.name))
-                .children(run.curated.badge().map(|b| div().text_xs().text_color(muted).child(b)))
-                .on_click(move |_, _, cx| show(&store, path.clone(), cx))
-        })
-        .collect();
+    let runs = runs(store, cx);
+    let row = |i: usize, run: &Run| {
+        let on = shown.as_ref() == Some(&run.path);
+        let (store, path) = (store.clone(), run.path.clone());
+        let full = run.name.clone();
+        h_flex()
+            .id(("spikes-run", i))
+            .min_h(px(40.))
+            .px_2()
+            .py_1()
+            .gap_2()
+            .rounded_md()
+            .cursor_pointer()
+            .when(on, |d| d.bg(accent))
+            .child(Icon::new(gpui_kit::assets::IconName::Activity).xsmall().text_color(muted))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().text_sm().child(run.label.title()))
+                    .child(div().truncate().text_xs().text_color(muted).child(run.label.when().unwrap_or_else(|| "earlier".into()))),
+            )
+            .children(reuse.clone().filter(|_| crate::run_record::read(&run.path).is_some()).map(|reuse| {
+                let p = run.path.clone();
+                gpui_kit::component::button::Button::new(("spikes-run-reuse", i))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(gpui_kit::assets::IconName::RotateCcw))
+                    .tooltip("Reuse: its sorter and changed parameters for the next run")
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        reuse(p.clone(), window, cx)
+                    })
+            }))
+            .children(run.curated.badge().map(|b| {
+                div().flex_none().px_1p5().rounded_full().border_1().border_color(border).text_xs().text_color(muted).child(b)
+            }))
+            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(full.clone()).build(w, cx))
+            .on_click(move |_, _, cx| show(&store, path.clone(), cx))
+    };
+    let heading = |t: &'static str| div().px_1().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
+    let today: Vec<_> = runs.iter().enumerate().filter(|(_, r)| r.label.unix.is_some_and(kitchen_ui::when::is_today)).collect();
+    let earlier: Vec<_> = runs.iter().enumerate().filter(|(_, r)| !r.label.unix.is_some_and(kitchen_ui::when::is_today)).collect();
     v_flex()
         .id("spikes-runs")
-        .flex_none()
+        .size_full()
+        .overflow_y_scroll()
+        .p_3()
         .gap_0p5()
-        .child(div().h(px(24.)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child("RUNS"))
-        .when(rows.is_empty(), |d| {
-            d.child(div().px_1().text_xs().text_color(muted).child("None yet: Run above. Each run is kept here."))
+        .when(runs.is_empty(), |d| {
+            d.child(div().px_1().text_xs().text_color(muted).child("None yet: Run on the left. Each run is kept here."))
         })
-        .children(rows)
+        .when(!today.is_empty(), |d| d.child(heading("TODAY")).children(today.iter().map(|(i, r)| row(*i, r))))
+        .when(!earlier.is_empty(), |d| d.child(heading("EARLIER")).children(earlier.iter().map(|(i, r)| row(*i, r))))
 }
 
 #[cfg(test)]

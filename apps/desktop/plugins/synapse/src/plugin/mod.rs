@@ -90,6 +90,22 @@ impl AppPlugin for SynapsePlugin {
         (ws == Workspace::Sorting).then(|| cx.new(|cx| crate::spikes::header::SpikesBar::new(store.clone(), cx)).into())
     }
 
+    /// The open recording's runs' parameters (dspk-run.json), one document each.
+    fn code_documents(
+        &self,
+        store: &gpui_kit::Entity<dspk_app_api::data::store::Store>,
+        cx: &gpui_kit::App,
+    ) -> Option<(&'static str, Vec<(gpui_kit::SharedString, String)>)> {
+        let docs = crate::spikes::runs::runs(store, cx)
+            .into_iter()
+            .filter_map(|r| {
+                let text = crate::run_record::read(&r.path)?;
+                Some((format!("runs/{}.json", r.name).into(), text))
+            })
+            .collect();
+        Some(("runs/", docs))
+    }
+
     fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
         vec![crate::programs::page()]
     }

@@ -5,9 +5,10 @@
 use super::*;
 
 impl SortingWorkspace {
-    /// The sorter's side (left: sorter, part, probe, Run, runs) and its parameters (right).
+    /// The sorter's side (left: sorter, part, probe, Run) and the right panel (parameters, runs).
     pub(in crate::spikes::sort) fn control_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
         self.sync_inputs(window, cx);
+        self.apply_reuse(window, cx);
         let t = cx.theme();
         let (muted, danger) = (t.muted_foreground, t.danger);
         let running = self.store.read(cx).job.as_ref().map(|j| (j.label.clone(), j.fraction, j.line.clone()));
@@ -73,21 +74,42 @@ impl SortingWorkspace {
                     None => String::new(),
                 };
                 let recipes: Vec<String> = self.store.read(cx).doc.recipes.values().filter(|r| r.is_sorter()).map(|r| r.name.clone()).collect();
+                let programs = format!(
+                    "Sorter programs {}: {}",
+                    d.version,
+                    d.programs.iter().map(|p| dspk_session::paths::short_path(p)).collect::<Vec<_>>().join(", ")
+                );
+                let raw = d.sorters.get(self.sorter).is_some_and(|s| s.raw_input);
+                let license = d.sorters.get(self.sorter).map(|s| s.license.clone()).unwrap_or_default();
+                let chips = h_flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(chip("sorter-chip-input", if raw { "reads raw" } else { "reads processed view" }, input, cx))
+                    .when(raw && steps > 0, |d| {
+                        d.child(chip(
+                            "sorter-chip-skipped",
+                            format!("{steps} step{} not applied", if steps == 1 { "" } else { "s" }),
+                            "The sorter filters, re-references and whitens the raw recording itself: the view's processing would filter twice.".into(),
+                            cx,
+                        ))
+                    })
+                    .when(!license.is_empty(), |d| d.child(chip("sorter-chip-license", license.clone(), format!("Licence of the sorter: {license}"), cx)))
+                    .child(chip("sorter-chip-programs", format!("programs {}", d.version), programs, cx))
+                    .when(!recipes.is_empty(), |d| {
+                        d.child(chip(
+                            "sorter-chip-recipes",
+                            format!("{} sorter recipe{}", recipes.len(), if recipes.len() == 1 { "" } else { "s" }),
+                            format!(
+                                "Recipes labelled sorter: {}. They chain ops only: detection and clustering are not Pipeline nodes yet, so they cannot run here yet.",
+                                recipes.join(", ")
+                            ),
+                            cx,
+                        ))
+                    });
                 Section::new("Sorter")
                     .child(pick)
-                    .child(div().text_xs().text_color(muted).child(about))
-                    .child(div().text_xs().text_color(muted).child(input))
-                    .when(!recipes.is_empty(), |d| {
-                        d.child(div().text_xs().text_color(muted).child(format!(
-                            "Recipes labelled sorter: {}. They chain ops only: detection and clustering are not Pipeline nodes yet, so they cannot run here yet.",
-                            recipes.join(", ")
-                        )))
-                    })
-                    .child(div().text_xs().text_color(muted).truncate().child(format!(
-                        "sorter programs {} · {}",
-                        d.version,
-                        d.programs.iter().map(|p| dspk_session::paths::short_path(p)).collect::<Vec<_>>().join(", ")
-                    )))
+                    .child(div().text_xs().text_color(muted).line_clamp(2).child(about))
+                    .child(chips)
             }
         };
         let probe = state(cx).map_or(0, |s| s.read(cx).probe);
@@ -168,9 +190,59 @@ impl SortingWorkspace {
             .child(part)
             .child(self.settings_card(cx))
             .child(run)
-            .child(crate::spikes::runs::list(&self.store, cx))
             .into_any_element();
-        let right = self.params_panel(cx);
+        let right = self.right_panel(cx);
         (left, right)
     }
+
+    /// The right panel: Parameters | Runs.
+    fn right_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let border = cx.theme().border;
+        let me = cx.entity().downgrade();
+        let runs = crate::spikes::runs::runs(&self.store, cx).len();
+        let tab = |id: &'static str, label: String, which: RightTab| {
+            let me = me.clone();
+            Button::new(id).ghost().small().label(label).selected(self.right_tab == which).on_click(move |_, _, cx| {
+                let _ = me.update(cx, |w, cx| {
+                    w.right_tab = which;
+                    cx.notify();
+                });
+            })
+        };
+        let bar = h_flex()
+            .h(px(36.))
+            .flex_none()
+            .px_2()
+            .gap_1()
+            .border_b_1()
+            .border_color(border)
+            .child(tab("sorting-right-params", "Parameters".into(), RightTab::Parameters))
+            .child(tab("sorting-right-runs", if runs > 0 { format!("Runs · {runs}") } else { "Runs".into() }, RightTab::Runs));
+        let body = match self.right_tab {
+            RightTab::Parameters => self.params_panel(cx),
+            RightTab::Runs => {
+                let me = me.clone();
+                let reuse: crate::spikes::runs::Reuse = std::rc::Rc::new(move |path, _, cx| {
+                    let _ = me.update(cx, |w, cx| w.reuse(path, cx));
+                });
+                crate::spikes::runs::list(&self.store, Some(reuse), cx).into_any_element()
+            }
+        };
+        v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(body)).into_any_element()
+    }
+}
+
+/// A short fact with its explanation on hover (instead of a grey paragraph).
+fn chip(id: &'static str, text: impl Into<SharedString>, hover: String, cx: &App) -> impl IntoElement {
+    let t = cx.theme();
+    div()
+        .id(id)
+        .px_1p5()
+        .rounded_full()
+        .border_1()
+        .border_color(t.border)
+        .text_xs()
+        .text_color(t.muted_foreground)
+        .child(text.into())
+        .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(hover.clone()).build(w, cx))
 }

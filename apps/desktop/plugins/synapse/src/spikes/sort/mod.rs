@@ -7,7 +7,7 @@
 //! - Centre: the view's runs (each sort made here; click one to show it, everywhere), the units
 //!   of the selected channel as cards (waveform mean ± sd, ISI, spikes) and their clusters
 //!   (PC1 · PC2 of the channel's spikes, unsorted grey).
-//! - Right: the channels that have units, with their units and spikes; click one.
+//! - Right: the sorter's parameters, and the view's runs (newest first; click one to show it).
 //! - Bottom: the strip (the channel's traces or a raster over the shared timeline).
 //!
 //! Judging and editing units (labels, merges) is Curate mode's ([`crate::spikes::curate`]).
@@ -17,9 +17,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use dspk_app_api::data::jobs::processed_path;
-use kitchen_ui::range_input::{RangeChanged, RangeEpoch, RangeInput};
+use kitchen_ui::range_input::{RangeChanged, RangeInput};
 use dspk_app_api::data::remote;
-use dspk_app_api::data::store::{AppEvent, Store, file_label};
+use dspk_app_api::data::store::{AppEvent, Store};
 use dspk_app_api::platform::remote as remote_page;
 use dspk_app_api::screens::explore::trace::trace_panel::color;
 use dspk_app_api::ui::widgets::{EmptyState, MenuSelect, Section, row};
@@ -50,6 +50,7 @@ use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 
 mod compare;
 mod params;
+mod params_panel;
 mod render;
 mod run;
 mod sorters;
@@ -79,6 +80,13 @@ enum CenterTab {
     Channel,
     Templates,
     Compare,
+}
+
+/// The right panel's tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RightTab {
+    Parameters,
+    Runs,
 }
 
 pub struct SortingWorkspace {
@@ -112,6 +120,12 @@ pub struct SortingWorkspace {
     /// The sorting the cards were made for.
     shown: Option<*const SortingData>,
     tab: CenterTab,
+    right_tab: RightTab,
+    /// The parameters' search, and whether only the changed ones are listed.
+    param_search: Entity<InputState>,
+    changed_only: bool,
+    /// A run's changed parameters to put in the inputs at the next draw (Reuse).
+    reusing: Option<Vec<(String, String)>>,
     grid: Entity<TemplateGrid>,
     /// The templates picked in the grid (the first leads).
     focused: Vec<usize>,
@@ -137,6 +151,7 @@ impl SortingWorkspace {
             }))
         });
         let range = cx.new(|cx| RangeInput::new(Some(DEFAULT_DURATION_SEC), window, cx));
+        let param_search = cx.new(|cx| InputState::new(window, cx).placeholder("Search parameters"));
         let table = cx.new(|cx| {
             let mut t = TableView::new("sorting-channels").with_options(table::channels_options());
             t.set_spec(table::channels_spec(), cx);
@@ -152,6 +167,7 @@ impl SortingWorkspace {
             _ => {}
         })];
         subs.push(cx.subscribe(&range, |_, _, _: &RangeChanged, cx| cx.notify()));
+        subs.push(cx.subscribe(&param_search, |_, _, _: &gpui_kit::component::input::InputEvent, cx| cx.notify()));
         subs.push(cx.subscribe(&table, |this, _, e: &TableEvent, cx| {
             if let TableEvent::RowsSelected(rows) = e
                 && let Some(&(channel, _)) = rows.first().and_then(|&r| this.rows.get(r))
@@ -188,6 +204,10 @@ impl SortingWorkspace {
             computing: false,
             shown: None,
             tab: CenterTab::Channel,
+            right_tab: RightTab::Parameters,
+            param_search,
+            changed_only: false,
+            reusing: None,
             grid,
             focused: Vec::new(),
             run_error: None,

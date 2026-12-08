@@ -38,25 +38,10 @@ impl SortingWorkspace {
     pub(super) fn sync_range(&mut self, cx: &mut Context<Self>) {
         let (epochs, window, duration) = {
             let st = self.store.read(cx);
-            let path = st.active_view().map(|v| v.recording.path.clone());
-            let epochs: Vec<RangeEpoch> = st
-                .doc
-                .epochs
-                .iter()
-                .filter(|e| path.as_ref() == Some(&e.recording))
-                .map(|e| RangeEpoch {
-                    name: e.name.clone().into(),
-                    kind: e.kind.clone().into(),
-                    color: dspk_app_api::ui::theme::epoch_color(&e.kind),
-                    start: e.start_sec,
-                    end: e.end_sec,
-                })
-                .collect();
-            let tl = &st.timeline;
-            let origin = view_signal(st).map_or(0.0, |v| v.1.start_time_sec);
-            let a = (tl.window_start_sec - origin).max(0.0);
-            let window = path.is_some().then_some((a, a + tl.visible_window_sec));
-            (epochs, window, path.is_some().then_some(tl.total_duration_sec))
+            match st.active_view().map(|v| v.recording.path.clone()) {
+                Some(path) => dspk_app_api::ui::range::choices(st, &path),
+                None => (Vec::new(), None, None),
+            }
         };
         self.range.update(cx, |r, cx| {
             r.set_epochs(epochs, cx);

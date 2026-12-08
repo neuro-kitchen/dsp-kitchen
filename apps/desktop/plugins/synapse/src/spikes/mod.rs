@@ -12,6 +12,7 @@
 pub mod curate;
 pub mod header;
 pub mod mode;
+pub mod run_name;
 pub mod runs;
 pub mod sort;
 

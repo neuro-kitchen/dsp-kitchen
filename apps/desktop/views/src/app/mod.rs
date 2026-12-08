@@ -321,11 +321,17 @@ impl DspApp {
                 let show = |store: &Entity<Store>, code: &Entity<kitchen_editor::CodeWorkspace>, cx: &mut App| {
                     let text = crate::screens::pipeline::kitchen_host::pipeline_json(&store.read(cx).doc.graph);
                     code.update(cx, |c, cx| c.set_document("pipeline.json", text, cx));
+                    // What the plugins keep (a sorter run's parameters…), registered by each
+                    for p in crate::plugin::plugins() {
+                        if let Some((prefix, docs)) = p.code_documents(store, cx) {
+                            code.update(cx, |c, cx| c.set_documents(prefix, docs, cx));
+                        }
+                    }
                 };
                 show(&store, &code, cx);
                 let code = code.downgrade();
                 cx.subscribe(&store, move |_, store, e: &AppEvent, cx| {
-                    if let (AppEvent::Document(_), Some(code)) = (e, code.upgrade()) {
+                    if let (AppEvent::Document(_) | AppEvent::RecordingChanged, Some(code)) = (e, code.upgrade()) {
                         show(&store, &code, cx);
                     }
                 })

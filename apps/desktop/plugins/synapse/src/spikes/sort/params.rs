@@ -48,7 +48,7 @@ impl ParamInput {
         if ok { Ok(Some(v)) } else { Err(format!("{name}: {v:?} is not {}", what(self.param.kind))) }
     }
 
-    fn reset(&mut self, window: &mut Window, cx: &mut App) {
+    pub(super) fn reset(&mut self, window: &mut Window, cx: &mut App) {
         self.picked = None;
         if let Some(t) = &self.text {
             t.update(cx, |t, cx| t.set_value("", window, cx));
@@ -83,65 +83,8 @@ impl SortingWorkspace {
         self.inputs.iter().filter_map(|p| p.value(cx).map(|v| (p.param.name.clone(), v))).collect()
     }
 
-    /// The right panel: the parameters in groups (options, values, lists), one line each.
-    pub(in crate::spikes::sort) fn params_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let me = cx.entity().downgrade();
-        let changed = self.inputs.iter().filter(|p| p.value(cx).is_some()).count();
-        let group = |title: &'static str, kinds: &[ParamKind], cx: &mut Context<Self>| {
-            let rows: Vec<AnyElement> = self
-                .inputs
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| kinds.contains(&p.param.kind))
-                .map(|(i, p)| self.param_row(i, p, cx))
-                .collect();
-            (!rows.is_empty()).then(|| {
-                v_flex()
-                    .gap_1()
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(title))
-                    .children(rows)
-            })
-        };
-        let options = group("OPTIONS", &[ParamKind::Choice, ParamKind::Switch], cx);
-        let values = group("VALUES", &[ParamKind::Int, ParamKind::Float, ParamKind::Auto, ParamKind::Text], cx);
-        let lists = group("LISTS", &[ParamKind::List], cx);
-        v_flex()
-            .id("sorting-parameters")
-            .size_full()
-            .overflow_y_scroll()
-            .p_3()
-            .gap_4()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(format!(
-                        "Parameters · {}{}",
-                        self.inputs.len(),
-                        if changed > 0 { format!(" · {changed} changed") } else { String::new() }
-                    )))
-                    .when(changed > 0, |d| {
-                        d.child(Button::new("params-reset-all").ghost().xsmall().label("Reset all").on_click(
-                            move |_, window, cx| {
-                                let _ = me.update(cx, |w, cx| {
-                                    for p in &mut w.inputs {
-                                        p.reset(window, cx);
-                                    }
-                                    cx.notify();
-                                });
-                            },
-                        ))
-                    }),
-            )
-            .children(options)
-            .children(values)
-            .children(lists)
-            .into_any_element()
-    }
-
     /// One parameter: its name (help on hover, marked when changed), its control, Reset.
-    fn param_row(&self, i: usize, p: &ParamInput, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn param_row(&self, i: usize, p: &ParamInput, cx: &mut Context<Self>) -> AnyElement {
         let t = cx.theme();
         let (muted, accent) = (t.muted_foreground, t.primary);
         let me = cx.entity().downgrade();
@@ -226,5 +169,34 @@ impl SortingWorkspace {
             )
             .text_color(muted)
             .into_any_element()
+    }
+
+    /// Takes run `path`'s sorter and changed parameters for the next run (from its record).
+    pub(super) fn reuse(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let (Some(sorter), Some(changed)) = (crate::run_record::sorter(&path), crate::run_record::changed(&path)) else {
+            return;
+        };
+        if let Some(i) = self.described.as_ref().and_then(|d| d.as_ref().ok()).and_then(|d| d.sorters.iter().position(|s| s.name == sorter)) {
+            self.sorter = i;
+        }
+        self.reusing = Some(changed);
+        self.right_tab = super::RightTab::Parameters;
+        cx.notify();
+    }
+
+    /// Puts the parameters Reuse took in the inputs (once they are the sorter's).
+    pub(super) fn apply_reuse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(changed) = self.reusing.take() else { return };
+        for p in &mut self.inputs {
+            p.reset(window, cx);
+            if let Some((_, v)) = changed.iter().find(|(n, _)| *n == p.param.name) {
+                match &p.text {
+                    Some(t) => t.update(cx, |t, cx| t.set_value(v.clone(), window, cx)),
+                    None => p.picked = Some(v.clone()),
+                }
+            }
+        }
+        let n = changed.len();
+        self.store.update(cx, |s, cx| s.set_status(format!("Reused {n} changed parameter{}", if n == 1 { "" } else { "s" }), cx));
     }
 }

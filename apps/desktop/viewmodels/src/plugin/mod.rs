@@ -178,6 +178,16 @@ pub trait AppPlugin: Sources + 'static {
         None
     }
 
+    /// Its documents in Code, view only and current (named under one folder of its own, e.g.
+    /// `runs/`): (that folder, the documents). Asked again when the session changes.
+    fn code_documents(
+        &self,
+        _store: &gpui_kit::Entity<crate::data::store::Store>,
+        _cx: &gpui_kit::App,
+    ) -> Option<(&'static str, Vec<(gpui_kit::SharedString, String)>)> {
+        None
+    }
+
     /// Its pages in the Programs window (what it installs beside the app: sorter programs…).
     fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
         Vec::new()

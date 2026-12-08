@@ -77,8 +77,8 @@ impl Render for SpikesBar {
         let names: Vec<SharedString> = runs
             .iter()
             .map(|r| match r.curated {
-                Curated::No => r.name.clone().into(),
-                c => format!("{} · {}", r.name, c.badge().unwrap_or_default()).into(),
+                Curated::No => r.label.long().into(),
+                c => format!("{} · {}", r.label.long(), c.badge().unwrap_or_default()).into(),
             })
             .collect();
         let current_run = shown.as_ref().and_then(|p| runs.iter().position(|r| &r.path == p));

@@ -117,6 +117,10 @@ pub struct Param {
     pub choices: Vec<String>,
     /// What kind of value it takes (from its default and choices): the control the app shows.
     pub kind: ParamKind,
+    /// Its stage, as the program says (`Preprocessing`…); empty: the program does not say.
+    pub stage: String,
+    /// For a switch, the parameters it turns on (shown under it, folded while it is off).
+    pub enables: Vec<String>,
 }
 
 /// The kind of a sorter parameter, read from its description.
@@ -167,6 +171,8 @@ pub struct SorterInfo {
     pub about: String,
     /// Its licence (SPDX).
     pub license: String,
+    /// The stages its parameters are grouped in, in order (empty: the program does not say).
+    pub stages: Vec<String>,
     /// Reads the raw recording (it filters, re-references and whitens itself); false: the view's
     /// processed recording. Programs older than the `input` field are dspk's sorters: raw.
     pub raw_input: bool,
@@ -248,6 +254,7 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                     title: s["title"].as_str().map_or_else(|| text(&s["name"]), str::to_string),
                     about: text(&s["about"]),
                     license: text(&s["license"]),
+                    stages: s["stages"].as_array().map(|c| c.iter().map(text).collect()).unwrap_or_default(),
                     raw_input: s["input"].as_str() != Some("processed"),
                     params: s["parameters"]
                         .as_array()
@@ -263,6 +270,11 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                                         .map(|c| c.iter().map(text).collect())
                                         .unwrap_or_default(),
                                     kind: ParamKind::of(p),
+                                    stage: text(&p["stage"]),
+                                    enables: p["enables"]
+                                        .as_array()
+                                        .map(|c| c.iter().map(text).collect())
+                                        .unwrap_or_default(),
                                 })
                                 .collect()
                         })
