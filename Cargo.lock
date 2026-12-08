@@ -7282,6 +7282,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "kitchen-dataframe",
+ "kitchen-threads",
  "kitchen-ui",
  "serde",
  "serde_json",
