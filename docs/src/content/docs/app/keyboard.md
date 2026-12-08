@@ -38,6 +38,7 @@ sidebar:
 |---|---|
 | Alt+G / Alt+M / Alt+N | Label the selected units good / mua / noise |
 | G | Merge the selected units |
+| S | Split the lead unit at the lasso drawn on Features or Amplitude |
 | Ctrl+S | Save |
 
 ## Change the keys

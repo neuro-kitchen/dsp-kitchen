@@ -14,6 +14,14 @@ version number.
   mode it was left in, or in Curate when a sorting is linked. Runs on disk beside the recording
   are listed too. Sessions saved with the Curation workspace open in Spike sorting; Ctrl+1–3 are
   Explore, Spike sorting, Analysis.
+- **The menu row names the workspace** (its icon and name, left) and holds Spike sorting's
+  controls: the run picker and Open sorting after the menus, Sort | Curate in the right corner
+  (icons when the window is narrow).
+- **Curate shows its keys** as chips beside Merge (G), Split (S, new) and Save (Ctrl+S); the
+  labels are one Label menu, each with its key.
+- **Sort's parameters have controls of their kind** (dropdown, switch, number, list, "auto"),
+  grouped and marked when changed, with reset. On the left, a Settings card sums up what Run
+  will do, and a Run card shows the bar, stage and elapsed time.
 - **Sorters read the raw recording.** Every dspk sorter preprocesses on its own; a sorter
   declares `input` (`raw` or `processed`) in its description, and Sort says which one it reads.
 - **Table columns fit their contents** (sampled, up to 360 px) and can still be dragged; compact
