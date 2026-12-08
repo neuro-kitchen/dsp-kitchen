@@ -16,21 +16,28 @@ impl Store {
         self.attach_document_then(path, None, cx);
     }
 
-    /// The session document of the folder `recording` is in: `<folder>/session.json`, so the
-    /// folder is the project (its recordings, views, pipelines and sortings in one file beside
-    /// them); a folder the app cannot write keeps it in the recording's cache folder. Not in a
+    /// The session document of the project `recording` is in (the folder,
+    /// `knowledge/kitchen/07-project-folder.md`): `.dspk/session.json`, with `project.json` beside
+    /// the data naming the recording and `.dspk/.gitignore` keeping the cache out of git. A
+    /// session kept beside the recording, or in the cache by an earlier version, moves there
+    /// once. A folder the app cannot write keeps it in the recording's cache folder. Not in a
     /// browser.
     #[cfg(not(target_family = "wasm"))]
     pub fn session_file_of(recording: &Path) -> Option<PathBuf> {
-        let dir = recording.parent()?;
-        let writable = std::fs::metadata(dir).is_ok_and(|m| !m.permissions().readonly());
+        use kitchen_shell::project::{DataFile, ProjectFile, ProjectLayout};
+        let project = ProjectLayout::of_data(recording, "dspk");
         let cache = dspk::view::cache_dir(recording);
-        if writable {
-            let file = dir.join("session.json");
-            // A session kept in the cache by an earlier version: it moves beside the recording
-            let old = cache.join("session.json");
-            if !file.exists() && old.exists() {
-                let _ = std::fs::copy(&old, &file);
+        if project.writable() && project.ensure().is_ok() {
+            let file = project.session_file();
+            for old in [project.root.join("session.json"), cache.join("session.json")] {
+                if ProjectLayout::adopt(&old, &file).unwrap_or(false) {
+                    tracing::info!("session moved to {}", file.display());
+                }
+            }
+            let bytes = std::fs::metadata(recording).map(|m| if m.is_dir() { 0 } else { m.len() }).unwrap_or(0);
+            let data = DataFile { path: recording.to_path_buf(), bytes, quick_sha256: None };
+            if let Err(e) = ProjectFile::record_data(&project, data, concat!("dspk ", env!("CARGO_PKG_VERSION"))) {
+                tracing::warn!("{}: {e}", project.project_file().display());
             }
             return Some(file);
         }

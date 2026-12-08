@@ -5,9 +5,9 @@ use super::*;
 
 impl SortingWorkspace {
     pub(super) fn presets_row(&self, changed: usize, cx: &mut Context<Self>) -> AnyElement {
-        let names = match (crate::presets::root(), self.sorter_name()) {
-            (Some(root), Some(sorter)) => crate::presets::list(&root, &sorter),
-            _ => Vec::new(),
+        let names = match self.sorter_name() {
+            Some(sorter) => crate::presets::list_all(&self.preset_roots(cx), &sorter),
+            None => Vec::new(),
         };
         let typed = self.preset_name.read(cx).value().trim().to_string();
         let at = names.iter().position(|n| *n == typed);

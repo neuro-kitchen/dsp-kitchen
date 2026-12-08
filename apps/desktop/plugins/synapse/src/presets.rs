@@ -1,6 +1,8 @@
-//! Named sets of a sorter's changed parameters: `<config>/dspk-app/sorter-presets/<sorter>/<name>.json`
+//! Named sets of a sorter's changed parameters, `<root>/<sorter>/<name>.json`
 //! (`{"sorter", "name", "parameters": {name: value}}`), saved from Sort's Parameters tab and
-//! picked there again.
+//! picked there again. Two roots: the project's (`.dspk/presets/`, where presets are saved) and
+//! the user's library (`<config>/dspk-app/sorter-presets/`); the project's comes first, and a
+//! library preset used is copied into the project.
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 /// The folder of `sorter`'s presets under `root` (the app's settings folder).
 fn folder(root: &Path, sorter: &str) -> PathBuf {
-    root.join("sorter-presets").join(file_name(sorter))
+    root.join(file_name(sorter))
 }
 
 /// `name` as a file name: letters, digits, `-`, `_`, `.` and spaces kept, the rest `_`.
@@ -16,9 +18,38 @@ fn file_name(name: &str) -> String {
     name.trim().chars().map(|c| if c.is_alphanumeric() || "-_. ".contains(c) { c } else { '_' }).collect()
 }
 
-/// The app's settings folder.
-pub fn root() -> Option<PathBuf> {
-    dspk_session::paths::app_config_dir()
+/// The user's library of presets (every project).
+pub fn library() -> Option<PathBuf> {
+    Some(dspk_session::paths::app_config_dir()?.join("sorter-presets"))
+}
+
+/// Where presets are looked up for `recording`: its project's, then the library.
+pub fn roots(recording: Option<&Path>) -> Vec<PathBuf> {
+    recording.map(|r| crate::sort::project(r).presets_dir()).into_iter().chain(library()).collect()
+}
+
+/// The names in every root (the first root's first), without repeats.
+pub fn list_all(roots: &[PathBuf], sorter: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in roots {
+        for n in list(r, sorter) {
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+    }
+    out
+}
+
+/// Preset `name` from the first root that has it; one from a later root (the library) is copied
+/// into the first (the project's).
+pub fn read_first(roots: &[PathBuf], sorter: &str, name: &str) -> Option<Vec<(String, String)>> {
+    let at = roots.iter().position(|r| read(r, sorter, name).is_some())?;
+    if at > 0 {
+        let item = folder(&roots[at], sorter).join(format!("{}.json", file_name(name)));
+        let _ = kitchen_services::project::ProjectLayout::take_from_library(&item, &folder(&roots[0], sorter));
+    }
+    read(&roots[at], sorter, name)
 }
 
 /// `sorter`'s preset names, sorted.
@@ -92,6 +123,13 @@ mod tests {
         delete(&root, "kilosort4", "a/b").unwrap();
         assert_eq!(list(&root, "kilosort4"), ["Tetrode no drift"]);
         assert!(save(&root, "kilosort4", "  ", &p).is_err());
+        // The project's first; a library preset used is copied into the project
+        let project = root.join("project");
+        save(&project, "kilosort4", "mine", &p).unwrap();
+        let roots = [project.clone(), root.clone()];
+        assert_eq!(list_all(&roots, "kilosort4"), ["mine", "Tetrode no drift"]);
+        assert!(read_first(&roots, "kilosort4", "Tetrode no drift").is_some());
+        assert_eq!(list(&project, "kilosort4"), ["mine", "Tetrode no drift"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

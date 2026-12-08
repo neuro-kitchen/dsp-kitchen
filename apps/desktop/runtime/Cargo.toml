@@ -26,6 +26,8 @@ test-support = ["dep:dspk-synapse"]
 
 [dependencies]
 kitchen-network.workspace = true
+# The project folder (`.dspk/cache/` for processed views)
+kitchen-services.workspace = true
 web-time.workspace = true
 dspk-ops.workspace = true
 # Generic formats (raw + .meta, Zarr); domain formats come from plugins (`sources`)

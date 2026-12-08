@@ -205,10 +205,16 @@ impl SortingWorkspace {
         self.described.as_ref()?.as_ref().ok()?.sorters.get(self.sorter).map(|s| s.name.clone())
     }
 
+    /// Where presets are looked up: the open recording's project, then the library.
+    pub(super) fn preset_roots(&self, cx: &App) -> Vec<std::path::PathBuf> {
+        let recording = self.store.read(cx).active_view().map(|v| v.recording.path.clone());
+        crate::presets::roots(recording.as_deref().filter(|p| remote::parse_uri(p).is_none()))
+    }
+
     /// Puts preset `name`'s parameters in the inputs.
     pub(super) fn apply_preset(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(root), Some(sorter)) = (crate::presets::root(), self.sorter_name()) else { return };
-        if let Some(p) = crate::presets::read(&root, &sorter, name) {
+        let Some(sorter) = self.sorter_name() else { return };
+        if let Some(p) = crate::presets::read_first(&self.preset_roots(cx), &sorter, name) {
             self.reusing = Some(p);
             self.apply_reuse(window, cx);
             self.preset_name.update(cx, |t, cx| t.set_value(name.to_string(), window, cx));
@@ -219,7 +225,7 @@ impl SortingWorkspace {
     /// Saves the changed parameters as a preset under the name typed.
     pub(super) fn save_preset(&mut self, cx: &mut Context<Self>) {
         let name = self.preset_name.read(cx).value().trim().to_string();
-        let (Some(root), Some(sorter)) = (crate::presets::root(), self.sorter_name()) else { return };
+        let (Some(root), Some(sorter)) = (self.preset_roots(cx).into_iter().next(), self.sorter_name()) else { return };
         let changed: Vec<(String, String)> =
             self.inputs.iter().filter_map(|p| Some((p.param.name.clone(), p.value(cx)?))).collect();
         let status = match crate::presets::save(&root, &sorter, &name, &changed) {

@@ -169,8 +169,12 @@ pub struct SorterInfo {
     /// Its name as people write it (`Kilosort4`); the name when the program gives none.
     pub title: String,
     pub about: String,
+    /// Where to read about it (a link; empty: the program does not say).
+    pub citation: String,
     /// Its licence (SPDX).
     pub license: String,
+    /// The program that runs it (`dspk-sort-kilosort`).
+    pub program: String,
     /// The stages its parameters are grouped in, in order (empty: the program does not say).
     pub stages: Vec<String>,
     /// Reads the raw recording (it filters, re-references and whitens itself); false: the view's
@@ -253,7 +257,9 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                     name: text(&s["name"]),
                     title: s["title"].as_str().map_or_else(|| text(&s["name"]), str::to_string),
                     about: text(&s["about"]),
+                    citation: text(&s["citation"]),
                     license: text(&s["license"]),
+                    program: program.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                     stages: s["stages"].as_array().map(|c| c.iter().map(text).collect()).unwrap_or_default(),
                     raw_input: s["input"].as_str() != Some("processed"),
                     params: s["parameters"]
@@ -286,17 +292,32 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
     Ok(Described { programs: vec![program], version: text(&v["version"]), sorters })
 }
 
-/// `rec.bin` sorted by `sorter` over `start`…`start + duration` s →
-/// `rec.<sorter>.<start>-<end>s.sorting.zarr` next to it (the whole recording: [`sorting_path`]).
-pub fn run_path(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> PathBuf {
+/// The project of `recording` (dsp-kitchen's folder in it: `.dspk/`).
+pub fn project(recording: &Path) -> kitchen_services::project::ProjectLayout {
+    kitchen_services::project::ProjectLayout::of_data(recording, "dspk")
+}
+
+/// `rec.bin` sorted by `sorter` over `start`…`start + duration` s → `rec.<sorter>.<start>-<end>s.sorting.zarr`
+/// (the whole recording: `rec.<sorter>.sorting.zarr`).
+fn run_name(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> String {
     match (start_sec, duration_sec) {
-        (None, None) => sorting_path(recording, sorter),
+        (None, None) => sorting_name(recording, sorter),
         (s, d) => {
             let s = s.unwrap_or(0.0);
             let end = d.map_or_else(|| "end".to_string(), |d| format!("{}", trim(s + d)));
-            sorting_path(recording, &format!("{sorter}.{}-{end}s", trim(s)))
+            sorting_name(recording, &format!("{sorter}.{}-{end}s", trim(s)))
         }
     }
+}
+
+/// A run of `recording` in its project's `results/` ([`run_name`]).
+pub fn run_path(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> PathBuf {
+    project(recording).result(&run_name(recording, sorter, start_sec, duration_sec))
+}
+
+/// A run on a server, beside the server's recording (the server keeps its own folders).
+pub fn remote_run_path(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> PathBuf {
+    recording.with_file_name(run_name(recording, sorter, start_sec, duration_sec))
 }
 
 fn trim(v: f64) -> String {
@@ -350,10 +371,15 @@ pub fn run_time(run: &Path, other: &Path) -> Option<String> {
 
 /// `rec.bin` → `rec.<sorter>.sorting.zarr` next to it.
 pub fn sorting_path(recording: &Path, sorter: &str) -> PathBuf {
+    project(recording).result(&sorting_name(recording, sorter))
+}
+
+/// `rec.bin` → `rec.<sorter>.sorting.zarr`.
+fn sorting_name(recording: &Path, sorter: &str) -> String {
     let name = recording.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
     let stem =
         name.trim_end_matches(".zarr").trim_end_matches(".bin").trim_end_matches(".cbin").trim_end_matches(".nwb");
-    recording.with_file_name(format!("{stem}.{sorter}.sorting.zarr"))
+    format!("{stem}.{sorter}.sorting.zarr")
 }
 
 #[cfg(test)]
@@ -364,11 +390,11 @@ mod tests {
     fn test_run_paths_and_describe() {
         assert_eq!(
             run_path(Path::new("/d/rec.bin"), "kilosort4", Some(10.0), Some(60.0)),
-            PathBuf::from("/d/rec.kilosort4.10-70s.sorting.zarr")
+            PathBuf::from("/d/results/rec.kilosort4.10-70s.sorting.zarr")
         );
         assert_eq!(
             run_path(Path::new("/d/rec.bin"), "kilosort4", None, None),
-            PathBuf::from("/d/rec.kilosort4.sorting.zarr")
+            PathBuf::from("/d/results/rec.kilosort4.sorting.zarr")
         );
         let v = serde_json::json!({"interface": 1, "version": "0.0.5", "sorters": [{"name": "kilosort4", "about": "KS4", "parameters": [
             {"name": "th_universal", "flag": "--th-universal", "help": "h", "default": 9, "choices": [], "list": false},
@@ -386,10 +412,11 @@ mod tests {
 
     #[test]
     fn test_sorting_path() {
-        assert_eq!(sorting_path(Path::new("/d/rec.bin"), "kilosort4"), PathBuf::from("/d/rec.kilosort4.sorting.zarr"));
+        assert_eq!(sorting_path(Path::new("/d/rec.bin"), "kilosort4"), PathBuf::from("/d/results/rec.kilosort4.sorting.zarr"));
+        assert_eq!(remote_run_path(Path::new("/srv/rec.bin"), "kilosort4", None, None), PathBuf::from("/srv/rec.kilosort4.sorting.zarr"));
         assert_eq!(
-            sorting_path(Path::new("/d/rec.v2.processed.zarr"), "mountainsort5"),
-            PathBuf::from("/d/rec.v2.processed.mountainsort5.sorting.zarr")
+            sorting_path(Path::new("/d/.dspk/cache/rec.v2.processed.zarr"), "mountainsort5"),
+            PathBuf::from("/d/results/rec.v2.processed.mountainsort5.sorting.zarr")
         );
     }
 
@@ -398,9 +425,9 @@ mod tests {
     #[test]
     fn runs_are_stamped_and_recognised() {
         let run = run_path(Path::new("/d/rec.bin"), "kilosort4", None, Some(20.0));
-        assert_eq!(run, PathBuf::from("/d/rec.kilosort4.0-20s.sorting.zarr"));
+        assert_eq!(run, PathBuf::from("/d/results/rec.kilosort4.0-20s.sorting.zarr"));
         let stamped = stamped(&run, 1_794_947_555); // 2026-11-17T20:32:35Z
-        assert_eq!(stamped, PathBuf::from("/d/rec.kilosort4.0-20s.20261117-2032.sorting.zarr"));
+        assert_eq!(stamped, PathBuf::from("/d/results/rec.kilosort4.0-20s.20261117-2032.sorting.zarr"));
         assert!(
             same_run(&run, &stamped)
                 && same_run(&run, &run)

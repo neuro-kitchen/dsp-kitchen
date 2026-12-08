@@ -132,6 +132,7 @@ gpui-kit = "=0.11.0"
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
 kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
 kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)

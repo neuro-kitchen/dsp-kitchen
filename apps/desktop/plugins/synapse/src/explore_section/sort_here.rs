@@ -25,6 +25,9 @@ pub(super) fn start_sort(store: &Entity<Store>, view: &ViewDoc, sorter: usize, p
         (view.recording.path.clone(), view.recording.source.clone())
     };
     let output = sort::sorting_path(&recording, key);
+    if let Some(dir) = output.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     let req = SortRequest {
         sorter: key.to_string(),
         recording,

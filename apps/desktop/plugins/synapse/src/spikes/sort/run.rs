@@ -47,15 +47,19 @@ impl SortingWorkspace {
         // The same sorter over the same part already: ask before running it again (the new run is
         // kept beside it, named with the time it starts)
         let base = match remote::parse_uri(&view.recording.path) {
-            Some((_, remote_path)) => sort::run_path(std::path::Path::new(&remote_path), &sorter, start, duration),
+            Some((_, remote_path)) => sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration),
             None => sort::run_path(&view.recording.path, &sorter, start, duration),
         };
         if !std::mem::take(&mut self.rerun) {
             #[cfg_attr(target_family = "wasm", allow(unused_mut))]
             let mut earlier: Vec<PathBuf> = runs_of(&view).into_iter().filter(|r| sort::same_run(&base, r)).collect();
             #[cfg(not(target_family = "wasm"))]
-            if let Some(dir) = base.parent().filter(|d| d.is_dir()) {
-                let on_disk: Vec<PathBuf> = std::fs::read_dir(dir)
+            for dir in [base.parent().map(PathBuf::from), view.recording.path.parent().map(PathBuf::from)]
+                .into_iter()
+                .flatten()
+                .filter(|d| d.is_dir())
+            {
+                let on_disk: Vec<PathBuf> = std::fs::read_dir(&dir)
                     .into_iter()
                     .flatten()
                     .flatten()
@@ -140,7 +144,7 @@ impl SortingWorkspace {
             };
             // Named after the part, as local runs are, so runs of different parts do not collide
             let output =
-                sort::stamped(&sort::run_path(std::path::Path::new(&remote_path), &sorter, start, duration), started)
+                sort::stamped(&sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration), started)
                     .to_string_lossy()
                     .into_owned();
             let job = remote::wire::Configure {
@@ -185,6 +189,10 @@ impl SortingWorkspace {
             (view.recording.path.clone(), view.recording.source.clone())
         };
         let output = sort::stamped(&sort::run_path(&recording, &sorter, start, duration), started);
+        // results/ is made the first time
+        if let Some(dir) = output.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
         let req = SortRequest {
             sorter: sorter.clone(),
             recording,
