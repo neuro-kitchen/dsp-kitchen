@@ -22,6 +22,8 @@ pub struct SorterInfo {
     pub title: &'static str,
     /// One line on what it is.
     pub about: &'static str,
+    /// Where to read about it (the paper's DOI link, or the project's page); empty: none.
+    pub citation: &'static str,
     pub version: &'static str,
     /// SPDX licence of the code that runs it.
     pub license: &'static str,

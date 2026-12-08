@@ -20,6 +20,7 @@ impl Sorter for Mountainsort5Sorter {
             name: "mountainsort5",
             title: "MountainSort 5",
             about: "MountainSort 5 (Flatiron Institute): isosplit clustering",
+            citation: "https://github.com/flatironinstitute/mountainsort5",
             version: env!("CARGO_PKG_VERSION"),
             license: "Apache-2.0",
             needs_gpu: false,

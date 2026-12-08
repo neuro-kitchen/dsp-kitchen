@@ -125,6 +125,7 @@ pub fn describe(program: &Program<'_>) -> Value {
                 "name": info.name,
                 "title": info.title,
                 "about": info.about,
+                "citation": info.citation,
                 "license": info.license,
                 // The stages its parameters are grouped in, in the order a sort runs them
                 "stages": crate::stages::STAGES.iter().map(|(s, _)| *s).chain(["Other"]).collect::<Vec<_>>(),
