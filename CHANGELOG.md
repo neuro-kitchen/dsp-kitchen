@@ -27,12 +27,41 @@ version number.
 - **Table columns fit their contents** (sampled, up to 360 px) and can still be dragged; compact
   lists fill their width. Right-click a row for the table's menu (Show thumbnails).
 - Quit (Ctrl+Q) is the shell's; the app's own Quit command, bound to the same key, is gone.
+- **A recording's folder is its project.** Opening a recording opens `session.json` beside it
+  (made the first time; a session kept in the cache by an earlier version moves there), so each
+  folder keeps its own views, pipelines and sortings. A folder the app cannot write keeps it in
+  the cache folder. Undo starts again when the session changes.
+- **Sort's part of the recording** is one control, shared across the app: Whole, Visible or an
+  epoch from a list fill Start and Duration; typing makes it custom.
+- **Sort's right panel has Parameters | Runs.** Parameters are listed by stage (Preprocessing,
+  Detection, Clustering…), and a switch holds the values it turns on (`do_bandpass` →
+  `bandpass_*`, folded while off), with a search, Changed only and Reset. The sorter programs say
+  each parameter's stage and what it enables in `describe`. Runs are listed newest first under
+  Today and Earlier, each as sorter · part · when ("Today 14:17").
+- **Compare runs is A vs B:** both runs are picked by sorter, part and date, each with its own
+  summary, and the table's columns are labelled.
+- The sorter's notes on the left (what it reads, steps not applied, licence, programs) are chips
+  with their explanation on hover.
+
+### Added
+
+- **Programs window** (Help → Programs…, title bar): the sorter programs this version runs, what
+  each sorts with, installed or not, size and path, Show in folder, Remove, Install.
+- **Each run keeps its parameters** in `dspk-run.json` inside its sorting: its id (the date-time
+  it started), sorter, programs, recording and part, probe, input, device, every parameter with
+  its default and whether it changed. Code lists them under `runs/`; Reuse on a run takes its
+  sorter and changed parameters for the next run.
+- **Pipeline sources have a part of the recording** (Inspector → Source): Whole, Visible, an epoch
+  or typed times; Write outputs reads only that part.
+- Help has Documentation and Report an issue; Settings lists its pages in groups.
 
 ### Fixed
 
 - Explore: choosing how many channels to show no longer stops scrolling through the rest.
 - Similar units: a click takes a unit out of the selection as well as adding it; All and None.
 - Progress bars: a sorter's log lines no longer move the bar backwards.
+- Pipeline shows only the open recording's chains: other recordings' chains no longer appear
+  greyed out on the canvas (they stay in the session, unchanged).
 
 ## 0.0.15 — 2026-12-03
 
