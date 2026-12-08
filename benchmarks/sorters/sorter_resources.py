@@ -13,7 +13,7 @@
 # release build of the sorter programs to mean anything (see `sorter_cli.py`).
 #
 # Data (local, git-ignored): `datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin` (+ `saved_results/`
-# for the probe), `datasets/nwb/15-25-33_meps.nwb.zarr` (HDEMG series).
+# for the probe), `datasets/nwb/myomatrix.nwb.zarr` (HDEMG series).
 
 # %%
 import argparse
@@ -27,7 +27,7 @@ from ks4_comparison import probe_file
 from ks4_reference import BIN_PATH, DATA_DIR
 from sorter_cli import RESULTS, gpu_name, identical, load, save_json, sort
 
-NWB_PATH = DATA_DIR / "nwb" / "15-25-33_meps.nwb.zarr"
+NWB_PATH = DATA_DIR / "nwb" / "myomatrix.nwb.zarr"
 ELECTRODE_PITCH_UM = 100.0
 EMG_CHANNELS = 32
 

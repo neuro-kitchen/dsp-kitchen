@@ -7,7 +7,7 @@ sidebar:
 
 :::note
 Measured on 2026-11-21 with `dspk-cli-sorter 0.0.13` in a pre-autotuned GPU container on the
-first 200 s of `15-25-33_meps.nwb.zarr` (`HDEMG`, 32 ch @ 24.4 kHz, default `nt = 61`), alongside
+first 200 s of `myomatrix.nwb.zarr` (`HDEMG`, 32 ch @ 24.4 kHz, default `nt = 61`), alongside
 upstream Python `emusort 1.1.0` (`kilosort 4.0.18`, `spikeinterface 0.104.7`).
 :::
 
@@ -34,7 +34,7 @@ upstream Python `emusort 1.1.0` (`kilosort 4.0.18`, `spikeinterface 0.104.7`).
 
 ## Motor-unit quality & parity checks
 
-There is no ground-truth sorting for `15-25-33_meps`, so units are evaluated by `< 2 ms` inter-spike
+There is no ground-truth sorting for `myomatrix`, so units are evaluated by `< 2 ms` inter-spike
 interval (ISI) violations, 10 s presence ratio, and spatiotemporal matching (±0.5 ms, 150 µm)
 against upstream Run 2 (`102` total units, `34` passing EMUsort quality thresholds):
 

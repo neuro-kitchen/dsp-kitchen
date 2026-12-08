@@ -89,4 +89,4 @@ Data is local and not in the repository: neuro-kitchen's `datasets/` beside the 
 |---|---|
 | `kilosort4/ZFM-02370_mini.imec0.ap.short.bin` + `.meta` (Neuropixels 1.0, SpikeGLX) | `kilosort4_*`, `*_validation`, `sorter_resources` |
 | `kilosort4/saved_results/` (Kilosort4's output for that file, Phy folder) | `kilosort4_*`, `*_validation` (through `ks4_reference.py`) |
-| `nwb/15-25-33_meps.nwb.zarr` (HD-EMG, 4 × 8 grid, `HDEMG` series) | `emusort_checks`, `sorter_resources` |
+| `nwb/myomatrix.nwb.zarr` (HD-EMG, 4 × 8 grid, `HDEMG` series) | `emusort_checks`, `sorter_resources` |

@@ -46,6 +46,6 @@ within 60 µm against `saved_results/`.
 | Recording | Channels | Duration | Rate | Data |
 |---|---|---|---|---|
 | Neuropixels 1.0, `ZFM-02370_mini.nwb.zarr` | 383 | 45 s | 30 kHz | `datasets/nwb/` |
-| HD-EMG 4 × 8 grid, `15-25-33_meps.nwb.zarr` (`HDEMG`), first 200 s | 32 | 200 s | 24.4 kHz | `datasets/nwb/` |
+| HD-EMG 4 × 8 grid, `myomatrix.nwb.zarr` (`HDEMG`), first 200 s | 32 | 200 s | 24.4 kHz | `datasets/nwb/` |
 
 Details: [Kilosort4](/dsp-kitchen/plugins/synapse/validation/kilosort4/), [EMUsort](/dsp-kitchen/plugins/synapse/validation/emusort/), [the other sorters](/dsp-kitchen/plugins/synapse/validation/other-sorters/).

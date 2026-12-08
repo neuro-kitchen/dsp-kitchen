@@ -8,7 +8,7 @@
 #
 # Writes `results/emusort_checks.json`. Needs the sorter program (see `sorter_cli.py`).
 #
-# Data (local, git-ignored): `datasets/nwb/15-25-33_meps.nwb.zarr` (HDEMG series).
+# Data (local, git-ignored): `datasets/nwb/myomatrix.nwb.zarr` (HDEMG series).
 
 # %%
 import os
@@ -20,7 +20,7 @@ import numpy as np
 from sorter_cli import RESULTS, flags_from_argv, flatten, identical, load, save_json, sort
 
 DATA_DIR = Path(os.environ.get("DSP_KITCHEN_DATA", Path(__file__).resolve().parents[3] / "datasets"))
-NWB_PATH = DATA_DIR / "nwb" / "15-25-33_meps.nwb.zarr"
+NWB_PATH = DATA_DIR / "nwb" / "myomatrix.nwb.zarr"
 ELECTRODE_PITCH_UM = 100.0
 POSITIONAL = [a for a in sys.argv[1:] if "=" not in a]
 SEGMENT_SEC = float(POSITIONAL[0]) if POSITIONAL else 200.0
