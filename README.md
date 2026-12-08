@@ -49,9 +49,9 @@ Every part shares one version, 0.0.16.
 |---|---|
 | Desktop app | `pip install "dspk[app]"`, then `dspk app` (or `dspk.app.open("recording.bin")`); or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-app` |
 | Web app, standalone | Open <https://neuro-kitchen.github.io/dsp-kitchen/viewer/>: the recordings you pick, processed on your GPU through WebGPU, nothing installed |
-| Web app, served | `podman run … ghcr.io/neuro-kitchen/dspk:0.0.16`: your recordings and the web app, computed on the server's GPU ([how](https://neuro-kitchen.github.io/dsp-kitchen/deploy/image/)) |
+| Web app, served | `pip install "dspk[web]"`, then `dspk web`; or `podman run … ghcr.io/neuro-kitchen/dspk:0.0.16`: your recordings and the web app, computed on the server's GPU ([how](https://neuro-kitchen.github.io/dsp-kitchen/deploy/image/)) |
 | Command line | `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-cli` (`pip install dspk` gives `dspk sorters`, `autotune` and `app`) |
-| Python | `pip install dspk`; `"dspk[synapse]"` adds electrophysiology, `"dspk[all]"` both extras |
+| Python | `pip install dspk`; `"dspk[synapse]"` adds electrophysiology, `"dspk[web]"` the web app, `"dspk[all]"` everything |
 | Rust | `cargo add dspk@0.0.16` (also `dspk-ops`, `dspk-synapse`, `dspk-synapse-ml`, `dspk-hub`) |
 | Spike sorters | `dspk sorters install`: one program per sorter family, SHA-256 checked |
 
