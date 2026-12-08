@@ -19,9 +19,9 @@ impl SortingWorkspace {
             return;
         };
         let Some(view) = self.store.read(cx).active_view().cloned() else { return };
-        let (start, duration) = match (Self::seconds(&self.start, cx), Self::seconds(&self.duration, cx)) {
-            (Ok(s), Ok(d)) => (s.filter(|s| *s > 0.0), d),
-            (Err(e), _) | (_, Err(e)) => return status(self, e, cx),
+        let (start, duration) = match self.part(cx) {
+            Ok(p) => p,
+            Err(e) => return status(self, e, cx),
         };
         let params: Vec<(String, String)> = match self
             .inputs

@@ -2,7 +2,7 @@
 //! view, or on a part of it, and look at what they found, channel by channel.
 //!
 //! - Left, the control grid: the sorter (the ones the sorter programs' `describe` lists), the part
-//!   of the recording (start, duration: a short run first), the probe, and every parameter of
+//!   of the recording (whole, visible, an epoch or custom: a short run first), the probe, and every parameter of
 //!   the sorter with its default shown (typed values replace it); Run.
 //! - Centre: the view's runs (each sort made here; click one to show it, everywhere), the units
 //!   of the selected channel as cards (waveform mean ± sd, ISI, spikes) and their clusters
@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use dspk_app_api::data::jobs::processed_path;
+use kitchen_ui::range_input::{RangeChanged, RangeEpoch, RangeInput};
 use dspk_app_api::data::remote;
 use dspk_app_api::data::store::{AppEvent, Store, file_label};
 use dspk_app_api::platform::remote as remote_page;
@@ -98,8 +99,8 @@ pub struct SortingWorkspace {
     run_started: Option<web_time::Instant>,
     ticking: bool,
     inputs_for: String,
-    start: Entity<InputState>,
-    duration: Entity<InputState>,
+    /// The part of the recording to sort (whole, visible, an epoch, custom).
+    range: Entity<RangeInput>,
     /// The channels' table, and the channel of each of its rows.
     table: Entity<TableView>,
     rows: Vec<(usize, usize)>,
@@ -135,20 +136,22 @@ impl SortingWorkspace {
                 let _ = me.update(cx, |w, cx| w.focus_unit(u, add, cx));
             }))
         });
-        let start = cx.new(|cx| InputState::new(window, cx).default_value("0"));
-        let duration = cx.new(|cx| {
-            InputState::new(window, cx).default_value(format!("{DEFAULT_DURATION_SEC}")).placeholder("to the end")
-        });
+        let range = cx.new(|cx| RangeInput::new(Some(DEFAULT_DURATION_SEC), window, cx));
         let table = cx.new(|cx| {
             let mut t = TableView::new("sorting-channels").with_options(table::channels_options());
             t.set_spec(table::channels_spec(), cx);
             t
         });
         let mut subs = vec![cx.subscribe(&store, |this, _, e: &AppEvent, cx| match e {
-            AppEvent::Document(_) | AppEvent::RecordingChanged => this.refresh(cx),
+            AppEvent::Document(_) | AppEvent::RecordingChanged => {
+                this.refresh(cx);
+                this.sync_range(cx);
+            }
+            AppEvent::WindowMoved => this.sync_range(cx),
             AppEvent::JobChanged => cx.notify(),
             _ => {}
         })];
+        subs.push(cx.subscribe(&range, |_, _, _: &RangeChanged, cx| cx.notify()));
         subs.push(cx.subscribe(&table, |this, _, e: &TableEvent, cx| {
             if let TableEvent::RowsSelected(rows) = e
                 && let Some(&(channel, _)) = rows.first().and_then(|&r| this.rows.get(r))
@@ -176,8 +179,7 @@ impl SortingWorkspace {
             run_started: None,
             ticking: false,
             inputs_for: String::new(),
-            start,
-            duration,
+            range,
             table,
             rows: Vec::new(),
             channel: None,
@@ -199,6 +201,7 @@ impl SortingWorkspace {
             _subs: subs,
         };
         this.sync_sorters(cx);
+        this.sync_range(cx);
         this.refresh(cx);
         this
     }

@@ -26,7 +26,7 @@ use crate::screens::explore::ExploreVm;
 use crate::ui::widgets::PanelHeader;
 use crate::ui::widgets::icon_button;
 use dspk_session::command::SessionCommand;
-use dspk_session::epoch::{EpochDoc, EventSetDoc, kind_hue};
+use dspk_session::epoch::{EpochDoc, EventSetDoc};
 
 use super::panels::{DockToggle, side_panel};
 
@@ -54,10 +54,7 @@ pub struct TimelineTab {
 
 side_panel!(TimelineTab, "dspk-app.timeline-tab", "Timeline");
 
-/// The colour of an epoch type.
-pub fn epoch_color(kind: &str) -> gpui_kit::Hsla {
-    gpui_kit::hsla(kind_hue(kind) / 360.0, 0.65, 0.55, 1.0)
-}
+pub use dspk_app_api::ui::theme::epoch_color;
 
 impl TimelineTab {
     pub fn new(explore: Entity<ExploreVm>, dock: DockToggle, cx: &mut Context<Self>) -> Self {

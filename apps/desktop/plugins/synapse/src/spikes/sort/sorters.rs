@@ -33,27 +33,41 @@ impl SortingWorkspace {
         cx.notify();
     }
 
-    /// `Some(seconds)` from an input; empty: `None`.
-    pub(super) fn seconds(input: &Entity<InputState>, cx: &App) -> Result<Option<f64>, String> {
-        let text = input.read(cx).value().trim().to_string();
-        if text.is_empty() {
-            return Ok(None);
-        }
-        text.parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite() && *v >= 0.0)
-            .map(Some)
-            .ok_or_else(|| format!("{text:?} is not a number of seconds"))
+    /// Gives the range chooser what there is: the recording's epochs, the window shown (from the
+    /// recording's start) and its length.
+    pub(super) fn sync_range(&mut self, cx: &mut Context<Self>) {
+        let (epochs, window, duration) = {
+            let st = self.store.read(cx);
+            let path = st.active_view().map(|v| v.recording.path.clone());
+            let epochs: Vec<RangeEpoch> = st
+                .doc
+                .epochs
+                .iter()
+                .filter(|e| path.as_ref() == Some(&e.recording))
+                .map(|e| RangeEpoch {
+                    name: e.name.clone().into(),
+                    kind: e.kind.clone().into(),
+                    color: dspk_app_api::ui::theme::epoch_color(&e.kind),
+                    start: e.start_sec,
+                    end: e.end_sec,
+                })
+                .collect();
+            let tl = &st.timeline;
+            let origin = view_signal(st).map_or(0.0, |v| v.1.start_time_sec);
+            let a = (tl.window_start_sec - origin).max(0.0);
+            let window = path.is_some().then_some((a, a + tl.visible_window_sec));
+            (epochs, window, path.is_some().then_some(tl.total_duration_sec))
+        };
+        self.range.update(cx, |r, cx| {
+            r.set_epochs(epochs, cx);
+            r.set_window(window, cx);
+            r.set_duration(duration, cx);
+        });
     }
 
-    /// The visible window becomes the part to sort.
-    pub(super) fn use_visible_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (start, win) = {
-            let tl = &self.store.read(cx).timeline;
-            let origin = view_signal(self.store.read(cx)).map_or(0.0, |v| v.1.start_time_sec);
-            ((tl.window_start_sec - origin).max(0.0), tl.visible_window_sec)
-        };
-        self.start.update(cx, |i, cx| i.set_value(format!("{start:.3}"), window, cx));
-        self.duration.update(cx, |i, cx| i.set_value(format!("{win:.3}"), window, cx));
+    /// The part to sort: start (none: the beginning) and duration (none: to the end).
+    pub(super) fn part(&self, cx: &App) -> Result<(Option<f64>, Option<f64>), String> {
+        let (a, b) = self.range.read(cx).range(cx)?;
+        Ok((Some(a).filter(|a| *a > 0.0), b.map(|b| (b - a).max(0.0))))
     }
 }

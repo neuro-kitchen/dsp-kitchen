@@ -94,22 +94,8 @@ impl SortingWorkspace {
             },
         );
         let part = Section::new("Part of the recording")
-            .child(row("Start (s)", div().w_full().child(Input::new(&self.start).small())))
-            .child(row("Duration (s)", div().w_full().child(Input::new(&self.duration).small())))
-            .child({
-                let me = me.clone();
-                Button::new("sorting-visible-window").ghost().xsmall().label("Use the visible window").on_click(
-                    move |_, window, cx| {
-                        let _ = me.update(cx, |w, cx| w.use_visible_window(window, cx));
-                    },
-                )
-            })
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Sort a minute first to try settings; an empty duration sorts to the end."),
-            )
+            .child(self.range.clone())
+            .child(div().text_xs().text_color(muted).child("Sort a minute first to try settings."))
             .child(row("Probe", probe_pick));
         let run = match running {
             Some((_, fraction, line)) => self.run_card(fraction, line, cx),

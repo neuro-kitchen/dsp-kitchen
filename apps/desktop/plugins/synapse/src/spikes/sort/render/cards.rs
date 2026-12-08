@@ -29,13 +29,7 @@ impl SortingWorkspace {
     /// What Run will do.
     pub(super) fn settings_card(&self, cx: &App) -> AnyElement {
         let sorter = self.described.as_ref().and_then(|d| d.as_ref().ok()).and_then(|d| d.sorters.get(self.sorter));
-        let text = |i: &Entity<InputState>| i.read(cx).value().trim().to_string();
-        let (start, duration) = (text(&self.start), text(&self.duration));
-        let part = match (start.as_str(), duration.as_str()) {
-            ("" | "0", "") => "whole recording".to_string(),
-            (s, "") => format!("{s} s → end"),
-            (s, d) => format!("{} s + {d} s", if s.is_empty() { "0" } else { s }),
-        };
+        let part = self.range.read(cx).label(cx);
         let probe = state(cx).map_or(0, |s| s.read(cx).probe);
         let changed = self.changed_params(cx);
         let device = self.store.read(cx).device.as_ref().map(|d| d.label.clone()).unwrap_or_else(|| "…".into());

@@ -40,3 +40,8 @@ pub mod color {
 pub fn tick_color(hue: f32, alpha: f32) -> gpui_kit::Hsla {
     gpui_kit::hsla(hue / 360.0, 0.65, 0.62, alpha)
 }
+
+/// The colour of an epoch kind (the timeline's, Sort's range, any list of epochs).
+pub fn epoch_color(kind: &str) -> gpui_kit::Hsla {
+    gpui_kit::hsla(dspk_session::epoch::kind_hue(kind) / 360.0, 0.65, 0.55, 1.0)
+}
