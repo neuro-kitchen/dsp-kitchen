@@ -157,15 +157,19 @@ fn main() -> Result<()> {
             ..TitleBar::window_options()
         };
         let s = store.clone();
-        let (_, root) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::DspApp::new(s, window, cx)))
-            .expect("failed to open the main window");
-        cx.activate(true);
-
-        match (synthetic, file) {
+        // Once the window is open: what the command line named
+        let then = move |_, root: gpui_kit::Entity<app::DspApp>, cx: &mut gpui_kit::App| match (synthetic, file) {
             (Some(d), _) => store.update(cx, |s, cx| s.open_synthetic(channels, rate, d, cx)),
             (None, Some(p)) => root.update(cx, |a, cx| a.open_any(p, cx)),
             (None, None) => {}
-        }
+        };
+        kitchen_ui::window::open_then(
+            options,
+            cx,
+            move |window, cx| cx.new(|cx| app::DspApp::new(s, window, cx)),
+            then,
+        );
+        cx.activate(true);
     });
     Ok(())
 }

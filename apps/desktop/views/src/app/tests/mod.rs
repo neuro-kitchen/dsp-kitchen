@@ -25,7 +25,7 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Store>, Entity<DspA
 fn open_at(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle, Entity<Store>, Entity<DspApp>) {
     // Frames come back from real render threads: allow their wake-ups from the start
     cx.executor().allow_parking();
-    cx.update(|cx| {
+    let (opening, store) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::navigation::actions::bind_keys(cx);
         crate::data::services::Services::install(cx);
@@ -33,11 +33,11 @@ fn open_at(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle
         let bounds = Bounds { origin: Point::default(), size: size(px(width), px(height)) };
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
         let s = store.clone();
-        let (window, app) =
-            gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| DspApp::new(s, window, cx)))
-                .expect("open test window");
-        (window, store, app)
-    })
+        (gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| DspApp::new(s, window, cx))), store)
+    });
+    cx.run_until_parked();
+    let (window, app) = kitchen_ui::window::ready(opening).expect("open test window");
+    (window, store, app)
 }
 
 /// A test's own folder under `target/dspk-app-views-tests/`, emptied first: the app keeps a

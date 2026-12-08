@@ -94,7 +94,7 @@ mod layout_tests {
     #[gpui_kit::test]
     fn adding_and_removing_views_rebuilds_the_dock(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
-        let (window, ws) = cx.update(|cx| {
+        let opening = cx.update(|cx| {
             gpui_kit::init(cx);
             dspk_app_api::data::services::Services::install(cx);
             let store = cx.new(|_| Store::new(Session::new(), None));
@@ -106,8 +106,9 @@ mod layout_tests {
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| CurationWorkspace::new(store, window, cx)))
-                .expect("open test window")
         });
+        cx.run_until_parked();
+        let (window, ws) = kitchen_ui::window::ready(opening).expect("open test window");
         let before = cx.update(|cx| ws.read(cx).visible.clone());
         for kind in [ViewKind::Acg, ViewKind::Isi, ViewKind::Amplitude] {
             let added = !before.contains(&kind);

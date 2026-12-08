@@ -99,10 +99,10 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 half = "2.7.1"
 
 # CLI & Configuration
-clap = { version = "4.6.7", features = ["derive", "cargo", "env"] }
+clap = { version = "4.6.10", features = ["derive", "cargo", "env"] }
 # CLI colours (clap's own; stripped when not a terminal or with NO_COLOR)
-anstream = "1.0.0"
-anstyle = "1.0.14"
+anstream = "1.0.1"
+anstyle = "1.0.15"
 
 # IPC & Transport
 memmap2 = "0.9.12"
@@ -114,14 +114,14 @@ quinn = { version = "0.11.12", default-features = false, features = ["log", "run
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
-rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
-rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-pki-types = "1.16.0"
 
 # UI & Graphics
 # GPUI through gpui-kit. Pinned exactly: gpui-kit pins a weekly GPUI snapshot (gpui-pre); update
 # deliberately, together with kitchen (the two must share one gpui-kit: one `Theme` global)
-gpui-kit = "=0.11.0"
+gpui-kit = "=0.13.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
@@ -159,14 +159,14 @@ kitchen-math = { version = "0.0.1", default-features = false }
 # pins it exactly)
 wgpu = "30.0.1"
 # The status bar's CPU and memory meters
-sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
 # Python Interop
 pyo3 = { version = "0.30.1" }
 numpy = "0.30.0"
 # `.pyi` stubs of the Python extension (0.23 supports pyo3 0.27 – 0.30)
-pyo3-stub-gen = "0.23.2"
+pyo3-stub-gen = "0.23.3"
 
 # Concurrency & Async
 rayon = "1.12.0"
@@ -174,11 +174,11 @@ tokio = { version = "1.54.1", features = ["full"] }
 
 # Serialization & Utilities
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # Pipeline specs: TOML input, JSON Schema of the spec types
-toml = "1.2.1"
+toml = "1.2.3"
 # settings.toml and keybindings.toml of the app: edits that keep the user's comments
-toml_edit = "0.25.19"
+toml_edit = "0.25.21"
 # Pipeline specs: input globs
 glob = "0.3.4"
 schemars = "1.2.3"
@@ -192,16 +192,16 @@ kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "ve
 # scene store dspk's readers serve through (`DenseSource`)
 kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 num-traits = "0.2.19"
 num-complex = "0.4.6"
 num-rational = { version = "0.4.2", features = ["serde"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 spake2 = "0.4.0"
 hmac = "0.13.0"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 hex = "0.4.3"
 dirs = "7.0.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "blocking", "json"] }
