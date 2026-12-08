@@ -64,4 +64,35 @@ impl SynapseState {
         })
         .detach();
     }
+
+    /// Checks the installed `program` against its release (SHA-256 and size, off the UI thread).
+    #[cfg(not(target_family = "wasm"))]
+    pub fn verify_program(&mut self, program: &'static dspk_sorter_cli::SorterProgram, cx: &mut Context<Self>) {
+        let name = program.release.name;
+        self.checks.insert(name, None);
+        cx.notify();
+        let release = program.release;
+        let work = cx.background_spawn(async move { dspk_hub::programs::verify(&release, env!("CARGO_PKG_VERSION")) });
+        cx.spawn(async move |this, cx| {
+            let ok = work.await;
+            let _ = this.update(cx, |s, cx| {
+                s.checks.insert(name, Some(ok));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Removes this version's installed `program`, then asks the programs again.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn remove_program(&mut self, program: &'static dspk_sorter_cli::SorterProgram, cx: &mut Context<Self>) {
+        let name = program.release.name;
+        let status = match dspk_hub::programs::remove(&program.release, env!("CARGO_PKG_VERSION")) {
+            Ok(()) => format!("Removed {name}"),
+            Err(e) => format!("{name} was not removed: {e}"),
+        };
+        self.checks.remove(name);
+        self.store.update(cx, |s, cx| s.set_status(status, cx));
+        self.describe_sorters(cx);
+    }
 }

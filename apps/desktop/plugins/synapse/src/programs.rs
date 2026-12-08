@@ -102,7 +102,15 @@ fn body(_: &mut Window, cx: &mut App) -> AnyElement {
             (Some(_), true) => "✓ installed",
             (Some(_), false) => "✓ found beside the app (a build)",
         };
-        let (reveal, remove, st_rm) = (path.clone(), path.clone(), st.clone());
+        let check = st.read(cx).checks.get(p.release.name).cloned();
+        let check_chip = match &check {
+            None => None,
+            Some(None) => Some("checking…".to_string()),
+            Some(Some(Ok(true))) => Some("✓ matches its release".to_string()),
+            Some(Some(Ok(false))) => Some("✗ changed since it was installed: install again".to_string()),
+            Some(Some(Err(e))) => Some(e.clone()),
+        };
+        let (reveal, st_rm, st_check) = (path.clone(), st.clone(), st.clone());
         col = col.child(
             v_flex()
                 .gap(px(8.))
@@ -119,6 +127,7 @@ fn body(_: &mut Window, cx: &mut App) -> AnyElement {
                         .child(chip(state_chip, cx)),
                 )
                 .child(provides(p.sorters, &described, cx))
+                .when_some(check_chip, |d, c| d.child(div().text_xs().text_color(muted).child(c)))
                 .when_some(path.as_ref(), |d, path| {
                     d.child(
                         h_flex()
@@ -142,19 +151,22 @@ fn body(_: &mut Window, cx: &mut App) -> AnyElement {
                                 },
                             ))
                             .child(div().flex_1())
-                            // Only what the app installed can be removed here (a build's own stay)
+                            // Only what the app installed is checked or removed here (a build's own stay)
                             .when(ours, |d| {
                                 d.child(
+                                    Button::new(SharedString::from(format!("programs-verify-{}", p.release.name)))
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Check")
+                                        .tooltip("Read the file and compare it with its release (SHA-256 and size)")
+                                        .on_click(move |_, _, cx| st_check.update(cx, |s, cx| s.verify_program(p, cx))),
+                                )
+                                .child(
                                     Button::new(SharedString::from(format!("programs-remove-{}", p.release.name)))
                                         .ghost()
                                         .xsmall()
                                         .label("Remove")
-                                        .on_click(move |_, _, cx| {
-                                            if let Some(p) = &remove {
-                                                let _ = std::fs::remove_file(p);
-                                            }
-                                            st_rm.update(cx, |s, cx| s.describe_sorters(cx));
-                                        }),
+                                        .on_click(move |_, _, cx| st_rm.update(cx, |s, cx| s.remove_program(p, cx))),
                                 )
                             }),
                     )
