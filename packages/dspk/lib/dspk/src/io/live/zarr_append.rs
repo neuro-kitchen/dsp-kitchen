@@ -59,9 +59,12 @@ impl LiveZarrWriter {
     /// Creates `path` for `layout`'s data, chunked and compressed as `options` says.
     pub fn create(path: &Path, layout: &LiveLayout, options: &ZarrOptions) -> DspResult<Self> {
         let channels = layout.channel_count() as u64;
-        if !matches!(layout.format, SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32) {
+        if !matches!(
+            layout.format,
+            SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32 | SampleFormat::F64
+        ) {
             return Err(DspError::UnsupportedFormat(format!(
-                "live recordings store int16, int32, float16 or float32, not {}",
+                "live recordings store int16, int32, float16, float32 or float64, not {}",
                 layout.format.name()
             )));
         }
@@ -97,6 +100,7 @@ impl LiveZarrWriter {
             SampleFormat::F16 => {
                 ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float16(), half::f16::ZERO)
             }
+            SampleFormat::F64 => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float64(), 0.0f64),
             _ => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float32(), 0.0f32),
         };
         builder.dimension_names(["channels", "samples"].into());
@@ -219,6 +223,7 @@ impl LiveZarrWriter {
                 &subset,
                 decode::<2, half::f16>(&values, |b| half::f16::from_bits(u16::from_le_bytes(b))),
             ),
+            SampleFormat::F64 => self.traces.store_array_subset(&subset, decode::<8, f64>(&values, f64::from_le_bytes)),
             _ => self.traces.store_array_subset(&subset, decode::<4, f32>(&values, f32::from_le_bytes)),
         }
         .map_err(|e| write(e.to_string()))?;
