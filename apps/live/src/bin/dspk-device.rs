@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use clap::Parser;
 use dspk::io::ZarrOptions;
 use dspk::io::live::{
-    GeneratorParams, LiveEvent, LiveSource, RAW_BIN, RAW_ZARR, RawBinWriter, SessionLog, finalize_bin_to_zarr,
+    GeneratorParams, LiveEvent, RAW_BIN, RAW_ZARR, RawBinWriter, SessionLog, finalize_bin_to_zarr,
 };
 use dspk_ops::base::{RecordingSource, SampleFormat};
 use dspk_stream::device::recordings::new_or_overwrite_folder;
