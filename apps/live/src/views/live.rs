@@ -123,7 +123,7 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
         .rounded(px(8.))
         .flex()
         .flex_col()
-        .on_scroll_wheel(cx.listener(|this, ev: &gpui_kit::ScrollWheelEvent, _, cx| {
+        .on_scroll(cx.listener(|this, ev: &gpui_kit::ScrollEvent, _, cx| {
             let dy = match ev.delta {
                 ScrollDelta::Lines(p) => p.y,
                 ScrollDelta::Pixels(p) => f32::from(p.y) / 24.0,

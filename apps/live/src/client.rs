@@ -213,7 +213,8 @@ async fn worker_loop(mut rx: mpsc::UnboundedReceiver<LiveCommand>, shared: Arc<M
                                     let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
                                     apply_status(&mut t, &st);
                                     let n = t.revision_log.len() + 1;
-                                    t.revision_log.push(format!("rev #{n} · {node}.{param} = {value_json} @ sample {}", t.head_sample));
+                                    let head = t.head_sample;
+                                    t.revision_log.push(format!("rev #{n} · {node}.{param} = {value_json} @ sample {head}"));
                                 }
                                 Err(e) => shared.lock().unwrap_or_else(|e| e.into_inner()).last_error = Some(e.to_string()),
                             }
