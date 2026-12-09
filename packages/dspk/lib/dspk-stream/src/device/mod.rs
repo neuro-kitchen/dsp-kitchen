@@ -12,6 +12,7 @@
 //! Design: `.tasks/next/40_realtime-protocol.md` in the repository's notes.
 
 pub mod config;
+pub mod contract;
 pub mod device;
 pub mod recordings;
 pub mod revisions;
@@ -20,6 +21,7 @@ pub mod sources;
 pub mod taps;
 
 pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode};
+pub use contract::{ActuatorPort, DeviceContract, Modality};
 pub use device::LiveDevice;
 pub use revisions::{PipelineRevision, RevisionLog};
 pub use serve::{Listening, serve};
