@@ -73,9 +73,12 @@ pub struct Generator {
 
 impl Generator {
     pub fn new(name: impl Into<String>, params: &GeneratorParams) -> DspResult<Self> {
-        if !matches!(params.format, SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32) {
+        if !matches!(
+            params.format,
+            SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32 | SampleFormat::F64
+        ) {
             return Err(DspError::InvalidConfig(format!(
-                "generator format {}: int16, int32, float16 or float32",
+                "generator format {}: int16, int32, float16, float32 or float64",
                 params.format.name()
             )));
         }
