@@ -1,0 +1,27 @@
+# Pre-built template config for a 2-channel 400 Hz PPG sensor (Arduino + MAX30102)
+name = "arduino-ppg"
+data = "/data"
+listen = "0.0.0.0:50060"
+names = ["localhost"]
+
+[ring]
+seconds = 60
+max_mb = 64
+
+[recording]
+# Slow sensors (400 Hz) use 15 s chunks to avoid per-chunk file overhead
+chunk_seconds = 15.0
+storage = "bin-then-zarr"
+delete_bin_after_zarr = true
+compression = "zstd"
+level = 3
+
+[[sources]]
+name = "ppg"
+kind = "sensor"
+# Connect via local serial bridge / TCP loopback (or Unix socket)
+transport = { tcp = "127.0.0.1:50070" }
+channels = ["red", "ir"]
+sample_rate_hz = 400
+format = "i32"
+unit = "Dimensionless"
