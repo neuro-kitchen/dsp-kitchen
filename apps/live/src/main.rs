@@ -2,6 +2,7 @@
 //! `gpui-kit` and `kitchen-ui` matching the Plan 1 UI specification.
 
 mod client;
+mod renderer;
 mod state;
 mod views;
 

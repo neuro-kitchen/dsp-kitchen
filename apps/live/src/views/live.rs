@@ -3,11 +3,13 @@
 //! (Device Online vs Offline Ops) / Revisions right drawer, and full-width bottom Timeline.
 
 use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, ScrollDelta, StatefulInteractiveElement, Styled, div, px,
+    Context, InteractiveElement, IntoElement, ParentElement, ScrollDelta, StatefulInteractiveElement, Styled, div, img,
+    px,
 };
 
 use super::{LiveApp, Tokens};
 use crate::client::LiveCommand;
+use crate::renderer::{render_heatmap_image, render_histogram_image, render_traces_image};
 use crate::state::{LiveLifecycle, RightPanel, StreamTapMode};
 
 pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl IntoElement {
@@ -101,17 +103,64 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
         .child(ch_groups);
 
     // Center Pane: Multi-View Stack (scroll wheel zooms window length!)
-    let mut trace_rows = div().flex_1().bg(t.canvas).p(px(10.)).flex().flex_col().justify_between();
-    for &ch in &chs {
-        trace_rows = trace_rows.child(
+    let (traces_img, heatmap_img, hist_img) = {
+        let ring = app.bridge.ring();
+        let guard = ring.lock().unwrap_or_else(|e| e.into_inner());
+        let head = guard.head_sample();
+        let win_samples = ((app.state.window_sec * app.state.sample_rate_hz).round() as u64).max(16);
+        let end = ((app.state.view_head_sec * app.state.sample_rate_hz).round() as u64).min(head);
+        let start = end.saturating_sub(win_samples);
+        let width = 640usize;
+        let binmax = guard.query_binmax(&chs, start..end, width);
+        let sweep_frac = ((app.state.view_head_sec % app.state.window_sec) / app.state.window_sec) as f32;
+        let t_img = render_traces_image(
+            &binmax,
+            chs.len(),
+            width,
+            260,
+            app.state.gain_mult,
+            app.state.dark_theme,
+            app.state.display_mode,
+            sweep_frac,
+            app.state.offline_ops,
+        );
+        let h_img = if app.state.show_heatmap {
+            render_heatmap_image(&binmax, chs.len(), width, 120, app.state.dark_theme, app.state.display_mode, sweep_frac)
+        } else {
+            None
+        };
+        let hi_img = if app.state.show_histogram {
+            let counts = guard.amplitude_histogram(chs.first().copied().unwrap_or(0), start..end, 28, -110.0, 110.0);
+            render_histogram_image(&counts, width, 100, app.state.dark_theme)
+        } else {
+            None
+        };
+        (t_img, h_img, hi_img)
+    };
+
+    let mut stack = div().flex_1().min_h_0().flex().flex_col().gap(px(2.)).bg(t.canvas);
+    if let Some(ti) = traces_img {
+        stack = stack.child(div().flex_1().min_h(px(140.)).child(img(ti).size_full()));
+    }
+    if let Some(hi) = heatmap_img {
+        stack = stack.child(
             div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(div().w(px(38.)).text_xs().text_color(t.text_muted).child(format!("Ch {ch}")))
-                .child(div().flex_1().h(px(1.)).bg(t.border)),
+                .h(px(120.))
+                .border_t_1()
+                .border_color(t.border)
+                .child(img(hi).size_full()),
         );
     }
+    if let Some(hist) = hist_img {
+        stack = stack.child(
+            div()
+                .h(px(100.))
+                .border_t_1()
+                .border_color(t.border)
+                .child(img(hist).size_full()),
+        );
+    }
+    let trace_rows = stack;
 
     let center_pane = div()
         .id("live-center")

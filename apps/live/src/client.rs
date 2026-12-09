@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use dspk::io::live::UiRollingRing;
 use dspk_stream::live::quic::{DeviceClient, live_client_config};
 use dspk_stream::live::wire;
 use kitchen_network::auth::ClientIdentity;
@@ -71,11 +72,13 @@ impl Default for LiveTelemetry {
     }
 }
 
-/// Handle held by the GPUI root view to send commands and read the latest [`LiveTelemetry`].
+/// Handle held by the GPUI root view to send commands and read the latest [`LiveTelemetry`] and
+/// bounded [`UiRollingRing`].
 #[derive(Clone)]
 pub struct LiveBridge {
     tx: mpsc::UnboundedSender<LiveCommand>,
     telemetry: Arc<Mutex<LiveTelemetry>>,
+    ring: Arc<Mutex<UiRollingRing>>,
 }
 
 impl LiveBridge {
@@ -83,6 +86,7 @@ impl LiveBridge {
     pub fn spawn() -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let telemetry = Arc::new(Mutex::new(LiveTelemetry::default()));
+        let ring = Arc::new(Mutex::new(UiRollingRing::new(32, 30_000 * 60)));
         let t = telemetry.clone();
         std::thread::Builder::new()
             .name("dspk-live-net".into())
@@ -94,7 +98,7 @@ impl LiveBridge {
                 rt.block_on(worker_loop(rx, t));
             })
             .expect("spawn dspk-live-net");
-        Self { tx, telemetry }
+        Self { tx, telemetry, ring }
     }
 
     pub fn send(&self, cmd: LiveCommand) {
@@ -103,6 +107,10 @@ impl LiveBridge {
 
     pub fn snapshot(&self) -> LiveTelemetry {
         self.telemetry.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn ring(&self) -> Arc<Mutex<UiRollingRing>> {
+        self.ring.clone()
     }
 }
 
