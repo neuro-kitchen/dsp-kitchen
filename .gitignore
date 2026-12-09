@@ -35,9 +35,7 @@ target
 # Added by cargo
 
 /target
-# Local overrides, not shared, such as
-# [patch.crates-io] kitchen-ui = { path = "../kitchen/crates/kitchen-ui" }
-.cargo/config.toml
+# .cargo/config.toml is committed (aliases); the local kitchen patch is .cargo/kitchen-patch.toml (below)
 
 
 # Python
@@ -287,3 +285,5 @@ docs/api/python/site/
 
 # A server authority (its CA key, enrolled clients, pairing codes): never in git
 .dspk-auth/
+# The local kitchen patch (a copy of .cargo/kitchen-patch.toml.off; .cargo/config.toml includes it)
+.cargo/kitchen-patch.toml

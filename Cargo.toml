@@ -130,6 +130,8 @@ gpui-kit = "=0.13.0"
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
+# cargo vb | vt | vc (xtask only, never published)
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
