@@ -35,8 +35,12 @@ mod events;
 mod fanout;
 
 use events::execute_events;
-pub use events::{EVENTS_VERSION, events_csv, events_frame, read_events_zarr, write_events, write_events_zarr};
-use fanout::{Block, Sink, execute_fanout, script_block, writer_stopped};
+pub use events::{EVENTS_VERSION, events_csv, events_frame, write_events};
+#[cfg(not(target_family = "wasm"))]
+pub use events::{read_events_zarr, write_events_zarr};
+#[cfg(not(target_family = "wasm"))]
+use fanout::script_block;
+use fanout::{Block, Sink, execute_fanout, writer_stopped};
 /// Appended to the output path for the canonical spec written next to it (provenance).
 pub const PROVENANCE_SUFFIX: &str = ".pipeline.json";
 
