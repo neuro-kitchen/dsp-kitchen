@@ -12,12 +12,14 @@
 //! What a run leaves behind besides its data is written by [`SessionLog`] (`session-live.jsonl`).
 
 mod bin_writer;
+pub mod codec_bench;
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 mod finalize;
 mod generator;
 pub mod overview;
 mod paced;
 mod ring;
+pub mod rolling_ring;
 pub mod sensor;
 mod session_log;
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
@@ -29,11 +31,13 @@ use dspk_ops::base::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate}
 use serde::{Deserialize, Serialize};
 
 pub use bin_writer::{RAW_BIN, RawBinMeta, RawBinWriter, bin_blocks_path, bin_meta_path};
+pub use codec_bench::{CodecBenchResult, LosslessCodec};
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 pub use finalize::{FinalizedReport, dir_size_bytes, finalize_bin_to_zarr};
 pub use generator::{Generator, GeneratorParams};
 pub use paced::Paced;
 pub use ring::{LiveRing, RingStats};
+pub use rolling_ring::{BLOCK_SAMPLES, UiRollingRing};
 pub use session_log::{SESSION_LOG_FILE, SessionEntry, SessionLog};
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 pub use zarr_append::{LiveZarrWriter, RAW_ZARR};
