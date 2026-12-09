@@ -5,25 +5,27 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "dsp-kitchen's live app: devices, streaming, a director and its viewers (work starts 2026-12-02)"
+description = "dsp-kitchen's live app: devices, streaming, a director and its viewers"
 publish = false
 
 [[bin]]
 name = "dspk-live"
 path = "src/main.rs"
+required-features = ["gui"]
 
 # The program a device runs next to its sensor: live sources, a causal chain, taps, recording, one
-# director and many viewers (the library is dspk's `live` feature)
+# director and many viewers (headless — no GPUI dependency)
 [[bin]]
 name = "dspk-device"
 path = "src/bin/dspk-device.rs"
 
 [features]
-default = ["wgpu", "cuda", "cpu"]
+default = ["wgpu", "cuda", "cpu", "gui"]
 wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
 cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
 cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
 hip = ["dspk/hip", "dspk-pipeline/hip"]
+gui = ["dep:gpui-kit", "dep:kitchen-ui", "dep:kitchen-network"]
 
 [dependencies]
 dspk = { workspace = true, features = ["live-source", "zarr"] }
@@ -36,3 +38,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
 anyhow.workspace = true
+gpui-kit = { workspace = true, optional = true }
+kitchen-ui = { workspace = true, optional = true }
+kitchen-network = { workspace = true, optional = true }
