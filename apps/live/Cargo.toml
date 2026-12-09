@@ -26,9 +26,11 @@ cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
 hip = ["dspk/hip", "dspk-pipeline/hip"]
 
 [dependencies]
-dspk = { workspace = true, features = ["live-source"] }
+dspk = { workspace = true, features = ["live-source", "zarr"] }
+dspk-ops.workspace = true
 dspk-stream = { workspace = true, features = ["live"] }
 dspk-pipeline.workspace = true
+serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

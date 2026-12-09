@@ -10,6 +10,8 @@
 #   podman build -f deploy/Containerfile.device --ignorefile deploy/.containerignore -t dspk-device .
 # Run (the generator of deploy/device.toml; recordings, logs and the device's authority in ./device-data):
 #   podman run --rm --read-only --tmpfs /tmp -p 127.0.0.1:50060:50060/udp -v ./device-data:/data:Z dspk-device
+# Standalone self-test (collects 10s to raw.bin, converts to compressed raw.zarr, deletes raw.bin):
+#   podman run --rm --read-only --tmpfs /tmp -v ./device-data:/data:Z dspk-device --config /etc/dspk/device.toml --self-test 10 --overwrite
 # then pair once with the code in `podman logs` (dspk pair 127.0.0.1:50060 <code> --out me.pem).
 # Publish the port on 127.0.0.1 unless clients on other computers need it: only paired clients
 # (certificates from the device's authority) get a session, but nothing else needs to reach it.
