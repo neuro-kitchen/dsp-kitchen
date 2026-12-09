@@ -95,6 +95,17 @@ enum DeviceCommand {
     },
     /// The device's last log entries
     Log(ClientArgs),
+    /// Monitor a device: prints immediate Catch-Up Summary and live health telemetry
+    Monitor {
+        #[command(flatten)]
+        client: ClientArgs,
+        /// Optional duration in seconds (omit to monitor until Ctrl-C)
+        #[arg(long)]
+        seconds: Option<f64>,
+        /// Poll interval in seconds
+        #[arg(long, default_value_t = 1.0)]
+        interval: f64,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -326,6 +337,34 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             for e in d.log(50, wire::LogLevel::Info).await? {
                 let level = wire::LogLevel::try_from(e.level).map(|l| l.as_str_name().trim_start_matches("LOG_LEVEL_").to_ascii_lowercase()).unwrap_or_else(|_| "?".into());
                 println!("{level:<6} {:<12} {}", e.source, e.message);
+            }
+            Ok(())
+        })
+        .await,
+        DeviceCommand::Monitor { client, seconds, interval } => with_device(client, async |d| {
+            let started = Instant::now();
+            let s = d.status().await?;
+            println!("=== Catch-Up Summary ===");
+            print_status(&s);
+            let step = Duration::from_secs_f64(interval.max(0.2));
+            loop {
+                if let Some(limit) = seconds
+                    && started.elapsed() >= Duration::from_secs_f64(*limit)
+                {
+                    break;
+                }
+                tokio::time::sleep(step).await;
+                let s = d.status().await?;
+                let st = state_name(s.state);
+                let (head, lost, rec) = s.run.as_ref().map_or((0, 0, false), |r| (r.head_sample, r.lost_samples, r.recording));
+                let (med, max, drop) = s.health.as_ref().map_or((0, 0, 0), |h| {
+                    (h.block_latency_median_us, h.block_latency_max_us, h.frames_dropped)
+                });
+                println!(
+                    "[{:>5.1}s] state={st} mode={} head={head} lost={lost} dropped={drop} lat_us={med}/{max}",
+                    started.elapsed().as_secs_f64(),
+                    if rec { "recording" } else { "preview" },
+                );
             }
             Ok(())
         })
