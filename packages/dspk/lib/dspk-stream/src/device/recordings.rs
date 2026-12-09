@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use dspk::io::live::{RAW_ZARR, SessionLog};
+use dspk::io::live::{RAW_BIN, RAW_ZARR, RawBinMeta, RawBinWriter, SessionLog};
 use dspk_ops::base::RecordingSource;
 use serde_json::json;
 
@@ -58,8 +58,25 @@ pub fn new_folder(dir: &Path, label: &str) -> std::io::Result<PathBuf> {
     Err(std::io::Error::other(format!("{}: no free folder name for {base}", dir.display())))
 }
 
+/// Creates a recording folder: when `overwrite` is true (smoke tests), reuses and cleans
+/// `latest_<label>` so repeated test runs never bloat disk; otherwise creates a unique UTC folder.
+pub fn new_or_overwrite_folder(dir: &Path, label: &str, overwrite: bool) -> std::io::Result<PathBuf> {
+    if !overwrite {
+        return new_folder(dir, label);
+    }
+    std::fs::create_dir_all(dir)?;
+    let label = safe_label(label);
+    let name = if label.is_empty() { "latest".to_string() } else { format!("latest_{label}") };
+    let path = dir.join(name);
+    if path.exists() {
+        std::fs::remove_dir_all(&path)?;
+    }
+    std::fs::create_dir(&path)?;
+    Ok(path)
+}
+
 /// Recordings under `dir` whose session log has no end (a crash): each gets a `recovered` line
-/// with the samples its Zarr holds. Returns the folders recovered.
+/// with the samples its Zarr or unfinalized `raw.bin` holds. Returns the folders recovered.
 pub fn recover(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut recovered = Vec::new();
@@ -68,16 +85,33 @@ pub fn recover(dir: &Path) -> Vec<PathBuf> {
         if !folder.join(dspk::io::live::SESSION_LOG_FILE).exists() || SessionLog::ended_cleanly(&folder) {
             continue;
         }
-        let samples = dspk::io::ZarrRecording::open(&folder.join(RAW_ZARR)).map(|r| r.info().samples).ok();
+        let zarr_samples = dspk::io::ZarrRecording::open(&folder.join(RAW_ZARR)).map(|r| r.info().samples).ok();
+        let bin_path = folder.join(RAW_BIN);
+        let unfinalized_bin = zarr_samples.is_none() && bin_path.exists();
+        let samples = zarr_samples.or_else(|| {
+            RawBinMeta::read(&bin_path)
+                .ok()
+                .and_then(|m| m.to_layout().ok())
+                .and_then(|l| RawBinWriter::samples_on_disk(&bin_path, &l).ok())
+        });
         let last_heartbeat = SessionLog::read(&folder)
             .ok()
             .and_then(|(entries, _)| entries.into_iter().rev().find(|e| e.kind == "heartbeat"));
         match SessionLog::append_to(&folder) {
             Ok(mut log) => {
-                let note = "the device stopped without ending this recording (a crash or a power loss); the data ends at the last chunk stored";
+                let note = if unfinalized_bin {
+                    "the device stopped without ending this recording; unfinalized raw.bin recovered on disk"
+                } else {
+                    "the device stopped without ending this recording (a crash or a power loss); the data ends at the last chunk stored"
+                };
                 let _ = log.log(
                     "recovered",
-                    json!({"samples_stored": samples, "last_heartbeat": last_heartbeat, "note": note}),
+                    json!({
+                        "samples_stored": samples,
+                        "unfinalized_bin": unfinalized_bin,
+                        "last_heartbeat": last_heartbeat,
+                        "note": note,
+                    }),
                 );
                 tracing::warn!("recovered {}: {} samples stored", folder.display(), samples.unwrap_or(0));
                 recovered.push(folder);

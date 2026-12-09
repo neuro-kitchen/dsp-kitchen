@@ -95,6 +95,7 @@ impl Default for RingConfig {
 #[serde(deny_unknown_fields)]
 pub struct RecordingConfig {
     /// Length of a Zarr chunk (s): what a crash can lose at most, and the disk's write rhythm.
+    #[serde(default = "default_chunk_seconds")]
     pub chunk_seconds: f64,
     /// How chunks are compressed: `zstd` (default) or `none`.
     #[serde(default)]
@@ -102,12 +103,47 @@ pub struct RecordingConfig {
     /// zstd's level (1 – 22; higher is smaller and slower).
     #[serde(default = "default_zstd_level")]
     pub level: i32,
+    /// How raw data is recorded: `bin-then-zarr` (default: fast sequential raw.bin during live
+    /// recording, converted to compressed raw.zarr on stop) or `zarr-direct`.
+    #[serde(default)]
+    pub storage: StorageMode,
+    /// When `storage = "bin-then-zarr"`, delete `raw.bin` (and its sidecars) after verified Zarr
+    /// conversion so device storage never bloats.
+    #[serde(default = "default_true")]
+    pub delete_bin_after_zarr: bool,
+    /// For automated/smoke tests: reuse and overwrite a fixed `latest_<label>` folder instead of
+    /// accumulating new timestamped recording folders on every run.
+    #[serde(default)]
+    pub overwrite_existing: bool,
 }
 
 impl Default for RecordingConfig {
     fn default() -> Self {
-        Self { chunk_seconds: 1.0, compression: Compression::default(), level: default_zstd_level() }
+        Self {
+            chunk_seconds: default_chunk_seconds(),
+            compression: Compression::default(),
+            level: default_zstd_level(),
+            storage: StorageMode::default(),
+            delete_bin_after_zarr: true,
+            overwrite_existing: false,
+        }
     }
+}
+
+/// How a device records raw streams during a live session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StorageMode {
+    /// Append flat sequential `raw.bin` during live acquisition; convert to compressed `raw.zarr`
+    /// on session stop and optionally remove `raw.bin`.
+    #[default]
+    BinThenZarr,
+    /// Write compressed Zarr chunks inline during live acquisition.
+    ZarrDirect,
+}
+
+fn default_chunk_seconds() -> f64 {
+    1.0
 }
 
 /// How a recording's chunks are compressed. (Blosc is left out: its byte shuffle assumes 4-byte

@@ -18,6 +18,6 @@ pub mod serve;
 pub mod sources;
 pub mod taps;
 
-pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig};
+pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode};
 pub use device::LiveDevice;
 pub use serve::{Listening, serve};

@@ -1,5 +1,61 @@
 use super::*;
 
+/// Hot-path raw recorder for one source: either flat sequential `raw.bin` finalized to compressed
+/// `raw.zarr` at session end, or direct inline Zarr chunks.
+pub(super) enum RawRecorder {
+    Bin {
+        writer: RawBinWriter,
+        zarr_path: PathBuf,
+        zarr_options: ZarrOptions,
+        delete_bin: bool,
+        overwrite_zarr: bool,
+    },
+    Zarr(LiveZarrWriter),
+}
+
+impl RawRecorder {
+    fn push(&mut self, block: &LiveBlock) -> DspResult<()> {
+        match self {
+            RawRecorder::Bin { writer, .. } => writer.push(block),
+            RawRecorder::Zarr(writer) => writer.push(block),
+        }
+    }
+
+    fn stored_samples(&self) -> u64 {
+        match self {
+            RawRecorder::Bin { writer, .. } => writer.stored_samples(),
+            RawRecorder::Zarr(writer) => writer.stored_samples(),
+        }
+    }
+
+    fn finish_and_finalize(self, log: &Mutex<Option<SessionLog>>) -> DspResult<u64> {
+        match self {
+            RawRecorder::Zarr(writer) => writer.finish(),
+            RawRecorder::Bin { writer, zarr_path, zarr_options, delete_bin, overwrite_zarr } => {
+                let bin_path = writer.path().to_path_buf();
+                let layout = writer.layout().clone();
+                let samples = writer.finish()?;
+                let report =
+                    finalize_bin_to_zarr(&bin_path, &zarr_path, &layout, &zarr_options, delete_bin, overwrite_zarr)?;
+                if let Some(session_log) = lock(log).as_mut() {
+                    let _ = session_log.log(
+                        "finalized",
+                        json!({
+                            "source": layout.name,
+                            "samples": report.samples,
+                            "raw_bin_bytes": report.raw_bin_bytes,
+                            "zarr_bytes": report.zarr_bytes,
+                            "compression_ratio": report.compression_ratio,
+                            "bin_deleted": report.bin_deleted,
+                        }),
+                    );
+                }
+                Ok(samples)
+            }
+        }
+    }
+}
+
 impl LiveDevice {
     pub(super) fn start_run(self: &Arc<Self>, caller: &Caller, request: &wire::Start) -> LiveResult<()> {
         let mut inner = lock(&self.inner);
@@ -36,17 +92,36 @@ impl LiveDevice {
 
         // A recording: its folder, each source's raw store, the session log's first line
         let n = self.sources.len();
-        let mut recorders: Vec<Option<LiveZarrWriter>> = (0..n).map(|_| None).collect();
+        let mut recorders: Vec<Option<RawRecorder>> = (0..n).map(|_| None).collect();
         let (folder, log) = if request.record {
             let made = (|| -> DspResult<(PathBuf, SessionLog)> {
-                let folder = crate::device::recordings::new_folder(&self.config.recordings_dir(), &request.label)?;
+                let folder = crate::device::recordings::new_or_overwrite_folder(
+                    &self.config.recordings_dir(),
+                    &request.label,
+                    self.config.recording.overwrite_existing,
+                )?;
                 for (i, slot) in self.sources.iter().enumerate() {
-                    let path = folder.join(raw_store_name(n, &slot.layout.name));
-                    recorders[i] = Some(LiveZarrWriter::create(
-                        &path,
-                        &slot.layout,
-                        &self.zarr_options(slot.layout.sample_rate.rate_hz()),
-                    )?);
+                    let zarr_path = folder.join(raw_store_name(n, &slot.layout.name));
+                    let zarr_options = self.zarr_options(slot.layout.sample_rate.rate_hz());
+                    recorders[i] = Some(match self.config.recording.storage {
+                        StorageMode::BinThenZarr => {
+                            let bin_path = folder.join(raw_bin_name(n, &slot.layout.name));
+                            RawRecorder::Bin {
+                                writer: RawBinWriter::create(
+                                    &bin_path,
+                                    &slot.layout,
+                                    self.config.recording.overwrite_existing,
+                                )?,
+                                zarr_path,
+                                zarr_options,
+                                delete_bin: self.config.recording.delete_bin_after_zarr,
+                                overwrite_zarr: self.config.recording.overwrite_existing,
+                            }
+                        }
+                        StorageMode::ZarrDirect => {
+                            RawRecorder::Zarr(LiveZarrWriter::create(&zarr_path, &slot.layout, &zarr_options)?)
+                        }
+                    });
                 }
                 let mut log = SessionLog::create(&folder)?;
                 let sources: Vec<serde_json::Value> = self
@@ -109,6 +184,9 @@ impl LiveDevice {
                         ring: LiveRing::new(slot.layout.clone(), capacity),
                         status: Mutex::new(wire::SourceStatus { name: slot.layout.name.clone(), ..Default::default() }),
                         raw_path: folder.as_ref().map(|f| rel(&f.join(raw_store_name(n, &slot.layout.name)))),
+                        raw_bin_path: (self.config.recording.storage == StorageMode::BinThenZarr)
+                            .then(|| folder.as_ref().map(|f| rel(&f.join(raw_bin_name(n, &slot.layout.name)))))
+                            .flatten(),
                         overview: Mutex::new(dspk::io::live::overview::LiveOverview::new(slot.layout.channel_count())),
                     }
                 })
@@ -144,7 +222,7 @@ impl LiveDevice {
         index: usize,
         mut source: Box<dyn LiveSource>,
         mut runner: Option<LiveRunner>,
-        mut recorder: Option<LiveZarrWriter>,
+        mut recorder: Option<RawRecorder>,
         shared: Arc<RunShared>,
         stop: Arc<AtomicBool>,
         stopped_by: Arc<Mutex<String>>,
@@ -289,8 +367,8 @@ impl LiveDevice {
             }
         }
 
-        // End: the last chunks stored, the stop line (written by the chain's thread)
-        let stored = recorder.map(|r| r.finish());
+        // End: flush raw.bin and finalize to compressed raw.zarr (+ cleanup), then write the stop line
+        let stored = recorder.map(|r| r.finish_and_finalize(&shared.log));
         for (_, writer) in state.derived.drain() {
             let _ = writer.finish();
         }
@@ -333,7 +411,7 @@ impl LiveDevice {
         block: &LiveBlock,
         shared: &RunShared,
         runner: Option<&mut LiveRunner>,
-        recorder: Option<&mut LiveZarrWriter>,
+        recorder: Option<&mut RawRecorder>,
         state: &mut ChainState,
         gains: &[f32],
         offsets: &[f32],

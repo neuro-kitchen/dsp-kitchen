@@ -14,7 +14,10 @@ use std::time::{Duration, Instant};
 use crate::live::{Caller, ControlOutcome, Device, Director, Lifecycle, LiveError, LiveResult, Subscription, wire};
 use crate::protocol::{header_from_info, wire as session};
 use dspk::io::ZarrOptions;
-use dspk::io::live::{LiveBlock, LiveEvent, LiveLayout, LiveRing, LiveSource, LiveZarrWriter, RAW_ZARR, SessionLog};
+use dspk::io::live::{
+    LiveBlock, LiveEvent, LiveLayout, LiveRing, LiveSource, LiveZarrWriter, RAW_BIN, RAW_ZARR, RawBinWriter,
+    SessionLog, finalize_bin_to_zarr,
+};
 use dspk_ops::base::{ComputeTarget, DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
 use dspk_pipeline::live::{
     LiveChain, LiveRunner, LiveTapKind, Refusal, TapOutput, chain_of_ops, check_live, with_parameter,
@@ -23,7 +26,7 @@ use kitchen_network::auth::{Authority, Permission};
 use serde_json::json;
 use tokio::sync::broadcast;
 
-use crate::device::config::{DeviceConfig, SourceConfig};
+use crate::device::config::{DeviceConfig, SourceConfig, StorageMode};
 use crate::device::sources::open_source;
 use crate::device::taps::{TapData, TapHub, ViewProcessor};
 
@@ -66,8 +69,10 @@ struct SourceRun {
     layout: LiveLayout,
     ring: LiveRing,
     status: Mutex<wire::SourceStatus>,
-    /// Its raw data on disk (a recording), relative to the device's data folder.
+    /// Its finalized Zarr store on disk (a recording), relative to the device's data folder.
     raw_path: Option<PathBuf>,
+    /// Its active `raw.bin` on disk while recording (for concurrent lock-free `pread` read-back).
+    raw_bin_path: Option<PathBuf>,
     /// Min / max columns from the run's start: zoomed-out views of any length, at once.
     overview: Mutex<dspk::io::live::overview::LiveOverview>,
 }
@@ -149,13 +154,23 @@ fn header_of(layout: &LiveLayout) -> session::Header {
     header_from_info(&info)
 }
 
-/// Where a source's raw data goes in a recording's folder: `raw.zarr` with one source, else
-/// `raw-<source>.zarr`.
+/// Where a source's finalized Zarr store goes in a recording's folder: `raw.zarr` with one source,
+/// else `raw-<source>.zarr`.
 pub fn raw_store_name(sources: usize, name: &str) -> String {
     if sources == 1 {
         RAW_ZARR.to_string()
     } else {
         format!("raw-{}.zarr", crate::device::recordings::safe_label(name))
+    }
+}
+
+/// Where a source's hot-path raw binary file goes while recording: `raw.bin` with one source,
+/// else `raw-<source>.bin`.
+pub fn raw_bin_name(sources: usize, name: &str) -> String {
+    if sources == 1 {
+        RAW_BIN.to_string()
+    } else {
+        format!("raw-{}.bin", crate::device::recordings::safe_label(name))
     }
 }
 
@@ -479,6 +494,14 @@ impl LiveDevice {
             check_channels(channels, src.layout.channel_count())?;
             if let Some(values) = src.ring.read(channels, range.clone()) {
                 return Ok(values);
+            }
+            // Mid-run historical read-back: prefer active `raw.bin` via lock-free pread if present
+            if let Some(bin_rel) = &src.raw_bin_path {
+                let abs = self.config.data.join(bin_rel);
+                if abs.exists() {
+                    return RawBinWriter::read_range(&abs, &src.layout, channels, range)
+                        .map_err(|e| LiveError::invalid(e.to_string()));
+                }
             }
             let raw = src.raw_path.clone().ok_or_else(|| {
                 LiveError::invalid("a preview keeps only its last seconds (the ring): this range is gone")
