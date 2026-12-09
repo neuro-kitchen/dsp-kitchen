@@ -6,8 +6,8 @@
   "wire_protocol": "dskf/1",
   "channels": ["red", "ir"],
   "sample_rate_hz": 400.0,
-  "default_format": "I32",
-  "supported_formats": ["I16", "I32"],
+  "default_format": "i32",
+  "supported_formats": ["i16", "i32"],
   "recommended_chunk_seconds": 15.0,
   "container_tier": "lite",
   "actuators": [
