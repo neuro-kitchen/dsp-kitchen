@@ -105,18 +105,65 @@ impl Device for LiveDevice {
             };
             return Ok(wire::ConfigureResult { refusals: refused, chain, status: Some(self.status()) });
         }
-        {
+        let rev_committed = {
             let mut inner = lock(&self.inner);
             Self::require_director(&mut inner, caller)?;
-            inner.lifecycle.begin_configure()?;
-            match &checked {
-                Ok(chain) => {
-                    self.taps.set_taps(self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect());
-                    inner.chain = Some(chain.clone());
-                    inner.lifecycle.end_configure(true, format!("chain configured by {}", caller.name));
+            let active_run = inner.run.as_ref().map(|r| r.shared.clone());
+            if let Some(shared) = active_run {
+                let run = lock(&shared.run).clone();
+                if run.recording {
+                    return Err(LiveError::wrong_state(
+                        "topology is locked during Recording: adjust scalar parameters with set_parameter or stop recording first",
+                    ));
                 }
-                Err(r) => inner.lifecycle.end_configure(false, format!("chain refused: {} node(s)", r.len())),
+                // Preview mode: allow hot-swapping a valid causal chain without stopping preview
+                match &checked {
+                    Ok(chain) => {
+                        self.taps.set_taps(self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect());
+                        inner.chain = Some(chain.clone());
+                        *lock(&shared.pending_chain) = Some(chain.clone());
+                        let summary = format!("hot-swapped {}-step chain in preview", chain.steps.len());
+                        let diff = chain.steps.iter().map(|s| format!("+ {}: {}", s.node, s.op)).collect();
+                        Some(inner.revisions.commit(
+                            &chain.spec_json,
+                            run.head_sample,
+                            crate::live::unix_now_ns(),
+                            &caller.name,
+                            "deposit_program",
+                            summary,
+                            diff,
+                        ))
+                    }
+                    Err(_) => None,
+                }
+            } else {
+                inner.lifecycle.begin_configure()?;
+                match &checked {
+                    Ok(chain) => {
+                        self.taps.set_taps(self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect());
+                        inner.chain = Some(chain.clone());
+                        inner.lifecycle.end_configure(true, format!("chain configured by {}", caller.name));
+                        let summary = format!("deposited {}-step causal chain", chain.steps.len());
+                        let diff = chain.steps.iter().map(|s| format!("+ {}: {}", s.node, s.op)).collect();
+                        Some(inner.revisions.commit(
+                            &chain.spec_json,
+                            0,
+                            crate::live::unix_now_ns(),
+                            &caller.name,
+                            "deposit_program",
+                            summary,
+                            diff,
+                        ))
+                    }
+                    Err(r) => {
+                        inner.lifecycle.end_configure(false, format!("chain refused: {} node(s)", r.len()));
+                        None
+                    }
+                }
             }
+        };
+        if let Some(rev) = &rev_committed {
+            self.session_log("revision", json!(rev));
         }
         match &checked {
             Ok(chain) => self.log(
@@ -194,11 +241,31 @@ impl Device for LiveDevice {
         let old_value = serde_json::from_str::<serde_json::Value>(&old_chain.spec_json)
             .ok()
             .and_then(|v| v["nodes"][&request.node].get(&request.parameter).cloned());
-        lock(&self.inner).chain = Some(chain.clone());
+        let effective_sample = shared.as_ref().map_or(0, |s| lock(&s.run).head_sample);
+        let rev = {
+            let mut inner = lock(&self.inner);
+            inner.chain = Some(chain.clone());
+            let old_str = old_value.as_ref().map_or_else(|| "unset".to_string(), |v| v.to_string());
+            let summary = format!("{}.{}: {} -> {}", request.node, request.parameter, old_str, request.value_json);
+            let diff = vec![
+                format!("- {}.{} = {}", request.node, request.parameter, old_str),
+                format!("+ {}.{} = {}", request.node, request.parameter, request.value_json),
+            ];
+            inner.revisions.commit(
+                &chain.spec_json,
+                effective_sample,
+                crate::live::unix_now_ns(),
+                &caller.name,
+                "set_scalar",
+                summary,
+                diff,
+            )
+        };
         if let Some(shared) = shared {
             *lock(&shared.pending_chain) = Some(chain);
         }
-        self.session_log("parameter", json!({"node": request.node, "parameter": request.parameter, "old": old_value, "new": serde_json::from_str::<serde_json::Value>(&request.value_json).ok(), "by": caller.name}));
+        self.session_log("parameter", json!({"node": request.node, "parameter": request.parameter, "old": old_value, "new": serde_json::from_str::<serde_json::Value>(&request.value_json).ok(), "by": caller.name, "rev_id": rev.rev_id, "effective_sample": rev.effective_sample}));
+        self.session_log("revision", json!(rev));
         self.log(
             wire::LogLevel::Info,
             "device",

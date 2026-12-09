@@ -14,10 +14,12 @@
 pub mod config;
 pub mod device;
 pub mod recordings;
+pub mod revisions;
 pub mod serve;
 pub mod sources;
 pub mod taps;
 
 pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode};
 pub use device::LiveDevice;
+pub use revisions::{PipelineRevision, RevisionLog};
 pub use serve::{Listening, serve};

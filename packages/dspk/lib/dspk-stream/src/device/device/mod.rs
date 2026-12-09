@@ -27,6 +27,7 @@ use serde_json::json;
 use tokio::sync::broadcast;
 
 use crate::device::config::{DeviceConfig, SourceConfig, StorageMode};
+use crate::device::revisions::{PipelineRevision, RevisionLog};
 use crate::device::sources::open_source;
 use crate::device::taps::{TapData, TapHub, ViewProcessor};
 
@@ -109,6 +110,7 @@ struct Inner {
     lifecycle: Lifecycle,
     director: Director,
     chain: Option<LiveChain>,
+    revisions: RevisionLog,
     run: Option<Run>,
     /// The last run's shared state (kept for range reads after a stop).
     last: Option<Arc<RunShared>>,
@@ -240,6 +242,7 @@ impl LiveDevice {
                 lifecycle: Lifecycle::default(),
                 director: Director::default(),
                 chain: None,
+                revisions: RevisionLog::default(),
                 run: None,
                 last: None,
                 connected: HashMap::new(),
@@ -279,6 +282,11 @@ impl LiveDevice {
 
     pub fn config(&self) -> &DeviceConfig {
         &self.config
+    }
+
+    /// Git-like revision history of pipeline deposits and live scalar parameter changes.
+    pub fn revisions(&self) -> Vec<PipelineRevision> {
+        lock(&self.inner).revisions.list()
     }
 
     /// The device's authority, so it can make pairing codes (set by [`crate::device::serve`]).
