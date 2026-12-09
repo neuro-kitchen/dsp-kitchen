@@ -163,7 +163,7 @@ impl Device for LiveDevice {
             }
         };
         if let Some(rev) = &rev_committed {
-            self.session_log("revision", json!(rev));
+            self.session_log("revision", json!({"revision": rev}));
         }
         match &checked {
             Ok(chain) => self.log(
@@ -265,7 +265,7 @@ impl Device for LiveDevice {
             *lock(&shared.pending_chain) = Some(chain);
         }
         self.session_log("parameter", json!({"node": request.node, "parameter": request.parameter, "old": old_value, "new": serde_json::from_str::<serde_json::Value>(&request.value_json).ok(), "by": caller.name, "rev_id": rev.rev_id, "effective_sample": rev.effective_sample}));
-        self.session_log("revision", json!(rev));
+        self.session_log("revision", json!({"revision": rev}));
         self.log(
             wire::LogLevel::Info,
             "device",

@@ -78,8 +78,10 @@ async fn preview_hotswap_recording_lock_scalar_revisions_and_finalize() {
             dry_run: false,
         }))
         .await
-        .unwrap_err();
-    assert_eq!(lock_code.0, wire::ErrorCode::WrongState, "topology must be locked during Recording");
+        .unwrap()
+        .unwrap_err()
+        .code;
+    assert_eq!(lock_code, wire::ErrorCode::WrongState, "topology must be locked during Recording");
 
     // 4. During Recording, scalar parameter adjustment MUST succeed and commit rev #3!
     director.set_parameter("spikes", "level", "-75").await.unwrap();
