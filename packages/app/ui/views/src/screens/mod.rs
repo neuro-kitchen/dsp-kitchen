@@ -1,4 +1,4 @@
-//! Feature screens in Kotlin Compose Multiplatform style: each folder owns its state, events,
+//! The screens, one folder each (Kotlin Compose Multiplatform style): each owns its state, events,
 //! view model, screen and screen-local components.
 
 pub mod analytics;
