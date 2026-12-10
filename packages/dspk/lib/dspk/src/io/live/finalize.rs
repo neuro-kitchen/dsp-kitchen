@@ -40,9 +40,8 @@ pub fn finalize_bin_to_zarr(
             .map_err(|e| DspError::Io(format!("{}: cannot overwrite existing zarr: {e}", zarr_path.display())))?;
     }
 
-    let raw_bin_bytes = std::fs::metadata(bin_path)
-        .map_err(|e| DspError::Io(format!("{}: {e}", bin_path.display())))?
-        .len();
+    let raw_bin_bytes =
+        std::fs::metadata(bin_path).map_err(|e| DspError::Io(format!("{}: {e}", bin_path.display())))?.len();
     let total_samples = RawBinWriter::samples_on_disk(bin_path, layout)?;
     let frame_bytes = layout.frame_bytes();
     let channels = layout.channel_count();
@@ -141,12 +140,8 @@ mod tests {
     fn converts_raw_bin_to_compressed_zarr_losslessly_and_deletes_bin() {
         let dir = std::env::temp_dir().join(format!("dspk_finalize_bin_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let params = GeneratorParams {
-            channels: 4,
-            sample_rate_hz: 1000.0,
-            format: SampleFormat::I16,
-            ..Default::default()
-        };
+        let params =
+            GeneratorParams { channels: 4, sample_rate_hz: 1000.0, format: SampleFormat::I16, ..Default::default() };
         let generator = Generator::new("gen", &params).unwrap();
         let layout = generator.layout().clone();
         let bin_path = dir.join(RAW_BIN);

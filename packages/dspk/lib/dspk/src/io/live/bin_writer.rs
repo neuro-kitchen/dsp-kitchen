@@ -67,8 +67,8 @@ impl RawBinMeta {
 
     pub fn read(bin_path: &Path) -> DspResult<Self> {
         let meta_path = bin_meta_path(bin_path);
-        let text = std::fs::read_to_string(&meta_path)
-            .map_err(|e| DspError::Io(format!("{}: {e}", meta_path.display())))?;
+        let text =
+            std::fs::read_to_string(&meta_path).map_err(|e| DspError::Io(format!("{}: {e}", meta_path.display())))?;
         serde_json::from_str(&text)
             .map_err(|e| DspError::Io(format!("{}: invalid raw bin meta: {e}", meta_path.display())))
     }
@@ -76,8 +76,8 @@ impl RawBinMeta {
     pub fn write(&self, bin_path: &Path) -> DspResult<()> {
         let meta_path = bin_meta_path(bin_path);
         let tmp = meta_path.with_extension("json.tmp");
-        let bytes = serde_json::to_vec_pretty(self)
-            .map_err(|e| DspError::Io(format!("{}: {e}", meta_path.display())))?;
+        let bytes =
+            serde_json::to_vec_pretty(self).map_err(|e| DspError::Io(format!("{}: {e}", meta_path.display())))?;
         std::fs::write(&tmp, bytes).map_err(|e| DspError::Io(format!("{}: {e}", tmp.display())))?;
         std::fs::rename(&tmp, &meta_path).map_err(|e| DspError::Io(format!("{}: {e}", meta_path.display())))?;
         Ok(())
@@ -258,9 +258,7 @@ impl RawBinWriter {
     /// Returns the number of complete sample frames currently on disk in `bin_path`
     /// (works even after an unclean crash without needing a clean `finish`).
     pub fn samples_on_disk(bin_path: &Path, layout: &LiveLayout) -> DspResult<u64> {
-        let len = std::fs::metadata(bin_path)
-            .map_err(|e| DspError::Io(format!("{}: {e}", bin_path.display())))?
-            .len();
+        let len = std::fs::metadata(bin_path).map_err(|e| DspError::Io(format!("{}: {e}", bin_path.display())))?.len();
         let frame_bytes = layout.frame_bytes() as u64;
         if frame_bytes == 0 {
             return Ok(0);

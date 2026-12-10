@@ -61,12 +61,7 @@ fn main() -> anyhow::Result<()> {
             ..Default::default()
         };
         let b = bridge.clone();
-        kitchen_ui::window::open_then(
-            options,
-            cx,
-            move |_window, cx| cx.new(|cx| LiveApp::new(b, cx)),
-            |_, _, _| {},
-        );
+        kitchen_ui::window::open_then(options, cx, move |_window, cx| cx.new(|cx| LiveApp::new(b, cx)), |_, _, _| {});
         cx.activate(true);
     });
 

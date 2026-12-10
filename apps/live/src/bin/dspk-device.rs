@@ -12,9 +12,7 @@ use std::time::{Duration, Instant};
 
 use clap::Parser;
 use dspk::io::ZarrOptions;
-use dspk::io::live::{
-    GeneratorParams, LiveEvent, RAW_BIN, RAW_ZARR, RawBinWriter, SessionLog, finalize_bin_to_zarr,
-};
+use dspk::io::live::{GeneratorParams, LiveEvent, RAW_BIN, RAW_ZARR, RawBinWriter, SessionLog, finalize_bin_to_zarr};
 use dspk_ops::base::{RecordingSource, SampleFormat};
 use dspk_stream::device::recordings::new_or_overwrite_folder;
 use dspk_stream::device::sources::open_source;
@@ -112,11 +110,8 @@ fn run_self_test(config: &DeviceConfig, seconds: f64) -> anyhow::Result<()> {
     let stored_samples = writer.finish()?;
 
     let chunk_samples = ((config.recording.chunk_seconds * layout.sample_rate.rate_hz()).round() as usize).max(1);
-    let zarr_opts = ZarrOptions {
-        chunk_samples,
-        compression: config.recording.zarr_compression(),
-        ..Default::default()
-    };
+    let zarr_opts =
+        ZarrOptions { chunk_samples, compression: config.recording.zarr_compression(), ..Default::default() };
     let finalize_started = Instant::now();
     let report = finalize_bin_to_zarr(
         &bin_path,
@@ -159,7 +154,10 @@ fn run_self_test(config: &DeviceConfig, seconds: f64) -> anyhow::Result<()> {
         layout.sample_rate.rate_hz(),
         layout.format.name()
     );
-    println!("  collected: {stored_samples} samples/ch in {blocks} blocks ({:.2}s), lost={lost}", collect_elapsed.as_secs_f64());
+    println!(
+        "  collected: {stored_samples} samples/ch in {blocks} blocks ({:.2}s), lost={lost}",
+        collect_elapsed.as_secs_f64()
+    );
     println!(
         "  finalized: {:.2} MB raw.bin -> {:.2} MB raw.zarr ({:.2}x lossless) in {:.2}s, raw.bin deleted={}",
         report.raw_bin_bytes as f64 / (1024.0 * 1024.0),

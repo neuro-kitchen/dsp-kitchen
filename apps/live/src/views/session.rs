@@ -2,9 +2,7 @@
 //! policy, live rolling `.bin` buffer size calculator, and connected Source Engine summary.
 
 use dspk_ops::base::SampleFormat;
-use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
-};
+use gpui_kit::{Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px};
 
 use super::{LiveApp, Tokens};
 use crate::state::{ActiveView, LiveLifecycle};
@@ -71,12 +69,11 @@ pub fn render_session(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> im
                 .items_center()
                 .justify_between()
                 .child(div().text_sm().text_color(t.text).child("Session Definition & Storage"))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(if locked { t.danger } else { t.text_muted })
-                        .child(if locked { "Recording · project & dtype locked" } else { "Editable in Idle / Preview" }),
-                ),
+                .child(div().text_xs().text_color(if locked { t.danger } else { t.text_muted }).child(if locked {
+                    "Recording · project & dtype locked"
+                } else {
+                    "Editable in Idle / Preview"
+                })),
         )
         .child(
             div()
@@ -128,7 +125,12 @@ pub fn render_session(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> im
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .child(div().text_xs().text_color(t.text_muted).child("ROLLING BUFFER (UI SCRUB & OFFLINE OPS · MMAP .BIN)"))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(t.text_muted)
+                        .child("ROLLING BUFFER (UI SCRUB & OFFLINE OPS · MMAP .BIN)"),
+                )
                 .child(
                     div()
                         .flex()
@@ -146,7 +148,9 @@ pub fn render_session(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> im
                         .flex()
                         .gap(px(16.))
                         .child(div().text_xs().child(format!("Rolling .bin size: {:.1} MB", budget.rolling_bin_mb)))
-                        .child(div().text_xs().child(format!("Min/Max pyramid: {:.1} MB (O(1) evict)", budget.pyramid_mb)))
+                        .child(
+                            div().text_xs().child(format!("Min/Max pyramid: {:.1} MB (O(1) evict)", budget.pyramid_mb)),
+                        )
                         .child(div().text_xs().child(format!(
                             "Est. recording: {:.2} GB/hr raw (~{:.2} GB/hr .zarr)",
                             budget.raw_gb_per_hour, budget.zarr_gb_per_hour
@@ -163,10 +167,11 @@ pub fn render_session(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> im
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(div().text_xs().child(format!(
-                    "Connected Engine: {} ({})",
-                    app.telemetry.device_name, app.telemetry.endpoint
-                )))
+                .child(
+                    div()
+                        .text_xs()
+                        .child(format!("Connected Engine: {} ({})", app.telemetry.device_name, app.telemetry.endpoint)),
+                )
                 .child(
                     div()
                         .id("go-devices")

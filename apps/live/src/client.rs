@@ -72,9 +72,7 @@ impl Default for LiveTelemetry {
             recording_path: String::new(),
             catchup_notice: None,
             last_error: None,
-            revision_log: vec![
-                "rev #1 · initial causal chain (HP 300 Hz -> CAR -> Crossings)".into(),
-            ],
+            revision_log: vec!["rev #1 · initial causal chain (HP 300 Hz -> CAR -> Crossings)".into()],
             timeline_bins: Vec::new(),
             video_connected: false,
             video_frames_rx: 0,

@@ -94,12 +94,11 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
         .flex()
         .flex_col()
         .gap(px(8.))
-        .child(
-            div()
-                .text_xs()
-                .text_color(t.text_muted)
-                .child(format!("CHANNELS  {} / {}", chs.len(), app.state.channels_total)),
-        )
+        .child(div().text_xs().text_color(t.text_muted).child(format!(
+            "CHANNELS  {} / {}",
+            chs.len(),
+            app.state.channels_total
+        )))
         .child(ch_groups);
 
     // Center Pane: Multi-View Stack (scroll wheel zooms window length!)
@@ -125,7 +124,15 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
             app.state.offline_ops,
         );
         let h_img = if app.state.show_heatmap {
-            render_heatmap_image(&binmax, chs.len(), width, 120, app.state.dark_theme, app.state.display_mode, sweep_frac)
+            render_heatmap_image(
+                &binmax,
+                chs.len(),
+                width,
+                120,
+                app.state.dark_theme,
+                app.state.display_mode,
+                sweep_frac,
+            )
         } else {
             None
         };
@@ -143,22 +150,12 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
         trace_stack = trace_stack.child(div().flex_1().min_h(px(140.)).child(img(ti).size_full()));
     }
     if let Some(hi) = heatmap_img {
-        trace_stack = trace_stack.child(
-            div()
-                .h(px(120.))
-                .border_t_1()
-                .border_color(t.border)
-                .child(img(hi).size_full()),
-        );
+        trace_stack =
+            trace_stack.child(div().h(px(120.)).border_t_1().border_color(t.border).child(img(hi).size_full()));
     }
     if let Some(hist) = hist_img {
-        trace_stack = trace_stack.child(
-            div()
-                .h(px(100.))
-                .border_t_1()
-                .border_color(t.border)
-                .child(img(hist).size_full()),
-        );
+        trace_stack =
+            trace_stack.child(div().h(px(100.)).border_t_1().border_color(t.border).child(img(hist).size_full()));
     }
     // Side-by-side split: Traces stack + imported `kitchen_views::FrameView`
     let mut trace_rows = div().flex_1().min_h_0().flex().flex_row().gap(px(4.)).bg(t.canvas).child(trace_stack);
@@ -259,9 +256,8 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.live_subscribed = !this.state.live_subscribed;
-                                    this.bridge.send(LiveCommand::ToggleLiveSubscribe {
-                                        active: this.state.live_subscribed,
-                                    });
+                                    this.bridge
+                                        .send(LiveCommand::ToggleLiveSubscribe { active: this.state.live_subscribed });
                                     cx.notify();
                                 }))
                                 .child(if app.state.live_subscribed { "Live: ON" } else { "Go Live" }),
@@ -445,7 +441,10 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
                         this.state.offline_ops.notch_60hz = !this.state.offline_ops.notch_60hz;
                         cx.notify();
                     }))
-                    .child(format!("[{}] Notch 60 Hz (local)", if app.state.offline_ops.notch_60hz { "x" } else { " " })),
+                    .child(format!(
+                        "[{}] Notch 60 Hz (local)",
+                        if app.state.offline_ops.notch_60hz { "x" } else { " " }
+                    )),
             )
             .child(
                 div()

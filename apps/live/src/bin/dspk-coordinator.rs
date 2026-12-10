@@ -31,7 +31,8 @@ struct Args {
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "dspk_coordinator=info,info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "dspk_coordinator=info,info".into()),
         )
         .init();
 
@@ -63,7 +64,13 @@ async fn main() -> Result<()> {
 
     if args.summary {
         let bins = coord.timeline_overview("", 200).await?;
-        println!("rig={} db={} devices={} timeline_bins={}", cfg.rig_name, coord.db().path().display(), cfg.devices.len(), bins.len());
+        println!(
+            "rig={} db={} devices={} timeline_bins={}",
+            cfg.rig_name,
+            coord.db().path().display(),
+            cfg.devices.len(),
+            bins.len()
+        );
         return Ok(());
     }
 

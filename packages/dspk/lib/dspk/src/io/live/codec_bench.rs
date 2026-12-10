@@ -191,6 +191,11 @@ mod tests {
         let results = benchmark_all(16, 4096, &i16_data);
         let raw = results.iter().find(|r| r.codec == LosslessCodec::RawDeflate).unwrap();
         let mts = results.iter().find(|r| r.codec == LosslessCodec::MtscompDelta).unwrap();
-        assert!(mts.ratio >= raw.ratio, "MTSCOMP delta ({:.2}x) should beat raw deflate ({:.2}x)", mts.ratio, raw.ratio);
+        assert!(
+            mts.ratio >= raw.ratio,
+            "MTSCOMP delta ({:.2}x) should beat raw deflate ({:.2}x)",
+            mts.ratio,
+            raw.ratio
+        );
     }
 }

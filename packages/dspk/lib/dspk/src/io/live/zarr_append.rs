@@ -100,7 +100,9 @@ impl LiveZarrWriter {
             SampleFormat::F16 => {
                 ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float16(), half::f16::ZERO)
             }
-            SampleFormat::F64 => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float64(), 0.0f64),
+            SampleFormat::F64 => {
+                ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float64(), 0.0f64)
+            }
             _ => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float32(), 0.0f32),
         };
         builder.dimension_names(["channels", "samples"].into());

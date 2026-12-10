@@ -157,7 +157,8 @@ impl UiRollingRing {
         let span = (range.end - range.start) as f64;
         for col in 0..width {
             let c0 = range.start + ((col as f64 / width as f64) * span).floor() as u64;
-            let c1 = (range.start + (((col + 1) as f64 / width as f64) * span).ceil() as u64).max(c0 + 1).min(range.end);
+            let c1 =
+                (range.start + (((col + 1) as f64 / width as f64) * span).ceil() as u64).max(c0 + 1).min(range.end);
             for (ci, &ch) in channels.iter().enumerate() {
                 if ch >= self.channels {
                     continue;
@@ -202,7 +203,14 @@ impl UiRollingRing {
     }
 
     /// Computes an amplitude histogram (Offline Op) for `channel` over `range` in `[min_uv, max_uv]`.
-    pub fn amplitude_histogram(&self, channel: usize, range: Range<u64>, bins: usize, min_uv: f32, max_uv: f32) -> Vec<u32> {
+    pub fn amplitude_histogram(
+        &self,
+        channel: usize,
+        range: Range<u64>,
+        bins: usize,
+        min_uv: f32,
+        max_uv: f32,
+    ) -> Vec<u32> {
         let mut counts = vec![0u32; bins.max(1)];
         if channel >= self.channels || range.start >= range.end || max_uv <= min_uv {
             return counts;

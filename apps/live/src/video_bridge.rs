@@ -53,12 +53,7 @@ impl LiveVideoRing {
     }
 
     pub fn get_or_latest(&self, index: usize) -> Option<Frame> {
-        self.frames
-            .iter()
-            .rev()
-            .find(|f| f.index <= index)
-            .or_else(|| self.frames.back())
-            .cloned()
+        self.frames.iter().rev().find(|f| f.index <= index).or_else(|| self.frames.back()).cloned()
     }
 }
 

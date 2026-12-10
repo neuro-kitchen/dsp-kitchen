@@ -78,7 +78,10 @@ pub fn render_devices(app: &LiveApp, t: Tokens, _cx: &mut Context<LiveApp>) -> i
                     .child(stat("Ingest Rate", format!("{:.1} kHz", tel.sample_rate_hz / 1000.0)))
                     .child(stat("Lost Samples", tel.lost_samples.to_string()))
                     .child(stat("Frames Dropped", tel.frames_dropped.to_string()))
-                    .child(stat("Block Latency (med/max)", format!("{}/{} us", tel.latency_med_us, tel.latency_max_us))),
+                    .child(stat(
+                        "Block Latency (med/max)",
+                        format!("{}/{} us", tel.latency_med_us, tel.latency_max_us),
+                    )),
             ),
     )
 }
