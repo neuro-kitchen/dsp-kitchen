@@ -95,6 +95,9 @@ version number.
 - **An operation added from the menu stayed off the canvas** when another recording's chain
   already had a node of that name (`teager_kaiser`): the new node joined that chain. What is
   added on the canvas now gets a name of its own across the session.
+- **Without a recording open, every workspace says to open one first** (with the recent
+  recordings), and the Pipeline no longer shows the last session's chains at start. The Code
+  dock still works.
 - **Curate's key chips** (Merge G, Split S, Save Ctrl+S) show while Ctrl is held, as everywhere
   else.
 

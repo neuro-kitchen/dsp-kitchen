@@ -30,6 +30,9 @@ every kitchen app.
 
 ## Start here
 
+Every workspace works on the open recording: until one is open, each shows the start screen
+(Open file, Open project, the recent recordings). The Code dock works without one.
+
 1. **File → Open file…** (Ctrl+O) for a `.bin` or `.cbin`, **Open project…** (Ctrl+Shift+O) for a project or a Zarr recording (`.zarr`, `.nwb.zarr`), or **Synthetic recording** to try it with no data.
 2. Follow [Filter and inspect a recording](/dsp-kitchen/app/workflows/).
 
