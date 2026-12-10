@@ -83,3 +83,14 @@ pub fn plugin_data(
     }
     if data.is_empty() { serde_json::Value::Null } else { serde_json::Value::Object(data) }
 }
+
+#[cfg(test)]
+mod icon_tests {
+    /// Every icon this plugin names is in the assets the apps ship (the core's
+    /// `dspk_app_api::ui::assets::app_assets`): a name missing there draws nothing.
+    #[test]
+    fn every_icon_used_is_bundled() {
+        let roots = [concat!(env!("CARGO_MANIFEST_DIR"), "/src")];
+        kitchen_ui::icons::assert_icons_bundled(&dspk_app_api::ui::assets::app_assets(), &roots);
+    }
+}

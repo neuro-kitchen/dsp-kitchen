@@ -44,7 +44,7 @@ fn open_at(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle
 /// session next to each recording it opens (`cache/<recording>.cache/session.json`), so a
 /// shared or reused folder hands one run's (or test's) graph to the next.
 fn test_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../target/dspk-app-views-tests"))
+    let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../target/dspk-app-views-tests"))
         .join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

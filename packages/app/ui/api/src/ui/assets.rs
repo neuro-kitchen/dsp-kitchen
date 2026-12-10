@@ -20,15 +20,14 @@ pub fn app_assets() -> kitchen_ui::icons::AppAssets {
 mod tests {
     use super::*;
 
-    /// Every icon the app's code names (`IconName::Name`, or through an alias, here and in the
-    /// app plugins) is in the assets the app ships: a name missing from [`ExtraIcons`] draws
+    /// Every icon the core's code names (`IconName::Name`, or through an alias) is in the assets
+    /// the apps ship (a plugin checks its own, against the same assets): a name missing from [`ExtraIcons`] draws
     /// nothing and logs an error.
     #[test]
     fn every_icon_used_is_bundled() {
         let roots = [
             concat!(env!("CARGO_MANIFEST_DIR"), "/src"),
             concat!(env!("CARGO_MANIFEST_DIR"), "/../views/src"),
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins"),
         ];
         let used = kitchen_ui::icons::icon_names_used(&roots);
         assert!(used.len() > 20, "icons found in the sources: {used:?}");

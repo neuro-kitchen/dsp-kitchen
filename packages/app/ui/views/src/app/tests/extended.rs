@@ -510,7 +510,7 @@ fn a_chain_built_in_the_pipeline_shows_in_explore(cx: &mut TestAppContext) {
 fn pipeline_edits_on_the_kilosort_sample(cx: &mut TestAppContext) {
     use dspk_session::command::SessionCommand;
     use dspk_session::graph::NodeKind;
-    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../.."));
     let path = std::fs::canonicalize(root.join("../datasets/kilosort4/ZFM-02370_mini.imec0.ap.short.bin")).unwrap();
     let dir = test_dir("kilosort-sample");
     let doc = dir.join("start-session.json");
@@ -591,7 +591,7 @@ fn pipeline_edits_on_the_kilosort_sample(cx: &mut TestAppContext) {
 #[ignore = "needs datasets/nwb/myomatrix.nwb.zarr"]
 fn ops_preview_on_the_report_file(cx: &mut TestAppContext) {
     let path =
-        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../datasets/nwb/myomatrix.nwb.zarr"));
+        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../datasets/nwb/myomatrix.nwb.zarr"));
     ops_on_a_second_source(cx, path, "/acquisition/EMG", 275.0, 15.0);
 }
 

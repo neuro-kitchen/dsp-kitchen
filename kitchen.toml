@@ -30,7 +30,7 @@ features = ["dspk-cli/device", "dspk-app-views/device"]
 
 # Where each crate sits, and what it may depend on, follow from its folder (plan 52):
 #
-#   packages/<package>/<part>/   libraries, never a screen or a main()
+#   packages/<package>/<part>/   libraries, never a main() (screens only in the `ui` part)
 #   apps/<app>/                  how people use the packages; apps/<app>/plugins/ and apps/<app>/api/
 #   tools/                       programs the apps run (own licence, own release)
 #   benchmarks/, xtask/             never published: no rule
@@ -42,8 +42,8 @@ features = ["dspk-cli/device", "dspk-app-views/device"]
 # 4. tools → packages only.
 # Outside crates each part may not reach are refused by name prefix (`forbid`, unless `allow`).
 [layout]
-packages = ["hub", "dspk", "synapse", "python"]
-parts = ["lib", "sorters", "domain", "bindings"]
+packages = ["hub", "dspk", "synapse", "app", "python"]
+parts = ["lib", "sorters", "domain", "ui", "bindings"]
 
 # packages/*/lib: published crates only (kitchen-compute, kitchen-math, kitchen-contract, kitchen-table, neuro-io;
 # kitchen-scripts for the pipeline's script node, which runs Python and Rust out of process. It
@@ -51,7 +51,8 @@ parts = ["lib", "sorters", "domain", "bindings"]
 [places.lib]
 forbid = ["kitchen-", "gpui"]
 # kitchen-scene-store: dspk's signals served as a scene's series (`view::scene`; runtime, no UI)
-allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads", "kitchen-scene-store"]
+# kitchen-stream: live frames, their deliveries, video as data (dspk-stream's devices; runtime, no UI)
+allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads", "kitchen-scene-store", "kitchen-stream"]
 
 [places.sorters]
 forbid = ["kitchen-", "gpui"]
@@ -59,6 +60,10 @@ allow = ["kitchen-compute"]
 
 [places.domain]
 forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
+
+# packages/*/ui: the app core both apps are made of (UI libraries: gpui, kitchen's UI crates)
+[places.ui]
+forbid = []
 
 [places.bindings]
 forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
