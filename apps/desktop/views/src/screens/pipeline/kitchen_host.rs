@@ -326,17 +326,24 @@ impl PipelineHost for DspkPipelineHost {
         let base = base;
         let (graph, errors) = to_graph(pipeline, &base, &|op| template(op, &scripts));
         let graph = dspk_session::graph_scope::merge(graph, &aside);
-        if same(&graph, &full) {
-            return;
+        let applied = same(&graph, &full)
+            || self.store.update(cx, |s, cx| match s.execute(SessionCommand::SetGraph { graph }, cx) {
+                Ok(_) if errors.is_empty() => true,
+                Ok(_) => {
+                    let why: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                    s.set_status(format!("Left out: {}", why.join("; ")), cx);
+                    false
+                }
+                Err(e) => {
+                    s.set_status(format!("The pipeline was not changed: {e}"), cx);
+                    false
+                }
+            });
+        // The canvas shows the session, never more: an edit the session did not take whole (or
+        // took under other names) is drawn again from it, so nothing left over comes back later
+        if !applied || &to_pipeline(&scoped(&self.store, cx).0) != pipeline {
+            self.store.update(cx, |_, cx| cx.emit(AppEvent::Document(dspk_session::command::Changed::Graph)));
         }
-        self.store.update(cx, |s, cx| match s.execute(SessionCommand::SetGraph { graph }, cx) {
-            Ok(_) if errors.is_empty() => {}
-            Ok(_) => {
-                let why: Vec<String> = errors.iter().map(ToString::to_string).collect();
-                s.set_status(format!("Left out: {}", why.join("; ")), cx);
-            }
-            Err(e) => s.set_status(format!("The pipeline was not changed: {e}"), cx),
-        });
     }
 }
 

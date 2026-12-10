@@ -721,4 +721,23 @@ fn an_output_deleted_and_added_again_on_the_canvas(cx: &mut TestAppContext) {
         assert!(matches!(node.kind, NodeKind::View { .. }));
         assert!(s.doc.graph.node("v1").is_some(), "a.bin's chain is still there");
     });
+    // A canvas edit the session cannot take (a source with no recording) does not stay drawn:
+    // the canvas is the session again, so it cannot come back later
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, _| {
+                g.pipeline.sources.insert("ghost".into(), kitchen_contract::Type::new("signal"));
+                Ok(())
+            })
+        })
+    });
+    cx.run_until_parked();
+    assert!(!on_canvas(cx).0.contains(&"ghost".to_string()), "drawn again from the session");
+    let canvas = cx.update(|cx| doc.read(cx).pipeline().clone());
+    let session = cx.update(|cx| {
+        let s = store.read(cx);
+        let open = s.recording.as_ref().and_then(|r| r.path.clone()).unwrap();
+        dspk_session::kitchen::to_pipeline(&dspk_session::graph_scope::split(&s.doc.graph, &open).0)
+    });
+    assert_eq!(canvas, session, "the canvas shows the session's graph, nothing more");
 }
