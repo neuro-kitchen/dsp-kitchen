@@ -92,6 +92,8 @@ pub struct LiveChain {
     pub taps: Vec<LiveTap>,
     /// Samples the chain's output lags its input (0 until delayed ops are allowed).
     pub delay_samples: u64,
+    /// Closed loop: the actuator every crossing fires (the device checks it has it).
+    pub actuate: Option<String>,
 }
 
 /// The live additions of a spec.
@@ -102,6 +104,17 @@ pub struct LiveSettings {
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_ms: Option<f64>,
+    /// Closed loop: the actuator the chain's crossings fire, on the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actuate: Option<Actuate>,
+}
+
+/// What a chain's crossings drive on the device (closed loop): one of the device's actuators.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Actuate {
+    /// The device's actuator (`log` on every device; its contract's ports).
+    pub actuator: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -316,6 +329,11 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
     if !(block_ms > 0.0 && block_ms <= 10_000.0) {
         refusals.push(Refusal::whole(format!("live.block_ms {block_ms}: between 0 and 10 000 ms")));
     }
+    if settings.actuate.is_some() && crossings.is_none() {
+        refusals.push(Refusal::whole(
+            "live.actuate: a closed loop is driven by a crossings node ending the chain; this chain has none",
+        ));
+    }
     if !refusals.is_empty() {
         return Err(refusals);
     }
@@ -330,6 +348,7 @@ pub fn check_live(text: &str, channels: usize) -> Result<LiveChain, Vec<Refusal>
         crossings,
         taps,
         delay_samples: delay,
+        actuate: settings.actuate.as_ref().map(|a| a.actuator.clone()),
     })
 }
 
@@ -719,6 +738,19 @@ mod tests {
         format!(
             r#"{{"dspk_pipeline": 1, "nodes": {{{nodes}}}, "edges": [{edges}], "live": {{"source": "gen", "block_ms": 5}}}}"#
         )
+    }
+
+    #[test]
+    fn a_closed_loop_needs_crossings_and_keeps_its_actuator() {
+        let with = r#"{"dspk_pipeline": 1, "nodes": {"in": {"op": "read"}, "det": {"op": "crossings", "level": -50, "direction": "falling", "tap": "events"}},
+            "edges": [["in", "det"]], "live": {"source": "gen", "actuate": {"actuator": "log"}}}"#;
+        let chain = check_live(with, 4).unwrap();
+        assert_eq!(chain.actuate.as_deref(), Some("log"));
+        assert_eq!(check_live(&chain.spec_json, 4).unwrap().actuate.as_deref(), Some("log"), "kept in the spec");
+        let without = r#"{"dspk_pipeline": 1, "nodes": {"in": {"op": "read"}, "hp": {"op": "car", "tap": "x"}},
+            "edges": [["in", "hp"]], "live": {"actuate": {"actuator": "log"}}}"#;
+        let refused = check_live(without, 4).unwrap_err();
+        assert!(refused.iter().any(|r| r.reason.contains("crossings")), "{refused:?}");
     }
 
     #[test]
