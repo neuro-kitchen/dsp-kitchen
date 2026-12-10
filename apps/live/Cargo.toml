@@ -19,13 +19,18 @@ required-features = ["gui"]
 name = "dspk-device"
 path = "src/bin/dspk-device.rs"
 
+# Lightweight control-plane coordinator for multi-device Podman rigs (headless)
+[[bin]]
+name = "dspk-coordinator"
+path = "src/bin/dspk-coordinator.rs"
+
 [features]
 default = ["wgpu", "cuda", "cpu", "gui"]
 wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
 cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
 cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
 hip = ["dspk/hip", "dspk-pipeline/hip"]
-gui = ["dep:gpui-kit", "dep:kitchen-ui", "dep:kitchen-network", "dep:image"]
+gui = ["dep:gpui-kit", "dep:kitchen-ui", "dep:kitchen-views", "dep:kitchen-network", "dep:image", "dep:openh264"]
 
 [dependencies]
 dspk = { workspace = true, features = ["live-source", "zarr"] }
@@ -40,5 +45,7 @@ clap.workspace = true
 anyhow.workspace = true
 gpui-kit = { workspace = true, optional = true }
 kitchen-ui = { workspace = true, optional = true }
+kitchen-views = { workspace = true, features = ["h264"], optional = true }
 kitchen-network = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
+openh264 = { workspace = true, optional = true }

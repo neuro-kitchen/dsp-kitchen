@@ -13,11 +13,14 @@ use kitchen_network::tls::ServerTrust;
 use tokio::sync::mpsc;
 
 use crate::state::LiveLifecycle;
+use crate::video_bridge::{EncodedVideoPacket, LiveVideoDecoder, LiveVideoRing};
 
 /// Commands sent from the GPUI thread to the background QUIC worker.
 #[derive(Debug, Clone)]
 pub enum LiveCommand {
     Connect { addr: String, name: String, identity: PathBuf },
+    ConnectVideo { addr: String, name: String, identity: PathBuf },
+    ToggleLiveSubscribe { active: bool },
     StartPreview { label: String },
     StartRecording { label: String },
     Stop,
@@ -45,6 +48,10 @@ pub struct LiveTelemetry {
     pub catchup_notice: Option<String>,
     pub last_error: Option<String>,
     pub revision_log: Vec<String>,
+    pub timeline_bins: Vec<wire::TimelineBin>,
+    pub video_connected: bool,
+    pub video_frames_rx: u64,
+    pub live_subscribed: bool,
 }
 
 impl Default for LiveTelemetry {
@@ -68,6 +75,10 @@ impl Default for LiveTelemetry {
             revision_log: vec![
                 "rev #1 · initial causal chain (HP 300 Hz -> CAR -> Crossings)".into(),
             ],
+            timeline_bins: Vec::new(),
+            video_connected: false,
+            video_frames_rx: 0,
+            live_subscribed: false,
         }
     }
 }
@@ -79,6 +90,7 @@ pub struct LiveBridge {
     tx: mpsc::UnboundedSender<LiveCommand>,
     telemetry: Arc<Mutex<LiveTelemetry>>,
     ring: Arc<Mutex<UiRollingRing>>,
+    video: LiveVideoDecoder,
 }
 
 impl LiveBridge {
@@ -87,7 +99,9 @@ impl LiveBridge {
         let (tx, rx) = mpsc::unbounded_channel();
         let telemetry = Arc::new(Mutex::new(LiveTelemetry::default()));
         let ring = Arc::new(Mutex::new(UiRollingRing::new(32, 30_000 * 60)));
+        let video = LiveVideoDecoder::spawn(400, 450, 300);
         let t = telemetry.clone();
+        let v = video.clone();
         std::thread::Builder::new()
             .name("dspk-live-net".into())
             .spawn(move || {
@@ -95,10 +109,10 @@ impl LiveBridge {
                     .enable_all()
                     .build()
                     .expect("dspk-live tokio runtime");
-                rt.block_on(worker_loop(rx, t));
+                rt.block_on(worker_loop(rx, t, v));
             })
             .expect("spawn dspk-live-net");
-        Self { tx, telemetry, ring }
+        Self { tx, telemetry, ring, video }
     }
 
     pub fn send(&self, cmd: LiveCommand) {
@@ -112,6 +126,10 @@ impl LiveBridge {
     pub fn ring(&self) -> Arc<Mutex<UiRollingRing>> {
         self.ring.clone()
     }
+
+    pub fn video_ring(&self) -> Arc<Mutex<LiveVideoRing>> {
+        self.video.ring()
+    }
 }
 
 const DEFAULT_CAUSAL_CHAIN: &str = r#"{"dspk_pipeline": 1, "live": {"block_ms": 10},
@@ -122,8 +140,14 @@ const DEFAULT_CAUSAL_CHAIN: &str = r#"{"dspk_pipeline": 1, "live": {"block_ms": 
   },
   "edges": [["in", "hp"], ["hp", "spikes"]]}"#;
 
-async fn worker_loop(mut rx: mpsc::UnboundedReceiver<LiveCommand>, shared: Arc<Mutex<LiveTelemetry>>) {
+async fn worker_loop(
+    mut rx: mpsc::UnboundedReceiver<LiveCommand>,
+    shared: Arc<Mutex<LiveTelemetry>>,
+    video_decoder: LiveVideoDecoder,
+) {
     let mut client: Option<DeviceClient> = None;
+    let mut video_client: Option<Arc<DeviceClient>> = None;
+    let mut video_task: Option<tokio::task::JoinHandle<()>> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(500));
 
     loop {
@@ -208,6 +232,46 @@ async fn worker_loop(mut rx: mpsc::UnboundedReceiver<LiveCommand>, shared: Arc<M
                             }
                         }
                     }
+                    LiveCommand::ConnectVideo { addr, name, identity } => {
+                        match connect_device(&addr, &name, &identity).await {
+                            Ok(vc) => {
+                                video_client = Some(Arc::new(vc));
+                                shared.lock().unwrap_or_else(|e| e.into_inner()).video_connected = true;
+                            }
+                            Err(e) => {
+                                shared.lock().unwrap_or_else(|e| e.into_inner()).last_error =
+                                    Some(format!("video connect {addr}: {e}"));
+                            }
+                        }
+                    }
+                    LiveCommand::ToggleLiveSubscribe { active } => {
+                        shared.lock().unwrap_or_else(|e| e.into_inner()).live_subscribed = active;
+                        if let Some(h) = video_task.take() {
+                            h.abort();
+                        }
+                        if active && let Some(vc) = video_client.clone() {
+                            let dec = video_decoder.clone();
+                            let sh = shared.clone();
+                            video_task = Some(tokio::spawn(async move {
+                                let taps = vc.list_taps().await.unwrap_or_default();
+                                let Some(vtap) = taps.into_iter().find(|t| t.kind == wire::TapKind::Video as i32) else {
+                                    return;
+                                };
+                                let codec = vtap.codec.clone();
+                                if let Ok(mut vrx) = vc.subscribe(&vtap.name, &[]).await {
+                                    while let Ok(Some(frame)) = vrx.next().await {
+                                        dec.try_push(EncodedVideoPacket {
+                                            index: frame.first_sample as usize,
+                                            pts_ns: frame.source_time_ns,
+                                            codec: codec.clone(),
+                                            bytes: frame.data,
+                                        });
+                                        sh.lock().unwrap_or_else(|e| e.into_inner()).video_frames_rx += 1;
+                                    }
+                                }
+                            }));
+                        }
+                    }
                     LiveCommand::Mark { label } => {
                         if let Some(c) = &client {
                             let _ = c.mark(0, &label).await;
@@ -233,7 +297,14 @@ async fn worker_loop(mut rx: mpsc::UnboundedReceiver<LiveCommand>, shared: Arc<M
             _ = tick.tick() => {
                 if let Some(c) = &client {
                     match c.status().await {
-                        Ok(st) => apply_status(&mut shared.lock().unwrap_or_else(|e| e.into_inner()), &st),
+                        Ok(st) => {
+                            let summary = c.timeline_summary("", 200).await.ok();
+                            let mut guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                            apply_status(&mut guard, &st);
+                            if let Some(s) = summary {
+                                guard.timeline_bins = s.bins;
+                            }
+                        }
                         Err(e) => {
                             let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
                             t.connected = false;

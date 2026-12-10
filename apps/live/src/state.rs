@@ -120,8 +120,10 @@ pub struct LiveAppState {
     pub session_label: String,
     pub gain_mult: f32,
     pub show_traces: bool,
+    pub show_frame: bool,
     pub show_heatmap: bool,
     pub show_histogram: bool,
+    pub live_subscribed: bool,
     pub offline_ops: OfflineOpsState,
     pub threshold_uv: i32,
 }
@@ -150,8 +152,10 @@ impl Default for LiveAppState {
             session_label: "run_01".into(),
             gain_mult: 1.0,
             show_traces: true,
+            show_frame: true,
             show_heatmap: true,
             show_histogram: false,
+            live_subscribed: false,
             offline_ops: OfflineOpsState::default(),
             threshold_uv: -60,
         }

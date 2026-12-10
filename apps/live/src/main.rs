@@ -4,6 +4,7 @@
 mod client;
 mod renderer;
 mod state;
+mod video_bridge;
 mod views;
 
 use std::path::PathBuf;
@@ -20,9 +21,15 @@ struct Args {
     /// Device QUIC endpoint to connect to on launch (e.g. 127.0.0.1:50060).
     #[arg(long)]
     device: Option<String>,
+    /// Optional separate video device QUIC endpoint (e.g. 127.0.0.1:50061).
+    #[arg(long)]
+    video_device: Option<String>,
     /// Client identity PEM from `dspk pair`.
     #[arg(long)]
     identity: Option<PathBuf>,
+    /// Optional client identity PEM for the video device (defaults to --identity).
+    #[arg(long)]
+    video_identity: Option<PathBuf>,
     /// TLS server name in the device certificate.
     #[arg(long, default_value = "localhost")]
     name: String,
@@ -34,8 +41,11 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
     let bridge = LiveBridge::spawn();
-    if let (Some(addr), Some(identity)) = (args.device, args.identity) {
-        bridge.send(LiveCommand::Connect { addr, name: args.name, identity });
+    if let (Some(addr), Some(identity)) = (args.device, args.identity.clone()) {
+        bridge.send(LiveCommand::Connect { addr, name: args.name.clone(), identity });
+    }
+    if let (Some(addr), Some(identity)) = (args.video_device, args.video_identity.or(args.identity)) {
+        bridge.send(LiveCommand::ConnectVideo { addr, name: args.name, identity });
     }
 
     gpui_kit::application().run(move |cx: &mut App| {

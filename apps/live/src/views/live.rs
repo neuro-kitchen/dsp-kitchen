@@ -138,12 +138,12 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
         (t_img, h_img, hi_img)
     };
 
-    let mut stack = div().flex_1().min_h_0().flex().flex_col().gap(px(2.)).bg(t.canvas);
+    let mut trace_stack = div().flex_1().min_h_0().flex().flex_col().gap(px(2.)).bg(t.canvas);
     if let Some(ti) = traces_img {
-        stack = stack.child(div().flex_1().min_h(px(140.)).child(img(ti).size_full()));
+        trace_stack = trace_stack.child(div().flex_1().min_h(px(140.)).child(img(ti).size_full()));
     }
     if let Some(hi) = heatmap_img {
-        stack = stack.child(
+        trace_stack = trace_stack.child(
             div()
                 .h(px(120.))
                 .border_t_1()
@@ -152,7 +152,7 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
         );
     }
     if let Some(hist) = hist_img {
-        stack = stack.child(
+        trace_stack = trace_stack.child(
             div()
                 .h(px(100.))
                 .border_t_1()
@@ -160,7 +160,35 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
                 .child(img(hist).size_full()),
         );
     }
-    let trace_rows = stack;
+    // Side-by-side split: Traces stack + imported `kitchen_views::FrameView`
+    let mut trace_rows = div().flex_1().min_h_0().flex().flex_row().gap(px(4.)).bg(t.canvas).child(trace_stack);
+    if app.state.show_frame {
+        trace_rows = trace_rows.child(
+            div()
+                .w(px(360.))
+                .h_full()
+                .border_l_1()
+                .border_color(t.border)
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px(px(8.))
+                        .bg(t.panel)
+                        .border_b_1()
+                        .border_color(t.border)
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .text_color(t.text_muted)
+                        .child("Frame · cam0 (kitchen-views)")
+                        .child(format!("rx: {}", app.telemetry.video_frames_rx)),
+                )
+                .child(div().flex_1().min_h_0().child(app.frame_view.clone())),
+        );
+    }
 
     let center_pane = div()
         .id("live-center")
@@ -199,6 +227,45 @@ pub fn render_live(app: &LiveApp, t: Tokens, cx: &mut Context<LiveApp>) -> impl 
                         .gap(px(8.))
                         .child(tap_btn("tap-proc", "Processed", StreamTapMode::Processed))
                         .child(tap_btn("tap-raw", "Raw", StreamTapMode::Raw))
+                        .child(
+                            div()
+                                .id("toggle-frame")
+                                .px(px(8.))
+                                .h(px(22.))
+                                .rounded(px(4.))
+                                .bg(if app.state.show_frame { t.accent } else { t.control })
+                                .text_color(if app.state.show_frame { t.on_accent } else { t.text_muted })
+                                .flex()
+                                .items_center()
+                                .text_xs()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.show_frame = !this.state.show_frame;
+                                    cx.notify();
+                                }))
+                                .child("Frame"),
+                        )
+                        .child(
+                            div()
+                                .id("toggle-live-sub")
+                                .px(px(8.))
+                                .h(px(22.))
+                                .rounded(px(4.))
+                                .bg(if app.state.live_subscribed { t.success } else { t.control })
+                                .text_color(if app.state.live_subscribed { t.on_accent } else { t.text_muted })
+                                .flex()
+                                .items_center()
+                                .text_xs()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.live_subscribed = !this.state.live_subscribed;
+                                    this.bridge.send(LiveCommand::ToggleLiveSubscribe {
+                                        active: this.state.live_subscribed,
+                                    });
+                                    cx.notify();
+                                }))
+                                .child(if app.state.live_subscribed { "Live: ON" } else { "Go Live" }),
+                        )
                         .child(
                             div()
                                 .id("toggle-hist")

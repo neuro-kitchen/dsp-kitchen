@@ -9,12 +9,14 @@ mod session;
 use std::time::Duration;
 
 use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, Render, Rgba, StatefulInteractiveElement, Styled, Window,
-    div, px, rgb,
+    AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Rgba,
+    StatefulInteractiveElement, Styled, Window, div, px, rgb,
 };
+use kitchen_views::{Alignment, Clock, FrameView, SelectionModel, VideoView};
 
 use crate::client::{LiveBridge, LiveCommand, LiveTelemetry};
 use crate::state::{ActiveView, DisplayMode, LiveAppState, LiveLifecycle};
+use crate::video_bridge::LiveVideoSource;
 
 /// Exact design tokens from `knowledge/app-design/tokens.css`.
 #[derive(Clone, Copy)]
@@ -86,10 +88,19 @@ pub struct LiveApp {
     pub state: LiveAppState,
     pub bridge: LiveBridge,
     pub telemetry: LiveTelemetry,
+    pub clock: Entity<Clock>,
+    pub selection: Entity<SelectionModel>,
+    pub frame_view: Entity<FrameView>,
 }
 
 impl LiveApp {
     pub fn new(bridge: LiveBridge, cx: &mut Context<Self>) -> Self {
+        let clock = cx.new(|_| Clock::default());
+        let selection = cx.new(|_| SelectionModel::new());
+        let vsource = Box::new(LiveVideoSource::new(bridge.video_ring(), 400, 450, 119.0));
+        let video_view = cx.new(|cx| VideoView::new(vsource, clock.clone(), Alignment::identity(), cx));
+        let frame_view = cx.new(|cx| FrameView::new(video_view, selection.clone(), None, cx));
+
         // Periodic refresh of live telemetry snapshot from the QUIC worker thread
         cx.spawn(async move |this, cx| {
             loop {
@@ -104,6 +115,8 @@ impl LiveApp {
                             app.state.view_head_sec = app.state.live_head_sec;
                         }
                     }
+                    let t_sec = app.state.view_head_sec;
+                    app.clock.update(cx, |c, cx| c.seek(t_sec, cx));
                     cx.notify();
                 });
                 if keep.is_err() {
@@ -114,7 +127,7 @@ impl LiveApp {
         .detach();
 
         let telemetry = bridge.snapshot();
-        Self { state: LiveAppState::default(), bridge, telemetry }
+        Self { state: LiveAppState::default(), bridge, telemetry, clock, selection, frame_view }
     }
 
     fn render_titlebar(&self, t: Tokens, cx: &mut Context<Self>) -> impl IntoElement {
