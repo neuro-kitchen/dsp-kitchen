@@ -9,7 +9,7 @@ sidebar:
 
 This takes a recording from raw to a processed file.
 
-1. **Open it.** File → Open file… or Open project… (SpikeGLX, raw `.bin` + `.meta`, NWB Zarr and more). The first
+1. **Open it.** File → Open… (SpikeGLX, raw `.bin` + `.meta`, NWB Zarr and more). The first
    open of a long file builds its pyramid in the background; you can scroll meanwhile. A SpikeGLX or raw
    `.bin` opens as it is, and Explore offers to make an NWB Zarr copy (`rec.ap.bin` →
    `rec.ap.nwb.zarr`): faster to read and a standard file, with the original left as it is.

@@ -98,6 +98,12 @@ version number.
 - **Without a recording open, every workspace says to open one first** (with the recent
   recordings), and the Pipeline no longer shows the last session's chains at start. The Code
   dock still works.
+- **One Open…** instead of Open file… and Open project…. On the desktop the file chooser opens
+  a `.bin`, a `.wav`, a project file, or any file inside a `.zarr` (that recording). In a page on
+  its own, Open… picks a folder: a project's folder opens its recording, several recordings with
+  no project ask "Which recording?" in a short list, never the server's file browser.
+- Converting to NWB Zarr compresses with zstd (neuro-io 0.0.7) instead of gzip: reading a
+  gzip copy was several times slower than the raw `.bin`.
 - **Curate's key chips** (Merge G, Split S, Save Ctrl+S) show while Ctrl is held, as everywhere
   else.
 

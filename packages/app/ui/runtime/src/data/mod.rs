@@ -13,6 +13,8 @@ pub mod device;
 pub mod instrument;
 pub mod jobs;
 pub mod live;
+/// What one Open… opens from what was picked (desktop and page alike).
+pub mod opening;
 pub mod recording;
 pub mod remote;
 pub mod work_pool;

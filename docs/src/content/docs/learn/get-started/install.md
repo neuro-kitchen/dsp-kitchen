@@ -12,7 +12,6 @@ Install the part you need. They share one version number.
 | Python | `pip install dspk` |
 | Python, with electrophysiology | `pip install "dspk[synapse]"` |
 | Python, with the desktop app | `pip install "dspk[app]"` |
-| Python, with the web app | `pip install "dspk[web]"`, then `dspk web` |
 | Python, everything | `pip install "dspk[all]"` |
 | A Rust library | `cargo add dspk@0.0.16` |
 | The desktop app | `pip install "dspk[app]"`, or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-app` |
@@ -30,7 +29,6 @@ ROCm toolkit is needed to install. HIP is included but untested: we have no AMD 
 `pip install dspk` is the core: recordings in Zarr and raw binary, operations and pipelines.
 `dspk[synapse]` adds `dspk.synapse` and the neural formats (NWB, SpikeGLX, mtscomp) to `dspk.io.open`.
 `dspk[app]` adds the desktop app: run `dspk app` or `dspk.app.open("recording.bin")`.
-`dspk[web]` adds the web app (the `dspk-web` wheel holds the built page): `dspk web` serves it.
 
 ## Rust
 

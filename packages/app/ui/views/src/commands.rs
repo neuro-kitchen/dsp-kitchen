@@ -72,6 +72,8 @@ pub fn prompt_open(store: &Entity<Store>, pick: Pick, cx: &mut App) {
     cx.spawn(async move |cx| match rx.await {
         Ok(Ok(Some(paths))) => {
             if let Some(path) = paths.into_iter().next() {
+                // A file inside a `.zarr`, a `.meta`: the recording they belong to
+                let path = crate::data::opening::recording_of(&path);
                 store.update(cx, |s, cx| s.open(path, cx));
             }
         }
@@ -81,7 +83,7 @@ pub fn prompt_open(store: &Entity<Store>, pick: Pick, cx: &mut App) {
     .detach();
 }
 
-/// What "Open file…" / "Open project…" do here: the system's file dialog on a computer; on
+/// What "Open…" (and the palette's "Open folder…") do here: the system's file dialog on a computer; on
 /// a page served by `dspk serve`, the server's recordings; on a page on its own, the files the
 /// user picks, read by the page's engine.
 fn open_command(
@@ -94,28 +96,22 @@ fn open_command(
     if crate::platform::LOCAL_FILES {
         prompt_open(store, pick, cx);
     } else if crate::platform::remote::runs_alone() {
-        pick_page_files(store, pick == Pick::Folder, browser.clone(), window, cx);
+        pick_page_files(store, window, cx);
     } else {
         browser(window, cx);
     }
 }
 
-/// A page on its own: asks for a file (the file chooser, like a PDF's: a `.wav`, a `.bin` and its
-/// `.meta`) or a project (its place: the browser's folder chooser, which also takes a `.zarr`),
-/// hands what was picked to the page's engine, then opens the one recording among it at once;
-/// only a project holding several asks which.
-pub fn pick_page_files(
-    store: &Entity<Store>,
-    project: bool,
-    browser: Rc<dyn Fn(&mut Window, &mut App)>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+/// A page on its own: **Open…** asks for a folder (the browser's folder chooser: the only one
+/// that lets a page read a `.bin`'s `.meta`, a `.zarr`'s inside, a project's recordings), hands
+/// it to the page's engine, then opens the project's recording or the one recording at once;
+/// several and no project file ask "Which recording?".
+pub fn pick_page_files(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     let store = store.clone();
     window
         .spawn(cx, async move |cx| {
-            let picked = crate::platform::remote::pick_files(project).await;
-            open_picked(&store, picked, &browser, cx);
+            let picked = crate::platform::remote::pick_files().await;
+            open_picked(&store, picked, cx);
         })
         .detach();
 }
@@ -125,7 +121,6 @@ pub fn pick_page_files(
 fn open_picked(
     store: &Entity<Store>,
     picked: anyhow::Result<(Vec<String>, Option<String>)>,
-    browser: &Rc<dyn Fn(&mut Window, &mut App)>,
     cx: &mut gpui_kit::AsyncWindowContext,
 ) {
     match picked {
@@ -145,12 +140,12 @@ fn open_picked(
                 });
             }
         }
-        Ok(_) => {
+        // Several and no project file: "Which recording?" among them (not the server's browser)
+        Ok((recordings, _)) => {
             let _ = store.update(cx, |s, cx| {
                 s.open_note = None;
-                cx.notify();
+                s.ask_which_recording(recordings, cx);
             });
-            let _ = cx.update(|window, cx| browser(window, cx));
         }
         Err(e) => {
             let _ = store.update(cx, |s, cx| s.set_status(format!("Not opened: {e:#}"), cx));
@@ -161,12 +156,7 @@ fn open_picked(
 /// A page on its own: what is dropped on the window opens as if picked (a `.zarr` this way needs
 /// no browser prompt). A served page opens its server's recordings, so it says so.
 #[cfg(target_family = "wasm")]
-pub fn open_dropped(
-    store: &Entity<Store>,
-    browser: Rc<dyn Fn(&mut Window, &mut App)>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn open_dropped(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     use futures_util::StreamExt as _;
     let store = store.clone();
     let mut drops = crate::platform::remote::drops();
@@ -174,8 +164,8 @@ pub fn open_dropped(
         .spawn(cx, async move |cx| {
             while let Some(dropped) = drops.next().await {
                 if crate::platform::remote::runs_alone() {
-                    let taken = crate::platform::remote::take_dropped(dropped);
-                    open_picked(&store, taken, &browser, cx);
+                    let taken = crate::platform::remote::take_dropped(dropped).await;
+                    open_picked(&store, taken, cx);
                 } else {
                     let _ = store.update(cx, |s, cx| {
                         s.set_status("This page opens its server's recordings: File › Open from server…", cx)
@@ -249,17 +239,17 @@ pub fn register(registry: &Registry, c: &Ctx) {
     let recent = s.clone();
     let mut list = vec![
         // File
-        CommandSpec::new("file.open", "Open file…", IconName::File, move |w, cx| {
+        CommandSpec::new("file.open", "Open…", IconName::File, move |w, cx| {
             open_command(&o1, Pick::File, &b1, w, cx)
         })
         .group("File")
-        .hint("A recording: .bin, .cbin, .wav, .zarr, .nwb.zarr")
+        .hint("A recording or a project: a .bin, a .wav, project.dspk.json, or any file inside a .zarr")
         .key("secondary-o"),
-        CommandSpec::new("file.open_folder", "Open project…", IconName::FolderOpen, move |w, cx| {
+        CommandSpec::new("file.open_folder", "Open folder…", IconName::FolderOpen, move |w, cx| {
             open_command(&o2, Pick::Folder, &b2, w, cx)
         })
         .group("File")
-        .hint("A project, or a recording stored as Zarr (.zarr, .nwb.zarr)")
+        .hint("A .zarr recording, or a project's folder (from the command palette and its key)")
         .key("secondary-alt-o"),
         CommandSpec::with_args::<PathArgs>("file.open_path", "Open a file", IconName::FolderOpen, move |a, _, cx| {
             o3.update(cx, |s, cx| s.open(a.path.into(), cx));

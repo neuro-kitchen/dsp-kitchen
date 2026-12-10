@@ -114,6 +114,14 @@ impl Store {
 
     /// Opens the recording at `path` on a server (a `dspk://` path: drawn from the server's
     /// pyramid, read there, nothing copied whole), like any recording: a view, recent files.
+    /// Asks "Which recording?" among `recordings` (a folder picked in a page: several, no
+    /// project file); an empty list puts the question away.
+    pub fn ask_which_recording(&mut self, recordings: Vec<String>, cx: &mut Context<Self>) {
+        self.open_choice = recordings;
+        cx.emit(AppEvent::OpenChoice);
+        cx.notify();
+    }
+
     pub fn open_remote(&mut self, profile: crate::data::remote::ServerProfile, path: String, cx: &mut Context<Self>) {
         crate::data::remote::set_profiles(&self.session.servers);
         self.open(crate::data::remote::uri(&profile.name, &path), cx);

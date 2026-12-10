@@ -363,7 +363,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -374,7 +374,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2074,7 +2074,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3446,7 +3446,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3740,7 +3740,6 @@ dependencies = [
  "kitchen-network",
  "kitchen-scripts",
  "kitchen-server",
- "kitchen-stream",
  "serde",
  "serde_json",
  "tokio",
@@ -3801,16 +3800,8 @@ dependencies = [
  "anyhow",
  "clap",
  "dspk",
- "dspk-ops",
  "dspk-pipeline",
  "dspk-stream",
- "gpui-kit",
- "image",
- "kitchen-network",
- "kitchen-ui",
- "kitchen-views",
- "openh264",
- "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -4019,7 +4010,6 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "kitchen-network",
- "kitchen-stream",
  "kitchen-threads",
  "prost",
  "prost-build",
@@ -4038,7 +4028,6 @@ dependencies = [
  "tokio-tungstenite",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
- "turso",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm_thread",
@@ -4367,7 +4356,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7225,7 +7214,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kitchen-client"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "jiff 1.1.1",
  "kitchen-contract",
@@ -7263,7 +7252,7 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "schemars",
  "serde",
@@ -7275,7 +7264,7 @@ dependencies = [
 [[package]]
 name = "kitchen-dataframe"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "arrow",
  "bytes",
@@ -7289,7 +7278,7 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "flate2",
  "rustls",
@@ -7303,7 +7292,7 @@ dependencies = [
 [[package]]
 name = "kitchen-editor"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -7324,7 +7313,7 @@ dependencies = [
 [[package]]
 name = "kitchen-engine"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7365,7 +7354,7 @@ dependencies = [
 [[package]]
 name = "kitchen-network"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "getrandom 0.2.17",
  "getrandom 0.4.4",
@@ -7386,7 +7375,7 @@ dependencies = [
 [[package]]
 name = "kitchen-pipeline"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "gpui-kit",
  "kitchen-contract",
@@ -7401,7 +7390,7 @@ dependencies = [
 [[package]]
 name = "kitchen-plot"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "bytemuck",
  "gpui-kit",
@@ -7419,7 +7408,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scene"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "getrandom 0.4.4",
  "kitchen-contract",
@@ -7433,7 +7422,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scene-store"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "getrandom 0.4.4",
  "half",
@@ -7452,7 +7441,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scripts"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "kitchen-contract",
  "kitchen-dataframe",
@@ -7468,7 +7457,7 @@ dependencies = [
 [[package]]
 name = "kitchen-server"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",
@@ -7494,7 +7483,7 @@ dependencies = [
 [[package]]
 name = "kitchen-services"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "serde",
  "serde_json",
@@ -7504,7 +7493,7 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
@@ -7523,7 +7512,7 @@ dependencies = [
 [[package]]
 name = "kitchen-store"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7534,25 +7523,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "kitchen-stream"
-version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
-dependencies = [
- "anyhow",
- "ash",
- "bytes",
- "libc",
- "mp4",
- "oxideav-jpegxs",
- "quinn",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "kitchen-table"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7567,7 +7540,7 @@ dependencies = [
 [[package]]
 name = "kitchen-threads"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -7579,7 +7552,7 @@ dependencies = [
 [[package]]
 name = "kitchen-time"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "schemars",
  "serde",
@@ -7589,7 +7562,7 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7600,7 +7573,7 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
@@ -7612,7 +7585,7 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "futures-channel",
  "gpui-kit",
@@ -7621,8 +7594,6 @@ dependencies = [
  "kitchen-scene",
  "kitchen-time",
  "kitchen-ui",
- "mp4",
- "openh264",
  "serde",
  "serde_json",
  "smallvec",
@@ -7632,7 +7603,7 @@ dependencies = [
 [[package]]
 name = "kitchen-web"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -7651,7 +7622,7 @@ dependencies = [
 [[package]]
 name = "kitchen-wire"
 version = "0.0.17"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "kitchen-client",
  "kitchen-contract",
@@ -7667,7 +7638,7 @@ dependencies = [
 [[package]]
 name = "kitchen-xtask"
 version = "0.0.0"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5ed03cc20c969317f72b5f55bc20e72abfd658a5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "serde",
  "serde_json",
@@ -8412,20 +8383,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mp4"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9ef834d5ed55e494a2ae350220314dc4aacd1c43a9498b00e320e0ea352a5c3"
-dependencies = [
- "byteorder",
- "bytes",
- "num-rational",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "multimap"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8504,15 +8461,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nasm-rs"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "706bf8a5e8c8ddb99128c3291d31bd21f4bcde17f0f4c20ec678d85c74faa149"
-dependencies = [
- "log",
-]
-
-[[package]]
 name = "nb"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8569,9 +8517,9 @@ dependencies = [
 
 [[package]]
 name = "neuro-io"
-version = "0.0.6"
+version = "0.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a2ea895d4bd2eb6f8ae6fbcc2abb43e8af6b47d704e1c8884c1971c51b790d1"
+checksum = "625ddd6565777d6b1cea2e7a800b75e388914a9b2d905cdf3204ce38e6748ad5"
 dependencies = [
  "flate2",
  "memmap2",
@@ -8698,7 +8646,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9396,27 +9344,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "openh264"
-version = "0.9.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a30840cd2b2cd6ae39af2544f66adf55357f68e0e4938a096fe0e9f8f412b59"
-dependencies = [
- "openh264-sys2",
- "wide",
-]
-
-[[package]]
-name = "openh264-sys2"
-version = "0.9.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8de206369120cab1be98e587adad1389e2ec00b63c62cdb3c13238000c1290a"
-dependencies = [
- "cc",
- "nasm-rs",
- "walkdir",
-]
-
-[[package]]
 name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9461,12 +9388,6 @@ name = "owo-colors"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1b04fb49957986fdce4d6ee7a65027d55d4b6d2265e5848bbb507b58ccfdb6f"
-
-[[package]]
-name = "oxideav-jpegxs"
-version = "0.0.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0079b421afb934bb2288be7b41eee6ba55344f2252652e2ce75ed6060f82e92f"
 
 [[package]]
 name = "pack1"
@@ -9878,7 +9799,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.13.2",
+ "hashbrown 0.17.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",
@@ -10566,7 +10487,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11252,7 +11173,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11320,7 +11241,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -12460,7 +12381,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -14272,7 +14193,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -14907,7 +14828,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
