@@ -1,0 +1,163 @@
+{
+  "benchmark": "raw_codecs",
+  "recording": "ZFM-02370_mini.imec0.ap.short.bin",
+  "seconds": 10,
+  "channels": 385,
+  "raw_bytes": 231000000,
+  "zarr": "3.4.2",
+  "numcodecs": "0.17.1",
+  "machine": {
+    "system": "Linux",
+    "processor": "",
+    "cpus": 12
+  },
+  "repeats": 3,
+  "cases": [
+    {
+      "name": "none, 1 s \u00d7 all",
+      "zarr_format": 2,
+      "chunks": [
+        30000,
+        385
+      ],
+      "shards": null,
+      "bytes": 231000224,
+      "ratio": 0.9999990303039706,
+      "write_ms": 38.32392700132914,
+      "read_1s_32ch_ms": 8.03978499607183,
+      "read_100ms_all_ms": 8.099163002043497
+    },
+    {
+      "name": "zstd 3 (default), 1 s \u00d7 all",
+      "zarr_format": 2,
+      "chunks": [
+        30000,
+        385
+      ],
+      "shards": null,
+      "bytes": 116550310,
+      "ratio": 1.9819767103150563,
+      "write_ms": 570.8765080053126,
+      "read_1s_32ch_ms": 83.37354600371327,
+      "read_100ms_all_ms": 90.47228199779056
+    },
+    {
+      "name": "zstd 3, 1 s \u00d7 64 ch",
+      "zarr_format": 2,
+      "chunks": [
+        30000,
+        64
+      ],
+      "shards": null,
+      "bytes": 114057051,
+      "ratio": 2.025302232301272,
+      "write_ms": 641.3512640065164,
+      "read_1s_32ch_ms": 23.048761002428364,
+      "read_100ms_all_ms": 25.265265998314135
+    },
+    {
+      "name": "zstd 3, 100 ms \u00d7 all",
+      "zarr_format": 2,
+      "chunks": [
+        3000,
+        385
+      ],
+      "shards": null,
+      "bytes": 115866925,
+      "ratio": 1.9936664410486427,
+      "write_ms": 595.1789309983724,
+      "read_1s_32ch_ms": 20.91475000634091,
+      "read_100ms_all_ms": 21.27737199771218
+    },
+    {
+      "name": "blosc-zstd byteshuffle, 1 s \u00d7 all",
+      "zarr_format": 2,
+      "chunks": [
+        30000,
+        385
+      ],
+      "shards": null,
+      "bytes": 110498145,
+      "ratio": 2.09053283202175,
+      "write_ms": 389.03372699860483,
+      "read_1s_32ch_ms": 96.82783100288361,
+      "read_100ms_all_ms": 73.24099000106798
+    },
+    {
+      "name": "blosc-zstd bitshuffle, 1 s \u00d7 all",
+      "zarr_format": 2,
+      "chunks": [
+        30000,
+        385
+      ],
+      "shards": null,
+      "bytes": 108559422,
+      "ratio": 2.127866893027489,
+      "write_ms": 73.54396599839674,
+      "read_1s_32ch_ms": 23.588142001244705,
+      "read_100ms_all_ms": 24.305004000780173
+    },
+    {
+      "name": "delta + zstd 3, ch \u00d7 1 s",
+      "zarr_format": 2,
+      "chunks": [
+        385,
+        30000
+      ],
+      "shards": null,
+      "bytes": 81622284,
+      "ratio": 2.830109483336683,
+      "write_ms": 527.9017529974226,
+      "read_1s_32ch_ms": 121.61325399938505,
+      "read_100ms_all_ms": 113.84920700220391
+    },
+    {
+      "name": "delta + blosc-zstd bitshuffle, ch \u00d7 1 s",
+      "zarr_format": 2,
+      "chunks": [
+        385,
+        30000
+      ],
+      "shards": null,
+      "bytes": 97898072,
+      "ratio": 2.3595970306749248,
+      "write_ms": 177.50865000562044,
+      "read_1s_32ch_ms": 59.60672500077635,
+      "read_100ms_all_ms": 57.099109995760955
+    },
+    {
+      "name": "zstd 3, sharded: 100 ms \u00d7 35 ch in 1 s \u00d7 all",
+      "zarr_format": 3,
+      "chunks": [
+        3000,
+        35
+      ],
+      "shards": [
+        30000,
+        385
+      ],
+      "bytes": 112604023,
+      "ratio": 2.051436474876213,
+      "write_ms": 809.0723839995917,
+      "read_1s_32ch_ms": 12.476982999942265,
+      "read_100ms_all_ms": 12.397478996717837
+    },
+    {
+      "name": "zstd 3, sharded: 1 s \u00d7 35 ch in 10 s \u00d7 all",
+      "zarr_format": 3,
+      "chunks": [
+        30000,
+        35
+      ],
+      "shards": [
+        300000,
+        385
+      ],
+      "bytes": 112514209,
+      "ratio": 2.053074025521523,
+      "write_ms": 741.1189269987517,
+      "read_1s_32ch_ms": 17.34283699624939,
+      "read_100ms_all_ms": 16.90005700220354
+    }
+  ]
+}
