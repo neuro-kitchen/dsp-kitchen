@@ -365,3 +365,19 @@ fn test_a_shared_op_is_not_moved_by_one_view() {
     assert!(apply(&mut d, SessionCommand::MoveOp { view: "v1".into(), op: "cmr".into(), index: 1 }).is_err());
     assert_eq!(d.view("v2").unwrap().ops.len(), 1, "the other view keeps cmr");
 }
+
+/// The Pipeline: the only output removed, then a new one added and connected: it is the view shown.
+#[test]
+fn test_an_output_removed_then_reconnected_is_the_active_view() {
+    let mut d = opened();
+    apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None })
+        .unwrap();
+    apply(&mut d, SessionCommand::RemoveNodes { nodes: vec!["v1".into()] }).unwrap();
+    assert!(d.views.is_empty() && d.active().is_none());
+    apply(&mut d, SessionCommand::AddNode { kind: view_kind("out".into()), x: 520.0, y: 0.0, id: None, after: None })
+        .unwrap();
+    let id = d.graph.nodes.iter().find(|n| matches!(n.kind, NodeKind::View { .. })).unwrap().id.clone();
+    apply(&mut d, SessionCommand::Connect { from: "iir".into(), to: id.clone() }).unwrap();
+    assert_eq!(d.views.len(), 1);
+    assert_eq!(d.active().map(|v| v.id.as_str()), Some(id.as_str()));
+}

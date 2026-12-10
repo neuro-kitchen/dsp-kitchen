@@ -128,13 +128,13 @@ impl ProcessingPanel {
         let (muted, accent, border) = (t.muted_foreground, t.accent, t.border);
         let s = self.store.read(cx);
         let Some(view) = s.active_view().cloned() else {
-            return vec![
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child("Open a recording: its view's processing shows here.")
-                    .into_any_element(),
-            ];
+            // A recording open with no view: its chains end in Write only, or in nothing
+            let message = if s.recording.is_some() {
+                "No view shows a chain: in the Pipeline, end one in a View (Output → View)."
+            } else {
+                "Open a recording: its view's processing shows here."
+            };
+            return vec![div().text_sm().text_color(muted).child(message).into_any_element()];
         };
         let source = s.view_source(&view);
         let total = s.sources().map_or(0, |ss| ss.entry(&source).channels);
