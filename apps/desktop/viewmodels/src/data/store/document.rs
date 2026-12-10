@@ -17,15 +17,15 @@ impl Store {
     }
 
     /// The session document of the project `recording` is in (the folder,
-    /// `knowledge/kitchen/07-project-folder.md`): `.dspk/session.json`, with `project.json` beside
-    /// the data naming the recording and `.dspk/.gitignore` keeping the cache out of git. A
+    /// `knowledge/kitchen/07-project-folder.md`): `.dspk/session.json`, with `project.dspk.json`
+    /// beside the data naming the recording and listing its results and `.dspk/.gitignore` keeping the cache out of git. A
     /// session kept beside the recording, or in the cache by an earlier version, moves there
     /// once. A folder the app cannot write keeps it in the recording's cache folder. Not in a
     /// browser.
     #[cfg(not(target_family = "wasm"))]
     pub fn session_file_of(recording: &Path) -> Option<PathBuf> {
         use kitchen_shell::project::{DataFile, ProjectFile, ProjectLayout};
-        let project = ProjectLayout::of_data(recording, "dspk");
+        let project = crate::data::jobs::project_of(recording);
         let cache = dspk::view::cache_dir(recording);
         kitchen_shell::python_env::set_project(Some(project.root.clone()));
         if project.writable() && project.ensure().is_ok() {
@@ -39,6 +39,11 @@ impl Store {
             let data = DataFile { path: recording.to_path_buf(), bytes, quick_sha256: None };
             if let Err(e) = ProjectFile::record_data(&project, data, concat!("dspk ", env!("CARGO_PKG_VERSION"))) {
                 tracing::warn!("{}: {e}", project.project_file().display());
+            }
+            // What dspk derives (epochs, event sets, notes) beside the recording, once it exists
+            let derived = crate::data::derived::derived_store(recording);
+            if derived.is_dir() {
+                crate::data::jobs::record_result(recording, &derived, "derived");
             }
             return Some(file);
         }

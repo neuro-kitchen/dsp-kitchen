@@ -58,6 +58,11 @@ impl Cancel {
     pub fn cancelled(&self) -> bool {
         self.flag.load(Ordering::Relaxed)
     }
+
+    /// The flag [`Self::cancel`] sets, for work that checks it itself (neuro-io's writer).
+    pub fn flag(&self) -> Arc<AtomicBool> {
+        self.flag.clone()
+    }
 }
 
 /// The processed recording of `view` written to `output` (Zarr: compressed, parallel; float32).
@@ -353,11 +358,47 @@ fn json_stage(line: &str) -> Option<(usize, usize, String)> {
     (step > 0).then_some((step, steps, name))
 }
 
-/// `rec.bin` → `.dspk/cache/rec.<view id>.processed.zarr` in its project (remade on demand).
+/// The project `data` belongs to: its folder, or, for a result in `results/` (or a cached file in
+/// `.dspk/cache/`), the folder above, so a result of a result stays in the same project. A data
+/// folder named `results` with its own project file is its own project. (kitchen 0.0.18's
+/// `ProjectLayout::of_data` does this itself: this goes when dspk moves to it.)
+pub fn project_of(data: &Path) -> kitchen_services::project::ProjectLayout {
+    use kitchen_services::project::{ProjectLayout, RESULTS};
+    let parent = data.parent();
+    let in_results = parent.filter(|p| {
+        p.file_name().is_some_and(|n| n == RESULTS) && !ProjectLayout::new(*p, "dspk").project_file().exists()
+    });
+    match in_results.and_then(Path::parent) {
+        Some(root) => ProjectLayout::new(root, "dspk"),
+        None => ProjectLayout::of_data(data, "dspk"),
+    }
+}
+
+/// `rec.bin` → `results/rec.<view id>.processed.zarr` in its project: a Write is the user's
+/// output (listed in `project.dspk.json`, [`record_result`]), not a cache.
 pub fn processed_path(recording: &Path, view: &str) -> PathBuf {
     let stem = recording.file_stem().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    kitchen_services::project::ProjectLayout::of_data(recording, "dspk")
-        .cached(&format!("{stem}.{view}.processed.zarr"))
+    project_of(recording).result(&format!("{stem}.{view}.processed.zarr"))
+}
+
+/// `result` (a `kind`: `sorting`, `processed`, `derived`, `recording`), made from `recording`,
+/// listed in the project file beside the recording (`project.dspk.json`), so opening the project
+/// finds it. A project the app cannot write is only not listed (logged).
+#[cfg(not(target_family = "wasm"))]
+pub fn record_result(recording: &Path, result: &Path, kind: &str) {
+    use kitchen_services::project::{ProjectFile, ResultFile, unix_now};
+    let made_by = concat!("dspk ", env!("CARGO_PKG_VERSION"));
+    let layout = project_of(recording);
+    let entry = ResultFile {
+        path: result.to_path_buf(),
+        kind: kind.to_string(),
+        from: vec![recording.to_path_buf()],
+        made_by: made_by.to_string(),
+        created_unix: unix_now(),
+    };
+    if let Err(e) = ProjectFile::record_result(&layout, entry, made_by) {
+        tracing::warn!("{}: {e}", layout.project_file().display());
+    }
 }
 
 pub fn file_name(p: &Path) -> String {
@@ -388,10 +429,14 @@ mod tests {
 
     #[test]
     fn test_paths_and_ansi() {
+        assert_eq!(processed_path(Path::new("/d/rec.bin"), "v2"), PathBuf::from("/d/results/rec.v2.processed.zarr"));
+        // A result of a result stays in the same project (never results/results/)
         assert_eq!(
-            processed_path(Path::new("/d/rec.bin"), "v2"),
-            PathBuf::from("/d/.dspk/cache/rec.v2.processed.zarr")
+            processed_path(Path::new("/d/results/rec.v2.processed.zarr"), "v3"),
+            PathBuf::from("/d/results/rec.v2.processed.v3.processed.zarr")
         );
+        assert_eq!(project_of(Path::new("/d/results/x.zarr")).project_file(), Path::new("/d/project.dspk.json"));
+        assert_eq!(project_of(Path::new("/d/rec.bin")).project_file(), Path::new("/d/project.dspk.json"));
         assert_eq!(strip_ansi("\u{1b}[32mdone\u{1b}[0m 3 units"), "done 3 units");
         let line =
             r#"{"event":"progress","stage":"Finding clips","step":2,"steps":4,"done":10,"total":40,"unit":"windows"}"#;

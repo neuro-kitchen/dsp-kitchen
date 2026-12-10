@@ -125,6 +125,9 @@ impl SortingWorkspace {
             #[cfg(target_family = "wasm")]
             let _ = &record;
             let Some(v) = s.doc.view(&id).cloned() else { return };
+            // Listed in project.dspk.json: opening the project finds it
+            #[cfg(not(target_family = "wasm"))]
+            dspk_app_api::data::jobs::record_result(&v.recording.path, &path, "sorting");
             let data = plugin_data(&v, Some(&path), Some(&path));
             let _ = s.execute(SessionCommand::SetPluginData { view: id.clone(), plugin: ID.into(), data }, cx);
         };

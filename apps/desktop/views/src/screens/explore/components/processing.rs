@@ -456,7 +456,7 @@ impl ProcessingPanel {
                 .outline()
                 .icon(IconName::ArrowDown)
                 .label("Write processed recording")
-                .tooltip("The recording through this view's enabled ops, to <recording>.<view>.processed.zarr (float32, compressed)")
+                .tooltip("The recording through this view's enabled ops, to results/<recording>.<view>.processed.zarr in the project (float32, compressed)")
                 .disabled(!view.ops.iter().any(|o| o.enabled))
                 .on_click(cx.listener(|this, _, _, cx| this.store.update(cx, |s, cx| s.write_active_view(cx))))
                 .into_any_element(),

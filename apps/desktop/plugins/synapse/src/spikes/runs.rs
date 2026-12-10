@@ -77,20 +77,35 @@ pub fn runs(store: &Entity<Store>, cx: &App) -> Vec<Run> {
     runs
 }
 
-/// The `<recording stem>.*.sorting.zarr` folders of `recording`'s project: in `results/`, then the
-/// older ones beside the recording.
+/// The sortings of `recording`'s project: those `project.dspk.json` lists (wherever the user keeps
+/// results), then the `<recording stem>.*.sorting.zarr` folders in `results/` and the older ones
+/// beside the recording.
 #[cfg(not(target_family = "wasm"))]
 fn on_disk(recording: &Path) -> Vec<PathBuf> {
+    use kitchen_services::project::ProjectFile;
     let stem = stem_of(recording);
     if stem.is_empty() || recording.parent().is_none() {
         return Vec::new();
     }
+    let layout = crate::sort::project(recording);
+    let rec = ProjectFile::relative(&layout, recording);
+    let mut found: Vec<PathBuf> = ProjectFile::read(&layout)
+        .map(|p| {
+            p.results
+                .iter()
+                .filter(|r| r.kind == "sorting" && (r.from.is_empty() || r.from.contains(&rec)))
+                .map(|r| ProjectFile::resolve(&layout, &r.path))
+                .collect()
+        })
+        .unwrap_or_default();
     let head = format!("{stem}.");
-    crate::sort::project(recording)
-        .results_where(|n| n.starts_with(&head) && n.ends_with(".sorting.zarr"))
-        .into_iter()
-        .filter(|p| p.is_dir())
-        .collect()
+    for p in layout.results_where(|n| n.starts_with(&head) && n.ends_with(".sorting.zarr")) {
+        if !found.contains(&p) {
+            found.push(p);
+        }
+    }
+    found.retain(|p| p.is_dir());
+    found
 }
 
 fn stem_of(recording: &Path) -> String {

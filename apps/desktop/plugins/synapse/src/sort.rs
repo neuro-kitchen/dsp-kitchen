@@ -294,7 +294,7 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
 
 /// The project of `recording` (dsp-kitchen's folder in it: `.dspk/`).
 pub fn project(recording: &Path) -> kitchen_services::project::ProjectLayout {
-    kitchen_services::project::ProjectLayout::of_data(recording, "dspk")
+    dspk_app_api::data::jobs::project_of(recording)
 }
 
 /// `rec.bin` sorted by `sorter` over `start`…`start + duration` s → `rec.<sorter>.<start>-<end>s.sorting.zarr`
@@ -421,7 +421,7 @@ mod tests {
             PathBuf::from("/srv/rec.kilosort4.sorting.zarr")
         );
         assert_eq!(
-            sorting_path(Path::new("/d/.dspk/cache/rec.v2.processed.zarr"), "mountainsort5"),
+            sorting_path(Path::new("/d/results/rec.v2.processed.zarr"), "mountainsort5"),
             PathBuf::from("/d/results/rec.v2.processed.mountainsort5.sorting.zarr")
         );
     }

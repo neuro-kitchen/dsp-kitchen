@@ -364,7 +364,7 @@ impl DspApp {
                 let fb = fallback.clone();
                 let host = Rc::new(kitchen_editor::TablesHost {
                     dir: Rc::new(move |cx| match project(st_dir.read(cx)) {
-                        Some(rec) => kitchen_shell::project::ProjectLayout::of_data(&rec, "dspk").variables_dir(),
+                        Some(rec) => crate::data::jobs::project_of(&rec).variables_dir(),
                         None => fb.join("variables"),
                     }),
                     tables: Rc::new(move |cx| {
