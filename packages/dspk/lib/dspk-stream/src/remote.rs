@@ -32,20 +32,8 @@ pub trait Link: Send + Sync {
     fn spawn(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> StreamResult<()>;
 }
 
-/// Locks `mutex` without waiting on a browser page's main thread (which may not wait): the locks
-/// here are held for a few instructions.
-pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    #[cfg(target_family = "wasm")]
-    loop {
-        match mutex.try_lock() {
-            Ok(guard) => return guard,
-            Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => std::hint::spin_loop(),
-        }
-    }
-    #[cfg(not(target_family = "wasm"))]
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
-}
+/// Locks a mutex without waiting on a browser page's main thread (kitchen's).
+pub(crate) use kitchen_threads::lock;
 
 fn dsp(e: StreamError) -> DspError {
     DspError::Io(format!("remote: {e}"))

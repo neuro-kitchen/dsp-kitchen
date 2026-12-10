@@ -27,17 +27,5 @@ pub mod remote;
 #[path = "web_remote.rs"]
 pub mod remote;
 
-/// Locks `mutex`. On a browser page's main thread a lock may not wait (the page would stop), so
-/// there it is tried until it is free: the app's shared locks are held for a few instructions.
-pub fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    if cfg!(target_family = "wasm") {
-        loop {
-            match mutex.try_lock() {
-                Ok(guard) => return guard,
-                Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),
-                Err(std::sync::TryLockError::WouldBlock) => std::hint::spin_loop(),
-            }
-        }
-    }
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
-}
+/// Locks a mutex without waiting on a browser page's main thread (kitchen's).
+pub use kitchen_threads::lock;

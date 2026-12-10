@@ -20,6 +20,7 @@ live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:
 pipeline = ["dep:dspk-pipeline"]
 
 [dependencies]
+kitchen-threads.workspace = true
 # Host envelopes only: a server answers views from its recording and pyramid
 dspk = { workspace = true, features = ["view"] }
 dspk-ops.workspace = true
