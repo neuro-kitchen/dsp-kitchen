@@ -223,6 +223,7 @@ impl Store {
         self.applied_view = None;
         // The offer is the open recording's (asked again once its session is read)
         if self.convert_offer.take().is_some() {
+            self.convert_asking = false;
             cx.emit(AppEvent::ConvertOffer);
         }
         self.picked_channel = None;

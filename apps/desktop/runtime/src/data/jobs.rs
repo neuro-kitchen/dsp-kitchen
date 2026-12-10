@@ -386,9 +386,16 @@ pub fn processed_path(recording: &Path, view: &str) -> PathBuf {
 /// finds it. A project the app cannot write is only not listed (logged).
 #[cfg(not(target_family = "wasm"))]
 pub fn record_result(recording: &Path, result: &Path, kind: &str) {
+    record_result_in(recording, recording, result, kind);
+}
+
+/// [`record_result`] in the project of `project` (a result kept in another folder is listed in
+/// that folder's project too, so it opens there with what it came from).
+#[cfg(not(target_family = "wasm"))]
+pub fn record_result_in(project: &Path, recording: &Path, result: &Path, kind: &str) {
     use kitchen_services::project::{ProjectFile, ResultFile, unix_now};
     let made_by = concat!("dspk ", env!("CARGO_PKG_VERSION"));
-    let layout = project_of(recording);
+    let layout = project_of(project);
     let entry = ResultFile {
         path: result.to_path_buf(),
         kind: kind.to_string(),

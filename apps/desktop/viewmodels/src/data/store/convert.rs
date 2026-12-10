@@ -115,40 +115,69 @@ impl Store {
         }
     }
 
-    /// Takes the offer: converts (a job, cancellable), or opens the converted copy. A finished
-    /// conversion is listed in `project.dspk.json` (kind `recording`, made from the original)
-    /// and opened.
+    /// Takes the offer: opens the converted copy, or asks where to write a new one
+    /// ([`Self::convert_asking`]; the dialog then calls [`Self::convert_to`]).
     pub fn accept_convert(&mut self, cx: &mut Context<Self>) {
-        let Some(offer) = self.convert_offer.take() else { return };
-        cx.emit(AppEvent::ConvertOffer);
-        match offer {
-            ConvertOffer::OpenConverted { converted, .. } => self.open(converted, cx),
-            #[cfg(not(target_family = "wasm"))]
-            ConvertOffer::Convert { recording, to } => {
-                let name = crate::data::jobs::file_name(&to);
-                let started = self.start_job(
-                    format!("Converting to {name}"),
-                    {
-                        let (recording, to) = (recording.clone(), to.clone());
-                        move |send| crate::data::convert::to_nwb_zarr(recording, to, send)
-                    },
-                    {
-                        let recording = recording.clone();
-                        move |store: &mut Store, out: PathBuf, cx: &mut Context<Store>| {
-                            crate::data::jobs::record_result(&recording, &out, "recording");
-                            store.set_status(format!("Converted: {name} (the original is unchanged)"), cx);
-                            store.open(out, cx);
-                        }
-                    },
-                    cx,
-                );
-                if !started {
-                    self.convert_offer = Some(ConvertOffer::Convert { recording, to });
-                    cx.emit(AppEvent::ConvertOffer);
-                }
+        match self.convert_offer.clone() {
+            Some(ConvertOffer::OpenConverted { converted, .. }) => {
+                self.convert_offer = None;
+                cx.emit(AppEvent::ConvertOffer);
+                self.open(converted, cx);
             }
-            #[cfg(target_family = "wasm")]
-            ConvertOffer::Convert { .. } => {}
+            Some(ConvertOffer::Convert { .. }) => {
+                self.convert_asking = true;
+                cx.emit(AppEvent::ConvertOffer);
+            }
+            None => {}
         }
+    }
+
+    /// The dialog closed without converting.
+    pub fn cancel_convert(&mut self, cx: &mut Context<Self>) {
+        self.convert_asking = false;
+        cx.emit(AppEvent::ConvertOffer);
+    }
+
+    /// Converts the offered recording into `folder` (its folder: beside it). A job, cancellable;
+    /// the copy is listed in the original's project (kind `recording`, made from it) and in the
+    /// copy's own when it is another folder, then opened.
+    pub fn convert_to(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let Some(ConvertOffer::Convert { recording, to }) = self.convert_offer.clone() else { return };
+        self.convert_asking = false;
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let to = folder.join(to.file_name().unwrap_or_default());
+            if to.exists() {
+                self.set_status(format!("{} is already there: open it, or pick another folder", to.display()), cx);
+                cx.emit(AppEvent::ConvertOffer);
+                return;
+            }
+            let name = crate::data::jobs::file_name(&to);
+            let started = self.start_job(
+                format!("Converting to {name}"),
+                {
+                    let (recording, to) = (recording.clone(), to.clone());
+                    move |send| crate::data::convert::to_nwb_zarr(recording, to, send)
+                },
+                {
+                    let recording = recording.clone();
+                    move |store: &mut Store, out: PathBuf, cx: &mut Context<Store>| {
+                        crate::data::jobs::record_result(&recording, &out, "recording");
+                        if out.parent() != recording.parent() {
+                            crate::data::jobs::record_result_in(&out, &recording, &out, "recording");
+                        }
+                        store.set_status(format!("Converted: {name} (the original is unchanged)"), cx);
+                        store.open(out, cx);
+                    }
+                },
+                cx,
+            );
+            if started {
+                self.convert_offer = None;
+            }
+        }
+        #[cfg(target_family = "wasm")]
+        let _ = (recording, to, folder);
+        cx.emit(AppEvent::ConvertOffer);
     }
 }

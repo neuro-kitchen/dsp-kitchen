@@ -28,7 +28,7 @@ use crate::ui::panel_edge::{PanelResize, Side, follow_panel_drag, panel_edge};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{HEADER_HEIGHT, pane};
 
-use super::components::convert_banner::convert_banner;
+use super::components::convert_banner::{convert_banner, convert_dialog};
 use super::components::inspector::InspectorPanel;
 use super::components::panels::{ChannelsPanel, DockToggle, TimelinePanel};
 use super::components::processing::ProcessingPanel;
@@ -830,6 +830,7 @@ impl Render for ExploreView {
                                 if empty { d.child(self.empty_state(cx)) } else { d.child(self.dock.clone()) }
                             }))
                             .children(dialog)
+                            .children(convert_dialog(&self.store, cx))
                     })
                     .when_some(right_panel, |d, p| {
                         d.child(pane().relative().w(px(right_w)).flex_none().h_full().child(p).child(panel_edge(

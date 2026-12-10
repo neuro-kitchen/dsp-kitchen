@@ -302,6 +302,8 @@ pub struct Store {
     pub job: Option<RunningJob>,
     /// What Explore offers for the open recording: convert it to NWB Zarr, or open its copy.
     pub convert_offer: Option<ConvertOffer>,
+    /// The convert dialog is open (where to write the copy).
+    pub convert_asking: bool,
     /// The compute device processing runs on (named once at start, off the UI thread).
     pub device: Option<crate::data::device::DeviceInfo>,
     /// The last job that failed: its label and why (cleared when the next job starts).
@@ -369,6 +371,7 @@ impl Store {
             picked_op: None,
             job: None,
             convert_offer: None,
+            convert_asking: false,
             device: None,
             last_failed: None,
             job_nodes: Vec::new(),
