@@ -457,9 +457,9 @@ struct RecordingExtras {
 
 impl RecordingExtras {
     /// Reads them (blocking: on a background thread). `start`: the recording's start, in seconds;
-    /// `known`: the session's event tables not read yet.
-    fn read(path: &Path, start: f64, known: Vec<PathBuf>) -> Self {
-        let mut epochs = crate::data::epochs::load(path).map_err(|e| e.to_string());
+    /// `known`: the session's event tables not read yet; `home`: where its epochs are kept.
+    fn read(path: &Path, start: f64, known: Vec<PathBuf>, home: crate::data::epochs::Home) -> Self {
+        let mut epochs = crate::data::epochs::load(path, home).map_err(|e| e.to_string());
         if let Ok(found) = &mut epochs {
             found.extend(crate::plugin::plugins().iter().flat_map(|p| p.recording_epochs(path, start)));
         }

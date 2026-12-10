@@ -226,7 +226,7 @@ impl Store {
             if now == of(before, &r) || !r.exists() {
                 continue;
             }
-            if let Err(e) = crate::data::epochs::save(&r, &now) {
+            if let Err(e) = crate::data::epochs::save(&r, &now, self.epochs_home(&r)) {
                 self.set_status(format!("Epochs of {} not saved: {e}", dspk_session::paths::short_path(&r)), cx);
             }
         }
@@ -303,9 +303,10 @@ impl Store {
             .map(|s| s.table.clone())
             .filter(|t| !self.event_tables.contains_key(t))
             .collect();
+        let home = self.epochs_home(path);
         let read = cx.background_spawn({
             let path = path.to_path_buf();
-            async move { RecordingExtras::read(&path, start, known) }
+            async move { RecordingExtras::read(&path, start, known, home) }
         });
         let path = path.to_path_buf();
         cx.spawn(async move |this, cx| {

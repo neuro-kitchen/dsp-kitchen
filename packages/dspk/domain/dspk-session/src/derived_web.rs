@@ -66,13 +66,24 @@ pub mod epochs {
     use super::*;
     use crate::epoch::EpochDoc;
 
-    pub fn save(_recording: &Path, _epochs: &[EpochDoc]) -> DspResult<PathBuf> {
+    /// Where a recording's epochs are kept (the desktop's choices; a page keeps none).
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub enum Home {
+        Derived,
+        Nwb { start_sec: f64 },
+    }
+
+    pub fn save(_recording: &Path, _epochs: &[EpochDoc], _home: Home) -> DspResult<PathBuf> {
         Err(no_files("epochs"))
     }
 
     /// No epochs are stored for a recording in a browser.
-    pub fn load(_recording: &Path) -> DspResult<Vec<EpochDoc>> {
+    pub fn load(_recording: &Path, _home: Home) -> DspResult<Vec<EpochDoc>> {
         Ok(Vec::new())
+    }
+
+    pub fn nwb_epochs_are_dspks(_nwb: &Path) -> bool {
+        false
     }
 }
 

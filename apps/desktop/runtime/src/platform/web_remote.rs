@@ -294,7 +294,7 @@ fn not_a_recording(paths: &[String]) -> String {
             top.to_ascii_lowercase().ends_with(suffix).then(|| top.to_string())
         })
     };
-    if let Some(f) = folder(".dspk.zarr").or_else(|| folder(".epochs.zarr")) {
+    if let Some(f) = folder(".dspk.zarr") {
         return format!(
             "{f} holds a recording's epochs and events, not the recording: open the folder that holds the recording"
         );

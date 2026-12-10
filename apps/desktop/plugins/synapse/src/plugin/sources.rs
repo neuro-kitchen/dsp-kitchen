@@ -43,8 +43,11 @@ impl Sources for SynapsePlugin {
             tracing::warn!("NWB intervals of {}: {e}", path.display());
             Vec::new()
         });
+        // dspk's own epochs (written into a recording it converted) are read as dspk's, not here
+        let dspks = dspk_session::derived::epochs::nwb_epochs_are_dspks(path);
         intervals
             .into_iter()
+            .filter(|i| !(dspks && i.table == "epochs"))
             .filter(|i| i.stop_sec > start_sec)
             .map(|i| {
                 // `epochs` → epoch, `trials` → trial: the type; named after the table and row

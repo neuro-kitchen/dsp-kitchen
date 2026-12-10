@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::Context;
+#[cfg(not(target_family = "wasm"))]
+use kitchen_shell::project::ProjectFile;
 
 use super::{AppEvent, Store};
 
@@ -34,7 +36,6 @@ fn key(recording: &Path) -> String {
 /// The NWB Zarr copy the project lists as made from `recording`, when it is still there.
 #[cfg(not(target_family = "wasm"))]
 fn converted_of(recording: &Path) -> Option<PathBuf> {
-    use kitchen_shell::project::ProjectFile;
     let layout = crate::data::jobs::project_of(recording);
     let project = ProjectFile::read(&layout)?;
     let rec = ProjectFile::relative(&layout, recording);
@@ -46,7 +47,34 @@ fn converted_of(recording: &Path) -> Option<PathBuf> {
         .rfind(|p| p.exists())
 }
 
+/// Whether `recording` is an NWB Zarr dspk made (listed in its project as a `recording` made by
+/// dspk): dspk writes its epochs into it. Never one the user brought.
+#[cfg(not(target_family = "wasm"))]
+fn made_by_dspk(recording: &Path) -> bool {
+    let layout = crate::data::jobs::project_of(recording);
+    let Some(project) = ProjectFile::read(&layout) else { return false };
+    let rec = ProjectFile::relative(&layout, recording);
+    project.results.iter().any(|r| r.kind == "recording" && r.path == rec && r.made_by.starts_with("dspk"))
+}
+
 impl Store {
+    /// Where `recording`'s epochs are kept: its own `/intervals/epochs` when dspk made it, else
+    /// `<recording>.dspk.zarr` beside it.
+    pub(super) fn epochs_home(&self, recording: &Path) -> crate::data::epochs::Home {
+        use crate::data::epochs::Home;
+        #[cfg(not(target_family = "wasm"))]
+        if made_by_dspk(recording) {
+            let start_sec = self
+                .recording
+                .iter()
+                .chain(&self.loaded)
+                .find(|r| r.path.as_deref() == Some(recording))
+                .map_or(0.0, |r| r.sources.get(&r.sources.default_entry().id.clone()).start_time_sec);
+            return Home::Nwb { start_sec };
+        }
+        Home::Derived
+    }
+
     /// What to offer for `recording` once it is open (none for Zarr, other formats, a page, or a
     /// recording the user keeps as it is).
     pub(super) fn offer_convert(&mut self, recording: &Path, cx: &mut Context<Self>) {
