@@ -9,6 +9,7 @@ use dspk_ops::stages::ChainWorkspace;
 use dspk_pipeline::{ExecutedMode, PROVENANCE_SUFFIX, PipelineError, PipelineSpec, RunReport};
 
 mod advanced;
+mod scripts;
 /// Runs a single-input spec.
 fn run(spec: &PipelineSpec, dir: &Path) -> Result<RunReport, PipelineError> {
     dspk_pipeline::run(spec, dir).map(|mut reports| {
