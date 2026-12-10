@@ -95,6 +95,23 @@ enum DeviceCommand {
         /// Optional channel subset for signal taps (e.g. "0..32" or "0,1,2"; empty = all)
         #[arg(long)]
         channels: Option<String>,
+        /// QUIC delivery mode: reliable | deadline | datagram
+        #[arg(long, default_value = "reliable")]
+        delivery: String,
+        /// Delivery deadline in ms for deadline/datagram modes (0 = default 50 ms)
+        #[arg(long, default_value_t = 50)]
+        deadline_ms: u32,
+    },
+    /// Benchmark pure-Rust ISO/IEC 21122 JPEG XS encode/decode latency & PSNR
+    BenchCodec {
+        #[arg(long, default_value_t = 400)]
+        width: u32,
+        #[arg(long, default_value_t = 450)]
+        height: u32,
+        #[arg(long, default_value_t = 2)]
+        quantization: u8,
+        #[arg(long, default_value_t = 10)]
+        frames: usize,
     },
     /// Fetch lightweight 1-second timeline overview bins (morning reconnect catch-up)
     Timeline {
@@ -315,10 +332,16 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             Ok(())
         })
         .await,
-        DeviceCommand::Watch { client, tap, seconds, channels } => with_device(client, async |d| {
+        DeviceCommand::Watch { client, tap, seconds, channels, delivery, deadline_ms } => with_device(client, async |d| {
             let picked = parse_channel_spec(channels.as_deref())?;
+            let mode = match delivery.to_ascii_lowercase().as_str() {
+                "reliable" | "stream" => wire::DeliveryMode::DeliveryReliableStream,
+                "deadline" | "moq" => wire::DeliveryMode::DeliveryMoqDeadline,
+                "datagram" | "dgram" => wire::DeliveryMode::DeliveryQuicDatagram,
+                other => anyhow::bail!("unknown --delivery {other:?} (expected reliable, deadline, or datagram)"),
+            };
             let clock = d.clock().await.ok();
-            let mut rx = d.subscribe(tap, &picked).await?;
+            let mut rx = d.subscribe_with(tap, &picked, mode, *deadline_ms).await?;
             let (mut frames, mut values, mut bytes, mut keyframes, mut gaps, mut last_seq, mut latencies) =
                 (0u64, 0u64, 0u64, 0u64, 0u64, None::<u64>, Vec::new());
             let start = Instant::now();
@@ -383,6 +406,16 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             Ok(())
         })
         .await,
+        DeviceCommand::BenchCodec { width, height, quantization, frames } => {
+            use dspk_stream::device::jpegxs::{JpegXsCodec, JpegXsProfile};
+            let codec = JpegXsCodec::new(JpegXsProfile { width: *width, height: *height, quantization: *quantization });
+            let r = codec.benchmark(*frames)?;
+            println!(
+                "JPEG XS ({}x{} q={}, {frames} frames): raw={} B -> encoded={} B ({:.2}x), encode={} µs, decode={} µs, PSNR={:.2} dB",
+                r.width, r.height, r.quantization, r.raw_bytes, r.encoded_bytes, r.compression_ratio, r.encode_us, r.decode_us, r.psnr_db
+            );
+            Ok(())
+        }
         DeviceCommand::Timeline { client, filter, max_bins } => with_device(client, async |d| {
             let t0 = Instant::now();
             let summary = d.timeline_summary(filter, *max_bins).await?;
