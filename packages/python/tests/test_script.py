@@ -72,3 +72,14 @@ def test_write_and_table_ops(rec, tmp_path):
         power.write(r, tmp_path / "no.zarr")
     with pytest.raises(TypeError, match="no parameter"):
         moving_average.apply(r, widht=3)
+
+
+@dspk.op(halo=0)
+def rate_of(x: dspk.Signal, sample_rate: float = 1.0) -> dspk.Signal:
+    return np.full_like(x, sample_rate)
+
+
+def test_sample_rate_is_the_recordings_unless_given(rec):
+    r, _ = rec
+    assert np.all(rate_of.apply(r) == FS)
+    assert np.all(rate_of.apply(r, sample_rate=7.0) == 7.0)
