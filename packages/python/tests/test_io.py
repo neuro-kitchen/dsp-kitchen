@@ -117,3 +117,18 @@ def test_float_dtypes_and_lists(tmp_path):
     assert dspk.io.open(tmp_path / "list.bin").format == "float32"
     dspk.io.write_raw(x.astype(np.int64), tmp_path / "i64.bin", SAMPLE_RATE)
     assert dspk.io.open(tmp_path / "i64.bin").format == "float32", "int64 is not stored: float32"
+
+
+def test_as_array_reads_only_the_slices_asked_for(tmp_path):
+    rng = np.random.default_rng(3)
+    x = rng.normal(0, 1, (5, 4_000)).astype(np.float32)
+    dspk.io.write_zarr(x, tmp_path / "r.zarr", 1_000.0, unit="µV")
+    view = dspk.io.as_array(dspk.io.open(tmp_path / "r.zarr"))
+    whole = x.T
+    assert view.shape == (4_000, 5) and view.dtype == np.float32 and len(view) == 4_000
+    for index in (np.s_[100:2_100], np.s_[:61], np.s_[3_900:], np.s_[10:20, 2], np.s_[5:900:7, 1:4],
+                  np.s_[-50:], np.s_[[3, 1, 7]], np.s_[42], np.s_[42, 3]):
+        np.testing.assert_array_equal(view[index], whole[index])
+    np.testing.assert_array_equal(np.asarray(view), whole)
+    sub = dspk.io.as_array(dspk.io.open(tmp_path / "r.zarr"), channels=[4, 0])
+    np.testing.assert_array_equal(sub[7:9], whole[7:9][:, [4, 0]])
