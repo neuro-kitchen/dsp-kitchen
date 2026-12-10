@@ -29,7 +29,12 @@ impl CurationPanel {
     /// A chart: kitchen-plot's chart view (wheel zoom — Shift: x only, Alt: y only —, drag to pan,
     /// double-click for everything; Amplitude and Features: a lasso, Shift+drag pans; the unit
     /// scatter: a click picks the nearest unit), a legend of the selected units above it.
-    pub(super) fn chart_view(&mut self, chart: Arc<ChartGrid>, ws: &Entity<CurationWorkspace>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn chart_view(
+        &mut self,
+        chart: Arc<ChartGrid>,
+        ws: &Entity<CurationWorkspace>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let fg = cx.theme().foreground;
         let (palette, selected, ids, held) = {
             let w = ws.read(cx);
@@ -48,7 +53,8 @@ impl CurationPanel {
                 v.clone()
             }
             None => {
-                let tool = if matches!(self.kind, ViewKind::Amplitude | ViewKind::Features) { Tool::Lasso } else { Tool::Pan };
+                let tool =
+                    if matches!(self.kind, ViewKind::Amplitude | ViewKind::Features) { Tool::Lasso } else { Tool::Pan };
                 let v = cx.new(|cx| {
                     let mut c = ChartView::new(chart.clone(), cx);
                     c.set_tool(tool, cx);

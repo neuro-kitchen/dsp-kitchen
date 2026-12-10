@@ -17,7 +17,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use dspk_app_api::data::jobs::processed_path;
-use kitchen_ui::range_input::{RangeChanged, RangeInput};
 use dspk_app_api::data::remote;
 use dspk_app_api::data::store::{AppEvent, Store};
 use dspk_app_api::platform::remote as remote_page;
@@ -37,6 +36,7 @@ use gpui_kit::{
     ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
     Task, Window, div, img, px,
 };
+use kitchen_ui::range_input::{RangeChanged, RangeInput};
 
 use crate::sort::{self, Described, PROBES, Param, SortRequest};
 use crate::sorting::{SortingData, compute_isi_histogram, write_start_sec};
@@ -149,8 +149,7 @@ pub struct SortingWorkspace {
 
 impl SortingWorkspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let strip =
-            cx.new(|cx| BottomStrip::new(store.clone(), crate::spikes::Mode::Sort, cx));
+        let strip = cx.new(|cx| BottomStrip::new(store.clone(), crate::spikes::Mode::Sort, cx));
         let me = cx.weak_entity();
         let grid = cx.new(|_| {
             TemplateGrid::new(std::rc::Rc::new(move |u, add, _, cx| {
@@ -268,5 +267,4 @@ impl SortingWorkspace {
         }
         cx.notify();
     }
-
 }

@@ -259,5 +259,4 @@ impl CurationWorkspace {
         let ops = state(cx).and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone())).unwrap_or_default();
         dspk_synapse::curation::merged_parts(&ops, sorting.units[lead].info.unit_id).is_some()
     }
-
 }

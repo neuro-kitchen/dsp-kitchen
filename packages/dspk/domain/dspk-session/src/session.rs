@@ -477,7 +477,13 @@ mod tests {
             id: "v1".into(),
             drv_id: None,
             name: "probe A".into(),
-            recording: RecordingRef { path: "/data/rec.bin".into(), source: None, channels: Some(vec![0, 1, 2]), start_sec: None, end_sec: None },
+            recording: RecordingRef {
+                path: "/data/rec.bin".into(),
+                source: None,
+                channels: Some(vec![0, 1, 2]),
+                start_sec: None,
+                end_sec: None,
+            },
             ops: vec![
                 OpDoc { id: "iir".into(), enabled: true, node: bandpass(300.0, 6000.0) },
                 OpDoc { id: "cmr".into(), enabled: false, node: Node::Cmr {} },

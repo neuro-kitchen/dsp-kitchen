@@ -4,7 +4,11 @@
 use super::*;
 
 impl CurationWorkspace {
-    pub(super) fn toolbar(&self, sorting: &crate::sorting::SortingData, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    pub(super) fn toolbar(
+        &self,
+        sorting: &crate::sorting::SortingData,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let me = cx.weak_entity();
         let muted = cx.theme().muted_foreground;
         let palette = self.store.read(cx).palette();
@@ -131,7 +135,10 @@ impl CurationWorkspace {
                 Button::new("curation-save")
                     .map(|b| if dirty { b.primary() } else { b.ghost() })
                     .icon(Icon::new(gpui_kit::assets::IconName::Save))
-                    .child(named(&if dirty { format!("Save ({edits})") } else { "Saved".to_string() }, key_of("save").as_deref()))
+                    .child(named(
+                        &if dirty { format!("Save ({edits})") } else { "Saved".to_string() },
+                        key_of("save").as_deref(),
+                    ))
                     .tooltip("Write the curation log into the .sorting.zarr (dspk-curation.json)")
                     .disabled(!dirty)
                     .on_click(move |_, _, cx| {

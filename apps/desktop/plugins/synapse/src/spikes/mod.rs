@@ -17,7 +17,9 @@ pub mod runs;
 pub mod sort;
 
 use dspk_app_api::data::store::{AppEvent, Store};
-use gpui_kit::{AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Subscription, Window, div};
+use gpui_kit::{
+    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Subscription, Window, div,
+};
 
 pub use mode::Mode;
 

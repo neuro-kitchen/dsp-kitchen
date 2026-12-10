@@ -47,7 +47,9 @@ impl SortingWorkspace {
         // The same sorter over the same part already: ask before running it again (the new run is
         // kept beside it, named with the time it starts)
         let base = match remote::parse_uri(&view.recording.path) {
-            Some((_, remote_path)) => sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration),
+            Some((_, remote_path)) => {
+                sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration)
+            }
             None => sort::run_path(&view.recording.path, &sorter, start, duration),
         };
         if !std::mem::take(&mut self.rerun) {
@@ -143,10 +145,12 @@ impl SortingWorkspace {
                 return status(self, format!("No server named {server:?} in Settings"), cx);
             };
             // Named after the part, as local runs are, so runs of different parts do not collide
-            let output =
-                sort::stamped(&sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration), started)
-                    .to_string_lossy()
-                    .into_owned();
+            let output = sort::stamped(
+                &sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration),
+                started,
+            )
+            .to_string_lossy()
+            .into_owned();
             let job = remote::wire::Configure {
                 sorter: sorter.clone(),
                 recording: remote_path,

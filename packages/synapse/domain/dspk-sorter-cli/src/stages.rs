@@ -5,25 +5,93 @@
 
 /// The stages, in the order a sort runs them, with the name prefixes that mark them.
 pub const STAGES: [(&str, &[&str]); 7] = [
-    ("Preprocessing", &[
-        "do_car", "do_common_reference", "common_reference_", "do_bandpass", "bandpass_", "filter_order", "do_notch",
-        "notch_", "do_whiten", "whitening_", "invert_sign", "artifact_threshold", "remove_channel_delays", "noise_",
-    ]),
-    ("Detection", &[
-        "detect_", "detection_", "th_", "nt_ms", "nt0min", "n_peaks_per_channel", "min_n_peaks", "ms_before",
-        "ms_after", "radius_um", "scheme", "phase1_", "snippet_", "prototype_peaks", "matched_filter_chunks", "nskip",
-    ]),
-    ("Clustering", &[
-        "template_clustering", "n_templates", "n_pcs", "templates_from_data", "clustering_", "isosplit_", "isocut_",
-        "min_cluster_size", "k_init", "npca_", "svd_", "split_", "min_size_split", "n_pca_features",
-        "features_radius_um", "n_svd_", "hdbscan_", "sparsify_threshold", "min_snr", "max_jitter_ms",
-        "mean_sd_ratio_threshold", "max_iterations_per_pass", "skip_alignment",
-    ]),
-    ("Template matching", &[
-        "peeler_", "fine_detector_", "omp_", "template_", "max_peels", "classifier_", "classification_", "training_",
-        "max_num_snippets_", "pca_exact_cap",
-    ]),
-    ("Merging", &["global_merge_", "merge_", "final_merge", "duplicate_spike_ms", "min_firing_rate", "remove_spike_outliers"]),
+    (
+        "Preprocessing",
+        &[
+            "do_car",
+            "do_common_reference",
+            "common_reference_",
+            "do_bandpass",
+            "bandpass_",
+            "filter_order",
+            "do_notch",
+            "notch_",
+            "do_whiten",
+            "whitening_",
+            "invert_sign",
+            "artifact_threshold",
+            "remove_channel_delays",
+            "noise_",
+        ],
+    ),
+    (
+        "Detection",
+        &[
+            "detect_",
+            "detection_",
+            "th_",
+            "nt_ms",
+            "nt0min",
+            "n_peaks_per_channel",
+            "min_n_peaks",
+            "ms_before",
+            "ms_after",
+            "radius_um",
+            "scheme",
+            "phase1_",
+            "snippet_",
+            "prototype_peaks",
+            "matched_filter_chunks",
+            "nskip",
+        ],
+    ),
+    (
+        "Clustering",
+        &[
+            "template_clustering",
+            "n_templates",
+            "n_pcs",
+            "templates_from_data",
+            "clustering_",
+            "isosplit_",
+            "isocut_",
+            "min_cluster_size",
+            "k_init",
+            "npca_",
+            "svd_",
+            "split_",
+            "min_size_split",
+            "n_pca_features",
+            "features_radius_um",
+            "n_svd_",
+            "hdbscan_",
+            "sparsify_threshold",
+            "min_snr",
+            "max_jitter_ms",
+            "mean_sd_ratio_threshold",
+            "max_iterations_per_pass",
+            "skip_alignment",
+        ],
+    ),
+    (
+        "Template matching",
+        &[
+            "peeler_",
+            "fine_detector_",
+            "omp_",
+            "template_",
+            "max_peels",
+            "classifier_",
+            "classification_",
+            "training_",
+            "max_num_snippets_",
+            "pca_exact_cap",
+        ],
+    ),
+    (
+        "Merging",
+        &["global_merge_", "merge_", "final_merge", "duplicate_spike_ms", "min_firing_rate", "remove_spike_outliers"],
+    ),
     ("Drift", &["drift_"]),
     ("Run", &["batch_size", "chunk_sec", "seed", "reproducible", "parallel"]),
 ];
@@ -70,7 +138,18 @@ mod tests {
 
     #[test]
     fn a_switch_leads_its_values() {
-        let names = ["do_bandpass", "bandpass_low_hz", "bandpass_high_hz", "do_whiten", "whitening_range", "final_merges", "final_merge_ms", "global_merge_enabled", "global_merge_threshold", "seed"];
+        let names = [
+            "do_bandpass",
+            "bandpass_low_hz",
+            "bandpass_high_hz",
+            "do_whiten",
+            "whitening_range",
+            "final_merges",
+            "final_merge_ms",
+            "global_merge_enabled",
+            "global_merge_threshold",
+            "seed",
+        ];
         assert_eq!(enables("do_bandpass", true, &names), ["bandpass_low_hz", "bandpass_high_hz"]);
         assert_eq!(enables("do_whiten", true, &names), ["whitening_range"]);
         assert_eq!(enables("final_merges", true, &names), ["final_merge_ms"]);

@@ -67,18 +67,28 @@ impl SortingWorkspace {
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(format!("{} parameters", self.inputs.len())))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("{} parameters", self.inputs.len())),
+                    )
                     .when(changed > 0, |d| {
-                        d.child(Button::new("params-reset-all").ghost().xsmall().label(format!("Reset {changed}")).on_click(
-                            move |_, window, cx| {
-                                let _ = me_reset.update(cx, |w, cx| {
-                                    for p in &mut w.inputs {
-                                        p.reset(window, cx);
-                                    }
-                                    cx.notify();
-                                });
-                            },
-                        ))
+                        d.child(
+                            Button::new("params-reset-all")
+                                .ghost()
+                                .xsmall()
+                                .label(format!("Reset {changed}"))
+                                .on_click(move |_, window, cx| {
+                                    let _ = me_reset.update(cx, |w, cx| {
+                                        for p in &mut w.inputs {
+                                            p.reset(window, cx);
+                                        }
+                                        cx.notify();
+                                    });
+                                }),
+                        )
                     }),
             )
             .child(
@@ -145,7 +155,9 @@ impl SortingWorkspace {
             col = col.child(
                 v_flex()
                     .gap_1()
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(stage.to_uppercase()))
+                    .child(
+                        div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(stage.to_uppercase()),
+                    )
                     .children(rows),
             );
         }

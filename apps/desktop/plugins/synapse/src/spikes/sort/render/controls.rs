@@ -2,12 +2,16 @@
 //! probe, what Run will do and the run's progress (left, [`super::cards`]); the sorter's
 //! parameters (right, [`super::super::params`]).
 
-use super::*;
 use super::chips::{about_line, chip, icon_chip, tone_chip};
+use super::*;
 
 impl SortingWorkspace {
     /// The sorter's side (left: sorter, part, probe, Run) and the right panel (parameters, runs).
-    pub(in crate::spikes::sort) fn control_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
+    pub(in crate::spikes::sort) fn control_grid(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, AnyElement) {
         self.sync_inputs(window, cx);
         self.apply_reuse(window, cx);
         let t = cx.theme();
@@ -227,7 +231,11 @@ impl SortingWorkspace {
             .border_b_1()
             .border_color(border)
             .child(tab("sorting-right-params", "Parameters".into(), RightTab::Parameters))
-            .child(tab("sorting-right-runs", if runs > 0 { format!("Runs · {runs}") } else { "Runs".into() }, RightTab::Runs));
+            .child(tab(
+                "sorting-right-runs",
+                if runs > 0 { format!("Runs · {runs}") } else { "Runs".into() },
+                RightTab::Runs,
+            ));
         let body = match self.right_tab {
             RightTab::Parameters => self.params_panel(cx),
             RightTab::Runs => {

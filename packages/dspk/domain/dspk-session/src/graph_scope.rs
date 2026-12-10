@@ -73,7 +73,15 @@ mod tests {
             id: id.into(),
             x: 0.0,
             y: 0.0,
-            kind: NodeKind::Source { recording: RecordingRef { path: PathBuf::from(path), source: None, channels: None, start_sec: None, end_sec: None } },
+            kind: NodeKind::Source {
+                recording: RecordingRef {
+                    path: PathBuf::from(path),
+                    source: None,
+                    channels: None,
+                    start_sec: None,
+                    end_sec: None,
+                },
+            },
         }
     }
 

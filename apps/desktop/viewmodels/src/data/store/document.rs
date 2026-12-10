@@ -440,8 +440,13 @@ impl Store {
             if let Some(id) = self.doc.views.iter().find(|v| shows(v)).map(|v| v.id.clone()) {
                 let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
             } else {
-                let recording =
-                    RecordingRef { path: path.to_path_buf(), source: Some(source.to_string()), channels: None, start_sec: None, end_sec: None };
+                let recording = RecordingRef {
+                    path: path.to_path_buf(),
+                    source: Some(source.to_string()),
+                    channels: None,
+                    start_sec: None,
+                    end_sec: None,
+                };
                 let _ = self.execute(SessionCommand::OpenView { recording, name: None }, cx);
             }
         }

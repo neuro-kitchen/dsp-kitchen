@@ -201,5 +201,4 @@ impl SynapseState {
         self.store.update(cx, |s, cx| s.plugin_changed(cx));
         cx.notify();
     }
-
 }

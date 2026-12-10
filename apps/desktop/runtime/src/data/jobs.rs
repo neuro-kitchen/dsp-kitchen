@@ -18,7 +18,11 @@ pub enum JobMessage {
     /// Progress line for the status bar (and the fraction done when known).
     Progress(String, Option<f32>),
     /// A program's stage `step` of `steps` (from 1) began, with its name (`--progress json`).
-    Stage { step: usize, steps: usize, name: String },
+    Stage {
+        step: usize,
+        steps: usize,
+        name: String,
+    },
     /// A line the program wrote (its log; the job keeps the last ones for Show log).
     Log(String),
     /// Finished: the file written.
@@ -352,7 +356,8 @@ fn json_stage(line: &str) -> Option<(usize, usize, String)> {
 /// `rec.bin` → `.dspk/cache/rec.<view id>.processed.zarr` in its project (remade on demand).
 pub fn processed_path(recording: &Path, view: &str) -> PathBuf {
     let stem = recording.file_stem().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    kitchen_services::project::ProjectLayout::of_data(recording, "dspk").cached(&format!("{stem}.{view}.processed.zarr"))
+    kitchen_services::project::ProjectLayout::of_data(recording, "dspk")
+        .cached(&format!("{stem}.{view}.processed.zarr"))
 }
 
 pub fn file_name(p: &Path) -> String {
@@ -383,7 +388,10 @@ mod tests {
 
     #[test]
     fn test_paths_and_ansi() {
-        assert_eq!(processed_path(Path::new("/d/rec.bin"), "v2"), PathBuf::from("/d/.dspk/cache/rec.v2.processed.zarr"));
+        assert_eq!(
+            processed_path(Path::new("/d/rec.bin"), "v2"),
+            PathBuf::from("/d/.dspk/cache/rec.v2.processed.zarr")
+        );
         assert_eq!(strip_ansi("\u{1b}[32mdone\u{1b}[0m 3 units"), "done 3 units");
         let line =
             r#"{"event":"progress","stage":"Finding clips","step":2,"steps":4,"done":10,"total":40,"unit":"windows"}"#;

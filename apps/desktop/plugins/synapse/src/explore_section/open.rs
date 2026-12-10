@@ -139,8 +139,7 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
                         st.standalone_sorting = Some(path.clone());
                         st.loaded(path, data, Ok(Default::default()), cx);
                     });
-                    let _ = store
-                        .update(cx, |s, cx| curate_here(s, cx));
+                    let _ = store.update(cx, |s, cx| curate_here(s, cx));
                 }
                 Err(e) => {
                     let _ = store.update(cx, |s, cx| s.set_status(format!("{name}: {e:#}"), cx));

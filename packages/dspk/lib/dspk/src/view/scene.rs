@@ -40,7 +40,13 @@ pub fn shape_of(info: &RecordingInfo) -> DenseShape {
     };
     let first = info.channels.first().map(|c| c.unit.symbol().to_string());
     let unit = first.filter(|u| info.channels.iter().all(|c| c.unit.symbol() == u));
-    DenseShape { channels: info.channel_count(), samples: info.samples, rate: info.sample_rate_hz(), dtype: dtype.into(), unit }
+    DenseShape {
+        channels: info.channel_count(),
+        samples: info.samples,
+        rate: info.sample_rate_hz(),
+        dtype: dtype.into(),
+        unit,
+    }
 }
 
 impl DenseSource for SceneSource {

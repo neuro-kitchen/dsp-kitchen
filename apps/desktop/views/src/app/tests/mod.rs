@@ -598,7 +598,13 @@ fn pipeline_canvas_shows_and_edits_the_graph(cx: &mut TestAppContext) {
     let (window, store, app) = open(cx);
     cx.update(|cx| {
         store.update(cx, |s, cx| {
-            let recording = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
+            let recording = RecordingRef {
+                path: "/data/rec.bin".into(),
+                source: None,
+                channels: None,
+                start_sec: None,
+                end_sec: None,
+            };
             s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
             s.set_workspace(Workspace::Pipeline, cx);
         })

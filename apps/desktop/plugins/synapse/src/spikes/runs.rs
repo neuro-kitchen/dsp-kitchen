@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use dspk_app_api::data::store::{AppEvent, Store, file_label};
 use dspk_app_api::ui::widgets::MenuSelect;
-use gpui_kit::component::input::{Input, InputState};
 use dspk_session::command::SessionCommand;
 use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -189,8 +189,9 @@ pub struct ListControls {
 
 /// Whether `run` matches the words typed (each in its name, sorter, part or date).
 fn matches(run: &Run, query: &str) -> bool {
-    let hay = format!("{} {} {} {}", run.name, run.label.title(), run.label.sorter, run.label.when().unwrap_or_default())
-        .to_lowercase();
+    let hay =
+        format!("{} {} {} {}", run.name, run.label.title(), run.label.sorter, run.label.when().unwrap_or_default())
+            .to_lowercase();
     query.split_whitespace().all(|w| hay.contains(&w.to_lowercase()))
 }
 
@@ -210,7 +211,12 @@ fn subtitle(run: &Run) -> String {
 /// (curated green, unsaved amber); click one to show it. On the row shown or under the pointer:
 /// `{ }` (its record in Code) and, with `reuse`, Reuse (its sorter and changed parameters for
 /// the next run).
-pub fn list(store: &Entity<Store>, reuse: Option<Reuse>, controls: Option<&ListControls>, cx: &mut App) -> impl IntoElement + use<> {
+pub fn list(
+    store: &Entity<Store>,
+    reuse: Option<Reuse>,
+    controls: Option<&ListControls>,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
     let t = cx.theme();
     let (muted, accent, success, warning) = (t.muted_foreground, t.accent, t.success, t.warning);
     let shown = shown(cx);
@@ -292,9 +298,12 @@ pub fn list(store: &Entity<Store>, reuse: Option<Reuse>, controls: Option<&ListC
             .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(full.clone()).build(w, cx))
             .on_click(move |_, _, cx| show(&store, path.clone(), cx))
     };
-    let heading = |t: &'static str| div().px_1().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
-    let today: Vec<_> = runs.iter().enumerate().filter(|(_, r)| r.label.unix.is_some_and(kitchen_ui::when::is_today)).collect();
-    let earlier: Vec<_> = runs.iter().enumerate().filter(|(_, r)| !r.label.unix.is_some_and(kitchen_ui::when::is_today)).collect();
+    let heading =
+        |t: &'static str| div().px_1().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
+    let today: Vec<_> =
+        runs.iter().enumerate().filter(|(_, r)| r.label.unix.is_some_and(kitchen_ui::when::is_today)).collect();
+    let earlier: Vec<_> =
+        runs.iter().enumerate().filter(|(_, r)| !r.label.unix.is_some_and(kitchen_ui::when::is_today)).collect();
     let bar = controls.map(|c| {
         let set = c.set_order.clone();
         h_flex()
@@ -345,7 +354,10 @@ mod tests {
         assert!(matches(&runs[0], "kilo 0-60"));
         assert!(!matches(&runs[1], "kilo"));
         RunOrder::Oldest.apply(&mut runs);
-        assert_eq!(runs.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["mountainsort5", "kilosort4.0-60s", "kilosort4"]);
+        assert_eq!(
+            runs.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["mountainsort5", "kilosort4.0-60s", "kilosort4"]
+        );
         RunOrder::CuratedFirst.apply(&mut runs);
         assert_eq!(runs[0].curated, Curated::Saved);
         assert_eq!(runs[1].curated, Curated::Unsaved);
@@ -363,7 +375,8 @@ mod tests {
     fn runs_next_to_the_recording_are_found() {
         let dir = std::env::temp_dir().join(format!("spikes_runs_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for d in ["rec.kilosort4.sorting.zarr", "rec.ms5.0-60s.sorting.zarr", "other.ms5.sorting.zarr", "rec.dspk.zarr"] {
+        for d in ["rec.kilosort4.sorting.zarr", "rec.ms5.0-60s.sorting.zarr", "other.ms5.sorting.zarr", "rec.dspk.zarr"]
+        {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         let found: Vec<String> = on_disk(&dir.join("rec.bin")).iter().map(|p| file_label(p)).collect();

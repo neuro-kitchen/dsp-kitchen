@@ -17,7 +17,8 @@ fn bandpass(lo: f64, hi: f64) -> Node {
 
 fn opened() -> SessionDoc {
     let mut d = SessionDoc::default();
-    let rec = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
+    let rec =
+        RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
     assert_eq!(apply(&mut d, SessionCommand::OpenView { recording: rec, name: None }), Ok(Changed::Views));
     d
 }
@@ -44,12 +45,22 @@ fn test_open_add_set_remove() {
 #[test]
 fn test_views_are_named_by_source() {
     let mut d = opened();
-    let emg =
-        RecordingRef { path: "/data/meps.nwb.zarr".into(), source: Some("/acquisition/EMG".into()), channels: None, start_sec: None, end_sec: None };
+    let emg = RecordingRef {
+        path: "/data/meps.nwb.zarr".into(),
+        source: Some("/acquisition/EMG".into()),
+        channels: None,
+        start_sec: None,
+        end_sec: None,
+    };
     apply(&mut d, SessionCommand::OpenView { recording: emg.clone(), name: None }).unwrap();
     assert_eq!(d.active().unwrap().name, "EMG");
-    let main =
-        RecordingRef { path: "/data/rec.zarr".into(), source: Some(dspk::io::sources::MAIN.into()), channels: None, start_sec: None, end_sec: None };
+    let main = RecordingRef {
+        path: "/data/rec.zarr".into(),
+        source: Some(dspk::io::sources::MAIN.into()),
+        channels: None,
+        start_sec: None,
+        end_sec: None,
+    };
     assert_eq!(crate::session::view_name(&main), "rec.zarr");
     let view = d.active_view.clone().unwrap();
     apply(&mut d, SessionCommand::RenameView { view, name: "meps.nwb.zarr · /acquisition/EMG".into() }).unwrap();

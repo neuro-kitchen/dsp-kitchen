@@ -46,7 +46,9 @@ impl Store {
                         #[cfg(target_family = "wasm")]
                         let session: Option<PathBuf> = None;
                         match session {
-                            Some(doc) if store.doc_path.as_ref() != Some(&doc) => store.switch_document(doc, Some(follow), cx),
+                            Some(doc) if store.doc_path.as_ref() != Some(&doc) => {
+                                store.switch_document(doc, Some(follow), cx)
+                            }
                             _ => follow(store, cx),
                         }
                     }

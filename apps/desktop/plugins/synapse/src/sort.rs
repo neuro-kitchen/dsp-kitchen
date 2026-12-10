@@ -412,8 +412,14 @@ mod tests {
 
     #[test]
     fn test_sorting_path() {
-        assert_eq!(sorting_path(Path::new("/d/rec.bin"), "kilosort4"), PathBuf::from("/d/results/rec.kilosort4.sorting.zarr"));
-        assert_eq!(remote_run_path(Path::new("/srv/rec.bin"), "kilosort4", None, None), PathBuf::from("/srv/rec.kilosort4.sorting.zarr"));
+        assert_eq!(
+            sorting_path(Path::new("/d/rec.bin"), "kilosort4"),
+            PathBuf::from("/d/results/rec.kilosort4.sorting.zarr")
+        );
+        assert_eq!(
+            remote_run_path(Path::new("/srv/rec.bin"), "kilosort4", None, None),
+            PathBuf::from("/srv/rec.kilosort4.sorting.zarr")
+        );
         assert_eq!(
             sorting_path(Path::new("/d/.dspk/cache/rec.v2.processed.zarr"), "mountainsort5"),
             PathBuf::from("/d/results/rec.v2.processed.mountainsort5.sorting.zarr")
