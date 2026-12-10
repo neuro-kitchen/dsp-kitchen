@@ -102,7 +102,7 @@ impl ProcessingPanel {
 
     fn header_extra(&self, cx: &App) -> Option<AnyElement> {
         let s = self.store.read(cx);
-        let v = s.active_view()?;
+        let v = s.shown_view()?;
         Some(
             div().text_xs().text_color(cx.theme().muted_foreground).truncate().child(v.name.clone()).into_any_element(),
         )
@@ -127,7 +127,7 @@ impl ProcessingPanel {
         let t = cx.theme();
         let (muted, accent, border) = (t.muted_foreground, t.accent, t.border);
         let s = self.store.read(cx);
-        let Some(view) = s.active_view().cloned() else {
+        let Some(view) = s.shown_view().cloned() else {
             // A recording open with no view: its chains end in Write only, or in nothing
             let message = if s.recording.is_some() {
                 "No view shows a chain: in the Pipeline, end one in a View (Output → View)."

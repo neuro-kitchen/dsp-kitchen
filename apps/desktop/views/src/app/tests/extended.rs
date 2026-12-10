@@ -660,3 +660,65 @@ fn who_works_shows_in_the_title_bar(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+/// The Pipeline, as the user found it: the open recording's last output deleted on the canvas
+/// must not bring another recording's chain onto it, and an output added again on the canvas is a
+/// View, so Processing has its chain again.
+#[gpui_kit::test]
+fn an_output_deleted_and_added_again_on_the_canvas(cx: &mut TestAppContext) {
+    use dspk_session::command::SessionCommand;
+    use dspk_session::graph::NodeKind;
+    use dspk_session::session::RecordingRef;
+    use kitchen_pipeline::ItemId;
+    let (window, store, app) = open(cx);
+    let rec = |p: &str| RecordingRef { path: p.into(), source: None, channels: None, start_sec: None, end_sec: None };
+    cx.update(|cx| {
+        let ds = Dataset::generate_synthetic(4, 1_000.0, 2.0);
+        store.update(cx, |s, cx| {
+            s.install(Recording::new(SourceSet::single(ds), Some("/data/b.bin".into())), cx);
+            // Another recording's chain, kept aside, then the open one's
+            s.execute(SessionCommand::OpenView { recording: rec("/data/a.bin"), name: None }, cx).unwrap();
+            s.execute(SessionCommand::OpenView { recording: rec("/data/b.bin"), name: None }, cx).unwrap();
+            s.set_workspace(Workspace::Pipeline, cx);
+        })
+    });
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
+    cx.run_until_parked();
+    let doc = cx.update(|cx| app.read(cx).pipeline.read(cx).workspace().read(cx).doc().clone());
+    let on_canvas = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let p = doc.read(cx).pipeline();
+            (p.sources.keys().cloned().collect::<Vec<_>>(), p.outputs.keys().cloned().collect::<Vec<_>>())
+        })
+    };
+    assert_eq!(on_canvas(cx), (vec!["s2".to_string()], vec!["view:v2".to_string()]), "the open recording's chain only");
+    // Its output deleted: no view, and still only its source on the canvas
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, _| {
+                g.remove(&ItemId::Output("view:v2".into()));
+                Ok(())
+            })
+        })
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|cx| store.read(cx).doc.views.iter().all(|v| v.recording.path.as_os_str() != "/data/b.bin")));
+    assert_eq!(on_canvas(cx).0, vec!["s2".to_string()], "another recording's chain stays aside");
+    assert!(cx.update(|cx| store.read(cx).shown_view().is_none()), "Processing shows no other recording's chain");
+    // An output added on the canvas: a View, the active one
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, catalog| g.add_output(&ItemId::Source("s2".into()), 0, catalog).ok_or("no output".into()))
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let s = store.read(cx);
+        let active = s.active_view().expect("the new output is the view shown");
+        assert_eq!(active.recording.path.as_os_str(), "/data/b.bin");
+        let node = s.doc.graph.node(&active.id).unwrap();
+        assert!(matches!(node.kind, NodeKind::View { .. }));
+        assert!(s.doc.graph.node("v1").is_some(), "a.bin's chain is still there");
+    });
+}

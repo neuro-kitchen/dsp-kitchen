@@ -176,21 +176,37 @@ pub fn to_graph(
 
     for (name, from) in &pipeline.outputs {
         let id = name.strip_prefix(VIEW_PREFIX).unwrap_or(name);
+        // kitchen names an output taken straight off a source after it (`s2`): one id per node
+        let taken = |id: &str| pipeline.sources.contains_key(id) || pipeline.nodes.contains_key(id);
+        let renamed;
+        let id = if taken(id) {
+            renamed = (1..)
+                .map(|i| format!("{id}_view{i}"))
+                .find(|c| !taken(c) && !pipeline.outputs.contains_key(c))
+                .unwrap();
+            renamed.as_str()
+        } else {
+            id
+        };
         let [x, y] = pipeline
             .layout
             .outputs
             .get(name)
             .copied()
             .unwrap_or_else(|| base.node(id).map_or([0.0, 0.0], |n| [n.x, n.y]));
+        // An output new in kitchen (its canvas names one after its node and port, `iir_signal`)
+        // is a View, so Explore shows it; a Write is made from Outputs › Write and stays one
+        let new_view = || NodeKind::View {
+            name: id.to_string(),
+            drv_id: None,
+            display: DisplayDoc::default(),
+            plugins: BTreeMap::new(),
+        };
         let kind = match (base.node(id).map(|n| &n.kind), name.starts_with(VIEW_PREFIX)) {
             (Some(k @ NodeKind::View { .. }), true) | (Some(k @ NodeKind::Write {}), false) => k.clone(),
-            (_, true) => NodeKind::View {
-                name: id.to_string(),
-                drv_id: None,
-                display: DisplayDoc::default(),
-                plugins: BTreeMap::new(),
-            },
-            (_, false) => NodeKind::Write {},
+            (Some(NodeKind::Write {}), true) => new_view(),
+            (Some(_), false) => NodeKind::Write {},
+            (Some(_), true) | (None, _) => new_view(),
         };
         out.nodes.push(GraphNode { id: id.to_string(), x, y, kind });
         out.edges.push(EdgeDoc { from: from.node.clone(), to: id.to_string() });
@@ -425,6 +441,20 @@ mod tests {
         assert_eq!(op("clip")["params"]["limit"], 5);
         assert_eq!(op("clip")["params"]["name"], "x");
         assert_eq!(back.input("car"), Some("bp"));
+        // An output added on kitchen's canvas (named after its node and port) is a View
+        p.outputs.insert("car_signal".into(), Endpoint::port("car", "signal"));
+        let (back, errors) = to_graph(&p, &g, &template);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(matches!(back.node("car_signal").unwrap().kind, NodeKind::View { .. }));
+        assert!(matches!(back.node("w1").unwrap().kind, NodeKind::Write {}), "a Write stays one");
+        p.outputs.remove("car_signal");
+        // Taken straight off a source, named like it: a node of its own
+        p.outputs.insert("s1".into(), Endpoint::source("s1"));
+        let (back, _) = to_graph(&p, &g, &template);
+        assert!(matches!(back.node("s1").unwrap().kind, NodeKind::Source { .. }));
+        assert!(matches!(back.node("s1_view1").unwrap().kind, NodeKind::View { .. }));
+        assert_eq!(back.input("s1_view1"), Some("s1"));
+        p.outputs.remove("s1");
         // A source kitchen added has no recording
         p.sources.insert("s9".into(), Type::new("signal"));
         let (_, errors) = to_graph(&p, &g, &template);

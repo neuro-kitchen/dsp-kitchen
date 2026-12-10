@@ -178,6 +178,10 @@ impl Store {
                 let idle = self.doc.active().is_none_or(|a| a.ops.is_empty());
                 if let Some(id) = edited.filter(|_| idle).map(|v| v.id.clone()) {
                     let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
+                } else if let Some(id) = self.open_recordings_view() {
+                    // The shown view is another recording's (the open one's last output was
+                    // deleted, then one added again): the open recording's, when it has one
+                    let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
                 }
             }
             Err(e) => self.set_status(e.to_string(), cx),
@@ -186,6 +190,26 @@ impl Store {
             self.write_epochs(&before, cx);
         }
         result
+    }
+
+    /// A view of the open recording to show instead of the active one, when the active one is
+    /// another recording's.
+    fn open_recordings_view(&self) -> Option<String> {
+        let open = self.recording.as_ref()?.path.as_deref()?;
+        if self.doc.active().is_some_and(|v| v.recording.path == open) {
+            return None;
+        }
+        self.doc.views.iter().find(|v| v.recording.path == open).map(|v| v.id.clone())
+    }
+
+    /// The active view when it is the open recording's (or no recording is open): what Processing
+    /// edits. Another recording's view is not the open one's chain.
+    pub fn shown_view(&self) -> Option<&ViewDoc> {
+        let v = self.doc.active()?;
+        match self.recording.as_ref().and_then(|r| r.path.as_deref()) {
+            Some(open) if v.recording.path != open => None,
+            _ => Some(v),
+        }
     }
 
     /// Back to the document before the last change (`redo`: forward again).
