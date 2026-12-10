@@ -19,6 +19,20 @@ version number.
   smeared pictures); the old live GUI dropped single frames and smeared until then.
 - `dspk device network`: the machine's interfaces and link speeds, RDMA devices, and which
   low-latency socket options the kernel grants (replaces `bench-fabric`).
+- **A device keeps its own session database** (`<data>/session.db`, turso), in Preview as in
+  Recording: every session line, every pipeline revision with its spec and the sample it applies
+  from (a threshold changed while recording is found with its sample), marks, and each client's
+  clock comparison. It needs no coordinator.
+- **Clock rate:** clients fit offset and rate over their clock exchanges (kitchen-stream) and send
+  both; the device keeps them (`clock_sync.rate_ppm`), so recordings of several devices line up
+  over a night. `DeviceClient::clock_fit()`.
+- **Closed loop on the device:** a chain's crossings fire an actuator (`"live": {"actuate":
+  {"actuator": "log"}}`); each firing is logged with its latency from the sample. `log` is on every
+  device; hardware ports plug in as actuators.
+- **Taps in shared memory** for programs on the same machine (`[local] shm = true`):
+  `/dev/shm/dspk-<device>-<tap>`, the network's bytes; `dspk device read-shm`.
+- `benchmarks/signal-operations/raw_codecs.py` and `raw_codecs_nwb.py`: Zarr codecs and chunk
+  shapes for raw int16 recordings (size, write, window reads) and whether pynwb reads them.
 
 ### Changed
 

@@ -43,3 +43,27 @@ recording a crash left open is marked `recovered` when the device starts again.
 
 The device's configuration: `device.toml` ([`src/config.rs`](src/config.rs); an example in
 `deploy/device.toml`, the container in `deploy/Containerfile.device`).
+
+## Closed loop
+
+A chain ending in a `crossings` node may drive one of the device's actuators, on the device, never
+over the network: `"live": {"actuate": {"actuator": "log"}}`. Every crossing fires it (the
+node's `refractory_ms` keeps firings apart); the threshold is the node's `level`, a scalar, so it
+changes while recording (`dspk device set det level -45`), each change a revision. `log`
+is on every device and fires nothing outside; hardware ports plug in as actuators. A chain naming
+an actuator the device lacks is refused.
+
+## The session database
+
+Each device keeps `<data>/session.db` (turso, SQLite's format), in Preview as in Recording: every
+line of the session (lifecycle, clients, control, parameters, closed-loop firings with their
+latency), every pipeline revision with its spec and the sample it applies from, marks, and each
+client's clock comparison (offset, round trip, and the rate between the clocks, ppm). A recording's
+`session-live.jsonl` keeps the same lines for that recording.
+
+## Programs on the same machine
+
+With `[local] shm = true` in `device.toml`, every tap is also written to a shared-memory ring,
+`/dev/shm/dspk-<device>-<tap>` (kitchen-stream's `shm`; `slots` frames each), the same bytes a full
+subscription delivers. A recorder or a sorter next to the device reads it without the network;
+`dspk device read-shm <device> <tap>` prints what arrives.
