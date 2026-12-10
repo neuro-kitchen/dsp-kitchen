@@ -191,6 +191,7 @@ impl TapHub {
                         sent_unix_ns: now,
                         lost_before,
                         data: bytes,
+                        keyframe: false,
                     }))
                 }
                 Some(view) => {
@@ -225,6 +226,40 @@ impl TapHub {
                     true
                 }
                 // The client unsubscribed or left
+                Err(mpsc::error::TrySendError::Closed(_)) => false,
+            }
+        });
+    }
+    /// Hands one compressed video frame (`TAP_KIND_VIDEO`) to subscribers of `tap`.
+    /// Zero-cost when no subscriber is attached; slow clients drop frames without stalling the device.
+    pub fn publish_video(&self, tap: &str, frame_idx: u64, pts_ns: u64, keyframe: bool, annex_b: &[u8]) {
+        let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
+        if !subs.iter().any(|s| s.tap == tap) {
+            return;
+        }
+        let now = crate::live::unix_now_ns();
+        subs.retain_mut(|sub| {
+            if sub.tap != tap || sub.view.is_some() {
+                return true;
+            }
+            let pushed = Pushed::Frame(wire::TapFrame {
+                tap: 0,
+                sequence: sub.sequence,
+                first_sample: frame_idx,
+                count: 1,
+                source_time_ns: pts_ns,
+                sent_unix_ns: now,
+                lost_before: 0,
+                data: annex_b.to_vec(),
+                keyframe,
+            });
+            sub.sequence += 1;
+            match sub.sender.try_send(pushed) {
+                Ok(()) => true,
+                Err(mpsc::error::TrySendError::Full(_)) => {
+                    self.dropped.fetch_add(1, Ordering::Relaxed);
+                    true
+                }
                 Err(mpsc::error::TrySendError::Closed(_)) => false,
             }
         });

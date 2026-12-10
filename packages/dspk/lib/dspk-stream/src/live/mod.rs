@@ -141,6 +141,11 @@ pub trait Device: Send + Sync + 'static {
 
     /// A client's clock estimate (its clock against the device's), sent with its pings.
     fn clock_reported(&self, _caller: &Caller, _offset_ns: i64, _round_trip_ns: u64) {}
+
+    /// Lightweight 1-second timeline overview bins for instant morning-reconnect catch-up.
+    fn timeline_summary(&self, _request: wire::GetTimelineSummary) -> wire::TimelineSummary {
+        wire::TimelineSummary::default()
+    }
 }
 
 /// The device's clock (Unix ns).
@@ -207,6 +212,7 @@ pub fn dispatch(device: &dyn Device, caller: &Caller, request: wire::LiveRequest
         }
         Some(Rq::Log(l)) => Ok(Rs::Log(device.log(l))),
         Some(Rq::PairingCode(p)) => device.new_pairing_code(caller, p.control).map(Rs::PairingCode),
+        Some(Rq::TimelineSummary(t)) => Ok(Rs::TimelineSummary(device.timeline_summary(t))),
     };
     let kind = match answer {
         Ok(kind) => kind,

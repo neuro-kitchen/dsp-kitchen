@@ -174,6 +174,8 @@ enum TapKind {
   TAP_KIND_BINNED = 3;
   // Anything else a node publishes: an n-dimensional array.
   TAP_KIND_TENSOR = 4;
+  // Compressed video frames (H.264 Annex-B, JPEG XS, ...): tensor_shape = [width, height].
+  TAP_KIND_VIDEO = 5;
 }
 
 enum TapDirection {
@@ -202,8 +204,10 @@ message TapInfo {
   dspk_stream.v1.SampleFormat format = 8;
   // EVENTS: samples per waveform (0 = no waveforms).
   uint32 waveform_samples = 9;
-  // TENSOR: the shape of one frame's array.
+  // TENSOR: the shape of one frame's array. VIDEO: [width, height].
   repeated uint32 tensor_shape = 10;
+  // VIDEO: wire codec identifier (e.g. "h264-annexb", "jpeg-xs").
+  string codec = 11;
 }
 
 // device → client, first message on a tap stream.
@@ -237,7 +241,10 @@ message TapFrame {
   // EVENTS: per event a u64 sample index and a u32 channel index, then waveform_samples values of
   //         `format` if the tap has waveforms.
   // TENSOR: the array of tensor_shape, row-major, of `format`.
+  // VIDEO: one compressed access unit (e.g. H.264 Annex-B with SPS/PPS on keyframes).
   bytes data = 8;
+  // VIDEO: true if this frame is a random-access keyframe (IDR) that can be decoded independently.
+  bool keyframe = 9;
 }
 
 // device → client on a tap stream (SubscribeView): the newest columns of a live view.
@@ -431,6 +438,29 @@ message GetLog {
   LogLevel min_level = 2;
 }
 
+// Request lightweight 1-second timeline overview bins (e.g. morning reconnect catch-up).
+message GetTimelineSummary {
+  // Optional device filter ("" = this device or all devices on a coordinator).
+  string device = 1;
+  // Maximum number of summary bins to return (0 = all).
+  uint32 max_bins = 2;
+}
+
+message TimelineBin {
+  string device = 1;
+  uint64 bin_idx = 2;
+  uint64 start_sample = 3;
+  uint64 end_sample = 4;
+  float min_val = 5;
+  float max_val = 6;
+  float rms = 7;
+  uint64 dropped = 8;
+}
+
+message TimelineSummary {
+  repeated TimelineBin bins = 1;
+}
+
 // client → device, the only message on a request stream.
 message LiveRequest {
   oneof kind {
@@ -452,6 +482,7 @@ message LiveRequest {
     GetLog log = 16;
     Mark mark = 17;
     NewPairingCode pairing_code = 18;
+    GetTimelineSummary timeline_summary = 19;
   }
 }
 
@@ -467,6 +498,7 @@ message LiveResponse {
     LogEntries log = 7;
     Error error = 8;
     PairingCode pairing_code = 9;
+    TimelineSummary timeline_summary = 10;
   }
 }
 

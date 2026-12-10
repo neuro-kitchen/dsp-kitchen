@@ -26,10 +26,12 @@ use kitchen_network::auth::{Authority, Permission};
 use serde_json::json;
 use tokio::sync::broadcast;
 
-use crate::device::config::{DeviceConfig, SourceConfig, StorageMode};
+use crate::device::config::{DeviceConfig, SourceConfig, StorageMode, VideoReplayConfig};
 use crate::device::revisions::{PipelineRevision, RevisionLog};
+use crate::device::session_db::TimelineBinRow;
 use crate::device::sources::open_source;
 use crate::device::taps::{TapData, TapHub, ViewProcessor};
+use crate::device::video_source::{Mp4AnnexBSource, VideoStreamMeta};
 
 mod run_loop;
 mod trait_impl;
@@ -65,6 +67,12 @@ struct SourceSlot {
     layout: LiveLayout,
 }
 
+/// A video replay source the device publishes on `TAP_KIND_VIDEO`.
+struct VideoSlot {
+    config: VideoReplayConfig,
+    meta: VideoStreamMeta,
+}
+
 /// One source during a run.
 struct SourceRun {
     layout: LiveLayout,
@@ -91,8 +99,8 @@ struct RunShared {
     derived: Mutex<HashMap<String, Arc<LiveRing>>>,
     /// A chain with a parameter changed, for the run thread to take at its next block.
     pending_chain: Mutex<Option<LiveChain>>,
-    /// The chain running now.
-    chain: Mutex<LiveChain>,
+    /// The chain running now (`None` for video-only devices).
+    chain: Mutex<Option<LiveChain>>,
 }
 
 struct Run {
@@ -122,10 +130,13 @@ pub struct LiveDevice {
     config: DeviceConfig,
     id: String,
     sources: Vec<SourceSlot>,
+    videos: Vec<VideoSlot>,
     target: ComputeTarget,
     events: broadcast::Sender<wire::DeviceEvent>,
     taps: Arc<TapHub>,
     log: Arc<Mutex<VecDeque<wire::LogEntry>>>,
+    /// In-memory 1-second timeline overview bins (mirrored to Turso `session.db` when recording).
+    timeline_bins: Arc<Mutex<Vec<TimelineBinRow>>>,
     inner: Mutex<Inner>,
     /// Set when a run thread ends by itself (a source ended, the chain failed): the reason.
     ended: Arc<Mutex<Option<String>>>,
@@ -225,6 +236,11 @@ impl LiveDevice {
             };
             sources.push(SourceSlot { config: source.clone(), layout });
         }
+        let mut videos = Vec::new();
+        for v in &config.videos {
+            let meta = Mp4AnnexBSource::open(&v.name, &v.path, v.looped)?.meta().clone();
+            videos.push(VideoSlot { config: v.clone(), meta });
+        }
         let target = match &config.runtime {
             Some(name) => ComputeTarget::parse(name).map_err(|e| DspError::InvalidConfig(e.to_string()))?,
             None => ComputeTarget::from_env().map_err(|e| DspError::InvalidConfig(e.to_string()))?,
@@ -234,10 +250,12 @@ impl LiveDevice {
             config,
             id,
             sources,
+            videos,
             target,
             events,
             taps: Arc::new(TapHub::default()),
             log: Arc::default(),
+            timeline_bins: Arc::default(),
             inner: Mutex::new(Inner {
                 lifecycle: Lifecycle::default(),
                 director: Director::default(),
@@ -261,7 +279,13 @@ impl LiveDevice {
             );
         }
         device.taps.set_taps(device.raw_taps());
-        lock(&device.inner).lifecycle.ready();
+        {
+            let mut inner = lock(&device.inner);
+            inner.lifecycle.ready();
+            if device.sources.is_empty() && !device.videos.is_empty() {
+                inner.lifecycle.end_configure(true, "video-only device ready");
+            }
+        }
         for s in &device.sources {
             device.log(
                 wire::LogLevel::Info,
@@ -311,11 +335,33 @@ impl LiveDevice {
             format: h.format,
             waveform_samples: 0,
             tensor_shape: Vec::new(),
+            codec: String::new(),
+        }
+    }
+
+    fn video_tap_of(meta: &VideoStreamMeta) -> wire::TapInfo {
+        let fps_num = (meta.fps * 1000.0).round().max(1.0) as u64;
+        wire::TapInfo {
+            name: meta.name.clone(),
+            endpoint: String::new(),
+            kind: wire::TapKind::Video as i32,
+            direction: wire::TapDirection::Out as i32,
+            node: String::new(),
+            channels: Vec::new(),
+            rate_hz: Some(session::Ratio { numerator: fps_num, denominator: 1000 }),
+            format: session::SampleFormat::Unspecified as i32,
+            waveform_samples: 0,
+            tensor_shape: vec![meta.width, meta.height],
+            codec: meta.codec.clone(),
         }
     }
 
     fn raw_taps(&self) -> Vec<wire::TapInfo> {
-        self.sources.iter().map(|s| Self::raw_tap_of(&s.layout)).collect()
+        self.sources
+            .iter()
+            .map(|s| Self::raw_tap_of(&s.layout))
+            .chain(self.videos.iter().map(|v| Self::video_tap_of(&v.meta)))
+            .collect()
     }
 
     /// The source a chain reads.
@@ -355,6 +401,7 @@ impl LiveDevice {
                     format: session::SampleFormat::F32 as i32,
                     waveform_samples: 0,
                     tensor_shape: Vec::new(),
+                    codec: String::new(),
                 }
             })
             .collect()
@@ -524,7 +571,7 @@ impl LiveDevice {
         if let Some(values) = ring.read(channels, range.clone()) {
             return Ok(values);
         }
-        let recorded = lock(&shared.chain).taps.iter().any(|t| t.name == tap && t.record);
+        let recorded = lock(&shared.chain).as_ref().is_some_and(|c| c.taps.iter().any(|t| t.name == tap && t.record));
         if !(run.recording && recorded) {
             return Err(LiveError::invalid(format!(
                 "tap {tap} keeps only its last seconds (it is not recorded): this range is gone"

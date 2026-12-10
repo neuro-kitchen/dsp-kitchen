@@ -1,0 +1,26 @@
+# Container 1: Ephys Source Engine (385 ch @ 30 kHz replay, autonomous raw.bin -> raw.zarr)
+# Transmits 0 bytes/s over QUIC until a client explicitly subscribes (supports channel subsetting 0..32).
+name = "ephys-01"
+data = "/data/ephys"
+listen = "127.0.0.1:50060"
+names = ["localhost"]
+runtime = "cpu"
+
+[ring]
+seconds = 30.0
+max_mb = 256
+
+[recording]
+chunk_seconds = 1.0
+compression = "zstd"
+level = 3
+storage = "bin-then-zarr"
+delete_bin_after_zarr = true
+overwrite_existing = true
+
+[[sources]]
+name = "ephys"
+kind = "replay"
+path = "/data/videos/ZFM-02370_mini.imec0.ap.short.bin"
+looped = true
+block_ms = 10.0

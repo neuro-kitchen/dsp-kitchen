@@ -294,6 +294,24 @@ impl DeviceClient {
         }
     }
 
+    /// Lightweight 1-second timeline overview bins for instant morning-reconnect catch-up.
+    pub async fn timeline_summary(
+        &self,
+        device: impl Into<String>,
+        max_bins: u32,
+    ) -> StreamResult<wire::TimelineSummary> {
+        match self
+            .request(wire::live_request::Kind::TimelineSummary(wire::GetTimelineSummary {
+                device: device.into(),
+                max_bins,
+            }))
+            .await?
+        {
+            wire::live_response::Kind::TimelineSummary(s) => Ok(s),
+            _ => Err(StreamError::protocol("expected a timeline summary")),
+        }
+    }
+
     /// Every value of `tap` from the head on (`channels` empty: all).
     pub async fn subscribe(&self, tap: &str, channels: &[u32]) -> StreamResult<TapReceiver> {
         let (info, recv) = self

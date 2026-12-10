@@ -60,7 +60,12 @@ pub struct DeviceConfig {
     pub ring: RingConfig,
     #[serde(default)]
     pub recording: RecordingConfig,
+    #[serde(default)]
     pub sources: Vec<SourceConfig>,
+    /// Zero-transcode video sources (`[[videos]]`), e.g. paced MP4 H.264 streams published on
+    /// `TAP_KIND_VIDEO` streams.
+    #[serde(default)]
+    pub videos: Vec<VideoReplayConfig>,
     /// Pages (browsers) reach the device too: its live protocol over a WebSocket (`/live`), and
     /// the web app's files when `root` is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,6 +173,16 @@ impl RecordingConfig {
             Compression::None => dspk::io::ZarrCompression::None,
         }
     }
+}
+
+/// One paced video replay source (`[[videos]]` in `device.toml`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VideoReplayConfig {
+    pub name: String,
+    pub path: PathBuf,
+    #[serde(default = "default_true")]
+    pub looped: bool,
 }
 
 /// One source.
@@ -290,15 +305,21 @@ impl DeviceConfig {
             ring: RingConfig::default(),
             recording: RecordingConfig::default(),
             sources: vec![SourceConfig::Generator { name: "gen".into(), params }],
+            videos: Vec::new(),
             web: None,
         }
     }
 
     pub fn check(&self) -> DspResult<()> {
-        if self.sources.is_empty() {
-            return Err(DspError::InvalidConfig("a device needs a source".into()));
+        if self.sources.is_empty() && self.videos.is_empty() {
+            return Err(DspError::InvalidConfig("a device needs at least one signal or video source".into()));
         }
-        let mut names: Vec<&str> = self.sources.iter().map(SourceConfig::name).collect();
+        let mut names: Vec<&str> = self
+            .sources
+            .iter()
+            .map(SourceConfig::name)
+            .chain(self.videos.iter().map(|v| v.name.as_str()))
+            .collect();
         names.sort_unstable();
         if let Some(w) = names.windows(2).find(|w| w[0] == w[1]) {
             return Err(DspError::InvalidConfig(format!(

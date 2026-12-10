@@ -60,8 +60,10 @@ impl LiveDevice {
     pub(super) fn start_run(self: &Arc<Self>, caller: &Caller, request: &wire::Start) -> LiveResult<()> {
         let mut inner = lock(&self.inner);
         Self::require_director(&mut inner, caller)?;
-        let chain =
-            inner.chain.clone().ok_or_else(|| LiveError::wrong_state("no chain is configured: configure one first"))?;
+        let chain = inner.chain.clone();
+        if !self.sources.is_empty() && chain.is_none() {
+            return Err(LiveError::wrong_state("no chain is configured: configure one first"));
+        }
         inner.lifecycle.start()?;
         let fail = |inner: &mut Inner, e: String| {
             let _ = inner.lifecycle.stop(format!("could not start: {e}"));
@@ -74,21 +76,36 @@ impl LiveDevice {
                 Err(e) => return Err(fail(&mut inner, format!("source {}: {e}", slot.layout.name))),
             }
         }
-        let chain_source = self.chain_source(&chain);
+        let mut video_sources = Vec::new();
+        for slot in &self.videos {
+            match Mp4AnnexBSource::open(&slot.config.name, &slot.config.path, slot.config.looped) {
+                Ok(v) => video_sources.push(v),
+                Err(e) => return Err(fail(&mut inner, format!("video {}: {e}", slot.config.name))),
+            }
+        }
+        let chain_source = chain.as_ref().map(|c| self.chain_source(c)).unwrap_or(0);
         // The GPU for the live chain while it runs (a GPU runtime): refused while a batch job
         // (a sort) holds it in this process
-        let gpu = match self.target {
-            ComputeTarget::Cpu => None,
-            _ => match dspk_ops::base::lease::live() {
-                Ok(l) => Some(l),
-                Err(e) => return Err(fail(&mut inner, e)),
-            },
+        let gpu = if chain.is_none() {
+            None
+        } else {
+            match self.target {
+                ComputeTarget::Cpu => None,
+                _ => match dspk_ops::base::lease::live() {
+                    Ok(l) => Some(l),
+                    Err(e) => return Err(fail(&mut inner, e)),
+                },
+            }
         };
-        let runner = match self.runner_for(&chain) {
-            Ok(r) => r,
-            Err(e) => return Err(fail(&mut inner, e.to_string())),
+        let runner = match chain.as_ref() {
+            Some(c) => match self.runner_for(c) {
+                Ok(r) => Some(r),
+                Err(e) => return Err(fail(&mut inner, e.to_string())),
+            },
+            None => None,
         };
         let started = crate::live::unix_now_ns();
+        lock(&self.timeline_bins).clear();
 
         // A recording: its folder, each source's raw store, the session log's first line
         let n = self.sources.len();
@@ -137,11 +154,11 @@ impl LiveDevice {
                         "label": request.label,
                         "notes": request.notes,
                         "config": self.config,
-                        "chain": serde_json::from_str::<serde_json::Value>(&chain.spec_json).unwrap_or_default(),
-                        "chain_source": self.sources[chain_source].layout.name,
-                        "block_ms": chain.block_ms,
-                        "delay_samples": chain.delay_samples,
-                        "taps": chain.taps,
+                        "chain": chain.as_ref().and_then(|c| serde_json::from_str::<serde_json::Value>(&c.spec_json).ok()).unwrap_or_default(),
+                        "chain_source": self.sources.get(chain_source).map(|s| s.layout.name.as_str()).unwrap_or(""),
+                        "block_ms": chain.as_ref().map(|c| c.block_ms).unwrap_or(0.0),
+                        "delay_samples": chain.as_ref().map(|c| c.delay_samples).unwrap_or(0),
+                        "taps": chain.as_ref().map(|c| c.taps.as_slice()).unwrap_or(&[]),
                         "sources": sources,
                     }),
                 )?;
@@ -201,13 +218,22 @@ impl LiveDevice {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped_by = Arc::new(Mutex::new(String::new()));
         let mut threads = Vec::new();
-        let mut runner = Some(runner);
+        let mut runner = runner;
         for (i, (source, recorder)) in sources.into_iter().zip(recorders).enumerate() {
             let (device, shared, stop, stopped_by) = (self.clone(), shared.clone(), stop.clone(), stopped_by.clone());
             let runner = if i == chain_source { runner.take() } else { None };
             let thread = std::thread::Builder::new()
                 .name(format!("dspk-device-{}", self.sources[i].layout.name))
                 .spawn(move || device.run_loop(i, source, runner, recorder, shared, stop, stopped_by))
+                .map_err(|e| LiveError::internal(e.to_string()))?;
+            threads.push(thread);
+        }
+        for vsrc in video_sources {
+            let (device, shared, stop) = (self.clone(), shared.clone(), stop.clone());
+            let name = vsrc.meta().name.clone();
+            let thread = std::thread::Builder::new()
+                .name(format!("dspk-video-{name}"))
+                .spawn(move || device.video_run_loop(vsrc, shared, stop))
                 .map_err(|e| LiveError::internal(e.to_string()))?;
             threads.push(thread);
         }
@@ -250,7 +276,7 @@ impl LiveDevice {
                         Ok(new) => {
                             *r = new;
                             state.reset(&self, &chain, &shared);
-                            *lock(&shared.chain) = chain;
+                            *lock(&shared.chain) = Some(chain);
                         }
                         Err(e) => self.log(
                             wire::LogLevel::Error,
@@ -430,6 +456,57 @@ impl LiveDevice {
                 lock(&shared.run).lost_samples += block.lost_before;
             }
         }
+        // Lightweight 1-second Timeline summary bin (channel 0 min/max/rms) for morning catch-up.
+        let sr = layout.sample_rate.rate_hz().max(1.0) as u64;
+        let bin_idx = block.first_sample / sr;
+        {
+            let mut bins = lock(&self.timeline_bins);
+            let sample_count = block.samples.min(256);
+            let mut ch0_min = f32::INFINITY;
+            let mut ch0_max = f32::NEG_INFINITY;
+            let mut sum_sq = 0.0f64;
+            if sample_count > 0 && !block.data.is_empty() {
+                let mut decoded = vec![0.0f32; sample_count];
+                let row_bytes = sample_count * layout.format.bytes();
+                if row_bytes <= block.data.len() {
+                    let g0 = gains.first().copied().unwrap_or(1.0);
+                    let o0 = offsets.first().copied().unwrap_or(0.0);
+                    layout.format.decode(&block.data[..row_bytes], &mut decoded, g0, o0);
+                    for &v in &decoded {
+                        if v < ch0_min {
+                            ch0_min = v;
+                        }
+                        if v > ch0_max {
+                            ch0_max = v;
+                        }
+                        sum_sq += f64::from(v) * f64::from(v);
+                    }
+                }
+            }
+            if !ch0_min.is_finite() {
+                ch0_min = 0.0;
+                ch0_max = 0.0;
+            }
+            let rms = if sample_count > 0 { (sum_sq / sample_count as f64).sqrt() as f32 } else { 0.0 };
+            if let Some(last) = bins.last_mut().filter(|b| b.device == self.config.name && b.bin_idx == bin_idx) {
+                last.end_sample = block.first_sample + block.samples as u64;
+                last.min_val = last.min_val.min(ch0_min);
+                last.max_val = last.max_val.max(ch0_max);
+                last.rms = ((last.rms * last.rms + rms * rms) * 0.5).sqrt();
+                last.dropped += block.lost_before;
+            } else {
+                bins.push(TimelineBinRow {
+                    device: self.config.name.clone(),
+                    bin_idx,
+                    start_sample: block.first_sample,
+                    end_sample: block.first_sample + block.samples as u64,
+                    min_val: ch0_min,
+                    max_val: ch0_max,
+                    rms,
+                    dropped: block.lost_before,
+                });
+            }
+        }
         let block = Arc::new(block.clone());
         shared.sources[index].ring.push(block.clone());
         // Its min / max columns, for views zoomed out over the run
@@ -547,6 +624,66 @@ impl LiveDevice {
             state.derived.insert(tap, writer);
         }
         state.derived.get_mut(&tap).expect("made above").push(block)
+    }
+    /// Paced zero-transcode H.264 video publisher thread (`TAP_KIND_VIDEO`).
+    /// Transmits zero bytes when no client is subscribed; drops oldest frames for slow clients.
+    pub(super) fn video_run_loop(
+        self: Arc<Self>,
+        mut source: Mp4AnnexBSource,
+        shared: Arc<RunShared>,
+        stop: Arc<AtomicBool>,
+    ) {
+        let tap_name = source.meta().name.clone();
+        let started = Instant::now();
+        let mut last_bin_sec = u64::MAX;
+        let mut frames_in_sec = 0u64;
+        while !stop.load(Ordering::Relaxed) {
+            let frame = match source.next_frame() {
+                Ok(Some(f)) => f,
+                Ok(None) => break,
+                Err(e) => {
+                    self.log(wire::LogLevel::Error, &format!("video:{tap_name}"), e.to_string());
+                    break;
+                }
+            };
+            let target = Duration::from_nanos(frame.pts_ns);
+            let elapsed = started.elapsed();
+            if target > elapsed {
+                let mut rem = target - elapsed;
+                while rem > Duration::ZERO && !stop.load(Ordering::Relaxed) {
+                    let slice = rem.min(Duration::from_millis(5));
+                    std::thread::sleep(slice);
+                    rem = rem.saturating_sub(slice);
+                }
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+            }
+            self.taps.publish_video(&tap_name, frame.index, frame.pts_ns, frame.keyframe, &frame.bytes);
+            if self.sources.is_empty() {
+                lock(&shared.run).head_sample = frame.index + 1;
+            }
+            let sec = frame.pts_ns / 1_000_000_000;
+            frames_in_sec += 1;
+            if sec != last_bin_sec {
+                last_bin_sec = sec;
+                let mut bins = lock(&self.timeline_bins);
+                bins.push(TimelineBinRow {
+                    device: self.config.name.clone(),
+                    bin_idx: sec,
+                    start_sample: frame.index,
+                    end_sample: frame.index + 1,
+                    min_val: 0.0,
+                    max_val: frames_in_sec as f32,
+                    rms: frame.bytes.len() as f32,
+                    dropped: 0,
+                });
+                frames_in_sec = 0;
+            }
+        }
+        if self.sources.is_empty() {
+            lock(&shared.run).running = false;
+        }
     }
 }
 

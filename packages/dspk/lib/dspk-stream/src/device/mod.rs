@@ -13,15 +13,21 @@
 
 pub mod config;
 pub mod contract;
+pub mod coordinator;
 pub mod device;
 pub mod recordings;
 pub mod revisions;
 pub mod serve;
+pub mod session_db;
 pub mod sources;
 pub mod taps;
+pub mod video_source;
 
-pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode};
+pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode, VideoReplayConfig};
 pub use contract::{ActuatorPort, DeviceContract, Modality};
+pub use coordinator::{CoordinatorConfig, RigCoordinator, RigDeviceEndpoint};
 pub use device::LiveDevice;
 pub use revisions::{PipelineRevision, RevisionLog};
 pub use serve::{Listening, serve};
+pub use session_db::{SessionEventRow, TimelineBinRow, TursoSessionDb, VideoFrameIndexRow};
+pub use video_source::{AnnexBFrame, Mp4AnnexBSource, VideoStreamMeta};

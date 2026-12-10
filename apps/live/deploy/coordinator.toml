@@ -1,0 +1,17 @@
+# Container 3: Control-Plane Coordinator (device registry + synced Start/Stop + Turso session.db)
+# NEVER carries high-rate ephys or video tap traffic.
+rig_name = "rig-video-ephys"
+data_dir = "/data/coordinator"
+listen = "127.0.0.1:50050"
+
+[[devices]]
+name = "ephys-01"
+modality = "ephys"
+address = "127.0.0.1:50060"
+server_name = "localhost"
+
+[[devices]]
+name = "video-01"
+modality = "video"
+address = "127.0.0.1:50061"
+server_name = "localhost"
