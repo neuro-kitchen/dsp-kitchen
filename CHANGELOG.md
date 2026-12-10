@@ -92,6 +92,9 @@ version number.
   view and Processing nothing to show. A new output on the canvas is now a View, and an edit
   the session does not take whole is drawn again from the session, so no leftover chain comes
   back later.
+- **An operation added from the menu stayed off the canvas** when another recording's chain
+  already had a node of that name (`teager_kaiser`): the new node joined that chain. What is
+  added on the canvas now gets a name of its own across the session.
 - **Curate's key chips** (Merge G, Split S, Save Ctrl+S) show while Ctrl is held, as everywhere
   else.
 
