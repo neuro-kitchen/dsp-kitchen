@@ -7,9 +7,13 @@ impl CurationWorkspace {
     pub(super) fn toolbar(
         &self,
         sorting: &crate::sorting::SortingData,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let me = cx.weak_entity();
+        // Key chips only while Ctrl is held (or always, from Settings), as everywhere else
+        let keys = kitchen_ui::widgets::keys_shown(window, cx);
+        let labelled = |name: &str, key: Option<&str>| named(name, key, keys);
         let muted = cx.theme().muted_foreground;
         let palette = self.store.read(cx).palette();
         let legend = h_flex().gap_3().min_w_0().overflow_hidden().children(self.selected.iter().take(8).map(|&u| {
@@ -55,7 +59,7 @@ impl CurationWorkspace {
             Button::new("curation-label")
                 .ghost()
                 .disabled(n == 0)
-                .child(named("Label", None).child(Icon::new(IconName::ChevronDown).xsmall()))
+                .child(labelled("Label", None).child(Icon::new(IconName::ChevronDown).xsmall()))
                 .tooltip("Label the selected units")
                 .dropdown_menu(move |menu: PopupMenu, _, _| {
                     let mut menu = menu;
@@ -63,7 +67,7 @@ impl CurationWorkspace {
                         let me = me.clone();
                         let key = key_of(&format!("label_{l}"));
                         menu = menu.item(
-                            PopupMenuItem::element(move |_, _| named(l, key.as_deref()).w_full())
+                            PopupMenuItem::element(move |_, _| named(l, key.as_deref(), true).w_full())
                                 .checked(lead.as_deref() == Some(l))
                                 .on_click(move |_, _, cx| {
                                     let _ = me.update(cx, |w, cx| w.label_selected(l, cx));
@@ -83,7 +87,7 @@ impl CurationWorkspace {
                 Button::new("curation-merge")
                     .ghost()
                     .icon(Icon::new(gpui_kit::assets::IconName::Merge))
-                    .child(named("Merge", key_of("merge").as_deref()))
+                    .child(labelled("Merge", key_of("merge").as_deref()))
                     .tooltip("Merge the selected units into one")
                     .disabled(n < 2)
                     .on_click(move |_, _, cx| {
@@ -96,7 +100,7 @@ impl CurationWorkspace {
                 Button::new("curation-split")
                     .ghost()
                     .icon(Icon::new(gpui_kit::assets::IconName::Scissors))
-                    .child(named("Split", key_of("split").as_deref()))
+                    .child(labelled("Split", key_of("split").as_deref()))
                     .tooltip(if ready {
                         "Separate the lead unit's spikes inside the lasso into a new unit"
                     } else {
@@ -135,7 +139,7 @@ impl CurationWorkspace {
                 Button::new("curation-save")
                     .map(|b| if dirty { b.primary() } else { b.ghost() })
                     .icon(Icon::new(gpui_kit::assets::IconName::Save))
-                    .child(named(
+                    .child(labelled(
                         &if dirty { format!("Save ({edits})") } else { "Saved".to_string() },
                         key_of("save").as_deref(),
                     ))
@@ -145,7 +149,7 @@ impl CurationWorkspace {
                         let _ = me.update(cx, |w, cx| w.save(cx));
                     })
             });
-        let toolbar = h_flex()
+        let toolbar = kitchen_ui::widgets::redraw_on_modifiers(h_flex().id("curation-toolbar"))
             .min_h(px(40.))
             .py_1()
             .px_2()
@@ -169,7 +173,12 @@ impl CurationWorkspace {
     }
 }
 
-/// A control's name with its key as a chip beside it (Merge `G`).
-fn named(name: &str, key: Option<&str>) -> gpui_kit::Div {
-    h_flex().gap_1().items_center().child(SharedString::from(name.to_string())).children(key.map(key_chip))
+/// A control's name with its key as a chip beside it (Merge `G`); the chip's space is kept while
+/// it is hidden, so the toolbar does not move when Ctrl is pressed.
+fn named(name: &str, key: Option<&str>, shown: bool) -> gpui_kit::Div {
+    h_flex()
+        .gap_1()
+        .items_center()
+        .child(SharedString::from(name.to_string()))
+        .children(key.map(|k| if shown { key_chip(k) } else { key_chip(k).opacity(0.) }))
 }

@@ -8,7 +8,7 @@ mod source;
 mod toolbar;
 
 impl Render for CurationWorkspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme();
         let bg = t.background;
         let Some(sorting) = self.sorting(cx) else {
@@ -41,7 +41,7 @@ impl Render for CurationWorkspace {
                 )
                 .into_any_element();
         };
-        let toolbar = self.toolbar(&sorting, cx);
+        let toolbar = self.toolbar(&sorting, window, cx);
         let rail = self.rail(cx);
         v_flex()
             .id("curation-workspace")
