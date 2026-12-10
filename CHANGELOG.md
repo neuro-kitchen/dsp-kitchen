@@ -4,7 +4,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
-## Unreleased
+## 0.0.16 — 2026-12-10
 
 ### Changed
 
@@ -48,6 +48,9 @@ version number.
   `results/`) on Sessions; Settings' sections as they are; `dspk::core` / `dspk::io` paths in
   place of the former `dspk-core` / `dspk-io` crates; install commands for the app and the CLI
   (`cargo install --git … --tag v0.0.16`).
+- **On kitchen 0.0.16** (its release tag; kitchen-math 0.0.2 and kitchen-compute 0.0.2 from
+  crates.io). The worker-to-UI channel and the lock that never waits on a browser page's main
+  thread now come from kitchen-threads (they started here); lucem and garnish use the same ones.
 
 ### Added
 
