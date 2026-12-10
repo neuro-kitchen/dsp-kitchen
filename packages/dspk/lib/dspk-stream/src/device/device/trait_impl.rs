@@ -164,6 +164,9 @@ impl Device for LiveDevice {
         };
         if let Some(rev) = &rev_committed {
             self.session_log("revision", json!({"revision": rev}));
+            if let Ok(chain) = &checked {
+                self.store_revision(rev, &chain.spec_json);
+            }
         }
         match &checked {
             Ok(chain) => self.log(
@@ -261,6 +264,7 @@ impl Device for LiveDevice {
                 diff,
             )
         };
+        self.store_revision(&rev, &chain.spec_json);
         if let Some(shared) = shared {
             *lock(&shared.pending_chain) = Some(chain);
         }
@@ -343,6 +347,9 @@ impl Device for LiveDevice {
         }
         if let Some(log) = lock(&shared.log).as_mut() {
             let _ = log.log("mark", json!({"sample": mark.sample, "label": mark.label, "by": caller.name}));
+        }
+        if let Some(store) = &self.store {
+            store.marker(crate::live::unix_now_ns(), mark.sample, &mark.label);
         }
         let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::Mark(mark)) });
         Ok(self.status())
@@ -571,7 +578,7 @@ impl Device for LiveDevice {
         wire::TimelineSummary { bins: reduced }
     }
 
-    fn clock_reported(&self, caller: &Caller, offset_ns: i64, round_trip_ns: u64) {
+    fn clock_reported(&self, caller: &Caller, offset_ns: i64, round_trip_ns: u64, rate_ppm: f64) {
         {
             let mut logged = lock(&self.clock_logged);
             if logged.get(&caller.name).is_some_and(|t| t.elapsed() < CLOCK_LOG_EVERY) {
@@ -579,9 +586,14 @@ impl Device for LiveDevice {
             }
             logged.insert(caller.name.clone(), Instant::now());
         }
+        // The client's comparison: device minus client clock, and how much faster the device's
+        // runs; kept with the run, so recordings of several devices line up
+        if let Some(store) = &self.store {
+            store.clock(crate::live::unix_now_ns(), &caller.name, offset_ns, round_trip_ns, rate_ppm);
+        }
         self.session_log(
             "clock",
-            json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns}),
+            json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns, "rate_ppm": rate_ppm}),
         );
     }
 }

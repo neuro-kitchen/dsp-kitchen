@@ -428,6 +428,9 @@ message ClockPing {
   // before the first exchange): the device keeps it with the run, about once a second.
   int64 last_offset_ns = 2;
   uint64 last_round_trip_ns = 3;
+  // How much faster the device's clock runs than the client's (ppm), from the client's fit over
+  // its last exchanges (0 until it has ten seconds of them).
+  double last_rate_ppm = 4;
 }
 message ClockPong {
   uint64 client_sent_ns = 1;

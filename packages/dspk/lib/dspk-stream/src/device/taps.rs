@@ -63,6 +63,9 @@ pub struct TapHub {
     taps: Mutex<Vec<wire::TapInfo>>,
     subscribers: Mutex<Vec<Subscriber>>,
     dropped: AtomicU64,
+    /// Every tap also in shared memory, for programs on this machine (`[local] shm`).
+    #[cfg(unix)]
+    local: Mutex<Option<crate::device::local_shm::LocalRings>>,
 }
 
 impl TapHub {
@@ -77,7 +80,33 @@ impl TapHub {
     /// Replaces the taps (a new chain); subscribers of taps that are gone are ended.
     pub fn set_taps(&self, taps: Vec<wire::TapInfo>) {
         self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| taps.iter().any(|t| t.name == s.tap));
+        #[cfg(unix)]
+        if let Some(local) = self.local.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            local.keep_only(&taps.iter().map(|t| t.name.clone()).collect::<Vec<_>>());
+        }
         *self.taps.lock().unwrap_or_else(|e| e.into_inner()) = taps;
+    }
+
+    /// Publishes every tap to shared memory as well (`device`'s rings of `slots` frames).
+    #[cfg(unix)]
+    pub fn share_locally(&self, device: &str, slots: usize) {
+        *self.local.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(crate::device::local_shm::LocalRings::new(device, slots));
+    }
+
+    /// The tap's number (its place in the list), for the shared-memory frame's stream.
+    #[cfg(unix)]
+    fn local_frame(&self, tap: &str, frame: kitchen_stream::Frame) {
+        let mut local = self.local.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(rings) = local.as_mut() else { return };
+        let stream =
+            self.taps.lock().unwrap_or_else(|e| e.into_inner()).iter().position(|t| t.name == tap).unwrap_or(0);
+        rings.write(tap, kitchen_stream::Frame { stream: stream as u16, ..frame });
+    }
+
+    #[cfg(unix)]
+    fn shares_locally(&self) -> bool {
+        self.local.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
     /// Frames dropped for slow clients since the device started.
@@ -176,13 +205,31 @@ impl TapHub {
         lost_before: u64,
         data: TapData<'_>,
     ) {
+        let now = crate::live::unix_now_ns();
+        #[cfg(unix)]
+        if self.shares_locally() {
+            let (bytes, count) = frame_bytes(&data, channels, samples, &[]);
+            self.local_frame(
+                tap,
+                kitchen_stream::Frame {
+                    stream: 0,
+                    sequence: 0,
+                    first_sample,
+                    count,
+                    source_time_ns,
+                    sent_unix_ns: now,
+                    lost_before,
+                    keyframe: true,
+                    data: bytes,
+                },
+            );
+        }
         let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
         if !subs.iter().any(|s| s.tap == tap) {
             return;
         }
         // Values for views, decoded once
         let mut values: Option<Vec<f32>> = None;
-        let now = crate::live::unix_now_ns();
         subs.retain_mut(|sub| {
             if sub.tap != tap {
                 return true;
@@ -241,11 +288,28 @@ impl TapHub {
     /// Hands one compressed video frame (`TAP_KIND_VIDEO`) to subscribers of `tap`.
     /// Zero-cost when no subscriber is attached; slow clients drop frames without stalling the device.
     pub fn publish_video(&self, tap: &str, frame_idx: u64, pts_ns: u64, keyframe: bool, annex_b: &[u8]) {
+        let now = crate::live::unix_now_ns();
+        #[cfg(unix)]
+        if self.shares_locally() {
+            self.local_frame(
+                tap,
+                kitchen_stream::Frame {
+                    stream: 0,
+                    sequence: 0,
+                    first_sample: frame_idx,
+                    count: 1,
+                    source_time_ns: pts_ns,
+                    sent_unix_ns: now,
+                    lost_before: 0,
+                    keyframe,
+                    data: annex_b.to_vec(),
+                },
+            );
+        }
         let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
         if !subs.iter().any(|s| s.tap == tap) {
             return;
         }
-        let now = crate::live::unix_now_ns();
         subs.retain_mut(|sub| {
             if sub.tap != tap || sub.view.is_some() {
                 return true;

@@ -13,6 +13,10 @@
 //! [recording]
 //! chunk_seconds = 1.0
 //!
+//! [local]                            # programs on this machine (a recorder, a sorter)
+//! shm = true                         # every tap also in shared memory: /dev/shm/dspk-<device>-<tap>
+//! slots = 64                         # frames each ring keeps
+//!
 //! [[sources]]
 //! name = "gen"
 //! kind = "generator"
@@ -60,6 +64,9 @@ pub struct DeviceConfig {
     pub ring: RingConfig,
     #[serde(default)]
     pub recording: RecordingConfig,
+    /// Programs on this machine read the taps from shared memory, not the network.
+    #[serde(default)]
+    pub local: LocalConfig,
     #[serde(default)]
     pub sources: Vec<SourceConfig>,
     /// Zero-transcode video sources (`[[videos]]`), e.g. paced MP4 H.264 streams published on
@@ -81,6 +88,39 @@ pub struct WebConfig {
     /// The web app's built files (`apps/desktop/web/build.sh`), if pages load it from here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<PathBuf>,
+}
+
+/// Taps for programs on the same machine (`[local]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalConfig {
+    /// Every tap also published to a shared-memory ring, `/dev/shm/dspk-<device>-<tap>`
+    /// (kitchen-stream's `shm`; Unix).
+    #[serde(default)]
+    pub shm: bool,
+    /// Frames each ring keeps (a reader further behind is told what it lost).
+    #[serde(default = "default_shm_slots")]
+    pub slots: usize,
+}
+
+fn default_shm_slots() -> usize {
+    64
+}
+
+impl Default for LocalConfig {
+    fn default() -> Self {
+        Self { shm: false, slots: default_shm_slots() }
+    }
+}
+
+impl LocalConfig {
+    /// The ring's name for `tap` of `device` (file-name safe).
+    pub fn ring_name(device: &str, tap: &str) -> String {
+        let safe = |s: &str| {
+            s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect::<String>()
+        };
+        format!("dspk-{}-{}", safe(device), safe(tap))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -304,6 +344,7 @@ impl DeviceConfig {
             runtime: None,
             ring: RingConfig::default(),
             recording: RecordingConfig::default(),
+            local: LocalConfig::default(),
             sources: vec![SourceConfig::Generator { name: "gen".into(), params }],
             videos: Vec::new(),
             web: None,

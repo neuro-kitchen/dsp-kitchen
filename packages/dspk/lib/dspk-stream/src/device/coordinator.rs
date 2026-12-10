@@ -91,9 +91,26 @@ impl RigCoordinator {
             .await
     }
 
-    /// Records a measured clock offset between the coordinator master clock and `device`.
-    pub async fn record_clock_offset(&self, unix_ns: u64, device: &str, offset_ns: i64, rtt_ns: u64) -> Result<()> {
-        self.db.insert_clock_sync(unix_ns, device, offset_ns, rtt_ns).await
+    /// Records the coordinator's clock comparison with `device`: offset (device minus
+    /// coordinator), round trip, and rate (ppm).
+    pub async fn record_clock_offset(
+        &self,
+        unix_ns: u64,
+        device: &str,
+        offset_ns: i64,
+        rtt_ns: u64,
+        rate_ppm: f64,
+    ) -> Result<()> {
+        self.db
+            .insert_clock_sync(&crate::device::session_db::ClockSyncRow {
+                unix_ns,
+                device: device.into(),
+                peer: self.config.rig_name.clone(),
+                offset_ns,
+                rtt_ns,
+                rate_ppm,
+            })
+            .await
     }
 
     /// Ingests a 1-second timeline summary bin from a managed device container.
@@ -136,7 +153,7 @@ mod tests {
         };
         let coord = RigCoordinator::open(cfg).await.unwrap();
         coord.record_rig_event(1000, "start", r#"{"devices":2}"#).await.unwrap();
-        coord.record_clock_offset(1001, "video-01", -12_000, 180_000).await.unwrap();
+        coord.record_clock_offset(1001, "video-01", -12_000, 180_000, 3.5).await.unwrap();
         coord
             .record_timeline_bin(&TimelineBinRow {
                 device: "ephys-01".into(),

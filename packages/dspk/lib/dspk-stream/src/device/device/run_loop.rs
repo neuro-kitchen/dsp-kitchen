@@ -556,6 +556,9 @@ impl LiveDevice {
                     if events.is_empty() {
                         continue;
                     }
+                    if let Some(actuator) = runner.chain().actuate.clone() {
+                        self.actuate(&actuator, &events, &block, layout.sample_rate.rate_hz());
+                    }
                     let pairs: Vec<(u64, u32)> = events.iter().map(|e| (e.onset, e.channel as u32)).collect();
                     let name = state.names[tap].clone();
                     let channels = state.taps[tap].channels.len();
@@ -596,6 +599,26 @@ impl LiveDevice {
         }
         lock(&shared.run).head_sample = block.end_sample();
         Ok(())
+    }
+
+    /// Closed loop: fires `actuator` for each crossing, here on the device, and logs each firing
+    /// (turso, and the recording's session log) with its latency: from the crossing's sample (when
+    /// it reached the device, the block's arrival less the samples after it) to the firing.
+    fn actuate(&self, actuator: &str, events: &[dspk_ops::crossings::CrossingEvent], block: &LiveBlock, rate_hz: f64) {
+        for e in events {
+            let fired = lock(&self.actuators).fire(actuator, e.channel as u32, e.onset);
+            let now = crate::live::unix_now_ns();
+            let after = block.end_sample().saturating_sub(e.onset) as f64 / rate_hz.max(1e-9);
+            let arrived = block.received_unix_ns as f64 - after * 1e9;
+            let latency_ns = (now as f64 - arrived).max(0.0).round() as u64;
+            match fired {
+                Ok(()) => self.session_log(
+                    "actuate",
+                    json!({"actuator": actuator, "channel": e.channel, "sample": e.onset, "unix_ns": now, "latency_ns": latency_ns}),
+                ),
+                Err(reason) => self.log(wire::LogLevel::Warn, "actuate", reason),
+            }
+        }
     }
 
     /// A derived tap recorded next to the raw data (`<tap>.zarr`, float32).

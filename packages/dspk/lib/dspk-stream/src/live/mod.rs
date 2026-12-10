@@ -15,9 +15,9 @@ pub mod quic;
 mod state;
 pub mod transport;
 
+pub use director::{ControlOutcome, DIRECTOR_GRACE, Director};
 /// The offset between two machines' clocks: kitchen-stream's.
 pub use kitchen_stream::clock::{ClockEstimate, ClockSample};
-pub use director::{ControlOutcome, DIRECTOR_GRACE, Director};
 pub use state::Lifecycle;
 pub use transport::{Quic, TapTransport, parse_endpoint, transport_for};
 
@@ -143,8 +143,9 @@ pub trait Device: Send + Sync + 'static {
     /// A one-time pairing code for another computer (director only).
     fn new_pairing_code(&self, caller: &Caller, control: bool) -> LiveResult<wire::PairingCode>;
 
-    /// A client's clock estimate (its clock against the device's), sent with its pings.
-    fn clock_reported(&self, _caller: &Caller, _offset_ns: i64, _round_trip_ns: u64) {}
+    /// A client's clock estimate (device minus client clock, its round trip, and how much faster
+    /// the device's clock runs, ppm), sent with its pings.
+    fn clock_reported(&self, _caller: &Caller, _offset_ns: i64, _round_trip_ns: u64, _rate_ppm: f64) {}
 
     /// Lightweight 1-second timeline overview bins for instant morning-reconnect catch-up.
     fn timeline_summary(&self, _request: wire::GetTimelineSummary) -> wire::TimelineSummary {
@@ -206,7 +207,7 @@ pub fn dispatch(device: &dyn Device, caller: &Caller, request: wire::LiveRequest
         Some(Rq::Clock(ping)) => {
             let received = unix_now_ns();
             if ping.last_round_trip_ns > 0 {
-                device.clock_reported(caller, ping.last_offset_ns, ping.last_round_trip_ns);
+                device.clock_reported(caller, ping.last_offset_ns, ping.last_round_trip_ns, ping.last_rate_ppm);
             }
             Ok(Rs::Clock(wire::ClockPong {
                 client_sent_ns: ping.client_sent_ns,

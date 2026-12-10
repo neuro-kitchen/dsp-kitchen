@@ -11,14 +11,18 @@
 //! The `dspk-device` program runs one; `dspk device` (dspk-cli, feature `device`) runs the same.
 //! Design: `.tasks/next/40_realtime-protocol.md` in the repository's notes.
 
+pub mod actuator;
 pub mod config;
 pub mod contract;
 pub mod coordinator;
 pub mod device;
+#[cfg(unix)]
+pub mod local_shm;
 pub mod recordings;
 pub mod revisions;
 pub mod serve;
 pub mod session_db;
+pub mod session_store;
 pub mod sources;
 pub mod taps;
 /// Video as data (MP4 access units, JPEG XS, Vulkan Video support): kitchen-stream's `media`.
@@ -32,5 +36,6 @@ pub use coordinator::{CoordinatorConfig, RigCoordinator, RigDeviceEndpoint};
 pub use device::LiveDevice;
 pub use revisions::{PipelineRevision, RevisionLog};
 pub use serve::{Listening, serve};
-pub use session_db::{SessionEventRow, TimelineBinRow, TursoSessionDb, VideoFrameIndexRow};
+pub use session_db::{ClockSyncRow, SessionEventRow, TimelineBinRow, TursoSessionDb, VideoFrameIndexRow};
+pub use session_store::SessionStore;
 pub use kitchen_stream::media::{AnnexBFrame, Mp4AnnexBSource, VideoStreamMeta};

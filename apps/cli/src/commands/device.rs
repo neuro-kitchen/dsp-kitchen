@@ -139,6 +139,17 @@ enum DeviceCommand {
     },
     /// The device's last log entries
     Log(ClientArgs),
+    /// Read a tap from shared memory, on the device's machine (`[local] shm = true`): frames,
+    /// samples and losses per second, without the network
+    #[cfg(unix)]
+    ReadShm {
+        /// The device's name (its config's `name`)
+        device: String,
+        /// The tap (a source's name, or a chain's tap)
+        tap: String,
+        #[arg(long, default_value_t = 5.0)]
+        seconds: f64,
+    },
     /// Monitor a device: prints immediate Catch-Up Summary and live health telemetry
     Monitor {
         #[command(flatten)]
@@ -513,6 +524,8 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             );
             Ok(())
         }
+        #[cfg(unix)]
+        DeviceCommand::ReadShm { device, tap, seconds } => read_shm(device, tap, *seconds),
         DeviceCommand::Timeline { client, filter, max_bins } => with_device(client, async |d| {
             let t0 = Instant::now();
             let summary = d.timeline_summary(filter, *max_bins).await?;
@@ -570,6 +583,38 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
         })
         .await,
     }
+}
+
+/// Reads `tap` of `device` from its shared-memory ring for `seconds`, printing once a second.
+#[cfg(unix)]
+fn read_shm(device: &str, tap: &str, seconds: f64) -> anyhow::Result<()> {
+    use kitchen_stream::shm::{Reader, path_for};
+    let path = path_for(&dspk_stream::device::config::LocalConfig::ring_name(device, tap));
+    let mut reader = Reader::open(&path)
+        .with_context(|| format!("{} (is the device running with [local] shm = true?)", path.display()))?;
+    println!("reading {}", path.display());
+    let end = Instant::now() + Duration::from_secs_f64(seconds);
+    let mut tick = Instant::now();
+    let (mut frames, mut samples, mut bytes, mut lost) = (0u64, 0u64, 0u64, 0u64);
+    let mut last_sample = 0u64;
+    while Instant::now() < end {
+        match reader.try_next() {
+            Some(r) => {
+                frames += 1;
+                samples += u64::from(r.frame.count);
+                bytes += r.frame.data.len() as u64;
+                lost += r.lost;
+                last_sample = r.frame.first_sample + u64::from(r.frame.count);
+            }
+            None => std::thread::sleep(Duration::from_micros(200)),
+        }
+        if tick.elapsed() >= Duration::from_secs(1) {
+            println!("  {frames} frames, {samples} samples, {bytes} B, {lost} lost; at sample {last_sample}");
+            (frames, samples, bytes, lost) = (0, 0, 0, 0);
+            tick = Instant::now();
+        }
+    }
+    Ok(())
 }
 
 fn parse_channel_spec(spec: Option<&str>) -> anyhow::Result<Vec<u32>> {

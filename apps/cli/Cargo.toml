@@ -23,7 +23,7 @@ hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-synapse/hip"]
 hub = []
 # `device`: run a dspk device, or direct one (real time; dspk-device). Opt in:
 # `cargo install dspk-cli --features device`
-device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source", "dep:kitchen-stream"]
+device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source", "dep:kitchen-stream", "kitchen-stream/shm"]
 
 [dependencies]
 kitchen-network.workspace = true

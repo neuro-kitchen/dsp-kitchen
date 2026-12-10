@@ -36,6 +36,7 @@ fn config(data: std::path::PathBuf) -> DeviceConfig {
         runtime: None,
         ring: RingConfig::default(),
         recording: RecordingConfig { chunk_seconds: 0.2, ..Default::default() },
+        local: Default::default(),
         sources: vec![
             SourceConfig::Generator { name: "ephys".into(), params: source(4, 2000.0, SampleFormat::I16) },
             SourceConfig::Generator { name: "ppg".into(), params: source(2, 400.0, SampleFormat::F16) },

@@ -148,6 +148,11 @@ pub struct LiveDevice {
     views: Mutex<HashMap<(String, u64), u64>>,
     /// This device's own `Arc`, weakly.
     me: std::sync::Weak<LiveDevice>,
+    /// Its session database (`<data>/session.db`): every session line, revision, mark and clock
+    /// comparison, in Preview as in Recording (`None` when it could not be opened: logged).
+    store: Option<crate::device::session_store::SessionStore>,
+    /// What closed loops drive (`log` always).
+    actuators: Mutex<crate::device::actuator::Actuators>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -245,6 +250,19 @@ impl LiveDevice {
             None => ComputeTarget::from_env().map_err(|e| DspError::InvalidConfig(e.to_string()))?,
         };
         let (events, _) = broadcast::channel(EVENT_QUEUE);
+        let store = match crate::device::session_store::SessionStore::open(config.data.join("session.db"), &config.name)
+        {
+            Ok(s) => Some(s),
+            Err(e) => {
+                tracing::warn!("device {}: no session database: {e:#}", config.name);
+                None
+            }
+        };
+        let taps = Arc::new(TapHub::default());
+        #[cfg(unix)]
+        if config.local.shm {
+            taps.share_locally(&config.name, config.local.slots);
+        }
         let device = Arc::new_cyclic(|me| Self {
             config,
             id,
@@ -252,7 +270,7 @@ impl LiveDevice {
             videos,
             target,
             events,
-            taps: Arc::new(TapHub::default()),
+            taps,
             log: Arc::default(),
             timeline_bins: Arc::default(),
             inner: Mutex::new(Inner {
@@ -269,6 +287,8 @@ impl LiveDevice {
             clock_logged: Mutex::default(),
             views: Mutex::default(),
             me: me.clone(),
+            store,
+            actuators: Mutex::default(),
         });
         for folder in crate::device::recordings::recover(&device.config.recordings_dir()) {
             device.log(
@@ -428,7 +448,18 @@ impl LiveDevice {
             Ok(None) => 0,
             Err(e) => return Err(vec![Refusal { node: String::new(), op: String::new(), reason: e }]),
         };
-        check_live(text, self.sources[index].layout.channel_count())
+        let chain = check_live(text, self.sources[index].layout.channel_count())?;
+        if let Some(name) = &chain.actuate {
+            let actuators = lock(&self.actuators);
+            if !actuators.has(name) {
+                return Err(vec![Refusal {
+                    node: String::new(),
+                    op: "actuate".into(),
+                    reason: format!("actuator {name}: this device has {}", actuators.names().join(", ")),
+                }]);
+            }
+        }
+        Ok(chain)
     }
 
     /// Adds a log entry: kept in memory, sent to clients, and written to a recording's session log
@@ -458,15 +489,38 @@ impl LiveDevice {
         let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::Log(entry)) });
     }
 
-    /// A line in the running recording's session log, if one is recording.
+    /// A line of the session: in the device's session database always (Preview or Recording),
+    /// and in the running recording's session log while one is recording.
     fn session_log(&self, kind: &str, fields: serde_json::Value) {
         let shared = lock(&self.inner).run.as_ref().map(|r| r.shared.clone());
+        if let Some(store) = &self.store {
+            let sample = shared.as_ref().map_or(0, |s| lock(&s.run).head_sample);
+            let level = fields.get("level").and_then(|l| l.as_str()).unwrap_or("info").to_ascii_lowercase();
+            store.event(crate::live::unix_now_ns(), sample, &level, kind, &fields);
+        }
         if let Some(shared) = shared
             && let Some(log) = lock(&shared.log).as_mut()
             && let Err(e) = log.log(kind, fields)
         {
             tracing::warn!("session log: {e}");
         }
+    }
+
+    /// A pipeline revision into the session database, with the spec it is.
+    fn store_revision(&self, rev: &PipelineRevision, spec_json: &str) {
+        if let Some(store) = &self.store {
+            store.revision(rev, spec_json);
+        }
+    }
+
+    /// The device's session database (tests, the log as a table).
+    pub fn session_store(&self) -> Option<&crate::device::session_store::SessionStore> {
+        self.store.as_ref()
+    }
+
+    /// Adds an actuator closed loops may drive (a hardware port; `log` is always there).
+    pub fn add_actuator(&self, name: impl Into<String>, actuator: Box<dyn crate::device::actuator::Actuator>) {
+        lock(&self.actuators).add(name, actuator);
     }
 
     fn push_status(&self) {

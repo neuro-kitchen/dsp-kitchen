@@ -52,6 +52,18 @@ pub struct VideoFrameIndexRow {
     pub is_keyframe: bool,
 }
 
+/// One clock comparison stored in `clock_sync`: `peer`'s measurement of `device`'s clock (device
+/// minus peer, ns), its round trip, and the rate between the two (ppm; device faster: positive).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClockSyncRow {
+    pub unix_ns: u64,
+    pub device: String,
+    pub peer: String,
+    pub offset_ns: i64,
+    pub rtt_ns: u64,
+    pub rate_ppm: f64,
+}
+
 /// One event row stored in `events`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionEventRow {
@@ -125,8 +137,10 @@ impl TursoSessionDb {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 unix_ns INTEGER NOT NULL,
                 device TEXT NOT NULL,
+                peer TEXT NOT NULL,
                 offset_ns INTEGER NOT NULL,
-                rtt_ns INTEGER NOT NULL
+                rtt_ns INTEGER NOT NULL,
+                rate_ppm REAL NOT NULL
             )",
             "CREATE TABLE IF NOT EXISTS timeline_bins (
                 device TEXT NOT NULL,
@@ -202,14 +216,85 @@ impl TursoSessionDb {
         Ok(())
     }
 
-    pub async fn insert_clock_sync(&self, unix_ns: u64, device: &str, offset_ns: i64, rtt_ns: u64) -> Result<()> {
+    /// One clock comparison ([`ClockSyncRow`]).
+    pub async fn insert_clock_sync(&self, row: &ClockSyncRow) -> Result<()> {
         self.conn
             .execute(
-                "INSERT INTO clock_sync (unix_ns, device, offset_ns, rtt_ns) VALUES (?1, ?2, ?3, ?4)",
-                (unix_ns as i64, device, offset_ns, rtt_ns as i64),
+                "INSERT INTO clock_sync (unix_ns, device, peer, offset_ns, rtt_ns, rate_ppm) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                (
+                    row.unix_ns as i64,
+                    row.device.as_str(),
+                    row.peer.as_str(),
+                    row.offset_ns,
+                    row.rtt_ns as i64,
+                    row.rate_ppm,
+                ),
             )
             .await?;
         Ok(())
+    }
+
+    /// The revisions of `device`, oldest first: (rev_id, parent, effective sample, spec).
+    pub async fn query_revisions(&self, device: &str) -> Result<Vec<(String, String, u64, String)>> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT rev_id, parent_rev, effective_sample, spec_json FROM revisions WHERE device = ?1 ORDER BY unix_ns",
+                (device,),
+            )
+            .await?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next().await? {
+            out.push((row.get(0)?, row.get(1)?, row.get::<i64>(2)?.max(0) as u64, row.get(3)?));
+        }
+        Ok(out)
+    }
+
+    /// The events of `device` of `kind` (every kind when empty), oldest first.
+    pub async fn query_events(&self, device: &str, kind: &str) -> Result<Vec<SessionEventRow>> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT unix_ns, sample, device, level, kind, payload_json FROM events
+                 WHERE device = ?1 AND (?2 = '' OR kind = ?2) ORDER BY id",
+                (device, kind),
+            )
+            .await?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next().await? {
+            out.push(SessionEventRow {
+                unix_ns: row.get::<i64>(0)?.max(0) as u64,
+                sample: row.get::<i64>(1)?.max(0) as u64,
+                device: row.get(2)?,
+                level: row.get(3)?,
+                kind: row.get(4)?,
+                payload_json: row.get(5)?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The clock rows of `device`, oldest first.
+    pub async fn query_clock(&self, device: &str) -> Result<Vec<ClockSyncRow>> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT unix_ns, device, peer, offset_ns, rtt_ns, rate_ppm FROM clock_sync WHERE device = ?1 ORDER BY id",
+                (device,),
+            )
+            .await?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next().await? {
+            out.push(ClockSyncRow {
+                unix_ns: row.get::<i64>(0)?.max(0) as u64,
+                device: row.get(1)?,
+                peer: row.get(2)?,
+                offset_ns: row.get(3)?,
+                rtt_ns: row.get::<i64>(4)?.max(0) as u64,
+                rate_ppm: row.get(5)?,
+            });
+        }
+        Ok(out)
     }
 
     pub async fn insert_timeline_bin(&self, bin: &TimelineBinRow) -> Result<()> {

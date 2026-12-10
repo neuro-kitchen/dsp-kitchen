@@ -14,7 +14,7 @@ publish = false
 [features]
 # Real time (`live`): the live protocol for devices (messages, the Device trait, the QUIC
 # transport) and the device library (`device`: live sources, a causal chain, taps, recording)
-live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:anyhow", "dep:turso", "kitchen-stream/mp4", "kitchen-stream/jpegxs", "kitchen-stream/vulkan"]
+live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:anyhow", "dep:turso", "kitchen-stream/mp4", "kitchen-stream/jpegxs", "kitchen-stream/vulkan", "kitchen-stream/shm"]
 # A view's processing for the clients that ask for it (`pipeline`): dspk-pipeline's chains answer
 # `ViewProcessor` (what `dspk serve` and a browser page's engine run)
 pipeline = ["dep:dspk-pipeline"]
@@ -79,6 +79,10 @@ required-features = ["live"]
 
 [[test]]
 name = "device_features_end_to_end"
+required-features = ["live"]
+
+[[test]]
+name = "device_local"
 required-features = ["live"]
 
 [[test]]

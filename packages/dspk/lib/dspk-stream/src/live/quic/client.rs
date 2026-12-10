@@ -44,11 +44,21 @@ async fn exchange(
     estimate: &std::sync::Mutex<ClockEstimate>,
     max: usize,
 ) -> StreamResult<ClockSample> {
-    let best = estimate.lock().unwrap_or_else(|e| e.into_inner()).best();
+    let (best, fit) = {
+        let e = estimate.lock().unwrap_or_else(|e| e.into_inner());
+        (e.best(), e.fit())
+    };
+    let now = unix_now_ns();
+    // The fit's offset now (its line carried to this moment), else the best exchange's
+    let offset = match &fit {
+        Some(f) => (f.device_time(now) - now as f64).round() as i64,
+        None => best.map_or(0, |b| b.offset_ns),
+    };
     let ping = wire::ClockPing {
-        client_sent_ns: unix_now_ns(),
-        last_offset_ns: best.map_or(0, |b| b.offset_ns),
+        client_sent_ns: now,
+        last_offset_ns: offset,
         last_round_trip_ns: best.map_or(0, |b| b.round_trip_ns),
+        last_rate_ppm: fit.map_or(0.0, |f| f.rate_ppm),
     };
     let (mut send, mut recv) = connection.open_bi().await?;
     write_message(&mut send, &wire::LiveRequest { kind: Some(wire::live_request::Kind::Clock(ping)) }).await?;
@@ -295,6 +305,12 @@ impl DeviceClient {
     /// The best clock estimate so far (`None` before the first exchange, a second after connecting).
     pub fn clock_estimate(&self) -> Option<ClockSample> {
         self.clock.lock().unwrap_or_else(|e| e.into_inner()).best()
+    }
+
+    /// The device's clock against this computer's, fitted over the last exchanges: offset and
+    /// rate (`None` before the first exchange).
+    pub fn clock_fit(&self) -> Option<kitchen_stream::ClockFit> {
+        self.clock.lock().unwrap_or_else(|e| e.into_inner()).fit()
     }
 
     /// A one-time pairing code for another computer (director only); `control`: it may direct.
