@@ -104,6 +104,10 @@ pub struct Subscription {
     pub info: wire::TapInfo,
     /// The plot it is for (`SubscribeView`; 0 for `Subscribe`).
     pub plot_key: u64,
+    /// Requested QUIC delivery mode (`ReliableStream`, `MoqDeadline`, `QuicDatagram`).
+    pub delivery: wire::DeliveryMode,
+    /// Maximum frame age in milliseconds before drop/reset (`0` = default 50 ms).
+    pub deadline_ms: u32,
     pub frames: tokio::sync::mpsc::Receiver<Pushed>,
 }
 

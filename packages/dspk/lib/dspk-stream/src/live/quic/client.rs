@@ -312,20 +312,48 @@ impl DeviceClient {
         }
     }
 
-    /// Every value of `tap` from the head on (`channels` empty: all).
+    /// Every value of `tap` from the head on (`channels` empty: all), over a reliable uni-stream.
     pub async fn subscribe(&self, tap: &str, channels: &[u32]) -> StreamResult<TapReceiver> {
-        let (info, recv) = self
+        self.subscribe_with(tap, channels, wire::DeliveryMode::DeliveryReliableStream, 0).await
+    }
+
+    /// Subscribe to `tap` with explicit QUIC delivery mode (`ReliableStream`, `MoqDeadline`,
+    /// or `QuicDatagram`) and optional delivery deadline in milliseconds.
+    pub async fn subscribe_with(
+        &self,
+        tap: &str,
+        channels: &[u32],
+        delivery: wire::DeliveryMode,
+        deadline_ms: u32,
+    ) -> StreamResult<TapReceiver> {
+        let (tap_id, info, recv) = self
             .open_subscription(wire::live_request::Kind::Subscribe(wire::Subscribe {
                 tap: tap.into(),
                 channels: channels.to_vec(),
+                delivery: delivery as i32,
+                deadline_ms,
             }))
             .await?;
-        Ok(TapReceiver { recv, info, max_message_bytes: self.max_message_bytes })
+        let kind = match delivery {
+            wire::DeliveryMode::DeliveryReliableStream => TapRecvKind::Reliable(recv),
+            wire::DeliveryMode::DeliveryMoqDeadline => {
+                drop(recv);
+                TapRecvKind::MoqDeadline { connection: self.connection.clone(), tap_id }
+            }
+            wire::DeliveryMode::DeliveryQuicDatagram => {
+                drop(recv);
+                TapRecvKind::Datagram {
+                    connection: self.connection.clone(),
+                    reassembler: super::datagram::DatagramReassembler::new(tap_id as u16, deadline_ms),
+                }
+            }
+        };
+        Ok(TapReceiver { kind, info, max_message_bytes: self.max_message_bytes })
     }
 
     /// A live view of `tap` for plot `plot_key`: `columns_per_second` [min, max] columns.
     pub async fn subscribe_view(&self, request: wire::SubscribeView) -> StreamResult<ViewReceiver> {
-        let (info, recv) = self.open_subscription(wire::live_request::Kind::SubscribeView(request)).await?;
+        let (_tap_id, info, recv) = self.open_subscription(wire::live_request::Kind::SubscribeView(request)).await?;
         Ok(ViewReceiver { recv, info, max_message_bytes: self.max_message_bytes })
     }
 
@@ -341,7 +369,7 @@ impl DeviceClient {
     async fn open_subscription(
         &self,
         kind: wire::live_request::Kind,
-    ) -> StreamResult<(wire::TapInfo, quinn::RecvStream)> {
+    ) -> StreamResult<(u32, wire::TapInfo, quinn::RecvStream)> {
         let _one_at_a_time = self.subscribing.lock().await;
         let answer = self.request(kind).await?;
         let wire::live_response::Kind::Taps(list) = answer else {
@@ -355,13 +383,19 @@ impl DeviceClient {
             .info
             .or_else(|| list.taps.into_iter().next())
             .ok_or_else(|| StreamError::protocol("a tap without its description"))?;
-        Ok((info, recv))
+        Ok((opened.tap, info, recv))
     }
+}
+
+enum TapRecvKind {
+    Reliable(quinn::RecvStream),
+    MoqDeadline { connection: quinn::Connection, tap_id: u32 },
+    Datagram { connection: quinn::Connection, reassembler: super::datagram::DatagramReassembler },
 }
 
 /// The frames of one tap.
 pub struct TapReceiver {
-    recv: quinn::RecvStream,
+    kind: TapRecvKind,
     info: wire::TapInfo,
     max_message_bytes: usize,
 }
@@ -373,7 +407,35 @@ impl TapReceiver {
 
     /// The next frame; `None` when the device ended the tap (the run stopped, or unsubscribed).
     pub async fn next(&mut self) -> StreamResult<Option<wire::TapFrame>> {
-        read_message(&mut self.recv, self.max_message_bytes).await
+        match &mut self.kind {
+            TapRecvKind::Reliable(recv) => read_message(recv, self.max_message_bytes).await,
+            TapRecvKind::MoqDeadline { connection, tap_id } => loop {
+                let mut stream = match connection.accept_uni().await {
+                    Ok(s) => s,
+                    Err(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed) => {
+                        return Ok(None);
+                    }
+                    Err(e) => return Err(StreamError::from(e)),
+                };
+                match read_message::<wire::TapFrame>(&mut stream, self.max_message_bytes).await {
+                    Ok(Some(frame)) if frame.tap == *tap_id || *tap_id == 0 => return Ok(Some(frame)),
+                    // Stream reset by sender (stale frame past deadline) or other tap: skip cleanly.
+                    Ok(_) | Err(_) => continue,
+                }
+            },
+            TapRecvKind::Datagram { connection, reassembler } => loop {
+                let bytes = match connection.read_datagram().await {
+                    Ok(b) => b,
+                    Err(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed) => {
+                        return Ok(None);
+                    }
+                    Err(e) => return Err(StreamError::from(e)),
+                };
+                if let Some(frame) = reassembler.push(&bytes) {
+                    return Ok(Some(frame));
+                }
+            },
+        }
     }
 }
 

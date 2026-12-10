@@ -354,6 +354,18 @@ message TapList {
   repeated TapInfo taps = 1;
 }
 
+// How tap frames are delivered over QUIC.
+enum DeliveryMode {
+  // Single ordered QUIC uni-stream (lossless, default).
+  DELIVERY_RELIABLE_STREAM = 0;
+  // MoQ-style independent uni-stream per frame with delivery deadline: stale frames are dropped
+  // before send or cancelled via QUIC RESET_STREAM so live never drifts behind.
+  DELIVERY_MOQ_DEADLINE = 1;
+  // RFC 9221 unreliable QUIC Datagrams with MTU-safe slice framing: zero HOL blocking and zero
+  // retransmission stalls.
+  DELIVERY_QUIC_DATAGRAM = 2;
+}
+
 // Every value of a tap from the head on (programs that need each sample). What a client missed
 // (before subscribing, after a reconnection, frames dropped) is read with ReadRange or views,
 // never replayed on the tap.
@@ -361,6 +373,10 @@ message Subscribe {
   string tap = 1;
   // Channel indices (empty = all).
   repeated uint32 channels = 2;
+  // Transport delivery mode (default: DELIVERY_RELIABLE_STREAM).
+  DeliveryMode delivery = 3;
+  // Maximum frame age before drop/reset in ms (0 = default 50 ms for MOQ_DEADLINE / QUIC_DATAGRAM).
+  uint32 deadline_ms = 4;
 }
 
 // A live view of a tap from the head on, at screen resolution: [min, max] columns, so a viewer
