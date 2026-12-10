@@ -4018,6 +4018,7 @@ dependencies = [
  "js-sys",
  "kitchen-network",
  "kitchen-threads",
+ "libc",
  "mp4",
  "oxideav-jpegxs",
  "prost",

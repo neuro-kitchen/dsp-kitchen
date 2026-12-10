@@ -55,6 +55,7 @@ mp4 = { workspace = true, optional = true }
 turso = { workspace = true, optional = true }
 oxideav-jpegxs = { workspace = true, optional = true }
 ash = { workspace = true, optional = true }
+libc = "0.2"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }

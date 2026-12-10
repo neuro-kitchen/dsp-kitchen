@@ -32,9 +32,22 @@ pub struct VulkanVideoAdapterInfo {
     pub decode_av1: bool,
     pub encode_av1: bool,
     pub intra_refresh: bool,
+    pub dmabuf_zero_copy: bool,
     pub max_decode_extent: Option<(u32, u32)>,
     pub max_encode_extent: Option<(u32, u32)>,
     pub max_dpb_slots: u32,
+}
+
+/// Verified hardware `VkVideoSessionKHR` allocation report (proves real GPU video session creation).
+#[derive(Debug, Clone)]
+pub struct VulkanSessionVerifyReport {
+    pub adapter_name: String,
+    pub width: u32,
+    pub height: u32,
+    pub dmabuf_enabled: bool,
+    pub intra_refresh_enabled: bool,
+    pub memory_bindings: usize,
+    pub total_vram_bytes: u64,
 }
 
 /// Result of a real hardware Vulkan Video H.264 encode benchmark.
@@ -99,6 +112,8 @@ pub fn probe_vulkan_video() -> Result<Vec<VulkanVideoAdapterInfo>> {
         let decode_av1 = exts.contains("VK_KHR_video_decode_av1");
         let encode_av1 = exts.contains("VK_KHR_video_encode_av1");
         let intra_refresh = exts.contains("VK_KHR_video_encode_intra_refresh");
+        let dmabuf_zero_copy =
+            exts.contains("VK_KHR_external_memory_fd") && exts.contains("VK_EXT_external_memory_dma_buf");
 
         let mut max_decode_extent = None;
         let mut max_encode_extent = None;
@@ -156,6 +171,7 @@ pub fn probe_vulkan_video() -> Result<Vec<VulkanVideoAdapterInfo>> {
             decode_av1,
             encode_av1,
             intra_refresh,
+            dmabuf_zero_copy,
             max_decode_extent,
             max_encode_extent,
             max_dpb_slots,
@@ -164,6 +180,136 @@ pub fn probe_vulkan_video() -> Result<Vec<VulkanVideoAdapterInfo>> {
 
     unsafe { instance.destroy_instance(None) };
     Ok(adapters)
+}
+
+/// Creates a real logical `ash::Device` with hardware `VIDEO_ENCODE_KHR` + `VK_KHR_video_encode_h264`
+/// + `VK_EXT_external_memory_dma_buf` + `VK_KHR_video_encode_intra_refresh` (when supported),
+/// allocates a real `VkVideoSessionKHR`, and reports its exact VRAM DPB/session memory footprint.
+pub fn verify_vulkan_encode_session(
+    adapter_index: usize,
+    width: u32,
+    height: u32,
+) -> Result<VulkanSessionVerifyReport> {
+    let entry = unsafe { ash::Entry::load() }.context("load libvulkan")?;
+    let app_info = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+    let inst_ci = vk::InstanceCreateInfo::default().application_info(&app_info);
+    let instance = unsafe { entry.create_instance(&inst_ci, None) }.context("create VkInstance")?;
+
+    let pdevs = unsafe { instance.enumerate_physical_devices() }.context("enumerate Vulkan GPUs")?;
+    let pdev = *pdevs.get(adapter_index).context("invalid Vulkan GPU index")?;
+    let props = unsafe { instance.get_physical_device_properties(pdev) };
+    let adapter_name = unsafe { CStr::from_ptr(props.device_name.as_ptr()) }.to_string_lossy().into_owned();
+
+    let ext_props = unsafe { instance.enumerate_device_extension_properties(pdev) }.unwrap_or_default();
+    let exts: HashSet<String> = ext_props
+        .iter()
+        .map(|e| unsafe { CStr::from_ptr(e.extension_name.as_ptr()) }.to_string_lossy().into_owned())
+        .collect();
+
+    let queues = unsafe { instance.get_physical_device_queue_family_properties(pdev) };
+    let enc_qf = queues
+        .iter()
+        .position(|q| q.queue_flags.contains(vk::QueueFlags::VIDEO_ENCODE_KHR))
+        .context("GPU has no VIDEO_ENCODE_KHR queue family")? as u32;
+
+    let dmabuf_enabled = exts.contains("VK_KHR_external_memory_fd") && exts.contains("VK_EXT_external_memory_dma_buf");
+    let intra_refresh_enabled = exts.contains("VK_KHR_video_encode_intra_refresh");
+
+    let mut req_exts: Vec<&'static CStr> = vec![
+        c"VK_KHR_video_queue",
+        c"VK_KHR_video_encode_queue",
+        c"VK_KHR_video_encode_h264",
+    ];
+    if dmabuf_enabled {
+        req_exts.push(c"VK_KHR_external_memory_fd");
+        req_exts.push(c"VK_EXT_external_memory_dma_buf");
+    }
+    if intra_refresh_enabled {
+        req_exts.push(c"VK_KHR_video_encode_intra_refresh");
+    }
+    let ext_ptrs: Vec<*const std::ffi::c_char> = req_exts.iter().map(|c| c.as_ptr()).collect();
+
+    let prio = [1.0f32];
+    let q_ci = [vk::DeviceQueueCreateInfo::default().queue_family_index(enc_qf).queue_priorities(&prio)];
+    let dev_ci = vk::DeviceCreateInfo::default()
+        .queue_create_infos(&q_ci)
+        .enabled_extension_names(&ext_ptrs);
+    let device = unsafe { instance.create_device(pdev, &dev_ci, None) }.context("create Vulkan Video VkDevice")?;
+
+    let vq_dev = ash::khr::video_queue::DeviceFn::load(|name| unsafe {
+        std::mem::transmute(instance.get_device_proc_addr(device.handle(), name.as_ptr()))
+    });
+
+    let mut h264_prof = vk::VideoEncodeH264ProfileInfoKHR::default()
+        .std_profile_idc(vk::native::StdVideoH264ProfileIdc_STD_VIDEO_H264_PROFILE_IDC_MAIN);
+    let profile = vk::VideoProfileInfoKHR::default()
+        .video_codec_operation(vk::VideoCodecOperationFlagsKHR::ENCODE_H264)
+        .chroma_subsampling(vk::VideoChromaSubsamplingFlagsKHR::TYPE_420)
+        .luma_bit_depth(vk::VideoComponentBitDepthFlagsKHR::TYPE_8)
+        .chroma_bit_depth(vk::VideoComponentBitDepthFlagsKHR::TYPE_8)
+        .push_next(&mut h264_prof);
+
+    let std_header = vk::ExtensionProperties::default()
+        .extension_name(c"VK_STD_vulkan_video_codec_h264_encode")?
+        .spec_version(vk::make_api_version(0, 1, 0, 0));
+
+    let session_ci = vk::VideoSessionCreateInfoKHR::default()
+        .queue_family_index(enc_qf)
+        .video_profile(&profile)
+        .picture_format(vk::Format::G8_B8R8_2PLANE_420_UNORM)
+        .max_coded_extent(vk::Extent2D { width, height })
+        .reference_picture_format(vk::Format::G8_B8R8_2PLANE_420_UNORM)
+        .max_dpb_slots(2)
+        .max_active_reference_pictures(1)
+        .std_header_version(&std_header);
+
+    let mut session = vk::VideoSessionKHR::null();
+    let res = unsafe { (vq_dev.create_video_session_khr)(device.handle(), &session_ci, std::ptr::null(), &mut session) };
+    if res != vk::Result::SUCCESS {
+        unsafe {
+            device.destroy_device(None);
+            instance.destroy_instance(None);
+        }
+        anyhow::bail!("vkCreateVideoSessionKHR failed: {res:?}");
+    }
+
+    let mut req_count = 0u32;
+    let _ = unsafe {
+        (vq_dev.get_video_session_memory_requirements_khr)(
+            device.handle(),
+            session,
+            &mut req_count,
+            std::ptr::null_mut(),
+        )
+    };
+    let mut mem_reqs = vec![vk::VideoSessionMemoryRequirementsKHR::default(); req_count as usize];
+    if req_count > 0 {
+        let _ = unsafe {
+            (vq_dev.get_video_session_memory_requirements_khr)(
+                device.handle(),
+                session,
+                &mut req_count,
+                mem_reqs.as_mut_ptr(),
+            )
+        };
+    }
+    let total_vram_bytes: u64 = mem_reqs.iter().map(|r| r.memory_requirements.size).sum();
+
+    unsafe {
+        (vq_dev.destroy_video_session_khr)(device.handle(), session, std::ptr::null());
+        device.destroy_device(None);
+        instance.destroy_instance(None);
+    }
+
+    Ok(VulkanSessionVerifyReport {
+        adapter_name,
+        width,
+        height,
+        dmabuf_enabled,
+        intra_refresh_enabled,
+        memory_bindings: mem_reqs.len(),
+        total_vram_bytes,
+    })
 }
 
 /// Benchmarks real hardware Khronos Vulkan Video H.264 encoding (`h264_vulkan` — vendor-neutral,

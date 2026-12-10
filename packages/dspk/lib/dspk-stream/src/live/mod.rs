@@ -12,6 +12,8 @@
 
 mod clock;
 mod director;
+#[cfg(not(target_family = "wasm"))]
+pub mod kernel_bypass;
 pub mod quic;
 mod state;
 pub mod transport;

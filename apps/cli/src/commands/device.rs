@@ -102,6 +102,11 @@ enum DeviceCommand {
         #[arg(long, default_value_t = 50)]
         deadline_ms: u32,
     },
+    /// Probe Tier-0 Linux fabric (io_uring, AF_XDP, RDMA, L4S/SO_BUSY_POLL) & run loopback bench
+    BenchFabric {
+        #[arg(long, default_value_t = 2000)]
+        packets: usize,
+    },
     /// Probe Khronos Vulkan Video hardware GPUs (vendor-neutral, no NVENC) & benchmark encode
     VulkanVideo {
         #[arg(long, default_value_t = 1920)]
@@ -418,13 +423,31 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             Ok(())
         })
         .await,
+        DeviceCommand::BenchFabric { packets } => {
+            use dspk_stream::live::kernel_bypass::{benchmark_low_latency_udp, probe_fabric_capabilities};
+            let caps = probe_fabric_capabilities();
+            println!(
+                "=== Tier-0 Linux Fabric Probe (kernel={}) ===\n  io_uring={} af_xdp={} rdma={:?}\n  nics={:?}",
+                caps.kernel_release, caps.io_uring_supported, caps.af_xdp_supported, caps.rdma_devices, caps.nics
+            );
+            for (label, bytes) in [("video-slice-mtu", 1200usize), ("ephys-32ch-bank", 1200usize)] {
+                let r = benchmark_low_latency_udp(label, bytes, *packets)?;
+                println!(
+                    "  [{:<16}] {} B x {} pkts: {:.1} MB/s; latency p50={} µs p95={} µs p99={} µs max={} µs",
+                    r.label, r.payload_bytes, r.packets, r.throughput_mbps, r.p50_us, r.p95_us, r.p99_us, r.max_us
+                );
+            }
+            Ok(())
+        }
         DeviceCommand::VulkanVideo { width, height, frames, probe_only } => {
-            use dspk_stream::device::vulkan_video::{benchmark_vulkan_h264_encode, probe_vulkan_video};
+            use dspk_stream::device::vulkan_video::{
+                benchmark_vulkan_h264_encode, probe_vulkan_video, verify_vulkan_encode_session,
+            };
             let adapters = probe_vulkan_video()?;
             println!("=== Khronos Vulkan Video Hardware Probe ({} GPU(s)) ===", adapters.len());
             for a in &adapters {
                 println!(
-                    "  [{}] {} (vendor=0x{:04x}) dec_q={:?} enc_q={:?} h264(d={} e={}) h265(d={} e={}) av1(d={} e={}) intra_refresh={} max_dec={:?} max_enc={:?} dpb={}",
+                    "  [{}] {} (vendor=0x{:04x}) dec_q={:?} enc_q={:?} h264(d={} e={}) h265(d={} e={}) av1(d={} e={}) intra_refresh={} dmabuf={} max_dec={:?} max_enc={:?} dpb={}",
                     a.index,
                     a.name,
                     a.vendor_id,
@@ -437,20 +460,34 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
                     a.decode_av1,
                     a.encode_av1,
                     a.intra_refresh,
+                    a.dmabuf_zero_copy,
                     a.max_decode_extent,
                     a.max_encode_extent,
                     a.max_dpb_slots,
                 );
             }
-            if !probe_only
-                && let Some(enc) = adapters.iter().find(|a| a.encode_h264)
-            {
-                match benchmark_vulkan_h264_encode(enc.index, &enc.name, *width, *height, *frames) {
-                    Ok(r) => println!(
-                        "Vulkan Video h264_vulkan ({} · {}x{}, {} frames): {:.1} fps ({} µs/frame avg), {} B encoded in {:.1} ms",
-                        r.adapter_name, r.width, r.height, r.frames, r.fps, r.us_per_frame, r.encoded_bytes, r.total_ms
+            if let Some(enc) = adapters.iter().find(|a| a.encode_h264) {
+                match verify_vulkan_encode_session(enc.index, *width, *height) {
+                    Ok(s) => println!(
+                        "  VkVideoSessionKHR verified on {} ({}x{}): dmabuf={} intra_refresh={} bindings={} vram={:.2} MB",
+                        s.adapter_name,
+                        s.width,
+                        s.height,
+                        s.dmabuf_enabled,
+                        s.intra_refresh_enabled,
+                        s.memory_bindings,
+                        s.total_vram_bytes as f64 / (1024.0 * 1024.0),
                     ),
-                    Err(e) => println!("Vulkan Video h264_vulkan benchmark skipped/unavailable: {e}"),
+                    Err(e) => println!("  VkVideoSessionKHR verify note: {e}"),
+                }
+                if !probe_only {
+                    match benchmark_vulkan_h264_encode(enc.index, &enc.name, *width, *height, *frames) {
+                        Ok(r) => println!(
+                            "Vulkan Video h264_vulkan ({} · {}x{}, {} frames): {:.1} fps ({} µs/frame avg), {} B encoded in {:.1} ms",
+                            r.adapter_name, r.width, r.height, r.frames, r.fps, r.us_per_frame, r.encoded_bytes, r.total_ms
+                        ),
+                        Err(e) => println!("Vulkan Video h264_vulkan benchmark skipped/unavailable: {e}"),
+                    }
                 }
             }
             Ok(())
