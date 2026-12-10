@@ -3903,6 +3903,7 @@ dependencies = [
  "dspk-pipeline",
  "getrandom 0.4.4",
  "kitchen-contract",
+ "neuro-io",
  "schemars",
  "serde",
  "serde_json",
@@ -8516,9 +8517,9 @@ dependencies = [
 
 [[package]]
 name = "neuro-io"
-version = "0.0.5"
+version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a393ba93d7fb027e5b272f30b6b92fc7660e3cd1905d573a78a00cfe6e091ca4"
+checksum = "8a2ea895d4bd2eb6f8ae6fbcc2abb43e8af6b47d704e1c8884c1971c51b790d1"
 dependencies = [
  "flate2",
  "memmap2",
