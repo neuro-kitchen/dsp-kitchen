@@ -3,7 +3,8 @@
 //! chain, start a recording or a preview, mark it, stop it, and watch a tap live.
 //!
 //! The live strip draws the newest min / max columns of the chosen tap (a few channels); following
-//! the head in Explore's plots, and scrolling back, build on the same data next.
+//! the head in Explore's plots, and scrolling back, build on the same data next. A video tap is
+//! decoded as it arrives (kitchen-views' live H.264) and drawn under it.
 
 #![cfg(feature = "device")]
 
@@ -14,9 +15,12 @@ use dspk_stream::live::wire;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
 };
+
+use kitchen_views::LiveVideoView;
+use kitchen_views::video::live::{EncodedFrame, LiveVideo, RING_BYTES};
 
 use crate::data::instrument::{Instrument, LiveColumns};
 use crate::data::remote::ServerProfile;
@@ -32,6 +36,8 @@ const STRIP_COLUMNS: usize = 240;
 const STRIP_HEIGHT: f32 = 48.0;
 /// Columns per second asked of the device for the strip.
 const STRIP_COLUMNS_PER_SECOND: f64 = 60.0;
+/// The live video's height in the panel.
+const VIDEO_HEIGHT: f32 = 360.0;
 
 pub struct DevicesPanel {
     store: Entity<Store>,
@@ -39,6 +45,8 @@ pub struct DevicesPanel {
     instrument: Option<Arc<Instrument>>,
     tap: Option<String>,
     live: Option<Arc<Mutex<LiveColumns>>>,
+    /// The video tap watched, decoded as it arrives.
+    video: Option<(String, Entity<LiveVideoView>)>,
     message: Option<(bool, String)>,
     busy: bool,
     _tasks: Vec<Task<()>>,
@@ -53,6 +61,7 @@ impl DevicesPanel {
             instrument: None,
             tap: None,
             live: None,
+            video: None,
             message: None,
             busy: false,
             _tasks: Vec::new(),
@@ -188,6 +197,43 @@ impl DevicesPanel {
         }));
     }
 
+    /// Decodes the video tap `tap` as it arrives and draws it under the strip; again: stops.
+    fn watch_video(&mut self, tap: String, cx: &mut Context<Self>) {
+        if self.video.take().is_some_and(|(t, _)| t == tap) {
+            cx.notify();
+            return;
+        }
+        let Some(instrument) = self.instrument.clone() else { return };
+        let video = match LiveVideo::start(&tap, RING_BYTES) {
+            Ok(v) => v,
+            Err(e) => {
+                self.message = Some((false, format!("No video decoder: {e}")));
+                cx.notify();
+                return;
+            }
+        };
+        let (t, feed) = (tap.clone(), video.clone());
+        let task = cx.background_executor().spawn(async move {
+            instrument.watch_video(&t, move |f| {
+                feed.push(EncodedFrame { index: f.sequence, time: f.time, keyframe: f.keyframe, bytes: f.bytes });
+            })
+        });
+        let name = tap.clone();
+        self._tasks.push(cx.spawn(async move |this, cx| {
+            let codec = task.await;
+            let _ = this.update(cx, |p, cx| {
+                match codec {
+                    Ok(c) if c.starts_with("h264") => {
+                        p.video = Some((name.clone(), cx.new(|cx| LiveVideoView::new(video, name, cx))));
+                    }
+                    Ok(c) => p.message = Some((false, format!("{name}: {c} video is not decoded here yet (H.264 is)"))),
+                    Err(e) => p.message = Some((false, format!("Watching {name}: {e:#}"))),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
     fn watch(&mut self, tap: String, cx: &mut Context<Self>) {
         let Some(instrument) = self.instrument.clone() else { return };
         let channels: Vec<u32> = (0..STRIP_CHANNELS as u32).collect();
@@ -289,6 +335,7 @@ impl Render for DevicesPanel {
                 p.profile = Some(i);
                 p.instrument = None;
                 p.live = None;
+                p.video = None;
                 cx.notify();
             });
         });
@@ -415,6 +462,23 @@ impl Render for DevicesPanel {
                 }));
             }
             body = body.child(tap_row);
+            // The video taps, each decoded here as it arrives
+            let videos: Vec<String> =
+                taps.iter().filter(|t| t.kind == wire::TapKind::Video as i32).map(|t| t.name.clone()).collect();
+            if !videos.is_empty() {
+                let mut video_row =
+                    h_flex().gap_1().flex_wrap().child(div().text_xs().text_color(muted).child("Video:"));
+                for (i, name) in videos.into_iter().enumerate() {
+                    let (m, n) = (me.clone(), name.clone());
+                    let chosen = self.video.as_ref().is_some_and(|(t, _)| *t == name);
+                    let b = Button::new(SharedString::from(format!("devices-video-{i}"))).xsmall().label(name);
+                    let b = if chosen { b.primary() } else { b.outline() };
+                    video_row = video_row.child(b.on_click(move |_, _, cx| {
+                        let _ = m.update(cx, |p, cx| p.watch_video(n.clone(), cx));
+                    }));
+                }
+                body = body.child(video_row);
+            }
             // Each tap in Explore, its plots following the run (scroll back any time)
             let mut explore_row =
                 h_flex().gap_1().flex_wrap().child(div().text_xs().text_color(muted).child("Open in Explore:"));
@@ -511,6 +575,7 @@ impl Render for DevicesPanel {
             })
             .child(div().border_b_1().border_color(border))
             .child(body)
+            .children(self.video.as_ref().map(|(_, v)| div().h(px(VIDEO_HEIGHT)).w_full().flex_none().child(v.clone())))
             .children(self.message.clone().map(|(good, text)| div().text_xs().text_color(if good { ok } else { danger }).child(text)))
             .child(div().text_xs().text_color(muted).child("The device runs and records on its own: closing this, or losing the connection, never stops it."))
     }

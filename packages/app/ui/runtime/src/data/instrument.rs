@@ -247,6 +247,46 @@ impl Instrument {
         });
         Ok(columns)
     }
+
+    /// Follows the video tap `tap`: each compressed frame (H.264 Annex B) is handed to `frame`
+    /// as it arrives, on the network runtime (`frame` must not wait). Returns the tap's codec;
+    /// the subscription ends when the connection does.
+    pub fn watch_video(
+        &self,
+        tap: &str,
+        mut frame: impl FnMut(VideoAccessUnit) + Send + 'static,
+    ) -> anyhow::Result<String> {
+        let client = self.client();
+        let taps = self.block_on(client.list_taps())?;
+        let info = taps
+            .into_iter()
+            .find(|t| t.name == tap && t.kind == wire::TapKind::Video as i32)
+            .with_context(|| format!("no video tap {tap:?} on the device"))?;
+        let mut rx = self.block_on(client.subscribe(tap, &[]))?;
+        runtime().spawn(async move {
+            while let Ok(Some(f)) = rx.next().await {
+                frame(VideoAccessUnit {
+                    sequence: f.sequence,
+                    time: f.source_time_ns as f64 / 1e9,
+                    keyframe: f.keyframe,
+                    bytes: f.data,
+                });
+            }
+        });
+        Ok(info.codec)
+    }
+}
+
+/// One compressed video frame from a device's video tap.
+#[derive(Clone, Debug)]
+pub struct VideoAccessUnit {
+    /// The subscription's frame counter: a gap means frames were dropped on the way.
+    pub sequence: u64,
+    /// On the source's clock, in seconds.
+    pub time: f64,
+    /// Decodable on its own (IDR, with its parameter sets).
+    pub keyframe: bool,
+    pub bytes: Vec<u8>,
 }
 
 /// A tap of a device's run in progress read as a recording (Explore's live mode): views are asked

@@ -13,6 +13,10 @@ version number.
   run with its **live bar** in the timeline: the device's state (Idle, Preview, Recording,
   Faulted), Preview / Record / Stop / Mark for the director, Live / Return to live. Its
   preferences, layout and recent files are its own (`<config>/dspk-live/`).
+- **Live video in Devices**: a device's video taps are listed under Video; one click decodes it
+  as it arrives (kitchen-views' live H.264) and shows it under the strip, with its size, rate,
+  drops and decode latency. After a lost frame nothing is shown until the next keyframe (no
+  smeared pictures); the old live GUI dropped single frames and smeared until then.
 - `dspk device network`: the machine's interfaces and link speeds, RDMA devices, and which
   low-latency socket options the kernel grants (replaces `bench-fabric`).
 
