@@ -7,6 +7,13 @@ impl Store {
 
     /// Lists and opens `path`'s sources on a background thread.
     pub fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        // A project file (`project.dspk.json`): its recording (a converted one first), whose
+        // results the project lists
+        #[cfg(not(target_family = "wasm"))]
+        let path = match project_recording(&path) {
+            Some(recording) => recording,
+            None => path,
+        };
         if self.recording.as_ref().is_some_and(|r| r.path.as_ref() == Some(&path)) {
             return;
         }
@@ -39,6 +46,8 @@ impl Store {
                             Box::new(move |s: &mut Store, cx: &mut Context<Store>| {
                                 s.ensure_view(&path, &source, cx);
                                 s.load_extras(&path, cx);
+                                // After the session is read: it says which recordings stay as they are
+                                s.offer_convert(&path, cx);
                             })
                         };
                         #[cfg(not(target_family = "wasm"))]
@@ -212,6 +221,10 @@ impl Store {
         self.remote_previews.clear();
         self.chains = Arc::new(ProcessedChains::new(""));
         self.applied_view = None;
+        // The offer is the open recording's (asked again once its session is read)
+        if self.convert_offer.take().is_some() {
+            cx.emit(AppEvent::ConvertOffer);
+        }
         self.picked_channel = None;
         self.picked_op = None;
         self.status = format!("Opened {} ({})", recording.name, recording.summary());
@@ -424,5 +437,58 @@ impl Store {
         self.pyramid_status()?;
         let sources = self.sources()?;
         Some(sources.get(&sources.default_entry().id).signal().built(columns))
+    }
+}
+
+/// The recording a project file (`project.dspk.json`) opens: the newest converted recording it
+/// lists (kind `recording`), else its first data file. `None` when `path` is not a project file.
+#[cfg(not(target_family = "wasm"))]
+pub fn project_recording(path: &std::path::Path) -> Option<PathBuf> {
+    use kitchen_shell::project::{ProjectFile, ProjectLayout};
+    let name = path.file_name()?.to_str()?;
+    if !(name.starts_with("project.") && name.ends_with(".json")) {
+        return None;
+    }
+    let layout = ProjectLayout::new(path.parent()?, "dspk");
+    let project = ProjectFile::read(&layout)?;
+    project
+        .results_of(&layout, "recording")
+        .pop()
+        .or_else(|| project.data.first().map(|d| ProjectFile::resolve(&layout, &d.path)))
+        .filter(|p| p.exists())
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod project_file_tests {
+    use kitchen_shell::project::{DataFile, ProjectFile, ProjectLayout, ResultFile};
+
+    use super::project_recording;
+
+    #[test]
+    fn a_project_file_opens_its_converted_recording_else_its_data() {
+        let dir = std::env::temp_dir().join(format!("dspk-project-file-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("rec.nwb.zarr")).unwrap();
+        std::fs::write(dir.join("rec.bin"), [0u8; 8]).unwrap();
+        let layout = ProjectLayout::new(&dir, "dspk");
+        let data = DataFile { path: dir.join("rec.bin"), bytes: 8, quick_sha256: None };
+        ProjectFile::record_data(&layout, data, "test").unwrap();
+        let file = layout.project_file();
+        assert!(file.ends_with("project.dspk.json"));
+        assert_eq!(project_recording(&file), Some(dir.join("rec.bin")), "its data");
+        let converted = ResultFile {
+            path: dir.join("rec.nwb.zarr"),
+            kind: "recording".into(),
+            from: vec![dir.join("rec.bin")],
+            made_by: "test".into(),
+            created_unix: 1,
+        };
+        ProjectFile::record_result(&layout, converted, "test").unwrap();
+        assert_eq!(project_recording(&file), Some(dir.join("rec.nwb.zarr")), "the converted one first");
+        // Relative paths: the folder moves as one
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"rec.nwb.zarr\"") && !text.contains(&dir.display().to_string()), "{text}");
+        assert_eq!(project_recording(&dir.join("rec.bin")), None, "not a project file");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
