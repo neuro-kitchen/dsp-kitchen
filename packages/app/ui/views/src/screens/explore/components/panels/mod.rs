@@ -26,7 +26,7 @@ use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::trace::renderer::{ColorBy, TimeViewKind};
 use crate::screens::explore::trace::trace_panel::color;
 use crate::screens::explore::{ExploreEvent, ExploreVm};
-use crate::ui::widgets::{Edge, MenuSelect, PanelHeader, Section, icon_button, row};
+use crate::ui::widgets::{MenuSelect, PaneSide, PanelHeader, Section, icon_button, row};
 
 /// The focused view's source id (else the recording's default source).
 fn focused_source(explore: &Entity<ExploreVm>, cx: &App) -> Option<String> {
@@ -54,11 +54,11 @@ impl DockToggle {
         (self.toggle)(window, cx)
     }
 
-    pub fn edge(&self) -> Edge {
+    pub fn edge(&self) -> PaneSide {
         match self.placement {
-            DockPlacement::Left => Edge::Left,
-            DockPlacement::Right => Edge::Right,
-            _ => Edge::Bottom,
+            DockPlacement::Left => PaneSide::Left,
+            DockPlacement::Right => PaneSide::Right,
+            _ => PaneSide::Bottom,
         }
     }
 }

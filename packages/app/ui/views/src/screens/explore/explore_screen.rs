@@ -24,9 +24,8 @@ use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::trace::renderer::TimeViewKind;
 use crate::screens::explore::trace::view::ViewId;
 use crate::screens::explore::{ExploreEvent, ExploreVm, TraceVm};
-use crate::ui::panel_edge::{PanelResize, Side, follow_panel_drag, panel_edge};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{HEADER_HEIGHT, pane};
+use crate::ui::widgets::{HEADER_HEIGHT, PaneResize, PaneSide, follow_pane_drag, pane, pane_edge};
 
 use super::components::convert_banner::{convert_banner, convert_dialog};
 use super::components::inspector::InspectorPanel;
@@ -792,8 +791,8 @@ impl Render for ExploreView {
                     .flex_1()
                     .min_h_0()
                     .gap(px(theme::PANE_GAP))
-                    .on_drag_move(cx.listener(|this, e: &DragMoveEvent<PanelResize>, _, cx| {
-                        follow_panel_drag(&this.store, e, cx);
+                    .on_drag_move(cx.listener(|this, e: &DragMoveEvent<PaneResize>, _, cx| {
+                        follow_pane_drag(&this.store, e, cx);
                         cx.notify();
                     }))
                     .child(left_rail)
@@ -811,7 +810,7 @@ impl Render for ExploreView {
                                         d.child(self.channels.clone())
                                     }
                                 })
-                                .child(panel_edge("explore.left", Side::Left, side_offset)),
+                                .child(pane_edge("explore.left", PaneSide::Left, side_offset)),
                         )
                     })
                     .child({
@@ -833,9 +832,9 @@ impl Render for ExploreView {
                             .children(convert_dialog(&self.store, cx))
                     })
                     .when_some(right_panel, |d, p| {
-                        d.child(pane().relative().w(px(right_w)).flex_none().h_full().child(p).child(panel_edge(
+                        d.child(pane().relative().w(px(right_w)).flex_none().h_full().child(p).child(pane_edge(
                             "explore.right",
-                            Side::Right,
+                            PaneSide::Right,
                             side_offset,
                         )))
                     })

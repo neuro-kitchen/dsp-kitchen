@@ -44,7 +44,7 @@ use crate::strip::{BottomStrip, view_signal};
 use crate::table::{self, TableEvent, TableView};
 use crate::templates::TemplateGrid;
 use crate::{ID, SynapseEvent, plots, plugin_data, runs_of, sorting_of, state};
-use dspk_app_api::ui::panel_edge::{PanelResize, RAIL_W, Side, follow_panel_drag, panel_edge, rail, toggle_item};
+use dspk_app_api::ui::widgets::{PaneResize, PaneSide, RAIL_W, follow_pane_drag, pane_edge, rail, toggle_item};
 use dspk_app_api::ui::theme::palette::Palette;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 

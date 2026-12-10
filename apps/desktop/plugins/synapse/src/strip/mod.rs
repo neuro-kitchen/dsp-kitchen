@@ -16,7 +16,7 @@ use dspk_app_api::navigation::route::Workspace;
 use dspk_app_api::screens::explore::TraceVm;
 use dspk_app_api::screens::explore::trace::renderer::{ColorBy, TimeViewKind};
 use dspk_app_api::screens::explore::trace::trace_panel::{TracePanel, color};
-use dspk_app_api::ui::panel_edge::{Side, panel_edge};
+use dspk_app_api::ui::widgets::{PaneSide, pane_edge};
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_api::ui::widgets::icon_button;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
