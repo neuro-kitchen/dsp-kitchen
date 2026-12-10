@@ -7,7 +7,7 @@ use cubecl::prelude::Client;
 use dspk_ops::base::{DspResult, ProgressSink, RecordingSource};
 use dspk_synapse::SortingOutput;
 use dspk_synapse::probe::SensorLayout;
-use dspk_synapse::sorter::{Sorter, SorterInfo, describe_config, read_config};
+use dspk_synapse::sorter::{Sorter, SorterInfo, SorterInput, describe_config, read_config};
 
 use crate::{RunPlan, UniversalTemplates, run_plan};
 
@@ -46,12 +46,15 @@ impl Sorter for Kilosort4Sorter {
             name: "kilosort4",
             title: "Kilosort4",
             about: "Kilosort4 (Pachitariu et al. 2024): high-density extracellular probes",
+            citation: "https://doi.org/10.1038/s41592-024-02232-7",
             version: env!("CARGO_PKG_VERSION"),
             license: "GPL-3.0-only",
             needs_gpu: false,
             parameters,
             defaults,
             files: TEMPLATES_FILE,
+            // It band-passes, re-references and whitens the recording itself
+            input: SorterInput::Raw,
         }
     }
 
@@ -82,12 +85,15 @@ impl Sorter for EmusortSorter {
             name: "emusort",
             title: "EMUsort",
             about: "EMUsort (O'Connell et al. 2026): high-density intramuscular arrays, motor units",
+            citation: "",
             version: env!("CARGO_PKG_VERSION"),
             license: "GPL-3.0-only",
             needs_gpu: false,
             parameters,
             defaults,
             files: TEMPLATES_FILE,
+            // It band-passes, re-references and whitens the recording itself
+            input: SorterInput::Raw,
         }
     }
 

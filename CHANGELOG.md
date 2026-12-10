@@ -4,6 +4,115 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## 0.0.16 — 2026-12-10
+
+### Changed
+
+- **Sorting and Curation are one workspace, Spike sorting,** with a Sort / Curate toggle and a run
+  picker: each run carries a badge (curated, unsaved edits, untouched). Curate is greyed out until
+  a run exists; a sorting still opens on its own, without its recording. A recording opens in the
+  mode it was left in, or in Curate when a sorting is linked. Runs on disk beside the recording
+  are listed too. Sessions saved with the Curation workspace open in Spike sorting; Ctrl+1–3 are
+  Explore, Spike sorting, Analysis.
+- **The menu row names the workspace** (its icon and name, left) and holds Spike sorting's
+  controls: the run picker and Open sorting after the menus, Sort | Curate in the right corner
+  (icons when the window is narrow).
+- **Curate shows its keys** as chips beside Merge (G), Split (S, new) and Save (Ctrl+S); the
+  labels are one Label menu, each with its key.
+- **Sort's parameters have controls of their kind** (dropdown, switch, number, list, "auto"),
+  grouped and marked when changed, with reset. On the left, a Settings card sums up what Run
+  will do, and a Run card shows the bar, stage and elapsed time.
+- **Sorters read the raw recording.** Every dspk sorter preprocesses on its own; a sorter
+  declares `input` (`raw` or `processed`) in its description, and Sort says which one it reads.
+- **Table columns fit their contents** (sampled, up to 360 px) and can still be dragged; compact
+  lists fill their width. Right-click a row for the table's menu (Show thumbnails).
+- Quit (Ctrl+Q) is the shell's; the app's own Quit command, bound to the same key, is gone.
+- **A recording's folder is its project.** Opening a recording opens its session
+  (`.dspk/session.json`, made the first time), so each folder keeps its own views, pipelines and
+  sortings. A folder the app cannot write keeps it in the cache folder. Undo starts again when the
+  session changes. `project.dspk.json` beside the recording lists it and everything made from it
+  (sortings, Write outputs, the derived store, a converted copy), each with what it came from, by
+  which version and when, in paths relative to the folder. Write outputs go to `results/` (not the
+  cache); a result of a result stays in the same project. Opening `project.dspk.json` opens its
+  recording, and Curation lists the sortings it names, wherever they are kept.
+- **Epochs in a recording dspk converted are saved in the file,** as NWB's `/intervals/epochs`
+  (label, kind, notes), so other NWB tools see them; anywhere else they stay in `<rec>.dspk.zarr`
+  (a recording you brought is never written). The older `.epochs.zarr` is no longer read.
+- **Sort's part of the recording** is one control, shared across the app: Whole, Visible or an
+  epoch from a list fill Start and Duration; typing makes it custom.
+- **Sort's right panel has Parameters | Runs.** Parameters are listed by stage (Preprocessing,
+  Detection, Clustering…), and a switch holds the values it turns on (`do_bandpass` →
+  `bandpass_*`, folded while off), with a search, Changed only and Reset. The sorter programs say
+  each parameter's stage and what it enables in `describe`. Runs are listed newest first under
+  Today and Earlier, each as sorter · part · when ("Today 14:17").
+- **Compare runs is A vs B:** both runs are picked by sorter, part and date, each with its own
+  summary, and the table's columns are labelled.
+- The sorter's notes on the left (what it reads, steps not applied, licence, programs) are chips
+  with their explanation on hover.
+- **Docs and README checked against 0.0.16.** A README for newcomers (what it does, how to get
+  each app, quick starts from the tests); the crate table moves to Reference › Organization,
+  which marks what is published. New: the Code page; the project folder (`.dspk/session.json`,
+  `results/`) on Sessions; Settings' sections as they are; `dspk::core` / `dspk::io` paths in
+  place of the former `dspk-core` / `dspk-io` crates; install commands for the app and the CLI
+  (`cargo install --git … --tag v0.0.16`).
+- **On kitchen 0.0.17** (its release tag; kitchen-math 0.0.4, kitchen-compute 0.0.3 and
+  neuro-io 0.0.6 from crates.io). The worker-to-UI channel and the lock that never waits on a browser page's main
+  thread now come from kitchen-threads (they started here); lucem and garnish use the same ones.
+
+### Added
+
+- **Convert a recording to NWB Zarr, when you say so.** A SpikeGLX or raw `.bin` opens as it is,
+  and Explore offers an NWB Zarr copy (`rec.ap.bin` → `rec.ap.nwb.zarr`): Convert… (beside the
+  recording, or a folder you choose), Not now, or Keep as it is (remembered in the project). neuro-io reads it and writes NWB with the stored
+  values and their gain; the original is never written. The copy is listed in the project and
+  opens; opening the original afterwards offers Open the copy.
+- **dspk as another tool's data loader:** `dspk.io.as_array(rec)` is a recording as an array of
+  `(samples, channels)` that reads only the samples sliced, for every format dspk opens. Kilosort 4
+  sorts through it (`run_kilosort(..., file_object=dspk.io.as_array(rec))`); course page
+  *Kilosort 4 reading through dspk*.
+- **Your own filter** (Learn › Get started): a scipy band-pass and the same in Rust as `script`
+  nodes, from Python, a spec and the app, measured against dspk's own `iir` and scipy
+  (`benchmarks/signal-operations/script_nodes.py`). A script's `sample_rate` parameter is the
+  recording's unless the node sets it, in the app and in `.apply` / `.write`.
+
+- **Programs window** (Help → Programs…, title bar): the sorter programs this version runs, what
+  each sorts with, installed or not, size and path, Show in folder, Remove, Install.
+- **Each run keeps its parameters** in `dspk-run.json` inside its sorting: its id (the date-time
+  it started), sorter, programs, recording and part, probe, input, device, every parameter with
+  its default and whether it changed. Code lists them under `runs/`; Reuse on a run takes its
+  sorter and changed parameters for the next run.
+- **Pipeline sources have a part of the recording** (Inspector → Source): Whole, Visible, an epoch
+  or typed times; Write outputs reads only that part.
+- Help has Documentation and Report an issue; Settings lists its pages in groups.
+
+### Fixed
+
+- **The Pipeline keeps to the open recording.** Deleting its last output brought every other
+  recording's chains onto the canvas; an output added on the canvas was a Write, so Explore had no
+  view and Processing nothing to show. A new output on the canvas is now a View, and an edit
+  the session does not take whole is drawn again from the session, so no leftover chain comes
+  back later.
+- **An operation added from the menu stayed off the canvas** when another recording's chain
+  already had a node of that name (`teager_kaiser`): the new node joined that chain. What is
+  added on the canvas now gets a name of its own across the session.
+- **Without a recording open, every workspace says to open one first** (with the recent
+  recordings), and the Pipeline no longer shows the last session's chains at start. The Code
+  dock still works.
+- **One Open…** instead of Open file… and Open project…. On the desktop the file chooser opens
+  a `.bin`, a `.wav`, a project file, or any file inside a `.zarr` (that recording). In a page on
+  its own, Open… picks a folder: a project's folder opens its recording, several recordings with
+  no project ask "Which recording?" in a short list, never the server's file browser.
+- Converting to NWB Zarr compresses with zstd (neuro-io 0.0.7) instead of gzip: reading a
+  gzip copy was several times slower than the raw `.bin`.
+- **Curate's key chips** (Merge G, Split S, Save Ctrl+S) show while Ctrl is held, as everywhere
+  else.
+
+- Explore: choosing how many channels to show no longer stops scrolling through the rest.
+- Similar units: a click takes a unit out of the selection as well as adding it; All and None.
+- Progress bars: a sorter's log lines no longer move the bar backwards.
+- Pipeline shows only the open recording's chains: other recordings' chains no longer appear
+  greyed out on the canvas (they stay in the session, unchanged).
+
 ## 0.0.15 — 2026-12-03
 
 ### Added

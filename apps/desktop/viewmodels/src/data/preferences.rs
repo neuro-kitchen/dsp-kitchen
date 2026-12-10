@@ -214,10 +214,7 @@ impl Session {
     }
 
     fn config_dir() -> Option<PathBuf> {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        dspk_session::paths::app_config_dir()?.parent().map(PathBuf::from)
     }
 
     pub fn path() -> Option<PathBuf> {
@@ -316,7 +313,7 @@ mod tests {
             s.push_recent(Path::new(p));
         }
         assert_eq!(s.recent, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
-        s.workspace = Workspace::Curation;
+        s.workspace = Workspace::Sorting;
         s.save(Some(&path)).unwrap();
         assert_eq!(Session::load(Some(&path)), s);
     }

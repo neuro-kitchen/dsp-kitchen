@@ -14,7 +14,7 @@ electrophysiology, is the working example.
 | `ChannelLayout` | How channels group, and what to call them | Shanks, site positions |
 | `AppPlugin::synthetic` | A recording made up on demand | Drifting units, noise, hum |
 | `AppPlugin::trace_overlay` | What to draw over the traces of a window | Spikes coloured by unit |
-| `AppPlugin::workspace` | The body of a workspace tab | Sorting, Curation |
+| `AppPlugin::workspace` | The body of a workspace tab | Spike sorting (Sort and Curate) |
 | `AppPlugin::panel`, `AppPlugin::view_section` | A panel on the right side bar, for the active view | The linked sorting and its units |
 | Per-view data | `views[i].plugins.<id>` in the session, any JSON | The linked `.sorting.zarr` |
 

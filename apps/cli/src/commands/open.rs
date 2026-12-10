@@ -22,6 +22,9 @@ pub struct OpenArgs {
     /// Seconds of every channel to read for the throughput test
     #[arg(long, default_value_t = DEFAULT_READ_SEC)]
     read_sec: f64,
+    /// Also time building the whole min/max pyramid in memory (what a zoomed-out view waits for)
+    #[arg(long)]
+    pyramid: bool,
 }
 
 /// Prints what `dspk-io` detects for a recording and times chunked reads.
@@ -123,6 +126,20 @@ pub fn run(args: &OpenArgs) -> anyhow::Result<()> {
         );
     } else {
         println!("Read stored:   not supported by this reader");
+    }
+
+    if args.pyramid {
+        let t = Instant::now();
+        let pyramid = dspk::view::Pyramid::in_memory(rec.as_ref(), dspk::view::MEMORY_BASE)?;
+        let done = pyramid.fill(rec.as_ref(), 0, info.samples, 1 << 22, || false)?;
+        let secs = t.elapsed().as_secs_f64();
+        let all = info.samples as f64 * info.channel_count() as f64;
+        println!(
+            "Pyramid:       whole recording in {secs:.2} s ({:.0} Msamples/s, {:.1}x real time){}",
+            all / secs / PER_MEGA,
+            info.duration_sec() / secs,
+            if done { "" } else { " (stopped)" }
+        );
     }
     Ok(())
 }

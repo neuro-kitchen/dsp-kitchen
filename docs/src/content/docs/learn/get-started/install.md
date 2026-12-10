@@ -11,11 +11,13 @@ Install the part you need. They share one version number.
 |---|---|
 | Python | `pip install dspk` |
 | Python, with electrophysiology | `pip install "dspk[synapse]"` |
-| Python, with the desktop app | `pip install "dspk[app]"` (`"dspk[all]"` for both) |
-| A Rust library | `cargo add dspk` |
-| The desktop app | `cargo install dspk-app` |
-| The `dspk` command line | From a clone: `cargo install --path apps/cli` |
-| A server | The [container](/dsp-kitchen/deploy/build/) |
+| Python, with the desktop app | `pip install "dspk[app]"` |
+| Python, everything | `pip install "dspk[all]"` |
+| A Rust library | `cargo add dspk@0.0.16` |
+| The desktop app | `pip install "dspk[app]"`, or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-app` |
+| The `dspk` command line | `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-cli` |
+| A server | The [published image](/dsp-kitchen/deploy/image/) `ghcr.io/neuro-kitchen/dspk:0.0.16` |
+| Nothing installed | The [web app](/dsp-kitchen/app/browser/) in a browser |
 
 ## Python
 
@@ -26,15 +28,15 @@ ROCm toolkit is needed to install. HIP is included but untested: we have no AMD 
 
 `pip install dspk` is the core: recordings in Zarr and raw binary, operations and pipelines.
 `dspk[synapse]` adds `dspk.synapse` and the neural formats (NWB, SpikeGLX, mtscomp) to `dspk.io.open`.
-`dspk[app]` adds the desktop app: run `dspk-app` or `dspk.app.open("recording.bin")`.
+`dspk[app]` adds the desktop app: run `dspk app` or `dspk.app.open("recording.bin")`.
 
 ## Rust
 
 ```toml
 [dependencies]
-dspk = "0.0.15"                     # wgpu, CUDA and CPU
+dspk = "0.0.16"                     # wgpu, CUDA and CPU
 # A lighter build, wgpu only:
-# dspk = { version = "0.0.15", default-features = false, features = ["wgpu", "zarr"] }
+# dspk = { version = "0.0.16", default-features = false, features = ["wgpu", "zarr"] }
 ```
 
 CUDA is loaded when the program runs, and so is HIP (a `hip` feature, Linux only), so building with them needs no toolkit installed. The
@@ -51,8 +53,9 @@ sudo apt-get install libfontconfig-dev libfreetype-dev libwayland-dev \
 
 ## Spike sorters
 
-The sorters are one separate program, because Kilosort4 and EMUsort are GPL-3.0 and the rest of
-dsp-kitchen is MIT or Apache-2.0. The `dspk` command, which `pip install dspk` also gives you, fetches it:
+The sorters are separate programs, one per sorter family, each under its upstream's licence
+(Kilosort4 and EMUsort are GPL-3.0; the rest of dsp-kitchen is MIT or Apache-2.0). The `dspk`
+command, which `pip install dspk` also gives you, fetches them:
 
 ```sh
 dspk sorters install

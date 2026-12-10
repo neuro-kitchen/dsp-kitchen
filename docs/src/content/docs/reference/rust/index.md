@@ -6,22 +6,19 @@ sidebar:
   order: 0
 ---
 
-The full Rust API is on docs.rs. This page says where to start. The stable parts are [`dspk`](https://docs.rs/dspk), one crate with a feature per part, on
-`dspk-ops`; pipelines and network sessions change often and are crates of their own.
+The Rust API is on docs.rs; this page says where to start. Published, at 0.0.16:
 
 | Crate | What it is |
 |---|---|
-| [`dspk`](https://docs.rs/dspk) | `core` and `ops` (always), `io` (raw binary, Zarr), `view` (envelopes, pyramids), `hub` (verified downloads), `table`: a feature each |
-| [`dspk-pipeline`](https://docs.rs/dspk-pipeline) | Pipelines as data: plan, many inputs, merges, provenance |
-| [`dspk-stream`](https://docs.rs/dspk-stream) | Network sessions for continuous signals (QUIC + TLS, protobuf); with `live`, the device library |
+| [`dspk`](https://docs.rs/dspk) | `core` and `ops` (always), `io` (raw binary, Zarr; features `zarr`, `zarr-read`), `view` (envelopes, pyramids; `view-gpu` on the device) |
 | [`dspk-ops`](https://docs.rs/dspk-ops) | The base types (`base`: recordings, buffers, time, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines |
-| [`dspk-synapse`](https://docs.rs/dspk-synapse) | Electrophysiology: formats, probes, detection, clustering, matching, metrics |
+| [`dspk-synapse`](https://docs.rs/dspk-synapse) | Electrophysiology: formats, probes, detection, clustering, matching, metrics; the sorter contract |
 | [`dspk-synapse-ml`](https://docs.rs/dspk-synapse-ml) | Pretrained models and their runtime |
-| [`dspk-sorter-kilosort`](https://docs.rs/dspk-sorter-kilosort) | Kilosort4 and EMUsort (GPL-3.0) |
-| [`dspk-sorter-ms5`](https://docs.rs/dspk-sorter-ms5) | MountainSort 5 (Apache-2.0) |
-| [`dspk-sorter-si`](https://docs.rs/dspk-sorter-si) | SpyKING CIRCUS 2 and Tridesclous 2 |
-| [`dspk-app-api`](https://docs.rs/dspk-app-api) | What a plugin of the app may use (the plugin interface, the store, the UI kit) |
-| [`dspk-app-views`](https://docs.rs/dspk-app-views) | The app's frame, screens and commands |
+| [`dspk-hub`](https://docs.rs/dspk-hub) | Verified downloads: the model and data catalog, the cache, released programs |
+
+The rest (`dspk-pipeline`, `dspk-stream`, the sorter crates, the app's crates) is used from the
+repository; each crate's docs: `cargo doc --open -p <crate>`. Every crate and folder:
+[Organization](/dsp-kitchen/reference/organization/).
 
 ## In `dspk-ops`
 

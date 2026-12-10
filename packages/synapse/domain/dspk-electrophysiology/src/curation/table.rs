@@ -4,7 +4,7 @@
 //! is the view's.
 //!
 //! It is a kitchen-table [`Table`] (Arrow arrays), the same on the desktop and in a browser, sorted
-//! and filtered by kitchen-table's [`order`](kitchen_table::order) (NaN largest).
+//! and filtered by kitchen-table's [`order`](kitchen_dataframe::order) (NaN largest).
 
 use dspk_synapse::curation::sorting::SortingData;
 
@@ -65,7 +65,7 @@ fn plain_order(rows: &[Row], column: &str, descending: bool, label: Option<&str>
     Some(kept.into_iter().map(|r| r.index).collect())
 }
 
-use kitchen_table::{ColumnData, Only, Table, TableResult};
+use kitchen_dataframe::{ColumnData, Only, Table, TableResult};
 
 /// The unit table (see the module).
 pub struct UnitTable {
@@ -94,7 +94,7 @@ impl UnitTable {
 
     /// Unit indices sorted by `column` (`descending`), only `label` when given.
     pub fn order(&self, column: &str, descending: bool, label: Option<&str>) -> TableResult<Vec<usize>> {
-        kitchen_table::order(
+        kitchen_dataframe::order(
             &self.table,
             "index",
             column,

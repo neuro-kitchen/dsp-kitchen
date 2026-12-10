@@ -43,11 +43,7 @@ export default defineConfig({
       // Long code lines wrap (indentation kept) instead of scrolling sideways.
       expressiveCode: { defaultProps: { wrap: true } },
       routeMiddleware: './src/route-middleware.ts',
-      customCss: [
-        '@fontsource-variable/inter-tight',
-        '@fontsource/jetbrains-mono/400.css',
-        './src/styles/theme.css',
-      ],
+      customCss: ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-mono/400.css', '@fontsource/ibm-plex-mono/600.css', './src/styles/neuro-kitchen.css', './src/styles/theme.css'],
       // One entry point per purpose, each with its own sidebar (see .tasks/28). The topics are drawn as tabs in the header (src/components/Header.astro, grouped by
       // src/data/nav.mjs); the sidebar shows only the current topic's pages, in small chapters.
       components: {
@@ -68,6 +64,7 @@ export default defineConfig({
           topic('Operations', 'operations'),
           topic('Reference', 'reference', [
             'reference',
+            'reference/organization',
             chapter('Python API', 'reference/python'),
             chapter('Rust API', 'reference/rust'),
             chapter('CLI', 'reference/cli'),

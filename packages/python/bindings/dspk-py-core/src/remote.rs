@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use dspk_stream::protocol::wire;
-use dspk_stream::{ClientIdentity, ServerTrust, client_config_with};
+use kitchen_network::auth::ClientIdentity;
+use kitchen_network::tls::{ServerTrust, client_config_with};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;

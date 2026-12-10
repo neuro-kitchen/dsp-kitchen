@@ -57,7 +57,7 @@ async fn exchange(
 
 impl DeviceClient {
     /// Connects to `addr` (its certificate checked against `server_name` per `config`, from
-    /// [`crate::transport::live_client_config`]) and reads the device's welcome.
+    /// [`crate::live::quic::live_client_config`]) and reads the device's welcome.
     pub async fn connect(addr: SocketAddr, server_name: &str, config: quinn::ClientConfig) -> StreamResult<Self> {
         let local: SocketAddr =
             if addr.is_ipv6() { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };

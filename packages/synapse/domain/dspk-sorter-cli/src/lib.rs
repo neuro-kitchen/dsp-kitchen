@@ -11,6 +11,7 @@ pub mod program;
 pub mod programs;
 pub mod progress;
 pub mod recording;
+pub mod stages;
 pub mod style;
 
 pub use program::{Program, main};

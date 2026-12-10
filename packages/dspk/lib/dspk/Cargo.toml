@@ -26,7 +26,7 @@ test-support = []
 # Live sources and the minimal sensor format (dspk-pipeline's and dspk-stream's `live`)
 live-source = []
 # Viewing: min/max envelopes and pyramids on the host; `view-gpu` builds them on the device
-view = ["dep:rayon", "dep:getrandom", "dep:wasm_thread"]
+view = ["dep:rayon", "dep:getrandom", "dep:wasm_thread", "dep:kitchen-threads", "dep:kitchen-scene-store"]
 view-gpu = ["view"]
 
 [dependencies]
@@ -45,7 +45,11 @@ tracing.workspace = true
 zarrs = { workspace = true, optional = true }
 half = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
+# The threads a view's host work is split over (rayon, or web workers in a page with threads)
+kitchen-threads = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
+# A scene's series read through dspk's signals (`view::scene`)
+kitchen-scene-store = { workspace = true, optional = true }
 
 # Files on disk, the network: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

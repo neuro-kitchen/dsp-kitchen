@@ -6,7 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::charts::{Chart, ChartGrid, Ink, Layer};
+use kitchen_plot::charts::XyGroup;
+
+use super::charts::{Bars, Chart, ChartGrid, Ink, Layer, Lines, Marker, Points, Rows, unit_ink};
 use dspk_synapse::curation::sorting::{SortingData, autocorrelogram, compute_isi_histogram, crosscorrelogram};
 use dspk_synapse::curation::waveforms::{Snippets, Windows};
 
@@ -145,7 +147,7 @@ pub struct FeatureBasis {
 
 /// The ink of a snippet row's unit (`None`: unsorted).
 fn ink_of(u: Option<u32>) -> Ink {
-    u.map_or(Ink::Unsorted, |u| Ink::Unit(u as usize))
+    u.map_or(Ink::Unsorted, |u| unit_ink(u as usize))
 }
 
 /// The views of `request` that need only the spike trains: autocorrelogram, ISI, template,
@@ -158,41 +160,43 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
         return out;
     }
     let (units, wanted, set, duration) = (&request.units, &request.wanted, request.settings, request.duration_s);
-    let lead_ink = Ink::Unit(lead);
+    let lead_ink = unit_ink(lead);
     let ids: Vec<usize> = units.iter().map(|&u| sorting.units[u].info.unit_id).collect();
     let times = sorting.unit_times(lead);
     let acg = autocorrelogram(&times, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms);
     let isi = compute_isi_histogram(&times, sorting.sample_rate, set.isi_max_ms, set.isi_bin_ms);
     let (half, bin) = (set.ccg_half_ms as f32, set.ccg_bin_ms as f32);
-    let bars = |counts: &[u32], ink, start: f32, width: f32| Layer::Bars {
-        ink,
-        start,
-        width,
-        counts: counts.iter().map(|&c| c as f32).collect(),
+    let bars = |counts: &[u32], ink, start: f32, width: f32| {
+        Layer::Bars(Bars { ink, start, width, counts: counts.iter().map(|&c| c as f32).collect() })
     };
     let mut put = |kind, grid| out.charts.push((kind, grid));
     put(
         ViewKind::Acg,
         ChartGrid::one(Chart {
-            layers: vec![bars(&acg, lead_ink, -half - bin / 2.0, bin), Layer::Marker { x: 0.0 }],
+            layers: vec![bars(&acg, lead_ink, -half - bin / 2.0, bin), Layer::Marker(Marker { x: 0.0 })],
             x_label: "lag (ms)".into(),
             y_label: "spike pairs".into(),
             x: (-half - bin / 2.0, half + bin / 2.0),
             y: (0.0, 1.0),
             y_fit: true,
             title: String::new(),
+            x_categories: Vec::new(),
         }),
     );
     put(
         ViewKind::Isi,
         ChartGrid::one(Chart {
-            layers: vec![bars(&isi, lead_ink, 0.0, set.isi_bin_ms as f32), Layer::Marker { x: REFRACTORY_MS as f32 }],
+            layers: vec![
+                bars(&isi, lead_ink, 0.0, set.isi_bin_ms as f32),
+                Layer::Marker(Marker { x: REFRACTORY_MS as f32 }),
+            ],
             x_label: "interval (ms)".into(),
             y_label: "intervals".into(),
             x: (0.0, set.isi_max_ms as f32),
             y: (0.0, 1.0),
             y_fit: true,
             title: String::new(),
+            x_categories: Vec::new(),
         }),
     );
     // The lead unit's template, one cell per channel of its extent
@@ -203,18 +207,19 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
         .iter()
         .zip(&sorting.units[lead].extent.channels)
         .map(|(row, ch)| Chart {
-            layers: vec![Layer::Lines {
+            layers: vec![Layer::Lines(Lines {
                 ink: lead_ink,
                 alpha: 1.0,
                 width: 1.6,
                 lines: vec![row.iter().enumerate().map(|(i, &v)| ((i as f32 - before) / rate * 1e3, v)).collect()],
-            }],
+            })],
             x_label: "time (ms)".into(),
             y_label: "template".into(),
             x: (-before / rate * 1e3, (row.len() as f32 - before) / rate * 1e3),
             y: (-amp, amp),
             y_fit: false,
             title: format!("ch {ch}"),
+            x_categories: Vec::new(),
         })
         .collect();
     if !cells.is_empty() {
@@ -234,15 +239,16 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 } else {
                     crosscorrelogram(a, b, sorting.sample_rate, set.ccg_half_ms, set.ccg_bin_ms)
                 };
-                let ink = if i == j { Ink::Unit(shown[i]) } else { Ink::Unsorted };
+                let ink = if i == j { unit_ink(shown[i]) } else { Ink::Unsorted };
                 cells.push(Chart {
-                    layers: vec![bars(&counts, ink, -half - bin / 2.0, bin), Layer::Marker { x: 0.0 }],
+                    layers: vec![bars(&counts, ink, -half - bin / 2.0, bin), Layer::Marker(Marker { x: 0.0 })],
                     x_label: "lag (ms)".into(),
                     y_label: String::new(),
                     x: (-half - bin / 2.0, half + bin / 2.0),
                     y: (0.0, 1.0),
                     y_fit: true,
                     title: format!("{} × {}", ids[i], ids[j]),
+                    x_categories: Vec::new(),
                 });
             }
         }
@@ -259,7 +265,13 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
             lo = lo.min(p.1);
             hi = hi.max(p.1);
         }
-        layers.push(Layer::Points { ink: Ink::Unit(u), alpha: 0.5, radius: 1.2, points: pts });
+        layers.push(Layer::Points(Points {
+            ink: unit_ink(u),
+            alpha: 0.5,
+            radius: 1.2,
+            points: pts,
+            rows: Rows::none(),
+        }));
     }
     if lo.is_finite() {
         let pad = (hi - lo).max(1e-6) * 0.05;
@@ -273,6 +285,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 y: (lo.min(0.0) - pad, hi + pad),
                 y_fit: false,
                 title: String::new(),
+                x_categories: Vec::new(),
             }),
         );
     }
@@ -283,16 +296,23 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
             let (y0, y1) =
                 channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
-            let mut layers = vec![Layer::Points { ink: Ink::Grid, alpha: 1.0, radius: 1.5, points: channels }];
+            let mut layers = vec![Layer::Points(Points {
+                ink: Ink::Grid,
+                alpha: 1.0,
+                radius: 1.5,
+                points: channels,
+                rows: Rows::none(),
+            })];
             for u in sorting.alive() {
                 if let Some(p) = sorting.unit_position(u) {
                     let on = units.contains(&u);
-                    layers.push(Layer::Points {
-                        ink: Ink::Unit(u),
+                    layers.push(Layer::Points(Points {
+                        ink: unit_ink(u),
                         alpha: if on { 1.0 } else { 0.55 },
                         radius: if on { 6.0 } else { 3.0 },
                         points: vec![p],
-                    });
+                        rows: Rows::none(),
+                    }));
                 }
             }
             let pad = ((x1 - x0).max(y1 - y0) * 0.04).max(10.0);
@@ -306,6 +326,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                     y: (y0 - pad, y1 + pad),
                     y_fit: false,
                     title: String::new(),
+                    x_categories: Vec::new(),
                 }),
             );
         }
@@ -319,7 +340,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 let rate = sorting.firing_rate(u, duration as f64, RATE_BIN_S);
                 hi = rate.iter().fold(hi, |m, &v| m.max(v));
                 let line = rate.iter().enumerate().map(|(i, &v)| (((i as f64 + 0.5) * RATE_BIN_S) as f32, v)).collect();
-                Layer::Lines { ink: Ink::Unit(u), alpha: 1.0, width: 1.6, lines: vec![line] }
+                Layer::Lines(Lines { ink: unit_ink(u), alpha: 1.0, width: 1.6, lines: vec![line] })
             })
             .collect();
         put(
@@ -332,6 +353,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 y: (0.0, hi.max(1.0) * 1.1),
                 y_fit: false,
                 title: String::new(),
+                x_categories: Vec::new(),
             }),
         );
     }
@@ -349,6 +371,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                     y: (0.0, 1.0),
                     y_fit: true,
                     title: String::new(),
+                    x_categories: Vec::new(),
                 }),
             );
         }
@@ -362,12 +385,13 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 .map(|p| {
                     let on = units.contains(&p.unit);
                     let radius = (1.5 + (p.spikes as f32).sqrt() / 12.0).min(7.0) + if on { 2.0 } else { 0.0 };
-                    Layer::Points {
-                        ink: Ink::Unit(p.unit),
+                    Layer::Points(Points {
+                        ink: unit_ink(p.unit),
                         alpha: if on { 1.0 } else { 0.6 },
                         radius,
                         points: vec![(p.amplitude, p.depth)],
-                    }
+                        rows: Rows::none(),
+                    })
                 })
                 .collect();
             let fold = |f: fn(&dspk_synapse::curation::UnitPoint) -> f32| {
@@ -385,6 +409,7 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                     y: (d0 - pd, d1 + pd),
                     y_fit: false,
                     title: String::new(),
+                    x_categories: Vec::new(),
                 }),
             );
             out.scatter = points.iter().map(|p| (p.amplitude, p.depth, p.unit)).collect();
@@ -425,19 +450,19 @@ pub fn from_signal(
                 hi = hi.max(v);
             }
         }
-        layers.push(Layer::Lines {
+        layers.push(Layer::Lines(Lines {
             ink: ink_of(*g),
             alpha: 0.12,
             width: 1.0,
             lines: rows.iter().map(|r| r.iter().enumerate().map(|(i, &v)| (ms(i), v)).collect()).collect(),
-        });
+        }));
     }
     for g in groups.iter().filter(|g| g.is_some()) {
         let rows = rows_of(g);
         if let Some(n) = rows.first().map(|r| r.len()) {
             let mean: Vec<(f32, f32)> =
                 (0..n).map(|i| (ms(i), rows.iter().map(|r| r[i]).sum::<f32>() / rows.len() as f32)).collect();
-            layers.push(Layer::Lines { ink: ink_of(*g), alpha: 1.0, width: 2.2, lines: vec![mean] });
+            layers.push(Layer::Lines(Lines { ink: ink_of(*g), alpha: 1.0, width: 2.2, lines: vec![mean] }));
         }
     }
     if lo.is_finite() {
@@ -453,26 +478,30 @@ pub fn from_signal(
                 y: (lo - pad, hi + pad),
                 y_fit: false,
                 title: String::new(),
+                x_categories: Vec::new(),
             }),
         ));
     }
     // Points (one per snippet row) grouped by unit, as a scatter chart
-    let by_group = |points: &[(f32, f32)]| -> Vec<(Ink, Vec<(f32, f32)>)> {
+    let by_group = |points: &[(f32, f32)]| -> Vec<XyGroup> {
         groups
             .iter()
             .map(|g| {
-                (
+                XyGroup::new(
                     ink_of(*g),
                     snippets.rows.iter().zip(points).filter(|((u, _, _), _)| u == g).map(|(_, p)| *p).collect(),
                 )
             })
             .collect()
     };
+    let scatter = |groups: Vec<XyGroup>, radius: f32, x: String, y: String, title: String| {
+        kitchen_plot::charts::xy::scatter(groups, radius, &x, &y).map(|c| c.titled(title))
+    };
     // The host basis, kept: what is drawn is what a lasso on it selects
     if let Some(basis) = snippets.pca_basis() {
         let pcs: Vec<(f32, f32)> =
             snippets.rows.iter().map(|(_, _, r)| basis.project(r)).map(|p| (p[0], p[1])).collect();
-        if let Some(c) = Chart::scatter(by_group(&pcs), 1.6, "PC1".into(), "PC2".into(), String::new()) {
+        if let Some(c) = scatter(by_group(&pcs), 1.6, "PC1".into(), "PC2".into(), String::new()) {
             out.charts.push((ViewKind::Features, ChartGrid::one(c)));
         }
         out.features =
@@ -500,7 +529,7 @@ pub fn from_signal(
                     } else {
                         (format!("PC1 ch {cj}"), format!("PC1 ch {ci}"), format!("ch {cj} × ch {ci}"))
                     };
-                    cells.extend(Chart::scatter(by_group(&points), 1.4, xl, yl, title));
+                    cells.extend(scatter(by_group(&points), 1.4, xl, yl, title));
                 }
             }
             if cells.len() == k * k {
@@ -514,7 +543,7 @@ pub fn from_signal(
         if let (Some(a), Some(b)) = (sorting.template_on(units[0], channel), sorting.template_on(units[1], channel)) {
             let points: Vec<(f32, f32)> = snippets.template_features(a, b).into_iter().map(|p| (p[0], p[1])).collect();
             let (ia, ib) = (sorting.units[units[0]].info.unit_id, sorting.units[units[1]].info.unit_id);
-            if let Some(c) = Chart::scatter(
+            if let Some(c) = scatter(
                 by_group(&points),
                 1.4,
                 format!("on unit {ia}'s template"),
@@ -563,11 +592,11 @@ mod tests {
         }
         let ccg = &views.charts.iter().find(|(k, _)| *k == ViewKind::Correlograms).unwrap().1;
         assert_eq!((ccg.cols, ccg.cells.len()), (2, 4), "two units: a 2 × 2 grid");
-        assert!(matches!(ccg.cells[0].layers[0], Layer::Bars { ink: Ink::Unit(0), .. }));
+        assert!(matches!(&ccg.cells[0].layers[0], Layer::Bars(b) if b.ink == unit_ink(0)));
         // A unit with itself is its autocorrelogram: no count at zero lag (a spike is not its own
         // neighbour), on both diagonal cells
         for cell in [&ccg.cells[0], &ccg.cells[3]] {
-            let Layer::Bars { counts, .. } = &cell.layers[0] else { panic!("bars") };
+            let Layer::Bars(Bars { counts, .. }) = &cell.layers[0] else { panic!("bars") };
             assert_eq!(counts[counts.len() / 2], 0.0, "{}: zero lag", cell.title);
         }
         assert_eq!(views.scatter.len(), 2);

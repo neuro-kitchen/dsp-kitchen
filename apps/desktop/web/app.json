@@ -16,7 +16,7 @@
       "track": "rgba(255, 255, 255, 0.08)"
     },
     "light": {
-      "bg": "#f7f3e8",
+      "bg": "#ffffff",
       "fg": "#1a2130",
       "muted": "#5d6778",
       "accent": "#3f6212",
@@ -28,7 +28,7 @@
   "global": "dspkWeb",
   "panic": "dspkLastPanic",
   "serve_probe": "./dspk-serve.json",
-  "scripts": ["./page.js"],
+  "scripts": [],
   "app": { "module": "./mt/dspk_app_web.js", "wasm": "./mt/dspk_app_web_bg.wasm" },
   "engine_label": "engine in this tab",
   "help": { "threads": "Open it from <code>dspk serve --web</code>, or in a recent Chrome, Edge or Firefox." }

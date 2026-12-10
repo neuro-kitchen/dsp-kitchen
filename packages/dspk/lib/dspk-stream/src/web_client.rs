@@ -20,9 +20,9 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen::closure::Closure;
 
 use crate::error::{StreamError, StreamResult};
-use crate::pair::{ClientPairing, PairReply, WebHello, WebWelcome};
 use crate::protocol::wire;
 use crate::remote::{Link, lock};
+use kitchen_network::pair::{ClientPairing, PairReply, WebHello, WebWelcome};
 
 /// An answer's bytes, as the server sent them: whoever asked decodes them, on its own thread (a
 /// recording's window is tens of MB, and the main thread must not stop for it).
@@ -177,6 +177,7 @@ enum Event {
 /// Connects to `url` (`ws://…/ws` or `wss://…/ws`, on the page's main thread) and says who the
 /// page is. Returns the connection, and the new token when the page paired.
 pub async fn connect(url: &str, hello: Hello) -> StreamResult<(Arc<WebLink>, Option<String>)> {
+    crate::init();
     let js = |e: wasm_bindgen::JsValue| StreamError::protocol(format!("{e:?}"));
     let socket = web_sys::WebSocket::new(url).map_err(js)?;
     socket.set_binary_type(web_sys::BinaryType::Arraybuffer);
@@ -304,22 +305,22 @@ fn console_log(text: &str) {
 }
 
 /// Connects the best way the browser and the network allow: WebTransport when the server offers
-/// it (`info`, from `dspk-serve.json`) and the loader has its shim (`window.dspkTransport`), else
+/// it (`info`, from `dspk-serve.json`) and the loader has its shim (kitchen-web's `kitchenTransport`, which the start page loads), else
 /// the WebSocket at `ws_url`. Returns the connection, and the new token when the page paired.
 pub async fn connect_best(
     ws_url: &str,
-    info: Option<&crate::pair::ServeInfo>,
+    info: Option<&kitchen_network::pair::ServeInfo>,
     hello: Hello,
 ) -> StreamResult<(Arc<WebLink>, Option<String>)> {
     let shim = web_sys::window()
-        .and_then(|w| js_sys::Reflect::get(&w, &"dspkTransport".into()).ok())
+        .and_then(|w| js_sys::Reflect::get(&w, &"kitchenTransport".into()).ok())
         .filter(|t| !t.is_undefined());
     if let (Some(shim), Some(port)) = (shim, info.and_then(|i| i.webtransport_port)) {
         let location = web_sys::window().map(|w| w.location());
         let host = location.and_then(|l| l.hostname().ok()).unwrap_or_else(|| "127.0.0.1".into());
         // `localhost` resolves to ::1 first, and QUIC does not fall back to IPv4 as TCP does
         let host = if host.eq_ignore_ascii_case("localhost") { "127.0.0.1".to_string() } else { host };
-        let url = format!("https://{host}:{port}{}", crate::pair::WT_PATH);
+        let url = format!("https://{host}:{port}{}", kitchen_network::service().webtransport_path());
         let hash = js_sys::Uint8Array::from(info.map(|i| i.certificate_sha256.as_slice()).unwrap_or_default());
         match call(&shim, "open", &[url.into(), hash.into()]).await {
             Ok(session) => return over_webtransport(session, hello).await,

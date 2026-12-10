@@ -1,29 +1,110 @@
-//! A recording's epochs, saved after every change of them and read when the recording opens: the
-//! `epochs` group of `<recording>.dspk.zarr` ([`super`]): arrays `start_s` and
-//! `end_s` (seconds from the recording's start, `float64`); ids, names, types and notes as
-//! attributes in the same order (`dspk_epochs`: format version).
+//! A recording's epochs, saved after every change of them and read when the recording opens.
 //!
-//! Earlier versions wrote `<recording>.epochs.zarr` next to the recording (arrays `/start_us`,
-//! `/end_us`; ids, names, types and notes in the root attributes): still read when there is no
-//! Parquet table yet, and left in place.
+//! Where ([`Home`]): in a recording dspk converted to NWB Zarr, NWB's own `/intervals/epochs`
+//! table (seconds of the session; columns `label`, `kind`, `notes`, `dspk_id`), so the file other
+//! NWB tools open has them; anywhere else (the original is never written), the `epochs` group of
+//! `<recording>.dspk.zarr` ([`super`]): arrays `start_s` and `end_s` (seconds from the recording's
+//! start, `float64`); ids, names, types and notes as attributes in the same order (`dspk_epochs`:
+//! format version).
 
 use std::path::{Path, PathBuf};
 
 use dspk::io::container::zarr::{
-    has_array, open_rw_store, read_array, read_node_attributes, read_node_json, write_array_f64, write_array_u64,
-    write_group,
+    has_array, open_rw_store, read_array, read_node_attributes, write_array_f64, write_group,
 };
 use dspk_ops::base::{DspError, DspResult};
+use neuro_io::nwb::{IntervalTable, read_interval_table, write_intervals};
 use serde_json::{Map, Value, json};
 
 use crate::epoch::EpochDoc;
 
+/// Where a recording's epochs are kept.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Home {
+    /// `<recording>.dspk.zarr` beside it.
+    Derived,
+    /// The recording's own `/intervals/epochs`: an NWB Zarr dspk made (never one the user
+    /// brought). `start_sec`: the recording's start in seconds of the session.
+    Nwb { start_sec: f64 },
+}
+
+/// The NWB table dspk's epochs are written to, and the column that marks them as dspk's.
+const NWB_TABLE: &str = "epochs";
+const NWB_ID: &str = "dspk_id";
+
+/// Whether the NWB Zarr `nwb` has an `/intervals/epochs` table dspk wrote (the synapse plugin
+/// reads every other table as the file's own epochs).
+pub fn nwb_epochs_are_dspks(nwb: &Path) -> bool {
+    read_node_attributes(nwb, &format!("/intervals/{NWB_TABLE}"))
+        .and_then(|a| a.get("colnames").cloned())
+        .and_then(|c| c.as_array().cloned())
+        .is_some_and(|c| c.iter().any(|v| v.as_str() == Some(NWB_ID)))
+}
+
 /// Format version written in the root attributes.
 pub const EPOCHS_VERSION: u32 = 1;
 
-/// Saves `recording`'s epochs (all of them) as the `epochs` group of its derived store, replacing
-/// what is there. Returns the store.
-pub fn save(recording: &Path, epochs: &[EpochDoc]) -> DspResult<PathBuf> {
+/// Saves `recording`'s epochs (all of them) in `home`, replacing what is there. Returns the store
+/// written.
+pub fn save(recording: &Path, epochs: &[EpochDoc], home: Home) -> DspResult<PathBuf> {
+    match home {
+        Home::Derived => save_derived(recording, epochs),
+        Home::Nwb { start_sec } => save_nwb(recording, epochs, start_sec),
+    }
+}
+
+/// `epochs` as `recording`'s `/intervals/epochs` (seconds of the session).
+fn save_nwb(recording: &Path, epochs: &[EpochDoc], start_sec: f64) -> DspResult<PathBuf> {
+    let col = |name: &str, f: fn(&EpochDoc) -> String| (name.to_string(), epochs.iter().map(f).collect());
+    let table = IntervalTable {
+        name: NWB_TABLE.into(),
+        description: "Spans marked in dspk".into(),
+        start: epochs.iter().map(|e| e.start_sec + start_sec).collect(),
+        stop: epochs.iter().map(|e| e.end_sec + start_sec).collect(),
+        tags: Vec::new(),
+        columns: vec![
+            col("label", |e| e.name.clone()),
+            col("kind", |e| e.kind.clone()),
+            col("notes", |e| e.notes.clone()),
+            col(NWB_ID, |e| e.id.clone()),
+        ],
+    };
+    write_intervals(recording, &table)
+        .map_err(|e| DspError::Io(format!("{}: {e}", crate::paths::short_path(recording))))?;
+    Ok(recording.to_path_buf())
+}
+
+/// `recording`'s epochs from its `/intervals/epochs`, when dspk wrote that table.
+fn load_nwb(recording: &Path, start_sec: f64) -> DspResult<Option<Vec<EpochDoc>>> {
+    if !nwb_epochs_are_dspks(recording) {
+        return Ok(None);
+    }
+    let Some(t) = read_interval_table(recording, NWB_TABLE).map_err(|e| DspError::Io(e.to_string()))? else {
+        return Ok(None);
+    };
+    let column = |name: &str| t.columns.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()).unwrap_or_default();
+    let (label, kind, notes, id) = (column("label"), column("kind"), column("notes"), column(NWB_ID));
+    let at = |v: &[String], i: usize| v.get(i).cloned().unwrap_or_default();
+    Ok(Some(
+        t.start
+            .iter()
+            .zip(&t.stop)
+            .enumerate()
+            .map(|(i, (&a, &b))| EpochDoc {
+                id: at(&id, i),
+                recording: recording.to_path_buf(),
+                name: at(&label, i),
+                kind: Some(at(&kind, i)).filter(|k| !k.is_empty()).unwrap_or_else(|| "other".into()),
+                start_sec: a - start_sec,
+                end_sec: b - start_sec,
+                notes: at(&notes, i),
+            })
+            .collect(),
+    ))
+}
+
+/// `epochs` as the `epochs` group of `recording`'s derived store.
+fn save_derived(recording: &Path, epochs: &[EpochDoc]) -> DspResult<PathBuf> {
     let dir = super::ensure(recording, &[])?;
     let group = dir.join("epochs");
     if group.exists() {
@@ -61,12 +142,17 @@ pub fn save(recording: &Path, epochs: &[EpochDoc]) -> DspResult<PathBuf> {
     Ok(dir)
 }
 
-/// `recording`'s saved epochs: the derived store's `epochs` group, else the older
-/// `.epochs.zarr`; none when neither exists.
-pub fn load(recording: &Path) -> DspResult<Vec<EpochDoc>> {
+/// `recording`'s saved epochs: in `home` (an NWB table dspk wrote), else the derived store's
+/// `epochs` group; none when there are none.
+pub fn load(recording: &Path, home: Home) -> DspResult<Vec<EpochDoc>> {
+    if let Home::Nwb { start_sec } = home
+        && let Some(epochs) = load_nwb(recording, start_sec)?
+    {
+        return Ok(epochs);
+    }
     let dir = super::derived_store(recording);
     if !has_array(&dir, "/epochs/start_s") {
-        return read_zarr(&legacy_path(recording), recording);
+        return Ok(Vec::new());
     }
     let attrs = read_node_attributes(&dir, "/epochs").unwrap_or_default();
     let text = |key: &str, i: usize| {
@@ -90,104 +176,53 @@ pub fn load(recording: &Path) -> DspResult<Vec<EpochDoc>> {
         .collect())
 }
 
-/// `rec.bin` → `rec.epochs.zarr` next to it (where earlier versions saved epochs).
-pub fn legacy_path(recording: &Path) -> PathBuf {
-    recording.with_file_name(format!("{}.epochs.zarr", super::stem(recording)))
-}
-
-/// Writes `epochs` as the older Zarr store at `path` (replacing what is there); tests and
-/// migration checks only.
-pub fn write_zarr(path: &Path, epochs: &[EpochDoc]) -> DspResult<()> {
-    if path.exists() {
-        std::fs::remove_dir_all(path).map_err(|e| DspError::Io(e.to_string()))?;
-    }
-    let store = open_rw_store(path)?;
-    let list = |f: fn(&EpochDoc) -> String| Value::Array(epochs.iter().map(|e| json!(f(e))).collect());
-    let mut root = Map::new();
-    root.insert("dspk_epochs".into(), json!(EPOCHS_VERSION));
-    root.insert("ids".into(), list(|e| e.id.clone()));
-    root.insert("names".into(), list(|e| e.name.clone()));
-    root.insert("kinds".into(), list(|e| e.kind.clone()));
-    root.insert("notes".into(), list(|e| e.notes.clone()));
-    write_group(&store, path, "/", root)?;
-    let us = |s: f64| (s * 1e6).round().max(0.0) as u64;
-    let n = epochs.len();
-    write_array_u64(
-        &store,
-        path,
-        "/start_us",
-        &epochs.iter().map(|e| us(e.start_sec)).collect::<Vec<_>>(),
-        &[n],
-        &["epochs"],
-        Map::new(),
-    )?;
-    write_array_u64(
-        &store,
-        path,
-        "/end_us",
-        &epochs.iter().map(|e| us(e.end_sec)).collect::<Vec<_>>(),
-        &[n],
-        &["epochs"],
-        Map::new(),
-    )?;
-    Ok(())
-}
-
-/// The epochs of the older Zarr store at `path`, marking `recording`; none when there is no store.
-pub fn read_zarr(path: &Path, recording: &Path) -> DspResult<Vec<EpochDoc>> {
-    if !has_array(path, "/start_us") {
-        return Ok(Vec::new());
-    }
-    let root = read_node_json(path, "/").unwrap_or(Value::Null);
-    let attrs = root.get("attributes").unwrap_or(&root);
-    let text = |key: &str, i: usize| {
-        attrs.get(key).and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or_default().to_string()
-    };
-    let (start, end) = (read_array::<u64>(path, "/start_us")?.data, read_array::<u64>(path, "/end_us")?.data);
-    Ok(start
-        .iter()
-        .zip(&end)
-        .enumerate()
-        .map(|(i, (&a, &b))| EpochDoc {
-            id: text("ids", i),
-            recording: recording.to_path_buf(),
-            name: text("names", i),
-            kind: Some(text("kinds", i)).filter(|k| !k.is_empty()).unwrap_or_else(|| "other".into()),
-            start_sec: a as f64 / 1e6,
-            end_sec: b as f64 / 1e6,
-            notes: text("notes", i),
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_epochs_round_trip_and_legacy() {
-        let dir = std::env::temp_dir().join(format!("dspk_epochs_{}", std::process::id()));
-        let rec = dir.join("rec.bin");
-        std::fs::create_dir_all(&dir).unwrap();
-        let e = EpochDoc {
-            id: "e1".into(),
-            recording: rec.clone(),
-            name: "tone".into(),
+    fn epoch(id: &str, rec: &Path, name: &str) -> EpochDoc {
+        EpochDoc {
+            id: id.into(),
+            recording: rec.to_path_buf(),
+            name: name.into(),
             kind: "stimulus".into(),
             start_sec: 1.25,
             end_sec: 2.5,
             notes: "60 dB".into(),
-        };
-        // An older store is read while there is no table
-        assert_eq!(legacy_path(&rec), dir.join("rec.epochs.zarr"));
-        write_zarr(&legacy_path(&rec), std::slice::from_ref(&e)).unwrap();
-        assert_eq!(load(&rec).unwrap(), vec![e.clone()]);
-        // Saved in the derived store, which then wins; saving again replaces the group
-        let mut f = e.clone();
-        f.name = "tone 2".into();
-        assert_eq!(save(&rec, &[e.clone(), f.clone()]).unwrap(), dir.join("rec.dspk.zarr"));
-        assert_eq!(save(&rec, std::slice::from_ref(&f)).unwrap(), dir.join("rec.dspk.zarr"));
-        assert_eq!(load(&rec).unwrap(), vec![f]);
+        }
+    }
+
+    #[test]
+    fn epochs_round_trip_in_the_derived_store() {
+        let dir = std::env::temp_dir().join(format!("dspk_epochs_{}", std::process::id()));
+        let rec = dir.join("rec.bin");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(load(&rec, Home::Derived).unwrap(), vec![], "none saved yet");
+        let (e, f) = (epoch("e1", &rec, "tone"), epoch("e2", &rec, "tone 2"));
+        assert_eq!(save(&rec, &[e, f.clone()], Home::Derived).unwrap(), dir.join("rec.dspk.zarr"));
+        assert_eq!(save(&rec, std::slice::from_ref(&f), Home::Derived).unwrap(), dir.join("rec.dspk.zarr"));
+        assert_eq!(load(&rec, Home::Derived).unwrap(), vec![f]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn epochs_round_trip_in_an_nwb_store_dspk_made() {
+        let dir = std::env::temp_dir().join(format!("dspk_epochs_nwb_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rec = dir.join("rec.nwb.zarr");
+        let store = open_rw_store(&rec).unwrap();
+        write_group(&store, &rec, "/", Map::new()).unwrap();
+        let home = Home::Nwb { start_sec: 10.0 };
+        assert!(!nwb_epochs_are_dspks(&rec));
+        assert_eq!(load(&rec, home).unwrap(), vec![], "none saved yet");
+        let e = epoch("e1", &rec, "tone");
+        assert_eq!(save(&rec, std::slice::from_ref(&e), home).unwrap(), rec);
+        assert!(nwb_epochs_are_dspks(&rec));
+        // Seconds of the session in the file, of the recording in dspk
+        let t = read_interval_table(&rec, "epochs").unwrap().unwrap();
+        assert_eq!((t.start[0], t.stop[0]), (11.25, 12.5));
+        assert_eq!(load(&rec, home).unwrap(), vec![e]);
+        assert!(!super::super::derived_store(&rec).exists(), "nothing beside it");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

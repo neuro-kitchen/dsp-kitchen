@@ -1,5 +1,6 @@
 //! Pieces of the Explore screen.
 
+pub mod convert_banner;
 pub mod epochs_panel;
 pub mod inspector;
 pub mod panels;

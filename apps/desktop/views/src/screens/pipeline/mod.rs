@@ -4,5 +4,6 @@
 pub use dspk_app_api::screens::pipeline::{catalog, kitchen_catalog, node_params};
 pub mod channel_table;
 pub mod kitchen_host;
+pub mod source_range;
 
 pub use kitchen_host::KitchenPipeline;

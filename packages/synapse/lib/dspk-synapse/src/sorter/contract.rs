@@ -22,6 +22,8 @@ pub struct SorterInfo {
     pub title: &'static str,
     /// One line on what it is.
     pub about: &'static str,
+    /// Where to read about it (the paper's DOI link, or the project's page); empty: none.
+    pub citation: &'static str,
     pub version: &'static str,
     /// SPDX licence of the code that runs it.
     pub license: &'static str,
@@ -34,6 +36,19 @@ pub struct SorterInfo {
     /// Files given beside the parameters, `(name, help)` (a string field of the parameter object:
     /// Kilosort's `templates`).
     pub files: &'static [(&'static str, &'static str)],
+    /// The data it wants: the raw recording when it filters, re-references and whitens itself
+    /// (every dspk sorter today), else the processed recording (a view's pipeline output).
+    pub input: SorterInput,
+}
+
+/// The recording a sorter reads (the protocol's `describe` writes it as `"raw"` / `"processed"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SorterInput {
+    /// The recording as stored: the sorter preprocesses it itself.
+    Raw,
+    /// The output of the view's processing (filtered, re-referenced …).
+    Processed,
 }
 
 /// A sorter, as synapse drives it.

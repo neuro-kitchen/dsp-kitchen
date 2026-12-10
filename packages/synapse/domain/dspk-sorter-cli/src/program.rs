@@ -104,10 +104,14 @@ pub fn describe(program: &Program<'_>) -> Value {
         .map(|s| {
             let info = s.info();
             let leaves = flags::leaves(&info.parameters, &info.defaults);
+            let names: Vec<&str> = leaves.iter().map(|l| l.id.as_str()).collect();
             let parameters: Vec<Value> = leaves
                 .iter()
                 .map(|l| {
+                    let switch = l.default.is_boolean();
                     json!({
+                        "stage": crate::stages::stage_of(&l.id),
+                        "enables": crate::stages::enables(&l.id, switch, &names),
                         "name": l.id,
                         "flag": l.flag,
                         "help": l.help,
@@ -121,7 +125,11 @@ pub fn describe(program: &Program<'_>) -> Value {
                 "name": info.name,
                 "title": info.title,
                 "about": info.about,
+                "citation": info.citation,
                 "license": info.license,
+                // The stages its parameters are grouped in, in the order a sort runs them
+                "stages": crate::stages::STAGES.iter().map(|(s, _)| *s).chain(["Other"]).collect::<Vec<_>>(),
+                "input": info.input,
                 "parameters": parameters,
                 "schema": info.parameters,
                 "defaults": info.defaults,

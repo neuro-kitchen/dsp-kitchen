@@ -167,6 +167,36 @@ pub trait AppPlugin: Sources + 'static {
         None
     }
 
+    /// Its controls in workspace `ws`'s menu row, after the menus (a mode switch, what it shows).
+    fn menu_bar(&self, _ws: Workspace, _store: &Entity<Store>, _window: &mut Window, _cx: &mut App) -> Option<AnyView> {
+        None
+    }
+
+    /// Its documents in Code, view only and current (named under one folder of its own, e.g.
+    /// `runs/`): (that folder, the documents). Asked again when the session changes.
+    fn code_documents(
+        &self,
+        _store: &gpui_kit::Entity<crate::data::store::Store>,
+        _cx: &gpui_kit::App,
+    ) -> Option<(&'static str, Vec<(gpui_kit::SharedString, String)>)> {
+        None
+    }
+
+    /// Its tables for code (Code's Console: there by name), as (title, table, version: another
+    /// version is written anew). Asked when a cell runs.
+    fn console_tables(
+        &self,
+        _store: &gpui_kit::Entity<crate::data::store::Store>,
+        _cx: &gpui_kit::App,
+    ) -> Vec<(String, std::sync::Arc<kitchen_dataframe::Table>, String)> {
+        Vec::new()
+    }
+
+    /// Its pages in the Programs window (what it installs beside the app: sorter programs…).
+    fn programs(&self) -> Vec<kitchen_shell::ProgramsPage> {
+        Vec::new()
+    }
+
     /// Whether this plugin provides workspace `ws` (its tab is shown).
     fn provides(&self, _ws: Workspace) -> bool {
         false

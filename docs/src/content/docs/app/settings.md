@@ -7,13 +7,19 @@ sidebar:
 
 **File → Settings…** (Ctrl+,). Every value shows its default.
 
-| Setting | What it does |
+| Section | What it sets |
 |---|---|
+| Display | Theme (light, dark or the system's) and dark plots in the light theme |
+| Compute | Which runtime the app uses, and memory (below) |
+| Start | Open the last recording when the app starts |
 | Servers | Add, edit, remove and test the servers the app works with |
-| Results folder | Where results fetched from a server go |
-| Compute runtime | Which runtime the app uses |
-| Memory | RAM the app keeps to be fast, for every open recording: decoded chunks, processed overviews, spike windows. Automatic is a quarter of the RAM (half of what a browser reports, at most 4 GiB). Past it, the least recently used goes and is read or computed again. Also `[compute] memory` in `settings.toml`, as `"8GiB"` |
-| Theme | Light or dark, or follow the system. **View** also has "Dark plots in the light theme" |
+| Results | Where results fetched from a server go |
+| About | The version, and links |
+
+Memory is the RAM the app keeps to be fast, for every open recording: decoded chunks, processed overviews, spike windows. Automatic is a quarter of the RAM (half of what a browser reports, at most 4 GiB). Past it, the least recently used goes and is read or computed again. Also `[compute] memory` in `settings.toml`, as `"8GiB"`.
+
+What is installed beside the app (the sorter programs, the language servers, the Python environment
+scripts use) is in **Programs**, not Settings.
 
 ![Settings with the compute runtime menu open: automatic, wgpu, CUDA or CPU](/dsp-kitchen/img/app/10_Settings-select-runtime.png)
 

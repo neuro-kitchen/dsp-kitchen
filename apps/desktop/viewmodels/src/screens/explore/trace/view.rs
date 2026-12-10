@@ -282,6 +282,13 @@ impl TimeView {
         self.needs_render = true;
     }
 
+    /// `lanes` channels at once, starting at the selection's `first`: the rest of the selection
+    /// stays, so the wheel and the channel keys scroll through it.
+    pub fn show_page(&mut self, lanes: usize, first: usize) {
+        self.set_lanes(lanes);
+        self.scroll = first.min(self.max_scroll());
+    }
+
     pub fn zoom_gain(&mut self, factor: f32) {
         self.gain = (self.gain * factor).clamp(0.1, 20.0);
         self.needs_render = true;
@@ -554,6 +561,18 @@ mod tests {
         assert!(v.unsolo());
         assert_eq!((v.selection.len(), v.lanes, v.scroll, v.pinned_selection), (20, 8, 5, false));
         assert!(!v.unsolo());
+    }
+
+    #[test]
+    fn a_page_of_channels_still_scrolls() {
+        // Picking "8 channels" from channel 5 shows 5..13 and keeps the other 24 to scroll to
+        let mut v = TimeView::new(1, TimeViewKind::Traces, (0..32).collect());
+        v.show_page(8, 4);
+        assert_eq!(v.drawn_channels(), &[4, 5, 6, 7, 8, 9, 10, 11]);
+        v.scroll_by(1);
+        assert_eq!(v.drawn_channels()[0], 5);
+        v.scroll_by(100);
+        assert_eq!(v.drawn_channels(), &[24, 25, 26, 27, 28, 29, 30, 31]);
     }
 
     #[test]

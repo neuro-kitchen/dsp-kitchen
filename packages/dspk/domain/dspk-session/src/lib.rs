@@ -21,6 +21,7 @@ pub mod derived;
 pub mod derived;
 pub mod epoch;
 pub mod graph;
+pub mod graph_scope;
 pub mod kitchen;
 pub mod paths;
 pub mod recipe;

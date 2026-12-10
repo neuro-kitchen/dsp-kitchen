@@ -13,5 +13,5 @@
 pub mod contract;
 pub mod result;
 
-pub use contract::{Sorter, SorterInfo, describe_config, read_config};
+pub use contract::{Sorter, SorterInfo, SorterInput, describe_config, read_config};
 pub use result::{AmplitudeScale, SorterResult};

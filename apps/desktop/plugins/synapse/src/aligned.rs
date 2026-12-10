@@ -81,7 +81,7 @@ pub fn unit_cards(
         .map(|(u, raster)| {
             let peth = compute_psth(&per_unit[u], events, rate, &options);
             let peak_hz = peth.mean_rate_hz.iter().copied().fold(0.0f32, f32::max);
-            let frame = draw(&raster, &peth.mean_rate_hz, pre_ms, post_ms, palette.unit(u), palette, 2.0);
+            let frame = draw(&raster, &peth.mean_rate_hz, pre_ms, post_ms, palette.instance(u as u64), palette, 2.0);
             let (w, h) = (frame.width, frame.height);
             let image = image::RgbaImage::from_raw(w, h, frame.into_bgra())
                 .map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])));

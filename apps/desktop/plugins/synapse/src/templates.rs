@@ -132,7 +132,7 @@ fn draw_row(sorting: &SortingData, row: &[usize], cols: usize, palette: &Palette
             cw,
             ch,
             &tpl[..tpl.len().min(ROWS_PER_CELL)],
-            palette.unit(u),
+            palette.instance(u as u64),
             palette,
             SCALE,
         );

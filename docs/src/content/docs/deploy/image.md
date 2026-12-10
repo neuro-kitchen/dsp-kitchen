@@ -8,7 +8,7 @@ sidebar:
 From v0.0.11 every release publishes an image, so nothing has to be built:
 
 ```sh
-podman pull ghcr.io/neuro-kitchen/dspk:latest      # or a version: ghcr.io/neuro-kitchen/dspk:0.0.11
+podman pull ghcr.io/neuro-kitchen/dspk:latest      # or a version: ghcr.io/neuro-kitchen/dspk:0.0.16
 podman run --rm ghcr.io/neuro-kitchen/dspk doctor   # which runtimes work here
 ```
 

@@ -1,0 +1,143 @@
+/* The neuro-kitchen design language on Starlight: the same file in every docs site (kitchen,
+   dsp-kitchen, lucem, garnish, kitchen-template). The neutrals, type and rules are the apps' own
+   (knowledge/app-design/tokens.css); a site's theme.css sets only its accent, as
+   --nk-accent, --nk-on-accent and --nk-mark for each theme. Starlight's styles sit in cascade
+   layers, so these (unlayered) win. */
+
+/* Dark first: the apps' neutrals, a slight cool bias. */
+:root {
+  --nk-chrome: #16181b;
+  --nk-panel: #1d1f23;
+  --nk-raised: #24272b;
+  --nk-control: #2c2f34;
+  --nk-border: #33373d;
+  --nk-text: #e8eaed;
+  --nk-text-muted: #a9aeb6;
+  --nk-text-disabled: #646a73;
+
+  --sl-font: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, sans-serif;
+  --sl-font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #f3f4f6;
+  --sl-color-gray-2: var(--nk-text);
+  --sl-color-gray-3: var(--nk-text-muted);
+  --sl-color-gray-4: var(--nk-text-disabled);
+  --sl-color-gray-5: var(--nk-border);
+  --sl-color-gray-6: var(--nk-raised);
+  --sl-color-black: var(--nk-panel);
+}
+
+:root[data-theme='light'] {
+  --nk-chrome: #e9ebee;
+  --nk-panel: #f6f7f9;
+  --nk-raised: #ffffff;
+  --nk-control: #e4e7eb;
+  --nk-border: #c9ced5;
+  --nk-text: #16191d;
+  --nk-text-muted: #4f5660;
+  --nk-text-disabled: #9aa1aa;
+
+  --sl-color-white: #0b0d10;
+  --sl-color-gray-1: #16191d;
+  --sl-color-gray-2: #2a2f35;
+  --sl-color-gray-3: var(--nk-text-muted);
+  --sl-color-gray-4: var(--nk-text-disabled);
+  --sl-color-gray-5: var(--nk-border);
+  --sl-color-gray-6: var(--nk-control);
+  --sl-color-gray-7: var(--nk-chrome);
+  --sl-color-black: var(--nk-panel);
+}
+
+/* Surfaces and roles, in both themes: pages on panel, header and sidebar on chrome, code and
+   blocks raised, one-pixel borders; the accent fills (buttons), its mark is text and links, a
+   selection is the accent at 16 % over the panel. */
+:root,
+:root[data-theme='light'] {
+  --sl-color-bg: var(--nk-panel);
+  --sl-color-bg-nav: var(--nk-chrome);
+  --sl-color-bg-sidebar: var(--nk-chrome);
+  --sl-color-bg-inline-code: var(--nk-raised);
+  --sl-color-hairline-light: var(--nk-border);
+  --sl-color-hairline: var(--nk-border);
+  --sl-color-hairline-shade: var(--nk-chrome);
+  --sl-color-text: var(--nk-text);
+
+  --sl-color-accent: var(--nk-accent);
+  --sl-color-accent-high: var(--nk-mark);
+  --sl-color-accent-low: color-mix(in srgb, var(--nk-accent) 16%, var(--nk-panel));
+  --sl-color-text-accent: var(--nk-mark);
+  --sl-color-bg-accent: var(--nk-accent);
+  --sl-color-text-invert: var(--nk-on-accent);
+}
+
+/* Code blocks on the raised ground, as the apps' editor. */
+.expressive-code {
+  --ec-frm-edBg: var(--nk-raised);
+  --ec-brdCol: var(--nk-border);
+}
+
+/* Reading: about 68 characters a line, body 1.6 and headings 1.2; weights 400 and 600 only. */
+.sl-markdown-content {
+  line-height: 1.6;
+}
+.sl-markdown-content :is(p, li, blockquote):not(:where(.not-content *)) {
+  max-width: 68ch;
+}
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6),
+h1#_top {
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.sl-markdown-content :is(table, td, th) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A selected sidebar entry: the selection, not a solid accent fill behind text. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:is(:hover, :focus) {
+  background-color: var(--sl-color-accent-low);
+  color: var(--nk-text);
+  box-shadow: inset 2px 0 0 var(--nk-mark);
+  font-weight: 600;
+}
+
+/* Notes in the accent instead of Starlight's blue. */
+.starlight-aside--note {
+  --sl-color-asides-text-accent: var(--sl-color-text-accent);
+  --sl-color-asides-border: var(--nk-mark);
+  background-color: var(--sl-color-accent-low);
+}
+
+/* Reference pages: a name as the heading, in the code face, no box. */
+.sl-markdown-content :is(h3, h4) > code {
+  padding: 0;
+  background: none;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+/* Parameter lists (a name in bold code first): no bullets, a gap between entries. */
+.sl-markdown-content ul:has(> li > strong:first-child > code) {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.sl-markdown-content li:has(> strong:first-child > code) + li {
+  margin-top: 0.85rem;
+}
+
+/* Keyboard keys, as the apps' key hints. */
+.sl-markdown-content kbd {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--nk-border);
+  border-block-end-width: 2px;
+  border-radius: 4px;
+  background: var(--nk-control);
+  font-family: var(--sl-font-mono);
+  font-size: 0.85em;
+}
+
+/* Focus rings in the mark. */
+:focus-visible {
+  outline-color: var(--nk-mark);
+}

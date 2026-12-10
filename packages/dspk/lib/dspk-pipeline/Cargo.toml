@@ -21,6 +21,7 @@ hip = ["dspk/hip"]
 live = ["dspk/live-source"]
 
 [dependencies]
+kitchen-threads.workspace = true
 dspk = { workspace = true, features = ["view-gpu"] }
 dspk-ops = { workspace = true, features = ["schema"] }
 cubecl.workspace = true
@@ -35,7 +36,7 @@ thiserror.workspace = true
 toml.workspace = true
 sha2.workspace = true
 # Event tables (Arrow; Parquet off the browser)
-kitchen-table.workspace = true
+kitchen-dataframe.workspace = true
 # The `script` node: a script's text read everywhere (the catalog, the inspector); Python and Rust
 # functions run out of process off the browser (batch runs)
 kitchen-scripts.workspace = true

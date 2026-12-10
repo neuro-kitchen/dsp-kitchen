@@ -173,10 +173,9 @@ mod tests {
     use dspk::view::{Envelope, SignalBackend, View};
     use dspk_ops::base::{MemoryRecording, RecordingSource};
     use dspk_stream::files::DataRoot;
-    use dspk_stream::{
-        Authority, Device, OpenRecording, Permission, RecordingOpener, ServeOptions, Server, ServerIdentity,
-        serve_session, server_config_with_clients,
-    };
+    use dspk_stream::{Device, OpenRecording, RecordingOpener, ServeOptions, Server, serve_session};
+    use kitchen_network::auth::{Authority, Permission};
+    use kitchen_network::tls::{ServerIdentity, server_config_with_clients};
     use std::time::Duration;
 
     /// Opens every recording as a 3-channel test signal.
@@ -194,6 +193,7 @@ mod tests {
     /// The app's data layer against a real server: list, open (RemoteSignal), fetch.
     #[test]
     fn list_open_and_fetch_from_a_server() {
+        dspk_stream::init();
         let base = std::env::temp_dir().join(format!("dspk-app-remote-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let root = base.join("data");
@@ -304,6 +304,7 @@ mod tests {
     /// A sort on a server as the app runs it: configured, followed (progress), fetched.
     #[test]
     fn a_remote_sort_is_followed_and_fetched() {
+        dspk_stream::init();
         let base = std::env::temp_dir().join(format!("dspk-app-remote-sort-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let root = base.join("data");
@@ -353,7 +354,7 @@ mod tests {
         let (mut progress, mut end) = (0, None);
         while let Ok(m) = rx.recv_timeout(Duration::from_secs(20)) {
             match m {
-                JobMessage::Progress(..) => progress += 1,
+                JobMessage::Progress(..) | JobMessage::Stage { .. } | JobMessage::Log(_) => progress += 1,
                 done => {
                     end = Some(done);
                     break;
@@ -369,6 +370,7 @@ mod tests {
 
     #[test]
     fn remote_paths_round_trip() {
+        dspk_stream::init();
         let p = uri("lab GPU", "/m1/rec.ap.bin");
         assert_eq!(p, PathBuf::from("dspk://lab GPU/m1/rec.ap.bin"));
         assert_eq!(parse_uri(&p), Some(("lab GPU".into(), "m1/rec.ap.bin".into())));
@@ -379,6 +381,7 @@ mod tests {
 
     #[test]
     fn profiles_are_checked_before_connecting() {
+        dspk_stream::init();
         let mut p = ServerProfile {
             name: "lab".into(),
             address: "192.168.1.20:50051".into(),

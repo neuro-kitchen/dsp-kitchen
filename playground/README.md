@@ -49,4 +49,4 @@ not here: the playground teaches, the benchmarks measure.
 
 Chapters 01–07 need no data. From chapter 09 on, data is local and not in the repository:
 `playground/datasets/` (what `09_sorting/00_fetch_kilosort_data.py` downloads), and the benchmarks'
-`<repository>/.datasets/` (see `benchmarks/README.md`). Both are git-ignored.
+neuro-kitchen's `datasets/` beside the checkout (see `benchmarks/README.md`). Both are git-ignored.

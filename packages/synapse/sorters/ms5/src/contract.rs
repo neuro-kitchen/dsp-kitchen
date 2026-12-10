@@ -5,7 +5,7 @@ use cubecl::prelude::Client;
 use dspk_ops::base::{DspResult, ProgressSink, RecordingSource};
 use dspk_synapse::SortingOutput;
 use dspk_synapse::probe::SensorLayout;
-use dspk_synapse::sorter::{Sorter, SorterInfo, describe_config, read_config};
+use dspk_synapse::sorter::{Sorter, SorterInfo, SorterInput, describe_config, read_config};
 
 use crate::Mountainsort5Config;
 
@@ -20,12 +20,15 @@ impl Sorter for Mountainsort5Sorter {
             name: "mountainsort5",
             title: "MountainSort 5",
             about: "MountainSort 5 (Flatiron Institute): isosplit clustering",
+            citation: "https://github.com/flatironinstitute/mountainsort5",
             version: env!("CARGO_PKG_VERSION"),
             license: "Apache-2.0",
             needs_gpu: false,
             parameters,
             defaults,
             files: &[],
+            // It band-passes, re-references and whitens the recording itself
+            input: SorterInput::Raw,
         }
     }
 

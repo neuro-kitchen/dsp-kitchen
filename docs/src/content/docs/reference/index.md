@@ -6,10 +6,11 @@ sidebar:
   order: 0
 ---
 
-These pages are generated from the code wherever possible, so they match it.
+Most of these pages are generated from the code.
 
 | Reference | What's in it |
 |---|---|
+| [Organization](/dsp-kitchen/reference/organization/) | Every crate and folder, and which are published |
 | [Python API](/dsp-kitchen/reference/python/) | The `dspk` package, module by module, with examples that run as tests |
 | [Rust API](/dsp-kitchen/reference/rust/) | A map of the crates, linking to docs.rs |
 | [CLI](/dsp-kitchen/reference/cli/) | Every `dspk` command and flag |

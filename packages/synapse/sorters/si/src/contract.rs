@@ -6,7 +6,7 @@ use cubecl::prelude::Client;
 use dspk_ops::base::{DspResult, ProgressSink, RecordingSource};
 use dspk_synapse::SortingOutput;
 use dspk_synapse::probe::SensorLayout;
-use dspk_synapse::sorter::{Sorter, SorterInfo, describe_config, read_config};
+use dspk_synapse::sorter::{Sorter, SorterInfo, SorterInput, describe_config, read_config};
 
 /// SpyKING CIRCUS 2 on the contract.
 #[cfg(feature = "sc2")]
@@ -21,12 +21,15 @@ impl Sorter for Spykingcircus2Sorter {
             name: "spykingcircus2",
             title: "SpyKING CIRCUS 2",
             about: "SpyKING CIRCUS 2 (SpikeInterface)",
+            citation: "https://doi.org/10.7554/eLife.61834",
             version: env!("CARGO_PKG_VERSION"),
             license: "MIT OR Apache-2.0",
             needs_gpu: false,
             parameters,
             defaults,
             files: &[],
+            // It band-passes, re-references and whitens the recording itself
+            input: SorterInput::Raw,
         }
     }
 
@@ -56,12 +59,15 @@ impl Sorter for Tridesclous2Sorter {
             name: "tridesclous2",
             title: "Tridesclous 2",
             about: "Tridesclous 2 (SpikeInterface)",
+            citation: "https://doi.org/10.7554/eLife.61834",
             version: env!("CARGO_PKG_VERSION"),
             license: "MIT OR Apache-2.0",
             needs_gpu: false,
             parameters,
             defaults,
             files: &[],
+            // It band-passes, re-references and whitens the recording itself
+            input: SorterInput::Raw,
         }
     }
 

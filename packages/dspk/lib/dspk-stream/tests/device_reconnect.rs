@@ -7,9 +7,11 @@ use std::time::Duration;
 use dspk::io::live::{Generator, GeneratorParams};
 use dspk_stream::device::{DeviceConfig, LiveDevice, serve};
 use dspk_stream::live::quic::DeviceClient;
+use dspk_stream::live::quic::live_client_config;
 use dspk_stream::live::wire;
 use dspk_stream::protocol::wire as session;
-use dspk_stream::transport::{Authority, ClientIdentity, Permission, ServerTrust, live_client_config};
+use kitchen_network::auth::{Authority, ClientIdentity, Permission};
+use kitchen_network::tls::ServerTrust;
 
 const NAME: &str = "localhost";
 
@@ -24,6 +26,7 @@ async fn client(addr: std::net::SocketAddr, identity: &ClientIdentity) -> Device
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_client_that_reconnects_sees_no_hole() {
+    dspk_stream::init();
     let data = std::env::temp_dir().join(format!("dspk-device-reconnect-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     let config = DeviceConfig::generator(data.clone(), "127.0.0.1:0".parse().unwrap(), params());

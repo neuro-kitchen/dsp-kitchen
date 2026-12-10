@@ -27,13 +27,11 @@ impl Pick {
     }
 }
 
-/// The open actions a menu offers, as `(label, what it picks)`.
-pub fn open_actions(cx: &App) -> &'static [(&'static str, Pick)] {
-    if cx.can_select_mixed_files_and_dirs() {
-        &[("Open file…", Pick::File)]
-    } else {
-        &[("Open file…", Pick::File), ("Open project…", Pick::Folder)]
-    }
+/// The open actions a menu offers, as `(label, what it picks)`: one **Open…**. The system's file
+/// chooser is enough everywhere: a file inside a `.zarr` opens the recording, a `.meta` its
+/// `.bin`, a project file its recording (`dspk_app_runtime::data::opening`).
+pub fn open_actions(_cx: &App) -> &'static [(&'static str, Pick)] {
+    &[("Open…", Pick::File)]
 }
 
 /// Paths chosen for an action that has only one entry point: on Linux it first asks whether to

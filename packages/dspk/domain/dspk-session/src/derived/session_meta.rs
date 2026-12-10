@@ -120,9 +120,9 @@ mod tests {
 
     /// The NWB-Zarr example of the datasets folder names its session (when it is there).
     #[test]
-    #[ignore = "needs .datasets/nwb/15-25-33_meps.nwb.zarr"]
+    #[ignore = "needs datasets/nwb/myomatrix.nwb.zarr"]
     fn an_nwb_zarr_file_says_its_session() {
-        let nwb = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../.datasets/nwb/15-25-33_meps.nwb.zarr");
+        let nwb = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../datasets/nwb/myomatrix.nwb.zarr");
         let meta = from_nwb_zarr(&nwb);
         assert!(!meta.session_description.is_empty() && !meta.identifier.is_empty(), "{meta:?}");
     }

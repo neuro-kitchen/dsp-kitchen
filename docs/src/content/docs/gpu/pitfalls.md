@@ -11,7 +11,7 @@ Traps that each cost us a failing test or a frozen run, with the rule we keep.
 
 `F::new(f32::INFINITY)` compiles to `Inf` in WGSL, which the shader compiler rejects; CUDA and the
 CPU accept it, so only a wgpu run catches it. Build ±∞ from its IEEE-754 bits:
-`dspk_core::compute::{positive_infinity, negative_infinity}` (`f32::reinterpret(bits)`, cast to `F`).
+`dspk::core::compute::{positive_infinity, negative_infinity}` (`f32::reinterpret(bits)`, cast to `F`).
 
 ## Buffer bindings must be aligned
 
@@ -24,7 +24,7 @@ buffer's start; library calls get an aligned view (`MatrixView::aligned`).
 ## 32-bit indices
 
 Kernels index with `u32`: WGSL has no 64-bit integers and one kernel source serves every runtime.
-A buffer holds at most `dspk_core::compute::MAX_DEVICE_ELEMENTS` (2³² − 1) values; past that an
+A buffer holds at most `dspk::core::compute::MAX_DEVICE_ELEMENTS` (2³² − 1) values; past that an
 index wraps silently (on CUDA, an out-of-range write corrupts memory without an error). Sizes a
 user chooses are checked where they are chosen (`device_elements` in the sorter's schedule and
 the detector), and every device allocation checks again as a backstop.

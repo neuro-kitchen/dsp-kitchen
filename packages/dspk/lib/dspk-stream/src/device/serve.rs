@@ -12,13 +12,16 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use crate::live::Device;
+use crate::live::quic::server_config_live;
 use crate::live::quic::{is_live, serve_device};
+use crate::transport::Server;
 use crate::transport::files::DataRoot;
-use crate::transport::{Authority, Permission, Server, ServerIdentity, server_config_live};
 use crate::{OpenRecording, RecordingOpener, ServeOptions, StreamError, StreamResult, serve_session};
 use dspk::io::live::SessionLog;
 use dspk::view::{Pyramid, PyramidBuilder};
 use dspk_ops::base::RecordingSource;
+use kitchen_network::auth::{Authority, Permission};
+use kitchen_network::tls::ServerIdentity;
 
 use crate::device::device::LiveDevice;
 
@@ -68,6 +71,7 @@ impl RecordingOpener for RecordingsOpener {
 /// which ends a running recording cleanly first. `pair`: make a pairing code for a director.
 /// `ready` is called once listening.
 pub async fn serve(device: Arc<LiveDevice>, pair: bool, ready: impl FnOnce(&Listening)) -> anyhow::Result<()> {
+    crate::init();
     let config = device.config().clone();
     let authority = Arc::new(Authority::open_or_create(&config.authority_dir())?);
     device.set_authority(authority.clone());
@@ -80,7 +84,7 @@ pub async fn serve(device: Arc<LiveDevice>, pair: bool, ready: impl FnOnce(&List
     );
     let addr = server.local_addr()?;
     let pairing_code = if pair { Some(authority.new_pairing_code(Permission::Control)?.display()) } else { None };
-    let fingerprint = crate::transport::auth::fingerprint(authority.ca_certificate());
+    let fingerprint = kitchen_network::auth::fingerprint(authority.ca_certificate());
     // Finished recordings, for the session protocol
     std::fs::create_dir_all(config.recordings_dir())?;
     let files = crate::Device {

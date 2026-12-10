@@ -30,13 +30,13 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
-use super::auth::{Authority, Peer};
-use super::pairing::{PairReply, PairToken};
 use super::server::{Current, Device, Opened, answer};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::wire;
+use kitchen_network::auth::{Authority, Peer};
+use kitchen_network::pairing::{PairReply, PairToken};
 
-pub use crate::pair::{WS_PATH, WebHello, WebWelcome};
+use kitchen_network::pair::{WS_PATH, WebHello, WebWelcome};
 /// What a page's loader asks to learn whether `dspk serve` served it (relative to the page). The
 /// web app's build ships this file with `{"server": null}` (a page on its own, e.g. GitHub
 /// Pages); `dspk serve` answers it with its name instead, so neither answers "not found".
@@ -101,7 +101,7 @@ pub enum WebTls {
     /// warns until that authority is trusted in it.
     Authority,
     /// A certificate chain and key from files (a public authority's: no warning).
-    Files(super::tls::ServerIdentity),
+    Files(kitchen_network::tls::ServerIdentity),
 }
 
 pub(super) struct State {
@@ -111,7 +111,7 @@ pub(super) struct State {
     web_root: Option<PathBuf>,
     names: Vec<String>,
     /// What a page is told before it connects (`dspk-serve.json`).
-    serve_info: crate::pair::ServeInfo,
+    serve_info: kitchen_network::pair::ServeInfo,
     /// A device whose live protocol pages reach at [`LIVE_WS_PATH`] (`dspk-device`).
     #[cfg(feature = "live")]
     pub(super) live: Option<Arc<dyn crate::live::Device>>,
@@ -128,6 +128,7 @@ impl WebServer {
         web_root: Option<PathBuf>,
         tls: WebTls,
     ) -> StreamResult<Self> {
+        crate::init();
         let identity = match &tls {
             WebTls::Plain if !addr.ip().is_loopback() => {
                 return Err(StreamError::Tls(format!(
@@ -136,7 +137,7 @@ impl WebServer {
             }
             WebTls::Plain | WebTls::PlainOffLoopback => None,
             WebTls::Authority => Some(authority.server_certificate(&names)?),
-            WebTls::Files(identity) => Some(super::tls::identity_chain(identity)?),
+            WebTls::Files(identity) => Some(kitchen_network::tls::identity_chain(identity)?),
         };
         let tls = match identity {
             Some((chain, key)) => {
@@ -172,7 +173,7 @@ impl WebServer {
             .keep_alive_interval(Some(std::time::Duration::from_secs(5)))
             .build();
         let transport = wtransport::Endpoint::server(config)?;
-        let serve_info = crate::pair::ServeInfo {
+        let serve_info = kitchen_network::pair::ServeInfo {
             server: Some(device.name.clone()),
             webtransport_port: Some(port),
             certificate_sha256,
@@ -201,6 +202,11 @@ impl WebServer {
     }
 
     /// Whether pages are served over HTTPS (else plain HTTP on loopback).
+    /// What a page asks first (`dspk-serve.json`): the WebTransport port and its certificate's hash.
+    pub fn serve_info(&self) -> &kitchen_network::pair::ServeInfo {
+        &self.state.serve_info
+    }
+
     pub fn is_tls(&self) -> bool {
         self.tls.is_some()
     }
@@ -458,6 +464,8 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     match next_text::<_, WebHello>(socket).await? {
+        // A page holds no certificate; computers come in over QUIC with theirs
+        WebHello::Certificate {} | WebHello::PairCertificate { .. } => Ok(None),
         WebHello::Token { token } => Ok(state.authority.authorize_token(&token)),
         WebHello::Pair { pair } => {
             let pairing = match state.authority.pairing_start(&pair) {
@@ -506,6 +514,7 @@ where
             permission: peer.permission,
             has_files: device.files.is_some(),
             runtime: device.runtime.clone(),
+            plugins: Vec::new(),
         },
     )
     .await?;
@@ -597,6 +606,8 @@ async fn identify_wt(
     state: &State,
 ) -> StreamResult<Option<Peer>> {
     match wt_next_json::<WebHello>(recv).await? {
+        // A page holds no certificate; computers come in over QUIC with theirs
+        WebHello::Certificate {} | WebHello::PairCertificate { .. } => Ok(None),
         WebHello::Token { token } => Ok(state.authority.authorize_token(&token)),
         WebHello::Pair { pair } => {
             let pairing = match state.authority.pairing_start(&pair) {
@@ -623,7 +634,7 @@ async fn identify_wt(
 
 async fn webtransport_session(incoming: wtransport::endpoint::IncomingSession, state: Arc<State>) -> StreamResult<()> {
     let request = incoming.await.map_err(web_error)?;
-    if request.path() != crate::pair::WT_PATH {
+    if request.path() != kitchen_network::service().webtransport_path() {
         request.not_found().await;
         return Ok(());
     }
@@ -651,6 +662,7 @@ async fn webtransport_session(incoming: wtransport::endpoint::IncomingSession, s
         permission: peer.permission,
         has_files: device.files.is_some(),
         runtime: device.runtime.clone(),
+        plugins: Vec::new(),
     };
     wt_send_json(&mut send, &welcome).await?;
     tracing::info!("webtransport: {} connected ({})", peer.name, peer.permission);
@@ -693,10 +705,10 @@ mod tests {
     use tokio_tungstenite::tungstenite::Message;
 
     use super::*;
-    use crate::pair::Permission;
     use crate::protocol::convert::{envelope_from_frame, request_from_view};
-    use crate::transport::pairing::ClientPairing;
     use crate::transport::server::{OpenRecording, ServeOptions};
+    use kitchen_network::pair::Permission;
+    use kitchen_network::pairing::ClientPairing;
 
     type Socket = WebSocketStream<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>;
 
@@ -726,6 +738,7 @@ mod tests {
     /// answered under the id it chose; a wrong token and a revoked one are not let in.
     #[tokio::test]
     async fn a_page_pairs_then_reads_views_with_its_token() {
+        crate::init();
         let dir = std::env::temp_dir().join(format!("dspk-stream-web-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let authority = Arc::new(Authority::open_or_create(&dir).unwrap());
@@ -812,6 +825,7 @@ mod tests {
 
     #[test]
     fn only_the_pages_own_origin_connects() {
+        crate::init();
         assert!(same_origin(Some("http://127.0.0.1:50052"), "127.0.0.1:50052"));
         assert!(same_origin(None, "127.0.0.1:50052"), "not a browser");
         assert!(!same_origin(Some("https://evil.example"), "127.0.0.1:50052"));
@@ -822,12 +836,14 @@ mod tests {
 
     #[test]
     fn the_page_gets_a_content_security_policy() {
+        crate::init();
         let r = reply(StatusCode::OK, "text/html", "x");
         assert!(r.headers().get("content-security-policy").unwrap().to_str().unwrap().contains("script-src 'self'"));
     }
 
     #[test]
     fn files_are_served_only_from_inside_the_web_folder() {
+        crate::init();
         let dir = std::env::temp_dir().join(format!("dspk-stream-webfiles-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("web/pkg")).unwrap();

@@ -14,7 +14,7 @@ what's needed to reproduce a problem. For a security problem, see the
 ```sh
 git clone https://github.com/neuro-kitchen/dsp-kitchen && cd dsp-kitchen
 uv sync
-cargo build --workspace --profile validate
+cargo vb                         # cargo xtask build
 cd packages/python && uv run --project ../.. maturin develop --profile validate && cd ../..
 ```
 
@@ -23,7 +23,7 @@ cd packages/python && uv run --project ../.. maturin develop --profile validate 
 Every crate builds with the wgpu, CUDA and CPU runtimes by default, and development uses one profile,
 `--profile validate`. Other feature sets or profiles recompile CubeCL and wgpu from scratch, so:
 
-- Build and test as separate steps: build with `--no-run`, then run the test binaries.
+- `cargo vt` tests everything that builds with it; narrow by test name (`cargo vt -- view::`).
 - Don't use `cargo test -p A -p B`: a package subset resolves features differently and rebuilds everything.
 - Pick runtimes when running, not when building: `DSPK_TEST_RUNTIMES=cuda`.
 

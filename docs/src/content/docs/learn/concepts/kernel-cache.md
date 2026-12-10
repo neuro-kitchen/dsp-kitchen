@@ -42,5 +42,5 @@ in the Python wheel.
 An upstream issue ([tracel-ai/cubecl#1981](https://github.com/tracel-ai/cubecl/issues/1981)) can abort
 a process after its work is done, with `thread local panicked on drop` (exit code 134). dsp-kitchen
 works around it. Code that opens devices through CubeCL directly, or calls
-`dspk_core::compute::shutdown_devices` itself, can still hit it; `DSPK_KERNEL_CACHE=0` avoids it, at
+`dspk::core::compute::shutdown_devices` itself, can still hit it; `DSPK_KERNEL_CACHE=0` avoids it, at
 the cost of compiling kernels in every process.

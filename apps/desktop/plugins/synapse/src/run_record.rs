@@ -1,0 +1,233 @@
+//! What a run was asked to do, kept in its sorting (`dspk-run.json`): an id (the UTC date-time it
+//! started), the sorter and its programs' version, the recording and the part sorted, the probe,
+//! what it read (raw or processed), the device, and every parameter with its value, its default
+//! and whether it was changed. Code shows it; Sort can take its parameters for the next run.
+//! Written beside the sorter's own files, never over the recording.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+/// The file in a `.sorting.zarr` folder.
+pub const FILE: &str = "dspk-run.json";
+
+/// One parameter as the run had it.
+pub struct ParamValue {
+    pub name: String,
+    /// Its value (the default when unchanged).
+    pub value: String,
+    pub default: String,
+    pub changed: bool,
+}
+
+/// What a run is asked to do (built when it starts; written when it is done).
+pub struct RunRecord {
+    pub started_unix: u64,
+    pub sorter: String,
+    pub programs_version: String,
+    pub programs: Vec<PathBuf>,
+    /// The program that ran the sorter, and its SHA-256 and size once known.
+    pub program: Option<PathBuf>,
+    pub program_sha256: Option<(String, u64)>,
+    pub recording: PathBuf,
+    /// The recording's size and quick fingerprint ([`dspk_hub::quick_sha256`]), once known.
+    pub recording_id: Option<(u64, String)>,
+    pub source: Option<String>,
+    pub start_sec: Option<f64>,
+    pub duration_sec: Option<f64>,
+    pub probe: String,
+    pub raw_input: bool,
+    pub device: String,
+    pub params: Vec<ParamValue>,
+}
+
+impl RunRecord {
+    /// The record as JSON.
+    pub fn to_json(&self) -> Value {
+        let when = dspk_ops::base::time::wall::rfc3339_utc(self.started_unix);
+        json!({
+            "dspk_run": 1,
+            "id": when,
+            "sorter": self.sorter,
+            "programs": { "version": self.programs_version, "paths": self.programs },
+            "program": {
+                "path": self.program,
+                "sha256": self.program_sha256.as_ref().map(|(h, _)| h),
+                "bytes": self.program_sha256.as_ref().map(|(_, n)| n),
+            },
+            "recording": {
+                "path": self.recording,
+                "source": self.source,
+                "bytes": self.recording_id.as_ref().map(|(n, _)| n),
+                "quick_sha256": self.recording_id.as_ref().map(|(_, h)| h),
+            },
+            "part": {
+                "start_sec": self.start_sec.unwrap_or(0.0),
+                "end_sec": self.duration_sec.map(|d| self.start_sec.unwrap_or(0.0) + d),
+            },
+            "probe": self.probe,
+            "input": if self.raw_input { "raw" } else { "processed" },
+            "device": self.device,
+            "changed": self.params.iter().filter(|p| p.changed).map(|p| (p.name.clone(), Value::from(p.value.clone()))).collect::<serde_json::Map<_, _>>(),
+            "parameters": self.params.iter().map(|p| json!({
+                "name": p.name, "value": p.value, "default": p.default, "changed": p.changed,
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// Writes the record into `sorting` (a folder; nothing when it is not one, e.g. a server's).
+    pub fn write(&self, sorting: &Path) -> std::io::Result<()> {
+        if !sorting.is_dir() {
+            return Ok(());
+        }
+        let text = serde_json::to_string_pretty(&self.to_json()).map_err(std::io::Error::other)?;
+        std::fs::write(sorting.join(FILE), text + "\n")
+    }
+
+    /// Writes the record into `sorting` off the UI thread, with its program's SHA-256 (read
+    /// from the file: a sorter program is a few hundred MB). Problems are logged.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn write_in_background(mut self, sorting: PathBuf) {
+        std::thread::spawn(move || {
+            if let Some(p) = &self.program {
+                match dspk_hub::compute_file_sha256(p) {
+                    Ok(h) => self.program_sha256 = Some(h),
+                    Err(e) => tracing::warn!("{}: {e:#}", p.display()),
+                }
+            }
+            match dspk_hub::quick_sha256(&self.recording) {
+                Ok(id) => self.recording_id = Some(id),
+                Err(e) => tracing::warn!("{}: {e}", self.recording.display()),
+            }
+            if let Err(e) = self.write(&sorting) {
+                tracing::warn!("{}: the run's parameters were not kept: {e}", sorting.display());
+            }
+        });
+    }
+}
+
+/// The recording run `sorting` was made from, as its record names it.
+pub fn recording(sorting: &Path) -> Option<PathBuf> {
+    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    v.pointer("/recording/path")?.as_str().map(PathBuf::from)
+}
+
+/// The record kept in `sorting`, as text (none: a run made before records, or elsewhere).
+pub fn read(sorting: &Path) -> Option<String> {
+    std::fs::read_to_string(sorting.join(FILE)).ok()
+}
+
+/// The sorter of the record in `sorting`.
+pub fn sorter(sorting: &Path) -> Option<String> {
+    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    v["sorter"].as_str().map(str::to_string)
+}
+
+/// The changed parameters of the record in `sorting`: (name, value).
+pub fn changed(sorting: &Path) -> Option<Vec<(String, String)>> {
+    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    Some(
+        v["changed"]
+            .as_object()?
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string)))
+            .collect(),
+    )
+}
+
+/// How the records of runs `a` and `b` differ: (what, a's, b's) for the sorter, part, probe,
+/// input, device and every parameter whose value differs (none: either has no record).
+pub fn differences(a: &Path, b: &Path) -> Option<Vec<(String, String, String)>> {
+    let read = |p: &Path| serde_json::from_str::<Value>(&read(p)?).ok();
+    let (a, b) = (read(a)?, read(b)?);
+    let text = |v: &Value| match v {
+        Value::Null => "—".to_string(),
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    };
+    let mut out = Vec::new();
+    for (what, path) in [
+        ("sorter", "/sorter"),
+        ("start (s)", "/part/start_sec"),
+        ("end (s)", "/part/end_sec"),
+        ("probe", "/probe"),
+        ("input", "/input"),
+        ("device", "/device"),
+    ] {
+        let (x, y) = (text(a.pointer(path).unwrap_or(&Value::Null)), text(b.pointer(path).unwrap_or(&Value::Null)));
+        if x != y {
+            out.push((what.to_string(), x, y));
+        }
+    }
+    let params = |v: &Value| -> std::collections::BTreeMap<String, String> {
+        v["parameters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| Some((p["name"].as_str()?.to_string(), text(&p["value"]))))
+            .collect()
+    };
+    let (pa, pb) = (params(&a), params(&b));
+    let names: std::collections::BTreeSet<&String> = pa.keys().chain(pb.keys()).collect();
+    for n in names {
+        let (x, y) =
+            (pa.get(n).cloned().unwrap_or_else(|| "—".into()), pb.get(n).cloned().unwrap_or_else(|| "—".into()));
+        if x != y {
+            out.push((n.clone(), x, y));
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_keeps_every_parameter_and_the_changed_ones() {
+        let r = RunRecord {
+            started_unix: 1_796_739_420,
+            sorter: "kilosort4".into(),
+            programs_version: "0.0.16".into(),
+            programs: vec![PathBuf::from("/p/dspk-sort-kilosort")],
+            program: None,
+            program_sha256: None,
+            recording: PathBuf::from("/d/rec.bin"),
+            recording_id: None,
+            source: None,
+            start_sec: None,
+            duration_sec: Some(60.0),
+            probe: "From the recording".into(),
+            raw_input: true,
+            device: "GPU · CUDA".into(),
+            params: vec![
+                ParamValue { name: "th_learned".into(), value: "8".into(), default: "9".into(), changed: true },
+                ParamValue { name: "nt".into(), value: "61".into(), default: "61".into(), changed: false },
+            ],
+        };
+        let v = r.to_json();
+        assert_eq!(v["id"], "2026-12-08T14:17:00Z");
+        assert_eq!(v["part"]["end_sec"], 60.0);
+        assert_eq!(v["parameters"].as_array().unwrap().len(), 2);
+        let dir = std::env::temp_dir().join(format!("dspk_run_record_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        r.write(&dir).unwrap();
+        assert_eq!(changed(&dir).unwrap(), [("th_learned".to_string(), "8".to_string())]);
+        // Another run with th_learned at 7 and a longer part: two differences
+        let other = dir.join("b");
+        std::fs::create_dir_all(&other).unwrap();
+        let mut r2 = r;
+        r2.params[0].value = "7".into();
+        r2.duration_sec = Some(120.0);
+        r2.write(&other).unwrap();
+        let d = differences(&dir, &other).unwrap();
+        assert_eq!(
+            d,
+            [
+                ("end (s)".to_string(), "60.0".into(), "120.0".into()),
+                ("th_learned".to_string(), "8".into(), "7".into())
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
-use dspk_stream::{Authority, Permission};
+use kitchen_network::auth::{Authority, Permission};
 
 /// Environment variable naming the authority folder (shared by `serve` and `clients`).
 pub const AUTH_DIR_ENV: &str = "DSPK_SERVE_AUTH_DIR";
@@ -61,6 +61,9 @@ enum Action {
         /// standard output, which a container or a service keeps in its log)
         #[arg(long)]
         out: Option<PathBuf>,
+        /// The page's address when a proxy stands in front (https://host:port): the link opens it
+        #[arg(long, env = "DSPK_PAGE_URL")]
+        page: Option<String>,
     },
     /// The live pairing codes (without their secrets); --cancel stops one, or all of them
     Codes {
@@ -108,16 +111,32 @@ pub fn run(args: &ClientsArgs) -> anyhow::Result<()> {
             let record = authority.revoke(name)?;
             println!("Revoked {name} (certificate {}): refused from its next connection on", &record.fingerprint[..16]);
         }
-        Action::Pair { control, out } => {
+        Action::Pair { control, out, page } => {
             let permission = if *control { Permission::Control } else { Permission::Read };
             let code = authority.new_pairing_code(permission)?;
             let shown = code.display();
+            // The page's link when `dspk serve --web` is running (or --page), the code always
+            let running = kitchen_server::admin::Running::read(&dir);
+            let link = if page.is_some() || running.is_some() {
+                format!(
+                    "{}\n",
+                    kitchen_server::admin::pairing_text(
+                        "dspk",
+                        &shown,
+                        &permission.to_string(),
+                        page.as_deref(),
+                        running.as_ref()
+                    )
+                )
+            } else {
+                String::new()
+            };
             let text = format!(
-                "Pairing code: {shown}   ({permission}; once, {} minutes, {} tries)\nOn the other computer: dspk pair <host:port> {shown}",
-                dspk_stream::transport::pairing::CODE_MINUTES,
-                dspk_stream::transport::pairing::CODE_TRIES
+                "{link}Pairing code: {shown}   ({permission}; once, {} minutes, {} tries)\nOn the other computer: dspk pair <host:port> {shown}",
+                kitchen_network::pairing::CODE_MINUTES,
+                kitchen_network::pairing::CODE_TRIES
             );
-            super::secret::show(&text, out.as_deref())?;
+            kitchen_server::admin::show_secret(&text, out.as_deref()).map_err(anyhow::Error::msg)?;
         }
         Action::Codes { cancel } => {
             if let Some(which) = cancel {

@@ -8,7 +8,8 @@ use tokio::task::AbortHandle;
 use super::super::{Caller, Device, Followup, PROTOCOL_VERSION, Pushed, dispatch, wire};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{read_message, write_message};
-use crate::transport::{DEFAULT_MAX_REQUEST_BYTES, Peer, Permission};
+use crate::transport::DEFAULT_MAX_REQUEST_BYTES;
+use kitchen_network::auth::{Peer, Permission};
 
 /// Subscriptions of one connection, to stop on `Unsubscribe`: by tap (`tap:<name>`) and by plot
 /// (`plot:<key>`).

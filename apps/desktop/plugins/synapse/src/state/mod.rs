@@ -1,0 +1,204 @@
+//! The plugin's state, one per app: the sortings loaded (as the sorter wrote them) and their
+//! curation (the log and the curated result the views show), the units hidden or followed, the
+//! Sort choices, and the Spike sorting workspace's mode.
+//!
+//! - [`load`]: reading a sorting (from disk, a page's files, or the page's server)
+//! - [`curation`]: the edit log: curate, undo, redo, save
+//! - [`visibility`]: units hidden on the traces, units a mode follows
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use dspk_app_api::data::store::{AppEvent, Store};
+use gpui_kit::{App, Context, Entity, EventEmitter, Global, Subscription};
+
+use crate::curation::Curation;
+use crate::sorting::SortingData;
+use crate::sorting_of;
+use crate::spikes::Mode;
+
+mod curation;
+mod load;
+mod sorters;
+mod visibility;
+
+/// The plugin's state: loaded sortings (as the sorter wrote them) and their curation (the log
+/// and the curated result the views show), hidden units, the Sort choices.
+pub struct SynapseState {
+    pub store: Entity<Store>,
+    pub sortings: HashMap<PathBuf, Arc<SortingData>>,
+    pub curations: HashMap<PathBuf, Curation>,
+    curated: HashMap<PathBuf, Arc<SortingData>>,
+    loading: HashSet<PathBuf>,
+    /// Units (by index) not highlighted, per sorting.
+    pub hidden: HashMap<PathBuf, HashSet<usize>>,
+    /// Units a mode is focused on (Sort, Curate): its strip marks only those.
+    pub focus: HashMap<Mode, Vec<usize>>,
+    /// The Spike sorting workspace's mode, and the one last used per recording.
+    pub mode: Mode,
+    modes: HashMap<PathBuf, Mode>,
+    /// What the sorter programs run (none: being asked), and whether they are being installed.
+    pub sorters: Option<Result<crate::sort::Described, String>>,
+    pub installing: bool,
+    /// A sorting opened before its recording: (recording, sorting), shown once the recording
+    /// is the open one.
+    pub opening_with: Option<(PathBuf, PathBuf)>,
+    /// Each sorter program's check against its release (none in the map: not checked; `None`:
+    /// checking).
+    pub checks: std::collections::HashMap<&'static str, Option<Result<bool, String>>>,
+    /// Index into [`sort::SORTERS`] and [`sort::PROBES`].
+    pub sorter: usize,
+    pub probe: usize,
+    /// Sortings on the server a page is served by (paths under its data root): the server
+    /// computes their signal views and saves their curation.
+    pub served: HashSet<PathBuf>,
+    /// Sorting opened directly in Curation without an open recording / active view.
+    pub standalone_sorting: Option<PathBuf>,
+    _store: Subscription,
+}
+
+/// What changed in the plugin's state.
+pub enum SynapseEvent {
+    SortingLoaded(PathBuf),
+    /// What the sorter programs run changed (asked again, installing, installed).
+    SortersChanged,
+    UnitsChanged,
+    /// The Spike sorting workspace's mode changed.
+    ModeChanged,
+    /// The curation of a sorting changed (labels, merges, undo).
+    Curated(PathBuf),
+}
+
+impl EventEmitter<SynapseEvent> for SynapseState {}
+
+struct Synapse(Entity<SynapseState>);
+impl Global for Synapse {}
+
+/// Makes `state` the plugin's (once, when the plugin is installed).
+pub(crate) fn install(state: Entity<SynapseState>, cx: &mut App) {
+    cx.set_global(Synapse(state));
+}
+
+/// The plugin's state (once installed).
+pub fn state(cx: &App) -> Option<Entity<SynapseState>> {
+    cx.try_global::<Synapse>().map(|s| s.0.clone())
+}
+
+impl SynapseState {
+    pub(crate) fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+        let sub = cx.subscribe(&store, |this, _, e: &AppEvent, cx| {
+            if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
+                this.load_active(cx);
+            }
+            if matches!(e, AppEvent::RecordingChanged) {
+                this.recording_changed(cx);
+            }
+            if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
+                this.show_waiting_sorting(cx);
+            }
+        });
+        let mut this = Self {
+            store,
+            sortings: HashMap::new(),
+            curations: HashMap::new(),
+            curated: HashMap::new(),
+            loading: HashSet::new(),
+            hidden: HashMap::new(),
+            focus: HashMap::new(),
+            mode: Mode::Sort,
+            modes: HashMap::new(),
+            sorters: None,
+            installing: false,
+            opening_with: None,
+            checks: Default::default(),
+            sorter: 0,
+            probe: 0,
+            served: HashSet::new(),
+            standalone_sorting: None,
+            _store: sub,
+        };
+        this.load_active(cx);
+        this.describe_sorters(cx);
+        this
+    }
+
+    /// Path of the active view's linked sorting, or a standalone sorting opened without a recording.
+    pub fn active_sorting_path(&self, cx: &App) -> Option<PathBuf> {
+        self.store.read(cx).active_view().and_then(sorting_of).or_else(|| self.standalone_sorting.clone())
+    }
+
+    /// The active view's sorting (curated), loaded once.
+    pub fn active_sorting(&self, cx: &App) -> Option<Arc<SortingData>> {
+        let path = self.active_sorting_path(cx)?;
+        self.sorting(&path)
+    }
+
+    /// Opens a sorting standalone (when no recording is open yet).
+    /// Shows the sorting opened before its recording, once that recording is the open one.
+    fn show_waiting_sorting(&mut self, cx: &mut Context<Self>) {
+        let Some((rec, _)) = &self.opening_with else { return };
+        let open = self.store.read(cx).active_view().is_some_and(|v| &v.recording.path == rec);
+        if !open {
+            return;
+        }
+        let Some((_, sorting)) = self.opening_with.take() else { return };
+        let store = self.store.clone();
+        cx.defer(move |cx| {
+            crate::spikes::runs::show(&store, sorting, cx);
+            crate::spikes::mode::open_curate(&store, cx);
+        });
+    }
+
+    pub fn set_standalone_sorting(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.standalone_sorting = Some(path.clone());
+        self.load(path, cx);
+        cx.notify();
+    }
+
+    /// A loaded sorting as curated.
+    pub fn sorting(&self, path: &PathBuf) -> Option<Arc<SortingData>> {
+        self.curated.get(path).or_else(|| self.sortings.get(path)).cloned()
+    }
+
+    /// Loads the active view's sorting in the background when it is not loaded yet.
+    pub fn load_active(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.store.read(cx).active_view().and_then(sorting_of) {
+            self.load(path, cx);
+        }
+    }
+
+    /// Shows `mode` in the Spike sorting workspace (remembered for the open recording).
+    pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if let Some(rec) = self.recording(cx) {
+            self.modes.insert(rec, mode);
+        }
+        if self.mode != mode {
+            self.mode = mode;
+            self.store.update(cx, |s, cx| s.redraw(cx));
+            cx.emit(SynapseEvent::ModeChanged);
+            cx.notify();
+        }
+    }
+
+    /// Another recording: the mode it was left in, else Curate when it has a sorting linked.
+    fn recording_changed(&mut self, cx: &mut Context<Self>) {
+        let linked = self.store.read(cx).active_view().and_then(sorting_of).is_some();
+        let mode = self.recording(cx).and_then(|r| self.modes.get(&r).copied());
+        let mode = mode.unwrap_or(if linked { Mode::Curate } else { Mode::Sort });
+        if self.mode != mode {
+            self.mode = mode;
+            cx.emit(SynapseEvent::ModeChanged);
+        }
+    }
+
+    fn recording(&self, cx: &App) -> Option<PathBuf> {
+        self.store.read(cx).recording.as_ref().and_then(|r| r.path.clone())
+    }
+
+    /// A Sort choice changed (the panel redraws).
+    pub fn choices_changed(&mut self, cx: &mut Context<Self>) {
+        self.store.update(cx, |s, cx| s.plugin_changed(cx));
+        cx.notify();
+    }
+}

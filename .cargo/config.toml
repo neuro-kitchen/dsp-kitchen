@@ -1,0 +1,22 @@
+# Committed: the commands every contributor uses (the same in every neuro-kitchen repository).
+# `cargo xtask …` runs this repository's own tasks (xtask/); build, test and clippy go through
+# kitchen-xtask's runner with the `[build]` table of kitchen.toml, so every run has one profile and
+# feature set and kache reuses its artifacts:
+#   cargo vb                      build the workspace
+#   cargo vt                      test it; narrow by test name: cargo vt -- view::
+#   cargo vc                      clippy
+#   cargo vr [-- args]            build as vb does, then start the app from that build (never
+#                                 `cargo run -p`: it takes other features and caches a second set)
+# A run of named crates (-p) keeps the profile only: it takes other features and rebuilds what
+# they touch, so narrow by test name when you can.
+#
+# Kitchen from the checkout beside this one, while both change: copy kitchen-patch.toml.off to
+# kitchen-patch.toml (git-ignored); this file includes it when it is there.
+include = [{ path = "kitchen-patch.toml", optional = true }]
+
+[alias]
+xtask = "run --quiet --package xtask --"
+vb = "xtask build"
+vt = "xtask test"
+vc = "xtask clippy"
+vr = "xtask run"

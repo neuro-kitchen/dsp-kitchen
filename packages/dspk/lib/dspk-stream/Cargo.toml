@@ -20,10 +20,12 @@ live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:
 pipeline = ["dep:dspk-pipeline"]
 
 [dependencies]
+kitchen-threads.workspace = true
 # Host envelopes only: a server answers views from its recording and pyramid
 dspk = { workspace = true, features = ["view"] }
 dspk-ops.workspace = true
 dspk-pipeline = { workspace = true, optional = true }
+kitchen-network.workspace = true
 prost.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -41,7 +43,7 @@ rcgen = { workspace = true, features = ["x509-parser"] }
 rustls.workspace = true
 rustls-pki-types = { workspace = true, features = ["std"] }
 getrandom.workspace = true
-hyper = { version = "1.12.0", features = ["http1", "server"] }
+hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 http-body-util = "0.1.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }

@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use kitchen_ui::table::{Column, TableData, TableOptions, TableSpec, Toolbar};
-pub use kitchen_ui::table::{Selection, TableEvent, TableView};
+use kitchen_table::{CellStyle, Column, RowColorizer, TableData, TableOptions, TableSpec, Toolbar};
+pub use kitchen_table::{Selection, SummaryStart, TableEvent, TableView, ThumbnailState};
+use kitchen_ui::theme::color;
 
 use crate::sorting::SortingData;
 
@@ -64,7 +65,25 @@ pub fn channels(sorting: &SortingData) -> (Arc<TableData>, Vec<(usize, usize)>) 
 }
 
 pub fn channels_options() -> TableOptions {
-    TableOptions::default().selection(Selection::Single).summary(kitchen_ui::table::SummaryStart::Folded)
+    TableOptions::default().selection(Selection::Single).summary(SummaryStart::Folded)
+}
+
+/// Colors curation quality labels (`good`, `mua`, `noise`) in the units table.
+pub struct UnitColorizer;
+
+impl RowColorizer for UnitColorizer {
+    fn cell_style(&self, _row: usize, col: usize, text: &str, _number: Option<f64>) -> CellStyle {
+        if col != LABEL {
+            return CellStyle::default();
+        }
+        let fg = match text {
+            "good" => Some(color::success()),
+            "mua" => Some(color::warning()),
+            "noise" => Some(color::text_muted()),
+            _ => None,
+        };
+        CellStyle { text: fg, background: None }
+    }
 }
 
 /// Narrow columns without row numbers, for the side list of channels.

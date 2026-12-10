@@ -26,8 +26,11 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("build") => cargo(&root, "build", &args[1..]),
         Some("test") => cargo(&root, "test", &args[1..]),
+        Some("clippy") => cargo(&root, "clippy", &args[1..]),
+        Some("run") => config(&root).and_then(|c| kitchen_xtask::run_app(&root, &c.build, &args[1..])),
         Some("check-layers") => check(&root),
-        _ => Err("usage: cargo xtask <build | test [-- <filters>] | check-layers>".into()),
+        Some("check-lines") => check_lines(&root),
+        _ => Err("usage: cargo xtask <build | test [-- <filters>] | clippy | run [binary] [-- args] | check-layers | check-lines>".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -58,23 +61,9 @@ struct Project {
     licenses: BTreeMap<String, String>,
 }
 
-/// The one build: what `cargo xtask build` and `test` pass, so neither rebuilds what the other
-/// built.
-#[derive(Debug, Default, Deserialize)]
-struct Build {
-    /// The profile (`validate`).
-    #[serde(default)]
-    profile: Option<String>,
-    /// Crates left out of both (the Python extension: built by maturin).
-    #[serde(default)]
-    exclude: Vec<String>,
-    /// Crates left out of the tests only (a binary with no tests of its own).
-    #[serde(default)]
-    exclude_tests: Vec<String>,
-    /// Features of both (`crate/feature`).
-    #[serde(default)]
-    features: Vec<String>,
-}
+/// The one build: what `cargo xtask build | test | clippy` pass, so none rebuilds what another
+/// built (the runner every repository shares).
+use kitchen_xtask::Build;
 
 fn config(root: &Path) -> Result<Config, String> {
     let path: PathBuf = root.join("kitchen.toml");
@@ -82,25 +71,10 @@ fn config(root: &Path) -> Result<Config, String> {
     toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// `cargo <verb> --workspace` with the build's profile, exclusions and features, then `extra`.
+/// `cargo <verb>` with the `[build]` table: kitchen-xtask's runner, the same in every repository
+/// (a run of named crates keeps the profile only).
 fn cargo(root: &Path, verb: &str, extra: &[String]) -> Result<(), String> {
-    let build = config(root)?.build;
-    let mut args = vec![verb.to_string(), "--workspace".to_string()];
-    let excluded = build.exclude.iter().chain(if verb == "test" { build.exclude_tests.iter() } else { [].iter() });
-    for e in excluded {
-        args.extend(["--exclude".to_string(), e.clone()]);
-    }
-    if let Some(p) = &build.profile {
-        args.extend(["--profile".to_string(), p.clone()]);
-    }
-    if !build.features.is_empty() {
-        args.extend(["--features".to_string(), build.features.join(",")]);
-    }
-    args.extend(extra.iter().cloned());
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    eprintln!("xtask: cargo {}", args.join(" "));
-    let status = Command::new(cargo).args(&args).current_dir(root).status().map_err(|e| format!("cargo: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("cargo {verb} failed")) }
+    kitchen_xtask::run(root, &config(root)?.build, verb, extra)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -125,6 +99,73 @@ struct Rules {
     /// Dependencies against the rules, known and scheduled to go: each names why.
     #[serde(default)]
     exceptions: Vec<Exception>,
+    /// Maximum lines per Rust source file (default 1000).
+    #[serde(default)]
+    max_file_lines: Option<usize>,
+    /// Pre-existing files over `max_file_lines`.
+    #[serde(default)]
+    line_exceptions: Vec<String>,
+}
+
+fn check_lines(root: &Path) -> Result<(), String> {
+    let cfg = config(root)?;
+    let max_lines = cfg.rules.max_file_lines.unwrap_or(1000);
+    let allowed: BTreeSet<&str> = cfg.rules.line_exceptions.iter().map(String::as_str).collect();
+    let mut used = BTreeSet::new();
+    let mut problems = Vec::new();
+    let mut checked = 0usize;
+    for dir in ["packages", "apps", "tools", "xtask"] {
+        let base = root.join(dir);
+        if base.is_dir() {
+            walk_rs(&base, root, max_lines, &allowed, &mut used, &mut problems, &mut checked)?;
+        }
+    }
+    for path in &cfg.rules.line_exceptions {
+        if !used.contains(path.as_str()) {
+            problems.push(format!("kitchen.toml: line exception `{path}` is now under {max_lines} lines: remove it"));
+        }
+    }
+    if problems.is_empty() {
+        eprintln!("xtask: {checked} Rust files checked (max {max_lines} lines, {} known exception(s))", used.len());
+        Ok(())
+    } else {
+        for p in &problems {
+            eprintln!("  {p}");
+        }
+        Err(format!("{} file-size rule(s) broken (max {max_lines} lines)", problems.len()))
+    }
+}
+
+fn walk_rs(
+    dir: &Path,
+    root: &Path,
+    max_lines: usize,
+    allowed: &BTreeSet<&str>,
+    used: &mut BTreeSet<String>,
+    problems: &mut Vec<String>,
+    checked: &mut usize,
+) -> Result<(), String> {
+    for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
+                continue;
+            }
+            walk_rs(&path, root, max_lines, allowed, used, problems, checked)?;
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            *checked += 1;
+            let count = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?.lines().count();
+            if count >= max_lines {
+                let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+                if allowed.contains(rel.as_str()) {
+                    used.insert(rel);
+                } else {
+                    problems.push(format!("`{rel}` has {count} lines (limit {max_lines}): split into modules"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]

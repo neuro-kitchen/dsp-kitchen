@@ -9,7 +9,9 @@ sidebar:
 min/max pyramids, and runs sorts on its GPU. Clients connect over QUIC with a certificate the
 server issued them: the command line, the app and Python all work the same way.
 
-Follow these in order the first time:
+For one computer, open the [viewer](/dsp-kitchen/viewer/) (it computes in the browser) or run
+`dspk serve --web` yourself. For a lab, `dspk serve --web` or the published image, set up in this
+order:
 
 1. Get the image: [pull the published one](/dsp-kitchen/deploy/image/), or
    [build it](/dsp-kitchen/deploy/build/) (one `Containerfile`, a target per kind of GPU; needed for CUDA).

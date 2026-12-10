@@ -11,15 +11,18 @@ the page, and processing runs on your own graphics card.
 
 ## Open a recording
 
-**Drop it on the page**, or use the buttons:
+**Drop it on the page**, or use **Open…** and pick the folder that holds it. A browser lets a
+page read the files around a recording (a `.bin`'s `.meta`, a `.zarr`'s inside) only through
+its folder chooser, so your browser asks once to let the page read the folder ("View files"):
+nothing is uploaded, the page reads it where it is. Dropping it on the page skips that question.
 
-- **Open file…**: the file chooser, as for a PDF (no question from the browser): a `.wav`, or a
-  `.bin` with its `.meta` (select both).
-- **Open project…**: a project, or a Zarr recording (`.zarr`, `.nwb.zarr`). A Zarr recording
-  is stored as a folder, so your browser asks once to let the page read it ("View files"):
-  nothing is uploaded, the page reads it where it is. Dropping it on the page skips that question.
+- A `.zarr` or `.nwb.zarr` folder opens that recording.
+- A folder with a project file (`project.dspk.json`) opens the project's recording: its NWB Zarr
+  copy when there is one, else its first recording.
+- A folder with one recording opens it; with several and no project file, a short list asks
+  which.
 
-One recording opens at once; only a project holding several asks which. The viewer reads:
+The viewer reads:
 
 - **Zarr recordings** (`.zarr`, as `dspk convert` and `dspk run` write them: zstd, Blosc-LZ4,
   gzip or uncompressed, sharded or not). Only the chunks a view needs are read.
@@ -41,7 +44,7 @@ overview fills in while you look.
 ## Curate a sorting
 
 **Timeline → + → Sorting…** picks a `.sorting.zarr` folder, or a Phy / Kilosort folder, and opens it
-in [Curation](/dsp-kitchen/plugins/synapse/learn/curation/), over the recording that is open:
+in [Curate](/dsp-kitchen/plugins/synapse/learn/curation/), over the recording that is open:
 every view, label, merge and split, computed in the page on your CPU's threads. A page has no disk
 to write to: **Save** downloads `dspk-curation.json`. Put it into the `.sorting.zarr` folder, where
 the desktop app and `dspk` read it. A Phy folder is read without its per-spike features

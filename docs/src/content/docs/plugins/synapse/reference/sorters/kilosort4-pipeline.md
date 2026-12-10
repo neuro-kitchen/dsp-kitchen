@@ -25,9 +25,9 @@ let sorting = result.to_sorting_output(Some(probe));   // one unit per cluster, 
 
 
 One runner serves Kilosort4 and EMUsort (`run_plan` with `RunPlan::kilosort4` /
-`RunPlan::emusort`). Batches are the windows of a dspk-core `ChunkSchedule` (`batch_size`, with
+`RunPlan::emusort`). Batches are the windows of a `dspk::core::ChunkSchedule` (`batch_size`, with
 halos covering the filter's settling, `nt` and, for EMUsort, the largest channel delay), streamed
-by `dspk_core::WindowLoader` (the next window is read while the device works) through a
+by `dspk::core::WindowLoader` (the next window is read while the device works) through a
 `ChainWorkspace`, so memory is bounded whatever the recording length. The passes, each a stage
 of the progress report:
 

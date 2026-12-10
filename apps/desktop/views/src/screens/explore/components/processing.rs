@@ -102,7 +102,7 @@ impl ProcessingPanel {
 
     fn header_extra(&self, cx: &App) -> Option<AnyElement> {
         let s = self.store.read(cx);
-        let v = s.active_view()?;
+        let v = s.shown_view()?;
         Some(
             div().text_xs().text_color(cx.theme().muted_foreground).truncate().child(v.name.clone()).into_any_element(),
         )
@@ -127,14 +127,14 @@ impl ProcessingPanel {
         let t = cx.theme();
         let (muted, accent, border) = (t.muted_foreground, t.accent, t.border);
         let s = self.store.read(cx);
-        let Some(view) = s.active_view().cloned() else {
-            return vec![
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child("Open a recording: its view's processing shows here.")
-                    .into_any_element(),
-            ];
+        let Some(view) = s.shown_view().cloned() else {
+            // A recording open with no view: its chains end in Write only, or in nothing
+            let message = if s.recording.is_some() {
+                "No view shows a chain: in the Pipeline, end one in a View (Output → View)."
+            } else {
+                "Open a recording: its view's processing shows here."
+            };
+            return vec![div().text_sm().text_color(muted).child(message).into_any_element()];
         };
         let source = s.view_source(&view);
         let total = s.sources().map_or(0, |ss| ss.entry(&source).channels);
@@ -456,7 +456,7 @@ impl ProcessingPanel {
                 .outline()
                 .icon(IconName::ArrowDown)
                 .label("Write processed recording")
-                .tooltip("The recording through this view's enabled ops, to <recording>.<view>.processed.zarr (float32, compressed)")
+                .tooltip("The recording through this view's enabled ops, to results/<recording>.<view>.processed.zarr in the project (float32, compressed)")
                 .disabled(!view.ops.iter().any(|o| o.enabled))
                 .on_click(cx.listener(|this, _, _, cx| this.store.update(cx, |s, cx| s.write_active_view(cx))))
                 .into_any_element(),

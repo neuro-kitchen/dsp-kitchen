@@ -10,6 +10,7 @@
 //!   background builder.
 //! - [`signal`]: a signal as a viewer sees it ([`SignalBackend`]): [`LocalSignal`] (a recording
 //!   and its pyramid in this process), or a remote session (dspk-stream) answering the same views.
+//! - [`scene`]: any of those as a kitchen scene store's `DenseSource`.
 //!
 //! Rendering and UI belong to the app; transport to dspk-stream; file formats to dspk-io.
 
@@ -17,6 +18,7 @@ pub mod envelope;
 pub mod pool;
 pub mod pyramid;
 mod read;
+pub mod scene;
 pub mod signal;
 pub mod view;
 

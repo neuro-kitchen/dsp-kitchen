@@ -14,9 +14,10 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Context as _;
 use dspk_stream::live::quic::DeviceClient;
+use dspk_stream::live::quic::live_client_config;
 use dspk_stream::live::wire;
-use dspk_stream::transport::live_client_config;
-use dspk_stream::{ClientIdentity, ServerTrust};
+use kitchen_network::auth::ClientIdentity;
+use kitchen_network::tls::ServerTrust;
 
 use crate::data::remote::ServerProfile;
 use crate::platform::lock;
@@ -349,6 +350,7 @@ mod tests {
 
     #[test]
     fn columns_accumulate_and_count_drops() {
+        dspk_stream::init();
         let mut c = LiveColumns::default();
         let frame = |sequence, first_sample, values: Vec<f32>| wire::LiveViewFrame {
             tap: 0,

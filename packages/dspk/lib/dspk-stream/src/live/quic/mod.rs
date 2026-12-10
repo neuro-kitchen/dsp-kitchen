@@ -2,7 +2,7 @@
 //! (a 4-byte big-endian length, then the protobuf encoding).
 //!
 //! - Device side: accept connections with [`crate::transport::Server`] (pairing, client
-//!   certificates: [`crate::transport::server_config_live`]) and hand each to [`serve_device`].
+//!   certificates: [`crate::live::quic::server_config_live`]) and hand each to [`serve_device`].
 //! - Client side: [`DeviceClient`].
 
 mod client;
@@ -19,4 +19,29 @@ pub fn is_live(connection: &quinn::Connection) -> bool {
         .and_then(|d| d.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
         .and_then(|d| d.protocol)
         .is_some_and(|p| p == super::ALPN)
+}
+
+/// A device's server configuration: the live protocol, and the session's and pairing's, so a
+/// device serves its finished recordings as `dspk serve` does.
+pub fn server_config_live(
+    authority: &kitchen_network::auth::Authority,
+    identity: &kitchen_network::tls::ServerIdentity,
+) -> crate::StreamResult<kitchen_network::tls::ServerTls> {
+    crate::init();
+    let service = kitchen_network::service();
+    Ok(kitchen_network::tls::server_config_for_protocols(
+        authority,
+        identity,
+        true,
+        &[super::ALPN, service.alpn, service.pair_alpn],
+    )?)
+}
+
+/// The QUIC client configuration of a device connection, trusting `trust` (the device's
+/// authority, pinned at pairing) and presenting `identity`.
+pub fn live_client_config(
+    trust: &kitchen_network::tls::ServerTrust,
+    identity: Option<&kitchen_network::auth::ClientIdentity>,
+) -> crate::StreamResult<quinn::ClientConfig> {
+    Ok(kitchen_network::tls::client_config_for_protocol(trust, identity, super::ALPN)?)
 }

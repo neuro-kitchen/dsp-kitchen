@@ -51,7 +51,7 @@ members = [
 
 
 [workspace.package]
-version = "0.0.15"
+version = "0.0.16"
 edition = "2024"
 authors = ["jesusdpa1 <17010046+jesusdpa1@users.noreply.github.com>"]
 license = "MIT OR Apache-2.0"
@@ -62,24 +62,24 @@ categories = ["science", "algorithms", "concurrency"]
 
 [workspace.dependencies]
 # Recording and sorting files: every vendor format is read by neuro-io (plan 52, rule 5)
-neuro-io = { version = "0.0.4", default-features = false }
-dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.15", default-features = false }
-dspk = { path = "packages/dspk/lib/dspk", version = "0.0.15", default-features = false }
-dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.15", default-features = false }
-dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.15", default-features = false }
-dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.15", default-features = false }
-dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.15", default-features = false }
-dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.15", default-features = false }
-dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.15", default-features = false }
-dspk-hub = { path = "packages/hub/lib/dspk-hub", version = "0.0.15" }
-dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.15", default-features = false }
-dspk-sorter-cli = { path = "packages/synapse/domain/dspk-sorter-cli", version = "0.0.15" }
-dspk-electrophysiology = { path = "packages/synapse/domain/dspk-electrophysiology", version = "0.0.15" }
-dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.15", default-features = false }
-dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.15", default-features = false }
-dspk-app-api = { path = "apps/desktop/api", version = "0.0.15", default-features = false }
-dspk-app-views = { path = "apps/desktop/views", version = "0.0.15", default-features = false }
-dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.15", default-features = false }
+neuro-io = { version = "0.0.7", default-features = false }
+dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.16", default-features = false }
+dspk = { path = "packages/dspk/lib/dspk", version = "0.0.16", default-features = false }
+dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.16", default-features = false }
+dspk-stream = { path = "packages/dspk/lib/dspk-stream", version = "0.0.16", default-features = false }
+dspk-synapse = { path = "packages/synapse/lib/dspk-synapse", version = "0.0.16", default-features = false }
+dspk-sorter-kilosort = { path = "packages/synapse/sorters/kilosort", version = "0.0.16", default-features = false }
+dspk-sorter-ms5 = { path = "packages/synapse/sorters/ms5", version = "0.0.16", default-features = false }
+dspk-sorter-si = { path = "packages/synapse/sorters/si", version = "0.0.16", default-features = false }
+dspk-hub = { path = "packages/hub/lib/dspk-hub", version = "0.0.16" }
+dspk-session = { path = "packages/dspk/domain/dspk-session", version = "0.0.16", default-features = false }
+dspk-sorter-cli = { path = "packages/synapse/domain/dspk-sorter-cli", version = "0.0.16" }
+dspk-electrophysiology = { path = "packages/synapse/domain/dspk-electrophysiology", version = "0.0.16" }
+dspk-app-runtime = { path = "apps/desktop/runtime", version = "0.0.16", default-features = false }
+dspk-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.16", default-features = false }
+dspk-app-api = { path = "apps/desktop/api", version = "0.0.16", default-features = false }
+dspk-app-views = { path = "apps/desktop/views", version = "0.0.16", default-features = false }
+dspk-app-synapse = { path = "apps/desktop/plugins/synapse", version = "0.0.16", default-features = false }
 dspk-py-core = { path = "packages/python/bindings/dspk-py-core", default-features = false }
 dspk-py-synapse = { path = "packages/python/bindings/dspk-py-synapse", default-features = false }
 
@@ -99,10 +99,10 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 half = "2.7.1"
 
 # CLI & Configuration
-clap = { version = "4.6.7", features = ["derive", "cargo", "env"] }
+clap = { version = "4.6.10", features = ["derive", "cargo", "env"] }
 # CLI colours (clap's own; stripped when not a terminal or with NO_COLOR)
-anstream = "1.0.0"
-anstyle = "1.0.14"
+anstream = "1.0.1"
+anstyle = "1.0.15"
 
 # IPC & Transport
 memmap2 = "0.9.12"
@@ -114,14 +114,14 @@ quinn = { version = "0.11.12", default-features = false, features = ["log", "run
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
-rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
-rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-pki-types = "1.16.0"
 
 # UI & Graphics
 # GPUI through gpui-kit. Pinned exactly: gpui-kit pins a weekly GPUI snapshot (gpui-pre); update
 # deliberately, together with kitchen (the two must share one gpui-kit: one `Theme` global)
-gpui-kit = "=0.11.0"
+gpui-kit = "=0.13.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
@@ -129,36 +129,45 @@ gpui-kit = "=0.11.0"
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+# cargo vb | vt | vc (xtask only, never published)
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Ops described as data (a script's parameters: ParamSpec)
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+# Who may connect (authority, pairing, TLS), the admin commands' core and paired servers, a page's
+# sign-in and the threads data work is split over: kitchen's, every app the same
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU (from crates.io, as kitchen-math's:
 # one copy in the build).
-kitchen-compute = { version = "0.0.2", default-features = false }
+kitchen-compute = { version = "0.0.3", default-features = false }
 # Math shared with lucem, garnish and kitchen-table
-kitchen-math = { version = "0.0.1", default-features = false }
+kitchen-math = { version = "0.0.4", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"
 # The status bar's CPU and memory meters
-sysinfo = { version = "0.40.3", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
 # Python Interop
 pyo3 = { version = "0.30.1" }
 numpy = "0.30.0"
 # `.pyi` stubs of the Python extension (0.23 supports pyo3 0.27 – 0.30)
-pyo3-stub-gen = "0.23.2"
+pyo3-stub-gen = "0.23.3"
 
 # Concurrency & Async
 rayon = "1.12.0"
@@ -166,29 +175,34 @@ tokio = { version = "1.54.1", features = ["full"] }
 
 # Serialization & Utilities
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # Pipeline specs: TOML input, JSON Schema of the spec types
-toml = "1.2.1"
+toml = "1.2.3"
 # settings.toml and keybindings.toml of the app: edits that keep the user's comments
-toml_edit = "0.25.19"
+toml_edit = "0.25.21"
 # Pipeline specs: input globs
 glob = "0.3.4"
 schemars = "1.2.3"
 thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
-# Tables: kitchen-table (Arrow; the same in a browser), from crates.io
-kitchen-table = { version = "0.0.13", default-features = false }
-anyhow = "1.0.104"
+# Tables: kitchen-dataframe (Arrow; the same in a browser) + kitchen-table (GPUI surface)
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+# Live plots (Curation's charts, upstream in kitchen) and the scene: ids, the selection, and the
+# scene store dspk's readers serve through (`DenseSource`)
+kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+anyhow = "1.0.105"
 num-traits = "0.2.19"
 num-complex = "0.4.6"
 num-rational = { version = "0.4.2", features = ["serde"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 spake2 = "0.4.0"
 hmac = "0.13.0"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 hex = "0.4.3"
 dirs = "7.0.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "blocking", "json"] }

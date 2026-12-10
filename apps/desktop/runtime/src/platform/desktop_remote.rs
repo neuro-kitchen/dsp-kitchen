@@ -6,7 +6,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::Context as _;
-use dspk_stream::{ClientIdentity, RemoteSignal, ServerTrust, Session, client_config_with};
+use dspk_stream::{RemoteSignal, Session};
+use kitchen_network::auth::ClientIdentity;
+use kitchen_network::tls::{ServerTrust, client_config_with};
 
 use crate::data::jobs::{Cancel, JobMessage};
 use crate::data::remote::{ServerProfile, parse_uri, profile_named, remember, results_dir, wire};
@@ -186,7 +188,7 @@ pub fn runs_alone() -> bool {
 }
 
 /// See [`runs_alone`]: never asked on the desktop.
-pub async fn pick_files(_folder: bool) -> anyhow::Result<(Vec<String>, Option<String>)> {
+pub async fn pick_files() -> anyhow::Result<(Vec<String>, Option<String>)> {
     anyhow::bail!("the desktop app opens files with its file dialog")
 }
 

@@ -115,13 +115,71 @@ pub struct Param {
     /// The default as text (lists joined by commas); empty when it has none.
     pub default: String,
     pub choices: Vec<String>,
+    /// What kind of value it takes (from its default and choices): the control the app shows.
+    pub kind: ParamKind,
+    /// Its stage, as the program says (`Preprocessing`…); empty: the program does not say.
+    pub stage: String,
+    /// For a switch, the parameters it turns on (shown under it, folded while it is off).
+    pub enables: Vec<String>,
+}
+
+/// The kind of a sorter parameter, read from its description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamKind {
+    /// One of its `choices`: a dropdown.
+    Choice,
+    /// On or off (a `true` / `false` default): a switch.
+    Switch,
+    /// A whole number.
+    Int,
+    /// A number.
+    Float,
+    /// Several values, comma-separated.
+    List,
+    /// No default: the sorter decides unless a value is typed.
+    Auto,
+    /// Any text.
+    Text,
+}
+
+impl ParamKind {
+    /// The kind of parameter `p` of a `describe`.
+    pub fn of(p: &serde_json::Value) -> Self {
+        use serde_json::Value;
+        if p["choices"].as_array().is_some_and(|c| !c.is_empty()) {
+            return ParamKind::Choice;
+        }
+        if p["list"].as_bool() == Some(true) || p["default"].is_array() {
+            return ParamKind::List;
+        }
+        match &p["default"] {
+            Value::Bool(_) => ParamKind::Switch,
+            Value::Number(n) if n.is_i64() || n.is_u64() => ParamKind::Int,
+            Value::Number(_) => ParamKind::Float,
+            Value::Null => ParamKind::Auto,
+            _ => ParamKind::Text,
+        }
+    }
 }
 
 /// A sorter and its parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SorterInfo {
     pub name: String,
+    /// Its name as people write it (`Kilosort4`); the name when the program gives none.
+    pub title: String,
     pub about: String,
+    /// Where to read about it (a link; empty: the program does not say).
+    pub citation: String,
+    /// Its licence (SPDX).
+    pub license: String,
+    /// The program that runs it (`dspk-sort-kilosort`).
+    pub program: String,
+    /// The stages its parameters are grouped in, in order (empty: the program does not say).
+    pub stages: Vec<String>,
+    /// Reads the raw recording (it filters, re-references and whitens itself); false: the view's
+    /// processed recording. Programs older than the `input` field are dspk's sorters: raw.
+    pub raw_input: bool,
     pub params: Vec<Param>,
 }
 
@@ -197,7 +255,13 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
             a.iter()
                 .map(|s| SorterInfo {
                     name: text(&s["name"]),
+                    title: s["title"].as_str().map_or_else(|| text(&s["name"]), str::to_string),
                     about: text(&s["about"]),
+                    citation: text(&s["citation"]),
+                    license: text(&s["license"]),
+                    program: program.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                    stages: s["stages"].as_array().map(|c| c.iter().map(text).collect()).unwrap_or_default(),
+                    raw_input: s["input"].as_str() != Some("processed"),
                     params: s["parameters"]
                         .as_array()
                         .map(|ps| {
@@ -208,6 +272,12 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
                                     help: text(&p["help"]),
                                     default: text(&p["default"]),
                                     choices: p["choices"]
+                                        .as_array()
+                                        .map(|c| c.iter().map(text).collect())
+                                        .unwrap_or_default(),
+                                    kind: ParamKind::of(p),
+                                    stage: text(&p["stage"]),
+                                    enables: p["enables"]
                                         .as_array()
                                         .map(|c| c.iter().map(text).collect())
                                         .unwrap_or_default(),
@@ -222,17 +292,32 @@ pub fn parse_describe(program: PathBuf, v: &serde_json::Value) -> Result<Describ
     Ok(Described { programs: vec![program], version: text(&v["version"]), sorters })
 }
 
-/// `rec.bin` sorted by `sorter` over `start`…`start + duration` s →
-/// `rec.<sorter>.<start>-<end>s.sorting.zarr` next to it (the whole recording: [`sorting_path`]).
-pub fn run_path(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> PathBuf {
+/// The project of `recording` (dsp-kitchen's folder in it: `.dspk/`).
+pub fn project(recording: &Path) -> kitchen_services::project::ProjectLayout {
+    dspk_app_api::data::jobs::project_of(recording)
+}
+
+/// `rec.bin` sorted by `sorter` over `start`…`start + duration` s → `rec.<sorter>.<start>-<end>s.sorting.zarr`
+/// (the whole recording: `rec.<sorter>.sorting.zarr`).
+fn run_name(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> String {
     match (start_sec, duration_sec) {
-        (None, None) => sorting_path(recording, sorter),
+        (None, None) => sorting_name(recording, sorter),
         (s, d) => {
             let s = s.unwrap_or(0.0);
             let end = d.map_or_else(|| "end".to_string(), |d| format!("{}", trim(s + d)));
-            sorting_path(recording, &format!("{sorter}.{}-{end}s", trim(s)))
+            sorting_name(recording, &format!("{sorter}.{}-{end}s", trim(s)))
         }
     }
+}
+
+/// A run of `recording` in its project's `results/` ([`run_name`]).
+pub fn run_path(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> PathBuf {
+    project(recording).result(&run_name(recording, sorter, start_sec, duration_sec))
+}
+
+/// A run on a server, beside the server's recording (the server keeps its own folders).
+pub fn remote_run_path(recording: &Path, sorter: &str, start_sec: Option<f64>, duration_sec: Option<f64>) -> PathBuf {
+    recording.with_file_name(run_name(recording, sorter, start_sec, duration_sec))
 }
 
 fn trim(v: f64) -> String {
@@ -286,10 +371,15 @@ pub fn run_time(run: &Path, other: &Path) -> Option<String> {
 
 /// `rec.bin` → `rec.<sorter>.sorting.zarr` next to it.
 pub fn sorting_path(recording: &Path, sorter: &str) -> PathBuf {
+    project(recording).result(&sorting_name(recording, sorter))
+}
+
+/// `rec.bin` → `rec.<sorter>.sorting.zarr`.
+fn sorting_name(recording: &Path, sorter: &str) -> String {
     let name = recording.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
     let stem =
         name.trim_end_matches(".zarr").trim_end_matches(".bin").trim_end_matches(".cbin").trim_end_matches(".nwb");
-    recording.with_file_name(format!("{stem}.{sorter}.sorting.zarr"))
+    format!("{stem}.{sorter}.sorting.zarr")
 }
 
 #[cfg(test)]
@@ -300,27 +390,39 @@ mod tests {
     fn test_run_paths_and_describe() {
         assert_eq!(
             run_path(Path::new("/d/rec.bin"), "kilosort4", Some(10.0), Some(60.0)),
-            PathBuf::from("/d/rec.kilosort4.10-70s.sorting.zarr")
+            PathBuf::from("/d/results/rec.kilosort4.10-70s.sorting.zarr")
         );
         assert_eq!(
             run_path(Path::new("/d/rec.bin"), "kilosort4", None, None),
-            PathBuf::from("/d/rec.kilosort4.sorting.zarr")
+            PathBuf::from("/d/results/rec.kilosort4.sorting.zarr")
         );
         let v = serde_json::json!({"interface": 1, "version": "0.0.5", "sorters": [{"name": "kilosort4", "about": "KS4", "parameters": [
-            {"name": "th_universal", "flag": "--th-universal", "help": "h", "default": "9", "choices": [], "list": false},
+            {"name": "th_universal", "flag": "--th-universal", "help": "h", "default": 9, "choices": [], "list": false},
             {"name": "mode", "flag": "--mode", "help": "", "default": null, "choices": ["a", "b"], "list": false}]}]});
         let d = parse_describe(PathBuf::from("p"), &v).unwrap();
         assert_eq!(d.sorters[0].params[0].default, "9");
         assert_eq!(d.sorters[0].params[1].choices, ["a", "b"]);
+        assert_eq!(d.sorters[0].params[0].kind, ParamKind::Int);
+        assert_eq!(d.sorters[0].params[1].kind, ParamKind::Choice);
+        assert!(d.sorters[0].raw_input, "no input field: a dspk sorter, raw");
+        let v = serde_json::json!({"interface": 1, "sorters": [{"name": "x", "input": "processed"}]});
+        assert!(!parse_describe(PathBuf::from("p"), &v).unwrap().sorters[0].raw_input);
         assert!(parse_describe(PathBuf::from("p"), &serde_json::json!({"interface": 2})).is_err());
     }
 
     #[test]
     fn test_sorting_path() {
-        assert_eq!(sorting_path(Path::new("/d/rec.bin"), "kilosort4"), PathBuf::from("/d/rec.kilosort4.sorting.zarr"));
         assert_eq!(
-            sorting_path(Path::new("/d/rec.v2.processed.zarr"), "mountainsort5"),
-            PathBuf::from("/d/rec.v2.processed.mountainsort5.sorting.zarr")
+            sorting_path(Path::new("/d/rec.bin"), "kilosort4"),
+            PathBuf::from("/d/results/rec.kilosort4.sorting.zarr")
+        );
+        assert_eq!(
+            remote_run_path(Path::new("/srv/rec.bin"), "kilosort4", None, None),
+            PathBuf::from("/srv/rec.kilosort4.sorting.zarr")
+        );
+        assert_eq!(
+            sorting_path(Path::new("/d/results/rec.v2.processed.zarr"), "mountainsort5"),
+            PathBuf::from("/d/results/rec.v2.processed.mountainsort5.sorting.zarr")
         );
     }
 
@@ -329,9 +431,9 @@ mod tests {
     #[test]
     fn runs_are_stamped_and_recognised() {
         let run = run_path(Path::new("/d/rec.bin"), "kilosort4", None, Some(20.0));
-        assert_eq!(run, PathBuf::from("/d/rec.kilosort4.0-20s.sorting.zarr"));
+        assert_eq!(run, PathBuf::from("/d/results/rec.kilosort4.0-20s.sorting.zarr"));
         let stamped = stamped(&run, 1_794_947_555); // 2026-11-17T20:32:35Z
-        assert_eq!(stamped, PathBuf::from("/d/rec.kilosort4.0-20s.20261117-2032.sorting.zarr"));
+        assert_eq!(stamped, PathBuf::from("/d/results/rec.kilosort4.0-20s.20261117-2032.sorting.zarr"));
         assert!(
             same_run(&run, &stamped)
                 && same_run(&run, &run)

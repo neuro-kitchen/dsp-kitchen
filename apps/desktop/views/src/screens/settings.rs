@@ -45,6 +45,14 @@ impl Section {
     pub const ALL: [Section; 6] =
         [Section::Display, Section::Compute, Section::Start, Section::Servers, Section::Results, Section::About];
 
+    /// The group it is listed under in Settings (none: General).
+    pub fn group(self) -> Option<&'static str> {
+        match self {
+            Section::Compute | Section::Start | Section::Servers | Section::Results => Some("Work"),
+            Section::Display | Section::About => None,
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Section::Display => "Display",
@@ -656,7 +664,7 @@ mod tests {
     fn servers_are_saved_checked_and_removed(cx: &mut TestAppContext) {
         let identity = std::env::temp_dir().join(format!("dspk-app-settings-{}.dspk-identity.pem", std::process::id()));
         std::fs::write(&identity, "test").unwrap();
-        let (window, store, screen) = cx.update(|cx| {
+        let (opening, store) = cx.update(|cx| {
             gpui_kit::init(cx);
             let store = cx.new(|_| Store::new(Session::new(), None));
             let options = WindowOptions {
@@ -667,11 +675,13 @@ mod tests {
                 ..Default::default()
             };
             let s = store.clone();
-            let (window, screen) =
-                gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| SettingsScreen::new(s, window, cx)))
-                    .expect("open test window");
-            (window, store, screen)
+            (
+                gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| SettingsScreen::new(s, window, cx))),
+                store,
+            )
         });
+        cx.run_until_parked();
+        let (window, screen) = kitchen_ui::window::ready(opening).expect("open test window");
         let fill = |cx: &mut TestAppContext, name: &str, address: &str| {
             let (name, address, id) = (name.to_string(), address.to_string(), identity.display().to_string());
             cx.update_window(window, |_, window, cx| {

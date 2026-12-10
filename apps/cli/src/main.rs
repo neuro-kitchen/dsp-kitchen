@@ -91,6 +91,8 @@ const DEFAULT_LOG_LEVEL: tracing::Level = tracing::Level::WARN;
 
 #[tokio::main]
 async fn main() {
+    // dspk's names on the wire, before any authority or connection is made
+    dspk_stream::init();
     let cli = Cli::parse();
     // `doctor` reports each runtime that cannot open a device itself: the runtimes' own warnings
     // about it would only repeat that

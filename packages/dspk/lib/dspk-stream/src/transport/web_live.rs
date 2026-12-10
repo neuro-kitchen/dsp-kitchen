@@ -28,7 +28,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::web::{HELLO_TIMEOUT, State, identify, web_error};
 use crate::error::{StreamError, StreamResult};
 use crate::live::{Caller, Followup, PROTOCOL_VERSION, Pushed, dispatch, wire};
-use crate::pair::Permission;
+use kitchen_network::pair::Permission;
 
 pub const KIND_RESPONSE: u8 = 0;
 pub const KIND_EVENT: u8 = 1;

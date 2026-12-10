@@ -355,7 +355,8 @@ mod tests {
 
     /// s1 → hp → cmr → spikes, and s1 → lp → lfp
     fn branched() -> GraphDoc {
-        let rec = RecordingRef { path: "/d/rec.bin".into(), source: None, channels: None };
+        let rec =
+            RecordingRef { path: "/d/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
         let hp: Node =
             serde_json::from_value(serde_json::json!({"op": "iir", "band": "highpass", "cutoff": [300.0]})).unwrap();
         let lp: Node =

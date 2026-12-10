@@ -12,7 +12,7 @@ use dspk_app_views::data::recording::{Dataset, SourceSet};
 use dspk_app_views::data::store::{Recording, Store};
 use dspk_app_views::{app, di, navigation::actions, ui::assets};
 use gpui_kit::component::TitleBar;
-use gpui_kit::{App, AppContext as _, TitlebarOptions, WindowOptions};
+use gpui_kit::{App, AppContext as _, TaskExt as _, TitlebarOptions, WindowOptions};
 use wasm_bindgen::prelude::*;
 
 /// The font the page brings (a browser gives it none).
@@ -118,8 +118,8 @@ pub fn start() {
         }
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some("dsp-kitchen".into()), ..TitleBar::title_bar_options() }), ..Default::default() };
         let s = store.clone();
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::DspApp::new(s, window, cx))).expect("the browser window");
-        log::info!("dspk-app: window open");
+        gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| app::DspApp::new(s, window, cx))).detach_and_log_err(cx);
+        log::info!("dspk-app: window opening");
         // Served by `dspk serve --web`: the page signs in to that server (a kept token, or a
         // pairing code) and File → Open from server lists its recordings. Served by anything
         // else (a plain file server): a made-up recording, so the page has something to show.

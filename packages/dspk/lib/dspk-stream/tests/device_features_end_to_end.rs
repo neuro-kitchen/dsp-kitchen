@@ -10,9 +10,11 @@ use dspk_ops::base::SampleFormat;
 use dspk_stream::device::config::{RecordingConfig, RingConfig, SourceConfig};
 use dspk_stream::device::{DeviceConfig, LiveDevice, serve};
 use dspk_stream::live::quic::DeviceClient;
+use dspk_stream::live::quic::live_client_config;
 use dspk_stream::live::wire;
 use dspk_stream::protocol::wire as session;
-use dspk_stream::transport::{Authority, ClientIdentity, Permission, ServerTrust, live_client_config};
+use kitchen_network::auth::{Authority, ClientIdentity, Permission};
+use kitchen_network::tls::ServerTrust;
 
 const NAME: &str = "localhost";
 const WAIT: Duration = Duration::from_secs(20);
@@ -49,6 +51,7 @@ async fn client(addr: std::net::SocketAddr, identity: &ClientIdentity) -> Device
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_second_round() {
+    dspk_stream::init();
     let data = std::env::temp_dir().join(format!("dspk-device-features-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     let device = LiveDevice::open(config(data.clone())).unwrap();
@@ -169,7 +172,7 @@ async fn the_second_round() {
     assert!(!entries.iter().any(|e| e.kind == "event"), "events are in their own file");
 
     // The finished recording, through the session protocol on the same port
-    let config = dspk_stream::client_config_with(&ServerTrust::from_identity(&id), Some(&id)).unwrap();
+    let config = kitchen_network::tls::client_config_with(&ServerTrust::from_identity(&id), Some(&id)).unwrap();
     let mut s = dspk_stream::Session::connect(addr, NAME, config).await.unwrap();
     let folder = path.file_name().unwrap().to_string_lossy().to_string();
     let list = s.list_files(&folder).await.unwrap();

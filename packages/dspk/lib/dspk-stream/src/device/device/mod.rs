@@ -1,0 +1,592 @@
+//! [`LiveDevice`]: what runs on a device. Its sources (each with a raw tap); a chain checked for
+//! live input, run on one source's blocks; a thread per source that acquires, keeps the recent data
+//! in a ring, records it (unless a preview), and hands every tap's blocks to the clients subscribed.
+//! A lost connection never stops it.
+
+use std::collections::{HashMap, VecDeque};
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crate::live::{Caller, ControlOutcome, Device, Director, Lifecycle, LiveError, LiveResult, Subscription, wire};
+use crate::protocol::{header_from_info, wire as session};
+use dspk::io::ZarrOptions;
+use dspk::io::live::{LiveBlock, LiveEvent, LiveLayout, LiveRing, LiveSource, LiveZarrWriter, RAW_ZARR, SessionLog};
+use dspk_ops::base::{ComputeTarget, DspError, DspResult, MemoryOrder, RecordingInfo, RecordingSource, SampleFormat};
+use dspk_pipeline::live::{
+    LiveChain, LiveRunner, LiveTapKind, Refusal, TapOutput, chain_of_ops, check_live, with_parameter,
+};
+use kitchen_network::auth::{Authority, Permission};
+use serde_json::json;
+use tokio::sync::broadcast;
+
+use crate::device::config::{DeviceConfig, SourceConfig};
+use crate::device::sources::open_source;
+use crate::device::taps::{TapData, TapHub, ViewProcessor};
+
+mod run_loop;
+mod trait_impl;
+/// Log entries a device keeps in memory.
+const LOG_KEPT: usize = 2_000;
+/// Device events queued per client.
+const EVENT_QUEUE: usize = 1_024;
+/// How long a run thread waits for a block before checking the stop flag and the source's health.
+const SOURCE_WAIT: Duration = Duration::from_millis(100);
+/// A source silent for this long is reported disconnected.
+const SILENT: Duration = Duration::from_secs(1);
+/// Status pushed to clients at least this often while running.
+const STATUS_EVERY: Duration = Duration::from_secs(1);
+/// A heartbeat line in the session log this often.
+const HEARTBEAT_EVERY: Duration = Duration::from_secs(10);
+/// Block latencies kept for the median.
+const LATENCIES_KEPT: usize = 512;
+/// The window a source's rate is measured over.
+const RATE_WINDOW: Duration = Duration::from_secs(2);
+/// A client's clock estimate is kept in the session log at most this often.
+const CLOCK_LOG_EVERY: Duration = Duration::from_secs(1);
+/// Seconds of a derived tap kept in its ring (range reads, views of the last seconds).
+const DERIVED_RING_SECONDS: f64 = 30.0;
+/// Before a past range is viewed through live ops, the chain runs on this much signal before it, so
+/// its filters have settled (s).
+const VIEW_WARMUP_SECONDS: f64 = 1.0;
+/// Most values one range read or view reads.
+const MAX_READ_VALUES: u64 = 8 << 20;
+
+/// A source the device has, and what it delivers.
+struct SourceSlot {
+    config: SourceConfig,
+    layout: LiveLayout,
+}
+
+/// One source during a run.
+struct SourceRun {
+    layout: LiveLayout,
+    ring: LiveRing,
+    status: Mutex<wire::SourceStatus>,
+    /// Its raw data on disk (a recording), relative to the device's data folder.
+    raw_path: Option<PathBuf>,
+    /// Min / max columns from the run's start: zoomed-out views of any length, at once.
+    overview: Mutex<dspk::io::live::overview::LiveOverview>,
+}
+
+/// What a run shares with the device while it runs (and after, for range reads).
+struct RunShared {
+    run: Mutex<wire::LiveRun>,
+    sources: Vec<SourceRun>,
+    health: Mutex<wire::DeviceHealth>,
+    /// The session log of a recording.
+    log: Mutex<Option<SessionLog>>,
+    /// The recording's folder, absolute (`None`: a preview).
+    folder: Option<PathBuf>,
+    /// Signal taps of the chain: their last seconds.
+    derived: Mutex<HashMap<String, Arc<LiveRing>>>,
+    /// A chain with a parameter changed, for the run thread to take at its next block.
+    pending_chain: Mutex<Option<LiveChain>>,
+    /// The chain running now.
+    chain: Mutex<LiveChain>,
+}
+
+struct Run {
+    /// The GPU held for the live chain (`None` on the CPU runtime): no sort starts beside it in
+    /// this process (`dspk_ops::base::lease`).
+    _gpu: Option<dspk_ops::base::lease::Lease>,
+    stop: Arc<AtomicBool>,
+    /// Who asked it to stop (for the log).
+    stopped_by: Arc<Mutex<String>>,
+    threads: Vec<JoinHandle<()>>,
+    shared: Arc<RunShared>,
+}
+
+struct Inner {
+    lifecycle: Lifecycle,
+    director: Director,
+    chain: Option<LiveChain>,
+    run: Option<Run>,
+    /// The last run's shared state (kept for range reads after a stop).
+    last: Option<Arc<RunShared>>,
+    /// Connections per client name.
+    connected: HashMap<String, usize>,
+}
+
+pub struct LiveDevice {
+    config: DeviceConfig,
+    id: String,
+    sources: Vec<SourceSlot>,
+    target: ComputeTarget,
+    events: broadcast::Sender<wire::DeviceEvent>,
+    taps: Arc<TapHub>,
+    log: Arc<Mutex<VecDeque<wire::LogEntry>>>,
+    inner: Mutex<Inner>,
+    /// Set when a run thread ends by itself (a source ended, the chain failed): the reason.
+    ended: Arc<Mutex<Option<String>>>,
+    /// The device's authority (who may connect): set when it serves, for pairing codes.
+    authority: OnceLock<Arc<Authority>>,
+    /// When each client's clock estimate was last logged.
+    clock_logged: Mutex<HashMap<String, Instant>>,
+    /// The newest view asked for per (client, plot): older ones still being made are dropped.
+    views: Mutex<HashMap<(String, u64), u64>>,
+    /// This device's own `Arc`, weakly.
+    me: std::sync::Weak<LiveDevice>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn header_of(layout: &LiveLayout) -> session::Header {
+    let mut info = RecordingInfo::new(
+        layout.name.clone(),
+        layout.channel_count(),
+        0,
+        layout.sample_rate,
+        layout.format,
+        MemoryOrder::ChannelMajor,
+    );
+    info.channels = layout.channels.clone();
+    header_from_info(&info)
+}
+
+/// Where a source's raw data goes in a recording's folder: `raw.zarr` with one source, else
+/// `raw-<source>.zarr`.
+pub fn raw_store_name(sources: usize, name: &str) -> String {
+    if sources == 1 {
+        RAW_ZARR.to_string()
+    } else {
+        format!("raw-{}.zarr", crate::device::recordings::safe_label(name))
+    }
+}
+
+/// A viewer's ops on a live view: a chain of its own, run on the tap's values.
+struct OpsView {
+    runner: LiveRunner,
+    /// The tap's channels it reads, in order.
+    channels: Vec<usize>,
+}
+
+impl ViewProcessor for OpsView {
+    fn process(
+        &mut self,
+        values: &[f32],
+        channels: usize,
+        samples: usize,
+        first_sample: u64,
+    ) -> Option<(u64, usize, usize, Vec<f32>)> {
+        let mut stored = Vec::with_capacity(self.channels.len() * samples * 4);
+        for &c in &self.channels {
+            if c >= channels {
+                return None;
+            }
+            for v in &values[c * samples..(c + 1) * samples] {
+                stored.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        let outputs = self.runner.process(&stored, samples, first_sample).ok()?;
+        outputs.into_iter().find_map(|o| match o {
+            TapOutput::Samples { first_sample, samples, channels, values, .. } => {
+                Some((first_sample, samples, channels, values))
+            }
+            TapOutput::Events { .. } => None,
+        })
+    }
+}
+
+impl LiveDevice {
+    /// Opens the device: its id, its sources' layouts (each opened once to learn it), the compute
+    /// target, recordings a crash left open.
+    pub fn open(config: DeviceConfig) -> DspResult<Arc<Self>> {
+        config.check()?;
+        std::fs::create_dir_all(&config.data)?;
+        let id = device_id(&config.data)?;
+        let mut sources = Vec::new();
+        for source in &config.sources {
+            let layout = match source.sensor_layout() {
+                Some(layout) => layout?,
+                None => open_source(source)?.layout().clone(),
+            };
+            sources.push(SourceSlot { config: source.clone(), layout });
+        }
+        let target = match &config.runtime {
+            Some(name) => ComputeTarget::parse(name).map_err(|e| DspError::InvalidConfig(e.to_string()))?,
+            None => ComputeTarget::from_env().map_err(|e| DspError::InvalidConfig(e.to_string()))?,
+        };
+        let (events, _) = broadcast::channel(EVENT_QUEUE);
+        let device = Arc::new_cyclic(|me| Self {
+            config,
+            id,
+            sources,
+            target,
+            events,
+            taps: Arc::new(TapHub::default()),
+            log: Arc::default(),
+            inner: Mutex::new(Inner {
+                lifecycle: Lifecycle::default(),
+                director: Director::default(),
+                chain: None,
+                run: None,
+                last: None,
+                connected: HashMap::new(),
+            }),
+            ended: Arc::default(),
+            authority: OnceLock::new(),
+            clock_logged: Mutex::default(),
+            views: Mutex::default(),
+            me: me.clone(),
+        });
+        for folder in crate::device::recordings::recover(&device.config.recordings_dir()) {
+            device.log(
+                wire::LogLevel::Warn,
+                "recorder",
+                format!("{} ended without a stop (a crash?): marked recovered", folder.display()),
+            );
+        }
+        device.taps.set_taps(device.raw_taps());
+        lock(&device.inner).lifecycle.ready();
+        for s in &device.sources {
+            device.log(
+                wire::LogLevel::Info,
+                "device",
+                format!(
+                    "source {} ({}): {} channels at {} Hz, {}",
+                    s.layout.name,
+                    s.config.kind(),
+                    s.layout.channel_count(),
+                    s.layout.sample_rate.rate_hz(),
+                    s.layout.format.name()
+                ),
+            );
+        }
+        device.log(wire::LogLevel::Info, "device", format!("ready; chains compute on {}", device.target.name()));
+        Ok(device)
+    }
+
+    pub fn config(&self) -> &DeviceConfig {
+        &self.config
+    }
+
+    /// The device's authority, so it can make pairing codes (set by [`crate::device::serve`]).
+    pub fn set_authority(&self, authority: Arc<Authority>) {
+        let _ = self.authority.set(authority);
+    }
+
+    fn source_index(&self, name: &str) -> Option<usize> {
+        self.sources.iter().position(|s| s.layout.name == name)
+    }
+
+    fn raw_tap_of(layout: &LiveLayout) -> wire::TapInfo {
+        let h = header_of(layout);
+        wire::TapInfo {
+            name: layout.name.clone(),
+            endpoint: String::new(),
+            kind: wire::TapKind::Samples as i32,
+            direction: wire::TapDirection::Out as i32,
+            node: String::new(),
+            channels: h.channels,
+            rate_hz: h.sample_rate_hz,
+            format: h.format,
+            waveform_samples: 0,
+            tensor_shape: Vec::new(),
+        }
+    }
+
+    fn raw_taps(&self) -> Vec<wire::TapInfo> {
+        self.sources.iter().map(|s| Self::raw_tap_of(&s.layout)).collect()
+    }
+
+    /// The source a chain reads.
+    fn chain_source(&self, chain: &LiveChain) -> usize {
+        chain.source.as_deref().and_then(|n| self.source_index(n)).unwrap_or(0)
+    }
+
+    /// The taps of `chain`, besides the raw ones.
+    fn chain_taps(&self, chain: &LiveChain) -> Vec<wire::TapInfo> {
+        let raw = Self::raw_tap_of(&self.sources[self.chain_source(chain)].layout);
+        // The chain's channels: those it reads, in its order (reorders after processing permute them)
+        let mut channels: Vec<session::Channel> =
+            chain.input_channels.iter().map(|&c| raw.channels[c].clone()).collect();
+        for ch in &mut channels {
+            (ch.gain, ch.offset) = (1.0, 0.0);
+        }
+        let mut by_node: HashMap<String, Vec<session::Channel>> = HashMap::new();
+        for step in &chain.steps {
+            if let Some(dspk_ops::Stage::ReorderChannels { order }) = &step.stage {
+                channels = order.iter().map(|&i| channels[i].clone()).collect();
+            }
+            by_node.insert(step.node.clone(), channels.clone());
+        }
+        chain
+            .taps
+            .iter()
+            .map(|t| {
+                let events = t.kind == LiveTapKind::Events;
+                wire::TapInfo {
+                    name: t.name.clone(),
+                    endpoint: String::new(),
+                    kind: if events { wire::TapKind::Events } else { wire::TapKind::Samples } as i32,
+                    direction: wire::TapDirection::Out as i32,
+                    node: t.node.clone(),
+                    channels: by_node.get(&t.node).cloned().unwrap_or_else(|| channels.clone()),
+                    rate_hz: raw.rate_hz,
+                    format: session::SampleFormat::F32 as i32,
+                    waveform_samples: 0,
+                    tensor_shape: Vec::new(),
+                }
+            })
+            .collect()
+    }
+
+    /// Checks a chain for this device: the live rule, and a source it has.
+    fn check_chain(&self, text: &str) -> Result<LiveChain, Vec<Refusal>> {
+        // The channel count is the source's: find the source first
+        let named = dspk_pipeline::live::parse_live_spec(text).map(|(spec, _, settings)| {
+            settings.source.or_else(|| {
+                spec.nodes
+                    .values()
+                    .find_map(|n| if let dspk_pipeline::Node::Read { source, .. } = n { source.clone() } else { None })
+            })
+        });
+        let index = match named {
+            Ok(Some(n)) => self.source_index(&n).ok_or_else(|| {
+                let have: Vec<&str> = self.sources.iter().map(|s| s.layout.name.as_str()).collect();
+                vec![Refusal {
+                    node: String::new(),
+                    op: "read".into(),
+                    reason: format!("source {n}: this device's sources are {}", have.join(", ")),
+                }]
+            })?,
+            Ok(None) => 0,
+            Err(e) => return Err(vec![Refusal { node: String::new(), op: String::new(), reason: e }]),
+        };
+        check_live(text, self.sources[index].layout.channel_count())
+    }
+
+    /// Adds a log entry: kept in memory, sent to clients, and written to a recording's session log
+    /// from `warn` up.
+    pub fn log(&self, level: wire::LogLevel, source: &str, message: impl Into<String>) {
+        let entry = wire::LogEntry {
+            unix_ns: crate::live::unix_now_ns(),
+            level: level as i32,
+            source: source.into(),
+            message: message.into(),
+        };
+        match level {
+            wire::LogLevel::Error => tracing::error!("{source}: {}", entry.message),
+            wire::LogLevel::Warn => tracing::warn!("{source}: {}", entry.message),
+            _ => tracing::info!("{source}: {}", entry.message),
+        }
+        {
+            let mut log = lock(&self.log);
+            if log.len() == LOG_KEPT {
+                log.pop_front();
+            }
+            log.push_back(entry.clone());
+        }
+        if level as i32 >= wire::LogLevel::Warn as i32 {
+            self.session_log("log", json!({"level": level.as_str_name(), "source": source, "message": entry.message}));
+        }
+        let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::Log(entry)) });
+    }
+
+    /// A line in the running recording's session log, if one is recording.
+    fn session_log(&self, kind: &str, fields: serde_json::Value) {
+        let shared = lock(&self.inner).run.as_ref().map(|r| r.shared.clone());
+        if let Some(shared) = shared
+            && let Some(log) = lock(&shared.log).as_mut()
+            && let Err(e) = log.log(kind, fields)
+        {
+            tracing::warn!("session log: {e}");
+        }
+    }
+
+    fn push_status(&self) {
+        let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::Status(self.status())) });
+    }
+
+    /// Ends a run whose thread ended by itself (a source ended, the chain failed).
+    fn reap(&self) {
+        let reason = lock(&self.ended).take();
+        if let Some(reason) = reason {
+            let mut inner = lock(&self.inner);
+            if let Some(run) = inner.run.take() {
+                run.stop.store(true, Ordering::Relaxed);
+                for t in run.threads {
+                    let _ = t.join();
+                }
+                inner.last = Some(run.shared);
+                let _ = inner.lifecycle.stop(reason.clone());
+            }
+            drop(inner);
+            self.log(wire::LogLevel::Warn, "device", format!("the run ended: {reason}"));
+            self.push_status();
+        }
+    }
+
+    fn require_director(inner: &mut Inner, caller: &Caller) -> LiveResult<()> {
+        let now = Instant::now();
+        if inner.director.is_director(&caller.name, now) {
+            return Ok(());
+        }
+        Err(LiveError::not_director(inner.director.holder(now).unwrap_or("")))
+    }
+
+    fn zarr_options(&self, rate_hz: f64) -> ZarrOptions {
+        let chunk = ((self.config.recording.chunk_seconds * rate_hz).round() as usize).max(1);
+        ZarrOptions {
+            chunk_samples: chunk,
+            compression: self.config.recording.zarr_compression(),
+            ..Default::default()
+        }
+    }
+
+    fn runner_for(&self, chain: &LiveChain) -> DspResult<LiveRunner> {
+        let layout = &self.sources[self.chain_source(chain)].layout;
+        let mut runner = LiveRunner::new(
+            chain.clone(),
+            self.target,
+            layout.sample_rate.rate_hz(),
+            layout.format,
+            layout.channels.iter().map(|c| c.gain).collect(),
+            layout.channels.iter().map(|c| c.offset).collect(),
+        )?;
+        // Kernels compiled and buffers made now, not on the first real block; the buffers kept
+        // apart from the pools (persistent), so nothing releases them during the session
+        runner.warm_persistent()?;
+        Ok(runner)
+    }
+
+    fn current_shared(&self) -> Option<Arc<RunShared>> {
+        let inner = lock(&self.inner);
+        inner.run.as_ref().map(|r| r.shared.clone()).or_else(|| inner.last.clone())
+    }
+
+    /// Values of `tap` over `range`, scaled: a source's raw data from its ring or its recording, a
+    /// signal tap of the chain from its ring or its recorded store.
+    fn read_tap(&self, tap: &str, channels: &[usize], range: std::ops::Range<u64>) -> LiveResult<Vec<f32>> {
+        let shared = self.current_shared().ok_or_else(|| LiveError::wrong_state("no run yet"))?;
+        let run = lock(&shared.run).clone();
+        let n = (range.end - range.start) as usize;
+        let from_disk = |rel: &std::path::Path| -> LiveResult<Vec<f32>> {
+            let rec = dspk::io::ZarrRecording::open(&self.config.data.join(rel))
+                .map_err(|e| LiveError::internal(e.to_string()))?;
+            let mut out = vec![0.0f32; channels.len() * n];
+            rec.read(channels, range.clone(), &mut out).map_err(|e| LiveError::invalid(e.to_string()))?;
+            Ok(out)
+        };
+        if let Some(i) = self.source_index(tap) {
+            let src = &shared.sources[i];
+            check_channels(channels, src.layout.channel_count())?;
+            if let Some(values) = src.ring.read(channels, range.clone()) {
+                return Ok(values);
+            }
+            let raw = src.raw_path.clone().ok_or_else(|| {
+                LiveError::invalid("a preview keeps only its last seconds (the ring): this range is gone")
+            })?;
+            return from_disk(&raw);
+        }
+        let ring = lock(&shared.derived)
+            .get(tap)
+            .cloned()
+            .ok_or_else(|| LiveError::not_found(format!("no signal tap {tap} in this run")))?;
+        check_channels(channels, ring.layout().channel_count())?;
+        if let Some(values) = ring.read(channels, range.clone()) {
+            return Ok(values);
+        }
+        let recorded = lock(&shared.chain).taps.iter().any(|t| t.name == tap && t.record);
+        if !(run.recording && recorded) {
+            return Err(LiveError::invalid(format!(
+                "tap {tap} keeps only its last seconds (it is not recorded): this range is gone"
+            )));
+        }
+        from_disk(&PathBuf::from(&run.path).join(format!("{}.zarr", crate::device::recordings::safe_label(tap))))
+    }
+
+    /// Stops a run because the device is shutting down (a signal): the recording ends cleanly.
+    pub fn shutdown(&self, why: &str) {
+        let run = {
+            let mut inner = lock(&self.inner);
+            let _ = inner.lifecycle.stop(format!("the device stopped: {why}"));
+            inner.run.take()
+        };
+        if let Some(run) = run {
+            *lock(&run.stopped_by) = format!("the device ({why})");
+            run.stop.store(true, Ordering::Relaxed);
+            for t in run.threads {
+                let _ = t.join();
+            }
+            lock(&self.inner).last = Some(run.shared);
+            self.log(wire::LogLevel::Info, "device", format!("the run was stopped: {why}"));
+        }
+    }
+
+    fn chain_info(&self, chain: &LiveChain) -> wire::ChainInfo {
+        let layout = &self.sources[self.chain_source(chain)].layout;
+        wire::ChainInfo {
+            spec_json: chain.spec_json.clone(),
+            block_samples: ((chain.block_ms / 1000.0 * layout.sample_rate.rate_hz()).round() as u32).max(1),
+            delay_samples: chain.delay_samples,
+            taps: self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect(),
+        }
+    }
+
+    /// A runner for a viewer's ops over `channels` channels of a tap at `rate`.
+    fn ops_runner(&self, ops: &[String], channels: usize, rate: f64) -> LiveResult<LiveRunner> {
+        let block_ms = lock(&self.inner).chain.as_ref().map_or(dspk_pipeline::live::DEFAULT_BLOCK_MS, |c| c.block_ms);
+        let chain = chain_of_ops(ops, channels, block_ms)
+            .map_err(|r| LiveError::invalid(r.iter().map(|r| r.reason.clone()).collect::<Vec<_>>().join("; ")))?;
+        LiveRunner::new(chain, self.target, rate, SampleFormat::F32, vec![1.0; channels], vec![0.0; channels])
+            .map_err(|e| LiveError::invalid(e.to_string()))
+    }
+
+    /// This device as an `Arc`, for the run threads (the [`Device`] trait takes `&self`; a device
+    /// is only made by [`Self::open`], inside an `Arc`).
+    fn arc(&self) -> Arc<Self> {
+        self.me.upgrade().expect("a LiveDevice lives in the Arc LiveDevice::open made")
+    }
+}
+
+fn check_channels(channels: &[usize], total: usize) -> LiveResult<()> {
+    match channels.iter().find(|&&c| c >= total) {
+        Some(bad) => Err(LiveError::invalid(format!("channel {bad} does not exist ({total} channels)"))),
+        None => Ok(()),
+    }
+}
+
+fn rate_of(info: &wire::TapInfo) -> f64 {
+    info.rate_hz.as_ref().map_or(0.0, |r| r.numerator as f64 / r.denominator.max(1) as f64)
+}
+
+/// The device's id: made once, kept in its data folder.
+fn device_id(data: &std::path::Path) -> DspResult<String> {
+    let path = data.join("device-id");
+    if let Ok(id) = std::fs::read_to_string(&path) {
+        let id = id.trim().to_string();
+        if !id.is_empty() {
+            return Ok(id);
+        }
+    }
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    h.write_u32(std::process::id());
+    let id = format!("{:016x}", h.finish());
+    std::fs::write(&path, &id)?;
+    Ok(id)
+}
+
+/// Min / max columns of channel-major `values` (`rows × n`) in `width` columns.
+fn columns(values: &[f32], rows: usize, n: usize, width: usize) -> session::Columns {
+    let width = width.min(n).max(1);
+    let mut min_max = vec![0.0f32; 2 * rows * width];
+    for r in 0..rows {
+        let row = &values[r * n..(r + 1) * n];
+        for col in 0..width {
+            let (a, b) = (col * n / width, ((col + 1) * n / width).max(col * n / width + 1).min(n));
+            let at = 2 * (r * width + col);
+            min_max[at] = row[a..b].iter().copied().fold(f32::INFINITY, f32::min);
+            min_max[at + 1] = row[a..b].iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        }
+    }
+    session::Columns { min_max, complete: true }
+}
