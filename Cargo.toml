@@ -199,13 +199,8 @@ kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.1
 kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Live session database (Turso: pure Rust SQLite-compatible async engine with io_uring & MVCC)
 turso = { version = "0.8.4", default-features = false }
-# Live video streaming & in-process H.264 decoding (shared versions with kitchen-views)
-mp4 = "0.14.0"
+# In-process H.264 decoding in the live app (the same version as kitchen-views)
 openh264 = "0.9.10"
-# Pure-Rust ISO/IEC 21122 JPEG XS sub-millisecond line-based wavelet video codec
-oxideav-jpegxs = { version = "0.0.9", default-features = false }
-# Vendor-neutral Khronos Vulkan Video hardware codec probing & sessions (reuses wgpu's ash 0.38)
-ash = { version = "0.38", default-features = false, features = ["loaded"] }
 anyhow = "1.0.105"
 num-traits = "0.2.19"
 num-complex = "0.4.6"

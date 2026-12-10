@@ -102,11 +102,9 @@ enum DeviceCommand {
         #[arg(long, default_value_t = 50)]
         deadline_ms: u32,
     },
-    /// Probe Tier-0 Linux fabric (io_uring, AF_XDP, RDMA, L4S/SO_BUSY_POLL) & run loopback bench
-    BenchFabric {
-        #[arg(long, default_value_t = 2000)]
-        packets: usize,
-    },
+    /// What this machine's network offers (interfaces and link speeds, RDMA devices) and which
+    /// low-latency socket options the kernel allows a device (busy polling, buffer sizes)
+    Network,
     /// Probe Khronos Vulkan Video hardware GPUs (vendor-neutral, no NVENC) & benchmark encode
     VulkanVideo {
         #[arg(long, default_value_t = 1920)]
@@ -423,19 +421,32 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             Ok(())
         })
         .await,
-        DeviceCommand::BenchFabric { packets } => {
-            use dspk_stream::live::kernel_bypass::{benchmark_low_latency_udp, probe_fabric_capabilities};
-            let caps = probe_fabric_capabilities();
+        DeviceCommand::Network => {
+            use kitchen_stream::socket::{Tuning, network, tune};
+            let net = network();
+            println!("kernel {}", if net.kernel.is_empty() { "(not reported)" } else { &net.kernel });
+            for (name, speed) in &net.interfaces {
+                match speed {
+                    Some(mbps) => println!("  {name}: {mbps} Mb/s"),
+                    None => println!("  {name}: link speed not reported"),
+                }
+            }
+            if net.interfaces.is_empty() {
+                println!("  no network interface besides loopback");
+            }
+            println!("RDMA: {}", if net.rdma.is_empty() { "none".to_string() } else { net.rdma.join(", ") });
+            let tuning = Tuning::default();
+            let socket = std::net::UdpSocket::bind("0.0.0.0:0")?;
+            let refused = tune(&socket, tuning);
             println!(
-                "=== Tier-0 Linux Fabric Probe (kernel={}) ===\n  io_uring={} af_xdp={} rdma={:?}\n  nics={:?}",
-                caps.kernel_release, caps.io_uring_supported, caps.af_xdp_supported, caps.rdma_devices, caps.nics
+                "socket options a device asks for (busy poll {} µs, buffers {} B):",
+                tuning.busy_poll_us, tuning.buffer_bytes
             );
-            for (label, bytes) in [("video-slice-mtu", 1200usize), ("ephys-32ch-bank", 1200usize)] {
-                let r = benchmark_low_latency_udp(label, bytes, *packets)?;
-                println!(
-                    "  [{:<16}] {} B x {} pkts: {:.1} MB/s; latency p50={} µs p95={} µs p99={} µs max={} µs",
-                    r.label, r.payload_bytes, r.packets, r.throughput_mbps, r.p50_us, r.p95_us, r.p99_us, r.max_us
-                );
+            if refused.is_empty() {
+                println!("  all granted");
+            }
+            for (option, why) in &refused.0 {
+                println!("  {option}: {why}");
             }
             Ok(())
         }

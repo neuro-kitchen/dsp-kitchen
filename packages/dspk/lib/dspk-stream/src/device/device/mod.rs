@@ -234,7 +234,10 @@ impl LiveDevice {
         }
         let mut videos = Vec::new();
         for v in &config.videos {
-            let meta = Mp4AnnexBSource::open(&v.name, &v.path, v.looped)?.meta().clone();
+            let meta = Mp4AnnexBSource::open(&v.name, &v.path, v.looped)
+                .map_err(|e| DspError::InvalidConfig(format!("video {}: {e}", v.name)))?
+                .meta()
+                .clone();
             videos.push(VideoSlot { config: v.clone(), meta });
         }
         let target = match &config.runtime {

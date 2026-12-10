@@ -10,15 +10,13 @@
 //! - [`Director`]: one director, many viewers, the role kept for a disconnected director for a
 //!   while. [`Lifecycle`]: the state machine. [`ClockEstimate`]: the offset between two clocks.
 
-mod clock;
 mod director;
-#[cfg(not(target_family = "wasm"))]
-pub mod kernel_bypass;
 pub mod quic;
 mod state;
 pub mod transport;
 
-pub use clock::{ClockEstimate, ClockSample};
+/// The offset between two machines' clocks: kitchen-stream's.
+pub use kitchen_stream::clock::{ClockEstimate, ClockSample};
 pub use director::{ControlOutcome, DIRECTOR_GRACE, Director};
 pub use state::Lifecycle;
 pub use transport::{Quic, TapTransport, parse_endpoint, transport_for};
