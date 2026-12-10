@@ -356,11 +356,14 @@ impl PipelineHost for DspkPipelineHost {
 /// The session's graph as the Pipeline shows it: the open recording's chains (and nodes not
 /// joined to any recording yet), and the other recordings' chains kept aside. The open recording,
 /// not the active view: with its last output deleted there is no view, and the other recordings'
-/// chains must not come onto the canvas. No recording open: all of it.
+/// chains must not come onto the canvas. A recording without a path (synthetic): the active
+/// view's. Nothing open: nothing shown, all of it aside.
 fn scoped(store: &Entity<Store>, cx: &App) -> (GraphDoc, GraphDoc) {
     let s = store.read(cx);
-    let open = s.recording.as_ref().and_then(|r| r.path.clone());
-    match open.or_else(|| s.active_view().map(|v| v.recording.path.clone())) {
+    let Some(recording) = s.recording.as_ref() else {
+        return (GraphDoc::default(), s.doc.graph.clone());
+    };
+    match recording.path.clone().or_else(|| s.active_view().map(|v| v.recording.path.clone())) {
         Some(path) => dspk_session::graph_scope::split(&s.doc.graph, &path),
         None => (s.doc.graph.clone(), GraphDoc::default()),
     }

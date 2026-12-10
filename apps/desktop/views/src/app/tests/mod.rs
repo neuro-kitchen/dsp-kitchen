@@ -605,6 +605,9 @@ fn pipeline_canvas_shows_and_edits_the_graph(cx: &mut TestAppContext) {
                 start_sec: None,
                 end_sec: None,
             };
+            // The Pipeline shows the open recording's chains
+            let ds = Dataset::generate_synthetic(4, 1_000.0, 2.0);
+            s.install(Recording::new(SourceSet::single(ds), Some("/data/rec.bin".into())), cx);
             s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
             s.set_workspace(Workspace::Pipeline, cx);
         })

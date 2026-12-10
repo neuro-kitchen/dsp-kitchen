@@ -16,7 +16,13 @@ pub struct WorkspaceBody {
 }
 
 impl WorkspaceBody {
+    /// What shows while no recording is open: how to open one, and the recent ones. Every
+    /// workspace shows it (they all work on the open recording); the Code dock stays usable.
     fn start_screen(&self, cx: &mut Context<Self>) -> AnyElement {
+        let title = match self.workspace {
+            Workspace::Explore => "Open a recording".to_string(),
+            w => format!("Open a recording first: {} works on it", w.title()),
+        };
         let recent = self.store.read(cx).session.recent.clone();
         let muted = cx.theme().muted_foreground;
         let store = self.store.clone();
@@ -39,7 +45,7 @@ impl WorkspaceBody {
             // A page on its own: a file (the file chooser, as for a PDF), a project (its place),
             // or a recording dropped on the window; read and processed in this browser, never sent
             let note = self.store.read(cx).open_note.clone();
-            EmptyState::new(IconName::AudioWaveform, "Open a recording", "Drop a recording here (.zarr, .nwb.zarr, .wav), or open it. It is read in this browser and never leaves this computer.")
+            EmptyState::new(IconName::AudioWaveform, title.clone(), "Drop a recording here (.zarr, .nwb.zarr, .wav), or open it. It is read in this browser and never leaves this computer.")
                 .child(
                     h_flex()
                         .gap_2()
@@ -64,18 +70,16 @@ impl WorkspaceBody {
                 )
                 .children(note.map(|n| div().pt_2().max_w(px(520.)).text_sm().text_color(cx.theme().danger).child(n)))
         } else if !crate::platform::LOCAL_FILES {
-            EmptyState::new(IconName::AudioWaveform, "Open a recording", "The recordings of this page's server").child(
-                {
-                    let open = self.open_browser.clone();
-                    Button::new("start-open-server")
-                        .primary()
-                        .icon(IconName::Server)
-                        .label("Open from server…")
-                        .on_click(move |_, w, cx| open(w, cx))
-                },
-            )
+            EmptyState::new(IconName::AudioWaveform, title.clone(), "The recordings of this page's server").child({
+                let open = self.open_browser.clone();
+                Button::new("start-open-server")
+                    .primary()
+                    .icon(IconName::Server)
+                    .label("Open from server…")
+                    .on_click(move |_, w, cx| open(w, cx))
+            })
         } else {
-            EmptyState::new(IconName::AudioWaveform, "Open a recording", ".bin · .cbin · .zarr · .nwb.zarr").child(
+            EmptyState::new(IconName::AudioWaveform, title.clone(), ".bin · .cbin · .zarr · .nwb.zarr").child(
                 h_flex()
                     .gap_2()
                     .children(open_actions(cx).iter().enumerate().map(|(i, &(label, pick))| {
@@ -141,6 +145,10 @@ impl WorkspaceBody {
 impl Render for WorkspaceBody {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let workspace = self.workspace;
+        // No recording open: every workspace says to open one first
+        if self.store.read(cx).recording.is_none() && workspace.planned().is_none() {
+            return self.start_screen(cx);
+        }
         // A workspace a plugin provides (e.g. Sorting), built once
         if workspace != Workspace::Explore {
             if self.plugin_view.is_none() {
@@ -166,9 +174,6 @@ impl Render for WorkspaceBody {
                 .size_full()
                 .child(EmptyState::new(workspace.icon(), format!("{} is on its way", workspace.title()), text))
                 .into_any_element();
-        }
-        if self.store.read(cx).recording.is_none() {
-            return self.start_screen(cx);
         }
         self.explore.clone().into_any_element()
     }

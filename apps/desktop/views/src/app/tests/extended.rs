@@ -611,6 +611,9 @@ fn a_node_card_edits_its_parameters(cx: &mut TestAppContext) {
                 start_sec: None,
                 end_sec: None,
             };
+            // The Pipeline shows the open recording's chains
+            let ds = Dataset::generate_synthetic(4, 1_000.0, 2.0);
+            s.install(Recording::new(SourceSet::single(ds), Some("/data/rec.bin".into())), cx);
             s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
             s.set_workspace(Workspace::Pipeline, cx);
         })
@@ -758,4 +761,30 @@ fn an_output_deleted_and_added_again_on_the_canvas(cx: &mut TestAppContext) {
         assert!(matches!(g.node("v1").map(|n| &n.kind), Some(NodeKind::View { .. })), "a.bin's view stays");
         assert!(matches!(g.node("v1_2").map(|n| &n.kind), Some(NodeKind::Op { .. })));
     });
+}
+
+/// With no recording open every workspace says to open one first (the Code dock is not one), and
+/// the Pipeline's canvas holds nothing of the session's chains.
+#[gpui_kit::test]
+fn without_a_recording_every_workspace_asks_for_one(cx: &mut TestAppContext) {
+    use dspk_session::command::SessionCommand;
+    use dspk_session::session::RecordingRef;
+    let (window, store, app) = open(cx);
+    let recording =
+        RecordingRef { path: "/data/a.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
+    cx.update(|cx| {
+        store.update(cx, |s, cx| s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap())
+    });
+    for w in Workspace::ALL.into_iter().filter(|w| w.planned().is_none()) {
+        cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(w, cx)));
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find("start-screen").is_some(), "{w:?} asks for a recording");
+        })
+        .unwrap();
+    }
+    let doc = cx.update(|cx| app.read(cx).pipeline.read(cx).workspace().read(cx).doc().clone());
+    let p = cx.update(|cx| doc.read(cx).pipeline().clone());
+    assert!(p.sources.is_empty() && p.nodes.is_empty() && p.outputs.is_empty(), "{p:?}");
 }
