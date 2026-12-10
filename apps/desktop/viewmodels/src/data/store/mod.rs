@@ -23,6 +23,8 @@ use dspk_session::command::{Changed, CommandError, SessionCommand, apply};
 use dspk_session::session::{RecordingRef, SessionDoc, Show, ViewDoc};
 use dspk_session::timeline::TimelineState;
 
+mod convert;
+pub use convert::ConvertOffer;
 mod document;
 mod recordings;
 mod running;
@@ -67,6 +69,8 @@ pub enum AppEvent {
     Picked,
     /// A job started, progressed or ended (status bar, panels).
     JobChanged,
+    /// The convert offer for the open recording changed (Explore's banner).
+    ConvertOffer,
     /// A plugin's own state changed (its panel redraws).
     PluginChanged,
     /// A floating window opened or closed.
@@ -296,6 +300,8 @@ pub struct Store {
     pub picked_channel: Option<usize>,
     pub picked_op: Option<String>,
     pub job: Option<RunningJob>,
+    /// What Explore offers for the open recording: convert it to NWB Zarr, or open its copy.
+    pub convert_offer: Option<ConvertOffer>,
     /// The compute device processing runs on (named once at start, off the UI thread).
     pub device: Option<crate::data::device::DeviceInfo>,
     /// The last job that failed: its label and why (cleared when the next job starts).
@@ -362,6 +368,7 @@ impl Store {
             picked_channel: None,
             picked_op: None,
             job: None,
+            convert_offer: None,
             device: None,
             last_failed: None,
             job_nodes: Vec::new(),

@@ -1,0 +1,126 @@
+//! The convert offer (plan 68, row 3): a recording dspk can convert (SpikeGLX, a raw `.bin`)
+//! opens as it is, and Explore asks once whether to make an NWB Zarr copy beside it. Never forced:
+//! the original is never written; "Keep as it is" is remembered in the project's session.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::Context;
+
+use super::{AppEvent, Store};
+
+/// What Explore offers for the open recording.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConvertOffer {
+    /// Convert `recording` to an NWB Zarr store at `to`.
+    Convert { recording: PathBuf, to: PathBuf },
+    /// The project already has `converted`, made from `recording`: open it instead.
+    OpenConverted { recording: PathBuf, converted: PathBuf },
+}
+
+impl ConvertOffer {
+    /// The recording the offer is about.
+    pub fn recording(&self) -> &Path {
+        match self {
+            Self::Convert { recording, .. } | Self::OpenConverted { recording, .. } => recording,
+        }
+    }
+}
+
+/// A recording's name as the session keeps it (its file name: the project is its folder).
+fn key(recording: &Path) -> String {
+    recording.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// The NWB Zarr copy the project lists as made from `recording`, when it is still there.
+#[cfg(not(target_family = "wasm"))]
+fn converted_of(recording: &Path) -> Option<PathBuf> {
+    use kitchen_shell::project::ProjectFile;
+    let layout = crate::data::jobs::project_of(recording);
+    let project = ProjectFile::read(&layout)?;
+    let rec = ProjectFile::relative(&layout, recording);
+    project
+        .results
+        .iter()
+        .filter(|r| r.kind == "recording" && r.from.contains(&rec))
+        .map(|r| ProjectFile::resolve(&layout, &r.path))
+        .rfind(|p| p.exists())
+}
+
+impl Store {
+    /// What to offer for `recording` once it is open (none for Zarr, other formats, a page, or a
+    /// recording the user keeps as it is).
+    pub(super) fn offer_convert(&mut self, recording: &Path, cx: &mut Context<Self>) {
+        #[cfg(not(target_family = "wasm"))]
+        let offer = if self.doc.keep_original.contains(&key(recording)) {
+            None
+        } else if let Some(converted) = converted_of(recording) {
+            Some(ConvertOffer::OpenConverted { recording: recording.to_path_buf(), converted })
+        } else if crate::data::convert::convertible(recording) {
+            let to = crate::data::convert::nwb_path(recording);
+            Some(ConvertOffer::Convert { recording: recording.to_path_buf(), to })
+        } else {
+            None
+        };
+        #[cfg(target_family = "wasm")]
+        let offer = None;
+        if self.convert_offer != offer {
+            self.convert_offer = offer;
+            cx.emit(AppEvent::ConvertOffer);
+        }
+    }
+
+    /// "Not now": the offer goes until the recording is opened again.
+    pub fn dismiss_convert(&mut self, cx: &mut Context<Self>) {
+        self.convert_offer = None;
+        cx.emit(AppEvent::ConvertOffer);
+    }
+
+    /// "Keep as it is": never offered again for this recording in this project.
+    pub fn keep_original(&mut self, cx: &mut Context<Self>) {
+        if let Some(offer) = self.convert_offer.take() {
+            let name = key(offer.recording());
+            if !self.doc.keep_original.contains(&name) {
+                self.doc.keep_original.push(name);
+                self.save_document();
+            }
+            cx.emit(AppEvent::ConvertOffer);
+        }
+    }
+
+    /// Takes the offer: converts (a job, cancellable), or opens the converted copy. A finished
+    /// conversion is listed in `project.dspk.json` (kind `recording`, made from the original)
+    /// and opened.
+    pub fn accept_convert(&mut self, cx: &mut Context<Self>) {
+        let Some(offer) = self.convert_offer.take() else { return };
+        cx.emit(AppEvent::ConvertOffer);
+        match offer {
+            ConvertOffer::OpenConverted { converted, .. } => self.open(converted, cx),
+            #[cfg(not(target_family = "wasm"))]
+            ConvertOffer::Convert { recording, to } => {
+                let name = crate::data::jobs::file_name(&to);
+                let started = self.start_job(
+                    format!("Converting to {name}"),
+                    {
+                        let (recording, to) = (recording.clone(), to.clone());
+                        move |send| crate::data::convert::to_nwb_zarr(recording, to, send)
+                    },
+                    {
+                        let recording = recording.clone();
+                        move |store: &mut Store, out: PathBuf, cx: &mut Context<Store>| {
+                            crate::data::jobs::record_result(&recording, &out, "recording");
+                            store.set_status(format!("Converted: {name} (the original is unchanged)"), cx);
+                            store.open(out, cx);
+                        }
+                    },
+                    cx,
+                );
+                if !started {
+                    self.convert_offer = Some(ConvertOffer::Convert { recording, to });
+                    cx.emit(AppEvent::ConvertOffer);
+                }
+            }
+            #[cfg(target_family = "wasm")]
+            ConvertOffer::Convert { .. } => {}
+        }
+    }
+}

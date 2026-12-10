@@ -28,6 +28,7 @@ use crate::ui::panel_edge::{PanelResize, Side, follow_panel_drag, panel_edge};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{HEADER_HEIGHT, pane};
 
+use super::components::convert_banner::convert_banner;
 use super::components::inspector::InspectorPanel;
 use super::components::panels::{ChannelsPanel, DockToggle, TimelinePanel};
 use super::components::processing::ProcessingPanel;
@@ -176,7 +177,7 @@ impl ExploreView {
                     this.show_right(RightPanel::Processing, cx);
                 }
             }
-            if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
+            if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged | AppEvent::ConvertOffer) {
                 cx.notify();
             }
         });
@@ -824,6 +825,7 @@ impl Render for ExploreView {
                             .min_w_0()
                             .h_full()
                             .child(self.toolbar(cx))
+                            .children(convert_banner(&self.store, cx))
                             .child(div().flex_1().min_h_0().map(|d| {
                                 if empty { d.child(self.empty_state(cx)) } else { d.child(self.dock.clone()) }
                             }))

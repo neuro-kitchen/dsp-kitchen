@@ -4,6 +4,9 @@
 //! view-models' (`dspk-app-viewmodels`).
 
 pub mod channel;
+/// A recording converted to NWB Zarr beside it, when the user says yes.
+#[cfg(not(target_family = "wasm"))]
+pub mod convert;
 pub mod device;
 /// A dspk device (live source, taps, director): connect, follow, direct, live views.
 #[cfg(feature = "device")]
