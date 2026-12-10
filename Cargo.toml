@@ -130,36 +130,36 @@ gpui-kit = "=0.13.0"
 # The neuro-kitchen apps' shared crates (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command registry,
 # menus, search, jobs). Every kitchen crate from one source (one `Theme` global, one contract):
-# kitchen's release tag (with its version, for crates.io); on feat/dspk-live, kitchen's
-# feat/dspk-live branch (kitchen-stream, kitchen-ui's pane header and tool rail) until kitchen
+# kitchen's release tag (with its version, for crates.io); on versions/v0.0.17, kitchen's
+# versions/v0.0.18 branch (kitchen-stream, kitchen-ui's pane header and tool rail) until kitchen
 # releases them, then the tag again. Working on kitchen too: a git-ignored
 # `.cargo/config.toml` with
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
 # cargo vb | vt | vc (xtask only, never published)
-kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
-kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Ops described as data (a script's parameters: ParamSpec)
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Who may connect (authority, pairing, TLS), the admin commands' core and paired servers, a page's
 # sign-in and the threads data work is split over: kitchen's, every app the same
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Live streams (frames by deadline or datagram, one receiver per connection, video as data):
-kitchen-stream = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17", default-features = false }
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
-kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
-kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
-kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-stream = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17", default-features = false }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
+kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU (from crates.io, as kitchen-math's:
 # one copy in the build).
@@ -197,12 +197,12 @@ thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
 # Tables: kitchen-dataframe (Arrow; the same in a browser) + kitchen-table (GPUI surface)
-kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17", default-features = false }
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Live plots (Curation's charts, upstream in kitchen) and the scene: ids, the selection, and the
 # scene store dspk's readers serve through (`DenseSource`)
-kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
-kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17" }
+kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
+kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.18", version = "0.0.17" }
 # Live session database (Turso: pure Rust SQLite-compatible async engine with io_uring & MVCC)
 turso = { version = "0.8.4", default-features = false }
 # In-process H.264 decoding in the live app (the same version as kitchen-views)
