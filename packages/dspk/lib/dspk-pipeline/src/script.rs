@@ -10,7 +10,8 @@
 //! once); a Rust script is compiled once. Data crosses as `.npy` files in memory (`/dev/shm`).
 //!
 //! The function takes the signal `(channels, samples)` float32 and its parameters, and returns the
-//! same shape: a transform. The channels it gets are the ones written (remaps after it are refused
+//! same shape: a transform. A parameter named `sample_rate` is the recording's (in Hz), unless the
+//! node sets it. The channels it gets are the ones written (remaps after it are refused
 //! by the planner).
 
 use std::collections::BTreeMap;
@@ -22,6 +23,9 @@ use serde_json::{Value, json};
 use crate::PipelineError;
 
 pub use crate::script_info::options;
+
+/// The parameter filled with the recording's sample rate (Hz) when the node does not set it.
+pub const SAMPLE_RATE: &str = "sample_rate";
 
 /// How the script runs.
 enum Runner {
@@ -44,16 +48,16 @@ pub struct ScriptStage {
     tail: Vec<Vec<f32>>,
     /// The window waiting for the next one's head, per channel.
     pending: Option<Vec<Vec<f32>>>,
-    calls: usize,
 }
 
 impl ScriptStage {
-    /// The script at `path` with `params`, for `channels` channels in windows of at least
-    /// `window` samples.
+    /// The script at `path` with `params`, for `channels` channels at `sample_rate` Hz in windows
+    /// of at least `window` samples.
     pub fn new(
         path: &Path,
         params: &BTreeMap<String, Value>,
         channels: usize,
+        sample_rate: f64,
         window: usize,
     ) -> Result<Self, PipelineError> {
         let invalid = |m: String| PipelineError::Invalid(format!("script {}: {m}", path.display()));
@@ -77,6 +81,10 @@ impl ScriptStage {
         if let Some(bad) = params.keys().find(|k| !known.contains(&k.as_str())) {
             return Err(invalid(format!("no parameter {bad:?} (it has: {})", known.join(", "))));
         }
+        let mut params = params.clone();
+        if known.contains(&SAMPLE_RATE) && !params.contains_key(SAMPLE_RATE) {
+            params.insert(SAMPLE_RATE.to_string(), json!(sample_rate));
+        }
         let m = interface.context;
         let halo = m.before.iter().chain(m.after.iter()).copied().max().unwrap_or(0);
         if halo > window {
@@ -95,12 +103,11 @@ impl ScriptStage {
             output: output.name.clone(),
             script,
             runner,
-            params: params.clone(),
+            params,
             halo,
             channels,
             tail: vec![Vec::new(); channels],
             pending: None,
-            calls: 0,
         })
     }
 
@@ -143,9 +150,10 @@ impl ScriptStage {
             data.extend_from_slice(&rows[c]);
             data.extend_from_slice(head[c]);
         }
-        let dir =
-            kitchen_scripts::worker::scratch_root().join(format!("dspk-script-{}-{}", std::process::id(), self.calls));
-        self.calls += 1;
+        // One counter for the process: stages running at once never share a folder
+        static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = kitchen_scripts::worker::scratch_root().join(format!("dspk-script-{}-{call}", std::process::id()));
         let fail = |m: String| PipelineError::Compute(format!("script {}: {m}", self.script.path.display()));
         std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
         let result = (|| {

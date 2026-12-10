@@ -3509,7 +3509,7 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 
 [[package]]
 name = "dspk"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "clap",
@@ -3550,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-api"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk",
  "dspk-app-viewmodels",
@@ -3564,7 +3564,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-runtime"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "dspk",
@@ -3578,6 +3578,7 @@ dependencies = [
  "js-sys",
  "kitchen-network",
  "kitchen-services",
+ "kitchen-threads",
  "kitchen-web",
  "serde",
  "serde_json",
@@ -3593,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-synapse"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3623,7 +3624,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-viewmodels"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "bytemuck",
  "dirs 7.0.0",
@@ -3651,7 +3652,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-views"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "dspk",
@@ -3681,7 +3682,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-app-web"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk",
  "dspk-app-synapse",
@@ -3696,7 +3697,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-benchmarks"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3706,7 +3707,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-benchmarks-sorters"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk-benchmarks",
@@ -3717,7 +3718,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-cli"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3747,7 +3748,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-electrophysiology"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk-ops",
  "dspk-synapse",
@@ -3760,7 +3761,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-engine-web"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk",
  "dspk-ops",
@@ -3778,7 +3779,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-hub"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
@@ -3793,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-live"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "clap",
@@ -3815,7 +3816,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-ops"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "cubek-fft",
@@ -3837,7 +3838,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-pipeline"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3846,6 +3847,7 @@ dependencies = [
  "kitchen-contract",
  "kitchen-dataframe",
  "kitchen-scripts",
+ "kitchen-threads",
  "rayon",
  "schemars",
  "serde",
@@ -3859,7 +3861,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-py"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk-py-core",
  "dspk-py-synapse",
@@ -3869,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-py-core"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3886,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-py-synapse"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3901,7 +3903,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-session"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk",
  "dspk-ops",
@@ -3917,7 +3919,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sort-kilosort"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk-sorter-cli",
  "dspk-sorter-kilosort",
@@ -3925,7 +3927,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sort-ms5"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk-sorter-cli",
  "dspk-sorter-ms5",
@@ -3933,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sort-si"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "dspk-sorter-cli",
  "dspk-sorter-si",
@@ -3941,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-cli"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3958,7 +3960,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-kilosort"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk",
@@ -3972,7 +3974,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-ms5"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3985,7 +3987,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-sorter-si"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "cubecl",
  "dspk-ops",
@@ -3998,7 +4000,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-stream"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "dspk",
@@ -4014,6 +4016,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "kitchen-network",
+ "kitchen-threads",
  "mp4",
  "prost",
  "prost-build",
@@ -4042,7 +4045,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-synapse"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "anyhow",
  "cubecl",
@@ -4063,7 +4066,7 @@ dependencies = [
 
 [[package]]
 name = "dspk-synapse-ml"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "burn-tensor",
  "bytemuck",
@@ -7631,6 +7634,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-xtask"
+version = "0.0.0"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=main#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9825,7 +9838,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.17.2",
+ "hashbrown 0.13.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",
@@ -15061,6 +15074,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "kitchen-xtask",
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",

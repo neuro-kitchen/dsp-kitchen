@@ -168,13 +168,7 @@ pub trait AppPlugin: Sources + 'static {
     }
 
     /// Its controls in workspace `ws`'s menu row, after the menus (a mode switch, what it shows).
-    fn menu_bar(
-        &self,
-        _ws: Workspace,
-        _store: &Entity<Store>,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> Option<AnyView> {
+    fn menu_bar(&self, _ws: Workspace, _store: &Entity<Store>, _window: &mut Window, _cx: &mut App) -> Option<AnyView> {
         None
     }
 

@@ -98,7 +98,11 @@ impl Render for SpikesBar {
             .size_full()
             .gap_2()
             .items_center()
-            .child(div().text_xs().text_color(muted).flex_none().child(if runs.is_empty() { "No run yet" } else { "Run" }))
+            .child(div().text_xs().text_color(muted).flex_none().child(if runs.is_empty() {
+                "No run yet"
+            } else {
+                "Run"
+            }))
             .child(div().w(px(if icons { 160. } else { 240. })).flex_none().child(picker))
             .child(open.when(!icons, |b| b.label("Open sorting…")))
             .child(div().flex_1())

@@ -82,7 +82,11 @@ impl DspkPipelineHost {
                 taken.push(name.clone());
                 let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let source = Some(r.sources.default_entry().id.clone());
-                Some((name, format!("Recording: {file}").into(), RecordingRef { path, source, channels: None, start_sec: None, end_sec: None }))
+                Some((
+                    name,
+                    format!("Recording: {file}").into(),
+                    RecordingRef { path, source, channels: None, start_sec: None, end_sec: None },
+                ))
             })
             .collect()
     }
@@ -430,7 +434,9 @@ impl KitchenPipeline {
                 let store = self.store.clone();
                 cx.spawn(async move |_, cx| {
                     let Some(path) = picked.await.and_then(|p| p.into_iter().next()) else { return };
-                    let kind = NodeKind::Source { recording: RecordingRef { path, source: None, channels: None, start_sec: None, end_sec: None } };
+                    let kind = NodeKind::Source {
+                        recording: RecordingRef { path, source: None, channels: None, start_sec: None, end_sec: None },
+                    };
                     let _ = store.update(cx, |s, cx| {
                         let _ = s.execute(SessionCommand::AddNode { kind, x: 0.0, y: 0.0, id: None, after: None }, cx);
                     });
@@ -447,7 +453,9 @@ impl KitchenPipeline {
                     return;
                 };
                 let source = s.sources().map(|ss| ss.default_entry().id.clone());
-                NodeKind::Source { recording: RecordingRef { path, source, channels: None, start_sec: None, end_sec: None } }
+                NodeKind::Source {
+                    recording: RecordingRef { path, source, channels: None, start_sec: None, end_sec: None },
+                }
             }
             Template::Remap => {
                 // Every channel of the input in order: of the open recording's default source

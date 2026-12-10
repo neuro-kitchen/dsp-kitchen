@@ -102,9 +102,7 @@ impl Drop for ProcessedChains {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
+use kitchen_threads::lock;
 
 impl ProcessedChains {
     pub fn new(base_dir: impl Into<PathBuf>) -> Self {

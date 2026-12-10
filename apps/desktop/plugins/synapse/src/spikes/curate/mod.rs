@@ -19,7 +19,6 @@ use dspk_app_api::data::store::{AppEvent, Store};
 use dspk_app_api::screens::explore::trace::trace_panel::color;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
 use dspk_app_api::ui::widgets::{EmptyState, icon_button};
-use kitchen_ui::widgets::key_chip;
 use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::{DockSkin, Panel, panel_handle};
@@ -31,14 +30,15 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, px,
 };
+use kitchen_ui::widgets::key_chip;
 
-use dspk_electrophysiology::curation::charts::ChartGrid;
 use crate::curation::{CurationOp, LABELS, next_unit_id, similar};
 use crate::sorting::SortingData;
 use crate::strip::BottomStrip;
 use crate::table::{self, TableEvent, TableView};
 use crate::templates::TemplateGrid;
 use crate::{SynapseEvent, state};
+use dspk_electrophysiology::curation::charts::ChartGrid;
 
 pub use dspk_electrophysiology::curation::views::{FEATURE_GRID_CHANNELS, PlotSettings, SPIKES_PER_UNIT, ViewKind};
 use dspk_electrophysiology::curation::views::{Views, ViewsRequest};
@@ -185,8 +185,7 @@ impl CurationWorkspace {
             let skin = DockSkin::new(cx);
             DockArea::new("curation", Some(1), window, cx).with_renderer(skin)
         });
-        let strip =
-            cx.new(|cx| BottomStrip::new(store.clone(), crate::spikes::Mode::Curate, cx));
+        let strip = cx.new(|cx| BottomStrip::new(store.clone(), crate::spikes::Mode::Curate, cx));
         let relayout: std::rc::Rc<std::cell::Cell<bool>> = Default::default();
         let me = cx.weak_entity();
         let templates = cx.new(|_| {
@@ -316,5 +315,4 @@ impl CurationWorkspace {
         self.notify_panels(cx);
         self.compute(cx);
     }
-
 }

@@ -146,7 +146,14 @@ pub fn differences(a: &Path, b: &Path) -> Option<Vec<(String, String, String)>> 
         v => v.to_string(),
     };
     let mut out = Vec::new();
-    for (what, path) in [("sorter", "/sorter"), ("start (s)", "/part/start_sec"), ("end (s)", "/part/end_sec"), ("probe", "/probe"), ("input", "/input"), ("device", "/device")] {
+    for (what, path) in [
+        ("sorter", "/sorter"),
+        ("start (s)", "/part/start_sec"),
+        ("end (s)", "/part/end_sec"),
+        ("probe", "/probe"),
+        ("input", "/input"),
+        ("device", "/device"),
+    ] {
         let (x, y) = (text(a.pointer(path).unwrap_or(&Value::Null)), text(b.pointer(path).unwrap_or(&Value::Null)));
         if x != y {
             out.push((what.to_string(), x, y));
@@ -163,7 +170,8 @@ pub fn differences(a: &Path, b: &Path) -> Option<Vec<(String, String, String)>> 
     let (pa, pb) = (params(&a), params(&b));
     let names: std::collections::BTreeSet<&String> = pa.keys().chain(pb.keys()).collect();
     for n in names {
-        let (x, y) = (pa.get(n).cloned().unwrap_or_else(|| "—".into()), pb.get(n).cloned().unwrap_or_else(|| "—".into()));
+        let (x, y) =
+            (pa.get(n).cloned().unwrap_or_else(|| "—".into()), pb.get(n).cloned().unwrap_or_else(|| "—".into()));
         if x != y {
             out.push((n.clone(), x, y));
         }
@@ -213,7 +221,13 @@ mod tests {
         r2.duration_sec = Some(120.0);
         r2.write(&other).unwrap();
         let d = differences(&dir, &other).unwrap();
-        assert_eq!(d, [("end (s)".to_string(), "60.0".into(), "120.0".into()), ("th_learned".to_string(), "8".into(), "7".into())]);
+        assert_eq!(
+            d,
+            [
+                ("end (s)".to_string(), "60.0".into(), "120.0".into()),
+                ("th_learned".to_string(), "8".into(), "7".into())
+            ]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

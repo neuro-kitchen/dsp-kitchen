@@ -17,11 +17,14 @@ pub(super) struct ParamInput {
 
 impl ParamInput {
     fn new(param: &Param, window: &mut Window, cx: &mut App) -> Self {
-        let text = matches!(param.kind, ParamKind::Int | ParamKind::Float | ParamKind::List | ParamKind::Auto | ParamKind::Text)
-            .then(|| {
-                let hint = if param.default.is_empty() { "auto".to_string() } else { param.default.clone() };
-                cx.new(|cx| InputState::new(window, cx).placeholder(hint))
-            });
+        let text = matches!(
+            param.kind,
+            ParamKind::Int | ParamKind::Float | ParamKind::List | ParamKind::Auto | ParamKind::Text
+        )
+        .then(|| {
+            let hint = if param.default.is_empty() { "auto".to_string() } else { param.default.clone() };
+            cx.new(|cx| InputState::new(window, cx).placeholder(hint))
+        });
         Self { param: param.clone(), text, picked: None }
     }
 
@@ -89,7 +92,8 @@ impl SortingWorkspace {
         let (muted, accent) = (t.muted_foreground, t.primary);
         let me = cx.entity().downgrade();
         let changed = p.value(cx).is_some();
-        let help: SharedString = if p.param.help.is_empty() { p.param.name.clone().into() } else { p.param.help.clone().into() };
+        let help: SharedString =
+            if p.param.help.is_empty() { p.param.name.clone().into() } else { p.param.help.clone().into() };
         let name = div()
             .id(SharedString::from(format!("param-name-{i}")))
             .flex_1()
@@ -146,37 +150,50 @@ impl SortingWorkspace {
             .child(
                 h_flex()
                     .flex_none()
-                    .w(px(if p.param.kind == ParamKind::Switch { 40. } else if wide { 180. } else { 120. }))
+                    .w(px(if p.param.kind == ParamKind::Switch {
+                        40.
+                    } else if wide {
+                        180.
+                    } else {
+                        120.
+                    }))
                     .justify_end()
                     .child(control),
             )
-            .child(
-                div().flex_none().w(px(20.)).when(changed, |d| {
-                    d.child(
-                        Button::new(SharedString::from(format!("param-reset-{i}")))
-                            .ghost()
-                            .xsmall()
-                            .icon(Icon::new(gpui_kit::assets::IconName::Undo2))
-                            .tooltip(format!("Back to the default ({})", if p.param.default.is_empty() { "auto" } else { &p.param.default }))
-                            .on_click(move |_, window, cx| {
-                                let _ = me.update(cx, |w, cx| {
-                                    w.inputs[i].reset(window, cx);
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                }),
-            )
+            .child(div().flex_none().w(px(20.)).when(changed, |d| {
+                d.child(
+                    Button::new(SharedString::from(format!("param-reset-{i}")))
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(gpui_kit::assets::IconName::Undo2))
+                        .tooltip(format!(
+                            "Back to the default ({})",
+                            if p.param.default.is_empty() { "auto" } else { &p.param.default }
+                        ))
+                        .on_click(move |_, window, cx| {
+                            let _ = me.update(cx, |w, cx| {
+                                w.inputs[i].reset(window, cx);
+                                cx.notify();
+                            });
+                        }),
+                )
+            }))
             .text_color(muted)
             .into_any_element()
     }
 
     /// Takes run `path`'s sorter and changed parameters for the next run (from its record).
     pub(super) fn reuse(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let (Some(sorter), Some(changed)) = (crate::run_record::sorter(&path), crate::run_record::changed(&path)) else {
+        let (Some(sorter), Some(changed)) = (crate::run_record::sorter(&path), crate::run_record::changed(&path))
+        else {
             return;
         };
-        if let Some(i) = self.described.as_ref().and_then(|d| d.as_ref().ok()).and_then(|d| d.sorters.iter().position(|s| s.name == sorter)) {
+        if let Some(i) = self
+            .described
+            .as_ref()
+            .and_then(|d| d.as_ref().ok())
+            .and_then(|d| d.sorters.iter().position(|s| s.name == sorter))
+        {
             self.sorter = i;
         }
         self.reusing = Some(changed);
@@ -197,7 +214,9 @@ impl SortingWorkspace {
             }
         }
         let n = changed.len();
-        self.store.update(cx, |s, cx| s.set_status(format!("Set {n} changed parameter{}", if n == 1 { "" } else { "s" }), cx));
+        self.store.update(cx, |s, cx| {
+            s.set_status(format!("Set {n} changed parameter{}", if n == 1 { "" } else { "s" }), cx)
+        });
     }
 
     /// The sorter shown's name.
@@ -229,7 +248,11 @@ impl SortingWorkspace {
         let changed: Vec<(String, String)> =
             self.inputs.iter().filter_map(|p| Some((p.param.name.clone(), p.value(cx)?))).collect();
         let status = match crate::presets::save(&root, &sorter, &name, &changed) {
-            Ok(_) => format!("Saved preset “{name}” ({} parameter{})", changed.len(), if changed.len() == 1 { "" } else { "s" }),
+            Ok(_) => format!(
+                "Saved preset “{name}” ({} parameter{})",
+                changed.len(),
+                if changed.len() == 1 { "" } else { "s" }
+            ),
             Err(e) => format!("The preset was not saved: {e}"),
         };
         self.store.update(cx, |s, cx| s.set_status(status, cx));

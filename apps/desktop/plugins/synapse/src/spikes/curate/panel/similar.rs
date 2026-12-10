@@ -80,7 +80,13 @@ impl CurationPanel {
                     .child(div().size(px(8.)).flex_none().rounded_full().bg(color(palette.instance(u as u64))))
                     .child(div().w(px(56.)).text_xs().child(format!("Unit {}", info.unit_id)))
                     .child(div().w(px(44.)).text_xs().font_weight(FontWeight::SEMIBOLD).child(format!("{score:.2}")))
-                    .child(div().h(px(4.)).w(px(80. * score.clamp(0.0, 1.0))).rounded_sm().bg(color(palette.instance(u as u64))))
+                    .child(
+                        div()
+                            .h(px(4.))
+                            .w(px(80. * score.clamp(0.0, 1.0)))
+                            .rounded_sm()
+                            .bg(color(palette.instance(u as u64))),
+                    )
                     .child(div().flex_1().text_xs().text_color(muted).truncate().child(format!(
                         "{} · {} spikes · ch {}",
                         info.quality_label, info.num_spikes, info.primary_channel

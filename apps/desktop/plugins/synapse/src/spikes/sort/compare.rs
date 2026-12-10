@@ -49,7 +49,15 @@ impl SortingWorkspace {
                 .gap_2()
                 .items_center()
                 .when_some(outside, |d, p| {
-                    d.child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).child(format!("B: {}", p.display())))
+                    d.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(format!("B: {}", p.display())),
+                    )
                 })
                 .when(outside.is_none(), |d| d.child(div().flex_1()))
                 .child(
@@ -103,7 +111,15 @@ impl SortingWorkspace {
                 .children(diffs.into_iter().map(|(what, x, y)| {
                     h_flex()
                         .gap_3()
-                        .child(div().w(px(200.)).flex_none().truncate().text_xs().text_color(muted).child(what.replace('_', " ")))
+                        .child(
+                            div()
+                                .w(px(200.))
+                                .flex_none()
+                                .truncate()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(what.replace('_', " ")),
+                        )
                         .child(cell(format!("A  {x}"), 140.))
                         .child(cell(format!("B  {y}"), 140.))
                 }))
@@ -119,12 +135,14 @@ impl SortingWorkspace {
         let shown = crate::spikes::runs::shown(cx);
         let runs = crate::spikes::runs::runs(&self.store, cx);
         let names: Vec<SharedString> = runs.iter().map(|r| SharedString::from(r.label.long())).collect();
-        let label_of = |p: &Option<PathBuf>| {
-            p.as_ref().and_then(|p| runs.iter().find(|r| &r.path == p)).map(|r| r.label.clone())
-        };
+        let label_of =
+            |p: &Option<PathBuf>| p.as_ref().and_then(|p| runs.iter().find(|r| &r.path == p)).map(|r| r.label.clone());
         let a_at = shown.as_ref().and_then(|p| runs.iter().position(|r| &r.path == p));
         let b_at = self.compare_with.as_ref().and_then(|p| runs.iter().position(|r| &r.path == p));
-        let (paths_a, paths_b) = (runs.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), runs.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
+        let (paths_a, paths_b) = (
+            runs.iter().map(|r| r.path.clone()).collect::<Vec<_>>(),
+            runs.iter().map(|r| r.path.clone()).collect::<Vec<_>>(),
+        );
         let store = self.store.clone();
         let pick_a = MenuSelect::new("compare-a", names.clone(), a_at, move |i, _, cx| {
             crate::spikes::runs::show(&store, paths_a[i].clone(), cx);
@@ -142,7 +160,12 @@ impl SortingWorkspace {
                 *labels.entry(s.units[u].info.quality_label.clone()).or_default() += 1;
             }
             let l = labels.iter().map(|(k, v)| format!("{v} {k}")).collect::<Vec<_>>().join(" · ");
-            format!("{} units · {} spikes{}", s.alive().count(), s.times.len(), if l.is_empty() { String::new() } else { format!(" · {l}") })
+            format!(
+                "{} units · {} spikes{}",
+                s.alive().count(),
+                s.times.len(),
+                if l.is_empty() { String::new() } else { format!(" · {l}") }
+            )
         };
         let side = |letter: &'static str, pick: MenuSelect, about: Option<String>, when: Option<String>| {
             v_flex()
@@ -157,7 +180,16 @@ impl SortingWorkspace {
                     h_flex()
                         .gap_2()
                         .items_center()
-                        .child(div().flex_none().px_1p5().rounded_sm().bg(secondary).text_xs().font_weight(FontWeight::BOLD).child(letter))
+                        .child(
+                            div()
+                                .flex_none()
+                                .px_1p5()
+                                .rounded_sm()
+                                .bg(secondary)
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .child(letter),
+                        )
                         .child(div().flex_1().min_w_0().child(pick)),
                 )
                 .children(when.map(|w| div().text_xs().text_color(muted).child(format!("Ran {w}"))))
@@ -173,7 +205,9 @@ impl SortingWorkspace {
             .unwrap_or_default();
         let agreeing = rows.iter().filter(|r| r.2 >= 0.8).count();
         let same = shown.is_some() && shown == self.compare_with;
-        let head = |t: &'static str, w: f32| div().w(px(w)).flex_none().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
+        let head = |t: &'static str, w: f32| {
+            div().w(px(w)).flex_none().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t)
+        };
         v_flex()
             .id("sorting-compare")
             .flex_1()

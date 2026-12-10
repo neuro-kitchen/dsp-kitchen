@@ -354,13 +354,13 @@ impl DspApp {
             // only (a cell runs a process)
             #[cfg(not(target_family = "wasm"))]
             {
-                let project = |s: &Store| {
-                    s.active_view().map(|v| v.recording.path.clone()).filter(|p| p.is_file() || p.is_dir())
-                };
+                let project =
+                    |s: &Store| s.active_view().map(|v| v.recording.path.clone()).filter(|p| p.is_file() || p.is_dir());
                 let fallback = crate::data::preferences::Session::scripts_dir()
                     .and_then(|d| d.parent().map(std::path::Path::to_path_buf))
                     .unwrap_or_else(std::env::temp_dir);
-                let (st_dir, st_tables, st_open, st_sent) = (store.clone(), store.clone(), store.clone(), store.clone());
+                let (st_dir, st_tables, st_open, st_sent) =
+                    (store.clone(), store.clone(), store.clone(), store.clone());
                 let fb = fallback.clone();
                 let host = Rc::new(kitchen_editor::TablesHost {
                     dir: Rc::new(move |cx| match project(st_dir.read(cx)) {
@@ -377,11 +377,16 @@ impl DspApp {
                     sent: Rc::new(move |tables, cx| {
                         let names: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
                         st_sent.update(cx, |s, cx| {
-                            s.set_status(format!("Code handed over {} (kept in the Console's folder)", names.join(", ")), cx)
+                            s.set_status(
+                                format!("Code handed over {} (kept in the Console's folder)", names.join(", ")),
+                                cx,
+                            )
                         });
                     }),
                 });
-                let folder = project(store.read(cx)).and_then(|r| r.parent().map(std::path::Path::to_path_buf)).unwrap_or(fallback.clone());
+                let folder = project(store.read(cx))
+                    .and_then(|r| r.parent().map(std::path::Path::to_path_buf))
+                    .unwrap_or(fallback.clone());
                 let console_dir = fallback.join("console");
                 let console = cx.new(|cx| kitchen_editor::ConsoleView::new(host, folder, console_dir, window, cx));
                 code.update(cx, |c, _| c.set_console(console));

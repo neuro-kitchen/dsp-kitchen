@@ -32,14 +32,12 @@ impl SortingWorkspace {
         let n = crate::spikes::runs::runs(&self.store, cx).len() + 1;
         let t = cx.theme();
         let (track, fill, muted, ok) = (t.border, t.primary, t.muted_foreground, t.success);
-        let bar = |f: Option<f32>, h: f32| {
-            div()
-                .h(px(h))
-                .w_full()
-                .rounded_full()
-                .bg(track)
-                .child(div().h_full().rounded_full().bg(fill).w(gpui_kit::relative(f.unwrap_or(0.0).clamp(0.0, 1.0))))
-        };
+        let bar =
+            |f: Option<f32>, h: f32| {
+                div().h(px(h)).w_full().rounded_full().bg(track).child(
+                    div().h_full().rounded_full().bg(fill).w(gpui_kit::relative(f.unwrap_or(0.0).clamp(0.0, 1.0))),
+                )
+            };
         let clock = |s: u64| format!("{:02}:{:02}", s / 60, s % 60);
         let mut c = card(format!("RUN {n}"), cx).child(bar(fraction, 4.));
         if stages.is_empty() {
@@ -64,7 +62,10 @@ impl SortingWorkspace {
             if steps > at {
                 let more = steps - at;
                 list = list.child(
-                    div().text_xs().text_color(muted).child(format!("{more} more stage{}", if more == 1 { "" } else { "s" })),
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(format!("{more} more stage{}", if more == 1 { "" } else { "s" })),
                 );
             }
             c = c.child(list);
@@ -86,14 +87,18 @@ impl SortingWorkspace {
                         .label("Cancel")
                         .on_click(move |_, _, cx| store.update(cx, |s, cx| s.cancel_job(cx))),
                 )
-                .child(Button::new("sorting-log").ghost().small().label(if shown { "Hide log" } else { "Show log" }).on_click(
-                    move |_, _, cx| {
-                        let _ = me.update(cx, |w, cx| {
-                            w.show_log = !w.show_log;
-                            cx.notify();
-                        });
-                    },
-                )),
+                .child(
+                    Button::new("sorting-log")
+                        .ghost()
+                        .small()
+                        .label(if shown { "Hide log" } else { "Show log" })
+                        .on_click(move |_, _, cx| {
+                            let _ = me.update(cx, |w, cx| {
+                                w.show_log = !w.show_log;
+                                cx.notify();
+                            });
+                        }),
+                ),
         );
         if shown {
             let text = if log.is_empty() { "No lines yet.".to_string() } else { log.join("\n") };

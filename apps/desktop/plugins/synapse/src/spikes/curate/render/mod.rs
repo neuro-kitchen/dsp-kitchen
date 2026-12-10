@@ -30,14 +30,13 @@ impl Render for CurationWorkspace {
                                     .primary()
                                     .icon(IconName::FolderOpen)
                                     .label("Open sorting file…")
-                                    .on_click(move |_, w, cx| crate::explore_section::open_sorting_for_curation(&store_open, w, cx)),
+                                    .on_click(move |_, w, cx| {
+                                        crate::explore_section::open_sorting_for_curation(&store_open, w, cx)
+                                    }),
                             )
-                            .child(
-                                Button::new("curation-go-sorting")
-                                    .ghost()
-                                    .label("Sort")
-                                    .on_click(move |_, _, cx| crate::spikes::mode::open(&store_sort, crate::spikes::Mode::Sort, cx)),
-                            ),
+                            .child(Button::new("curation-go-sorting").ghost().label("Sort").on_click(
+                                move |_, _, cx| crate::spikes::mode::open(&store_sort, crate::spikes::Mode::Sort, cx),
+                            )),
                     ),
                 )
                 .into_any_element();

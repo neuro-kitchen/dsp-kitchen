@@ -13,10 +13,15 @@ impl SortingWorkspace {
         let at = names.iter().position(|n| *n == typed);
         let me = cx.entity().downgrade();
         let picks = names.clone();
-        let pick = MenuSelect::new("params-presets", names.iter().map(|n| SharedString::from(n.clone())).collect(), at, move |i, window, cx| {
-            let name = picks[i].clone();
-            let _ = me.update(cx, |w, cx| w.apply_preset(&name, window, cx));
-        })
+        let pick = MenuSelect::new(
+            "params-presets",
+            names.iter().map(|n| SharedString::from(n.clone())).collect(),
+            at,
+            move |i, window, cx| {
+                let name = picks[i].clone();
+                let _ = me.update(cx, |w, cx| w.apply_preset(&name, window, cx));
+            },
+        )
         .placeholder(if names.is_empty() { "No presets yet" } else { "Presets…" });
         let me = cx.entity().downgrade();
         let can_save = changed > 0 && !typed.is_empty();
@@ -25,7 +30,11 @@ impl SortingWorkspace {
             .xsmall()
             .label(if at.is_some() { "Replace" } else { "Save" })
             .disabled(!can_save)
-            .tooltip(if changed == 0 { "Change a parameter first: a preset keeps the changed ones" } else { "Save the changed parameters under this name" })
+            .tooltip(if changed == 0 {
+                "Change a parameter first: a preset keeps the changed ones"
+            } else {
+                "Save the changed parameters under this name"
+            })
             .on_click(move |_, _, cx| {
                 let _ = me.update(cx, |w, cx| w.save_preset(cx));
             });

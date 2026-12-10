@@ -25,6 +25,7 @@ device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source"]
 test-support = ["dep:dspk-synapse"]
 
 [dependencies]
+kitchen-threads.workspace = true
 kitchen-network.workspace = true
 # The project folder (`.dspk/cache/` for processed views)
 kitchen-services.workspace = true

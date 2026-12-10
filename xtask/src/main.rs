@@ -27,9 +27,10 @@ fn main() -> ExitCode {
         Some("build") => cargo(&root, "build", &args[1..]),
         Some("test") => cargo(&root, "test", &args[1..]),
         Some("clippy") => cargo(&root, "clippy", &args[1..]),
+        Some("run") => config(&root).and_then(|c| kitchen_xtask::run_app(&root, &c.build, &args[1..])),
         Some("check-layers") => check(&root),
         Some("check-lines") => check_lines(&root),
-        _ => Err("usage: cargo xtask <build | test [-- <filters>] | clippy | check-layers | check-lines>".into()),
+        _ => Err("usage: cargo xtask <build | test [-- <filters>] | clippy | run [binary] [-- args] | check-layers | check-lines>".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -60,23 +61,9 @@ struct Project {
     licenses: BTreeMap<String, String>,
 }
 
-/// The one build: what `cargo xtask build` and `test` pass, so neither rebuilds what the other
-/// built.
-#[derive(Debug, Default, Deserialize)]
-struct Build {
-    /// The profile (`validate`).
-    #[serde(default)]
-    profile: Option<String>,
-    /// Crates left out of both (the Python extension: built by maturin).
-    #[serde(default)]
-    exclude: Vec<String>,
-    /// Crates left out of the tests only (a binary with no tests of its own).
-    #[serde(default)]
-    exclude_tests: Vec<String>,
-    /// Features of both (`crate/feature`).
-    #[serde(default)]
-    features: Vec<String>,
-}
+/// The one build: what `cargo xtask build | test | clippy` pass, so none rebuilds what another
+/// built (the runner every repository shares).
+use kitchen_xtask::Build;
 
 fn config(root: &Path) -> Result<Config, String> {
     let path: PathBuf = root.join("kitchen.toml");
@@ -84,29 +71,10 @@ fn config(root: &Path) -> Result<Config, String> {
     toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// `cargo <verb> --workspace` with the build's profile, exclusions and features, then `extra`.
+/// `cargo <verb>` with the `[build]` table: kitchen-xtask's runner, the same in every repository
+/// (a run of named crates keeps the profile only).
 fn cargo(root: &Path, verb: &str, extra: &[String]) -> Result<(), String> {
-    let build = config(root)?.build;
-    let has_package = extra.iter().any(|a| a == "-p" || a == "--package");
-    let mut args = vec![verb.to_string()];
-    if !has_package {
-        args.push("--workspace".to_string());
-        let excluded = build.exclude.iter().chain(if verb == "test" { build.exclude_tests.iter() } else { [].iter() });
-        for e in excluded {
-            args.extend(["--exclude".to_string(), e.clone()]);
-        }
-    }
-    if let Some(p) = &build.profile {
-        args.extend(["--profile".to_string(), p.clone()]);
-    }
-    if !has_package && !build.features.is_empty() {
-        args.extend(["--features".to_string(), build.features.join(",")]);
-    }
-    args.extend(extra.iter().cloned());
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    eprintln!("xtask: cargo {}", args.join(" "));
-    let status = Command::new(cargo).args(&args).current_dir(root).status().map_err(|e| format!("cargo: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("cargo {verb} failed")) }
+    kitchen_xtask::run(root, &config(root)?.build, verb, extra)
 }
 
 #[derive(Debug, Default, Deserialize)]

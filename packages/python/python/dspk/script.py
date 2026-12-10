@@ -23,7 +23,8 @@ Mark a function of a window with :func:`op` (and :func:`param`, :func:`input`, :
 
 What the app reads is the same as in every neuro-kitchen app (kitchen's ``kitchen_pipeline``): the
 inputs and parameters from the signature, ``halo=`` (or ``before=`` / ``after=``) samples of
-context, ``name=``, ``family=``, ``description=`` (else the docstring's first line).
+context, ``name=``, ``family=``, ``description=`` (else the docstring's first line). A parameter
+named ``sample_rate`` is the recording's (Hz) unless it is given, here and in the app.
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ def _attach(fn: Callable) -> Callable:
         )
         return halo, float(o.get("window_s", custom.DEFAULT_WINDOW_S))
 
-    def bound(params: dict[str, Any]) -> Callable:
+    def bound(params: dict[str, Any], rec=None) -> Callable:
         # Every parameter with a default is bound by keyword, so only the data (and a `w` argument,
         # the window) stay positional: dspk.custom passes the window to a second positional one
         sig = inspect.signature(fn)
@@ -98,6 +99,9 @@ def _attach(fn: Callable) -> Callable:
         values = {
             n: p.default for n, p in sig.parameters.items() if p.default is not p.empty
         }
+        # As in the app: a parameter named sample_rate is the recording's unless it is given
+        if rec is not None and "sample_rate" in sig.parameters:
+            values["sample_rate"] = float(rec.sample_rate)
         values.update(params)
         return functools.partial(fn, **values) if values else fn
 
@@ -108,13 +112,13 @@ def _attach(fn: Callable) -> Callable:
         if _is_table(fn, meta):
             return custom.measure(
                 rec,
-                bound(params),
+                bound(params, rec),
                 window_s=window_s,
                 channels=channels,
                 start=start,
                 stop=stop,
             )
-        return custom.Transform(bound(params), halo=halo, window_s=window_s).apply(
+        return custom.Transform(bound(params, rec), halo=halo, window_s=window_s).apply(
             rec, channels=channels, start=start, stop=stop
         )
 
@@ -125,7 +129,7 @@ def _attach(fn: Callable) -> Callable:
         if _is_table(fn, meta):
             raise TypeError(f"{fn.__name__} gives a table: use .apply")
         halo, window_s = settings()
-        return custom.Transform(bound(params), halo=halo, window_s=window_s).write(
+        return custom.Transform(bound(params, rec), halo=halo, window_s=window_s).write(
             rec, path, channels=channels, start=start, stop=stop
         )
 

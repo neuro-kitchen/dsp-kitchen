@@ -4,7 +4,11 @@
 use super::*;
 
 impl SortingWorkspace {
-    pub(in crate::spikes::sort) fn units(&self, sorting: &SortingData, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(in crate::spikes::sort) fn units(
+        &self,
+        sorting: &SortingData,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let t = cx.theme();
         let (muted, border, bg) = (t.muted_foreground, t.border, t.background);
         let palette = self.store.read(cx).palette();

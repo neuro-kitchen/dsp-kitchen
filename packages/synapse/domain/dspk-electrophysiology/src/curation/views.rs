@@ -186,7 +186,10 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
     put(
         ViewKind::Isi,
         ChartGrid::one(Chart {
-            layers: vec![bars(&isi, lead_ink, 0.0, set.isi_bin_ms as f32), Layer::Marker(Marker { x: REFRACTORY_MS as f32 })],
+            layers: vec![
+                bars(&isi, lead_ink, 0.0, set.isi_bin_ms as f32),
+                Layer::Marker(Marker { x: REFRACTORY_MS as f32 }),
+            ],
             x_label: "interval (ms)".into(),
             y_label: "intervals".into(),
             x: (0.0, set.isi_max_ms as f32),
@@ -262,7 +265,13 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
             lo = lo.min(p.1);
             hi = hi.max(p.1);
         }
-        layers.push(Layer::Points(Points { ink: unit_ink(u), alpha: 0.5, radius: 1.2, points: pts, rows: Rows::none() }));
+        layers.push(Layer::Points(Points {
+            ink: unit_ink(u),
+            alpha: 0.5,
+            radius: 1.2,
+            points: pts,
+            rows: Rows::none(),
+        }));
     }
     if lo.is_finite() {
         let pad = (hi - lo).max(1e-6) * 0.05;
@@ -287,7 +296,13 @@ pub fn from_spikes(sorting: &SortingData, request: &ViewsRequest, stale: impl Fn
                 channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
             let (y0, y1) =
                 channels.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
-            let mut layers = vec![Layer::Points(Points { ink: Ink::Grid, alpha: 1.0, radius: 1.5, points: channels, rows: Rows::none() })];
+            let mut layers = vec![Layer::Points(Points {
+                ink: Ink::Grid,
+                alpha: 1.0,
+                radius: 1.5,
+                points: channels,
+                rows: Rows::none(),
+            })];
             for u in sorting.alive() {
                 if let Some(p) = sorting.unit_position(u) {
                     let on = units.contains(&u);

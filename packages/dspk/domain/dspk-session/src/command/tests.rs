@@ -17,7 +17,8 @@ fn bandpass(lo: f64, hi: f64) -> Node {
 
 fn opened() -> SessionDoc {
     let mut d = SessionDoc::default();
-    let rec = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
+    let rec =
+        RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
     assert_eq!(apply(&mut d, SessionCommand::OpenView { recording: rec, name: None }), Ok(Changed::Views));
     d
 }
@@ -44,12 +45,22 @@ fn test_open_add_set_remove() {
 #[test]
 fn test_views_are_named_by_source() {
     let mut d = opened();
-    let emg =
-        RecordingRef { path: "/data/meps.nwb.zarr".into(), source: Some("/acquisition/EMG".into()), channels: None, start_sec: None, end_sec: None };
+    let emg = RecordingRef {
+        path: "/data/meps.nwb.zarr".into(),
+        source: Some("/acquisition/EMG".into()),
+        channels: None,
+        start_sec: None,
+        end_sec: None,
+    };
     apply(&mut d, SessionCommand::OpenView { recording: emg.clone(), name: None }).unwrap();
     assert_eq!(d.active().unwrap().name, "EMG");
-    let main =
-        RecordingRef { path: "/data/rec.zarr".into(), source: Some(dspk::io::sources::MAIN.into()), channels: None, start_sec: None, end_sec: None };
+    let main = RecordingRef {
+        path: "/data/rec.zarr".into(),
+        source: Some(dspk::io::sources::MAIN.into()),
+        channels: None,
+        start_sec: None,
+        end_sec: None,
+    };
     assert_eq!(crate::session::view_name(&main), "rec.zarr");
     let view = d.active_view.clone().unwrap();
     apply(&mut d, SessionCommand::RenameView { view, name: "meps.nwb.zarr · /acquisition/EMG".into() }).unwrap();
@@ -353,4 +364,20 @@ fn test_a_shared_op_is_not_moved_by_one_view() {
     .unwrap();
     assert!(apply(&mut d, SessionCommand::MoveOp { view: "v1".into(), op: "cmr".into(), index: 1 }).is_err());
     assert_eq!(d.view("v2").unwrap().ops.len(), 1, "the other view keeps cmr");
+}
+
+/// The Pipeline: the only output removed, then a new one added and connected: it is the view shown.
+#[test]
+fn test_an_output_removed_then_reconnected_is_the_active_view() {
+    let mut d = opened();
+    apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None })
+        .unwrap();
+    apply(&mut d, SessionCommand::RemoveNodes { nodes: vec!["v1".into()] }).unwrap();
+    assert!(d.views.is_empty() && d.active().is_none());
+    apply(&mut d, SessionCommand::AddNode { kind: view_kind("out".into()), x: 520.0, y: 0.0, id: None, after: None })
+        .unwrap();
+    let id = d.graph.nodes.iter().find(|n| matches!(n.kind, NodeKind::View { .. })).unwrap().id.clone();
+    apply(&mut d, SessionCommand::Connect { from: "iir".into(), to: id.clone() }).unwrap();
+    assert_eq!(d.views.len(), 1);
+    assert_eq!(d.active().map(|v| v.id.as_str()), Some(id.as_str()));
 }

@@ -21,6 +21,7 @@ hip = ["dspk/hip"]
 live = ["dspk/live-source"]
 
 [dependencies]
+kitchen-threads.workspace = true
 dspk = { workspace = true, features = ["view-gpu"] }
 dspk-ops = { workspace = true, features = ["schema"] }
 cubecl.workspace = true

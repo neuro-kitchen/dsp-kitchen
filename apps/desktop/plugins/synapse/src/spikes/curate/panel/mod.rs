@@ -84,7 +84,6 @@ impl CurationPanel {
     }
 }
 
-
 impl EventEmitter<PanelEvent> for CurationPanel {}
 
 impl Focusable for CurationPanel {

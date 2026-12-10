@@ -675,7 +675,10 @@ mod tests {
                 ..Default::default()
             };
             let s = store.clone();
-            (gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| SettingsScreen::new(s, window, cx))), store)
+            (
+                gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| SettingsScreen::new(s, window, cx))),
+                store,
+            )
         });
         cx.run_until_parked();
         let (window, screen) = kitchen_ui::window::ready(opening).expect("open test window");

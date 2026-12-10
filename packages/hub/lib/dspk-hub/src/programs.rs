@@ -42,4 +42,3 @@ pub fn fetch_manifest(program: &ReleasedProgram, version: &str) -> Result<Releas
 pub fn install(program: &ReleasedProgram, version: &str) -> Result<PathBuf> {
     kitchen_downloads::programs::install(program, version, &mut |_, _| {}).map_err(anyhow::Error::msg)
 }
-

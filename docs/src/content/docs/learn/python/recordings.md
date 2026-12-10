@@ -41,6 +41,30 @@ dspk.io.write_raw(counts, "out.bin", 30_000.0, gain=0.195, unit="µV")  # intege
 For data that doesn't fit in memory, [`ZarrWriter`](/dsp-kitchen/reference/python/io/#zarrwriter)
 takes blocks one at a time.
 
+## dspk as another tool's data loader
+
+`dspk.io.as_array(rec)` is the recording as an array of `(samples, channels)` float32 that reads
+only what is sliced: `view[a:b]` reads samples `a` to `b` from the file. Tools that take an
+array-like recording and read it batch by batch get every format dspk opens, without converting
+the file and without holding it in memory. Kilosort 4, for one:
+
+```python
+from kilosort import run_kilosort
+import dspk
+
+rec = dspk.io.open("recording.nwb")            # any format dspk opens
+settings = {"n_chan_bin": rec.channel_count, "fs": rec.sample_rate, "probe_name": "NeuroPix1_default.mat"}
+run_kilosort(settings, filename="recording.nwb", file_object=dspk.io.as_array(rec))
+```
+
+Kilosort asks for 60 000 samples at a time (and 61 on each side) and does its own filtering and
+whitening; dspk only reads. On Kilosort's 45 s Neuropixels test recording (385 channels, 1 GiB)
+both ways took 94 s, and gave the same sorting: the same 137 381 spikes, every one of Kilosort's
+266 units found again (median agreement 1.00). Memory dspk allocates stays at a batch; the file's
+pages it has read stay mapped and count in the process's resident size until the system needs
+them (1 GiB here, the file's size: page cache, not a copy). See the
+[course page](/dsp-kitchen/plugins/synapse/learn/course/sorting/kilosort-reads-through-dspk/).
+
 `dspk.io.formats()` lists what `open` recognizes. Neural formats (SpikeGLX, NWB) come with the
 [Synapse plugin](/dsp-kitchen/plugins/synapse/learn/formats-and-probes/).
 

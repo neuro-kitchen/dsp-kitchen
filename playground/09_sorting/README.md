@@ -11,6 +11,7 @@ uv run python playground/09_sorting/00_fetch_kilosort_data.py          # or --fr
 |---|---|
 | `01_detect_and_locate` | detection over the whole file (streamed on the device), every spike located on the probe, the drift map and the probe's motion |
 | `02_sorting_quality` | a sorting judged against a reference (dspk's Kilosort4 against Kilosort4's results) and unit by unit (refractory violations, autocorrelogram) |
+| `03_kilosort_reads_through_dspk` | Kilosort 4 sorting the recording read through dspk (`dspk.io.as_array`), against Kilosort reading the file itself: time, peak memory, units found again (`uv run --with kilosort …`) |
 
 `02_sorting_quality` reads two sortings next to the recording:
 

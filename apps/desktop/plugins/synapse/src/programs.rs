@@ -96,7 +96,8 @@ fn body(_: &mut Window, cx: &mut App) -> AnyElement {
     for p in &dspk_sorter_cli::PROGRAMS {
         let path = p.sorters.first().and_then(|s| crate::sort::locate(s));
         let ours = path.as_ref().zip(install_dir()).is_some_and(|(p, d)| p.starts_with(d));
-        let size = path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| format!("{:.0} MB", m.len() as f64 / 1e6));
+        let size =
+            path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| format!("{:.0} MB", m.len() as f64 / 1e6));
         let state_chip = match (&path, ours) {
             (None, _) => "not installed",
             (Some(_), true) => "✓ installed",
@@ -136,20 +137,31 @@ fn body(_: &mut Window, cx: &mut App) -> AnyElement {
                             .child(div().text_color(muted).child("Size"))
                             .child(div().font_family(fonts::MONO).child(size.clone().unwrap_or_default()))
                             .child(div().text_color(muted).child("Path"))
-                            .child(div().flex_1().min_w_0().truncate().font_family(fonts::MONO).child(path.display().to_string())),
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_family(fonts::MONO)
+                                    .child(path.display().to_string()),
+                            ),
                     )
                 })
                 .when(path.is_some(), |d| {
                     d.child(
                         h_flex()
                             .gap(px(6.))
-                            .child(Button::new(SharedString::from(format!("programs-reveal-{}", p.release.name))).ghost().xsmall().label("Show in folder").on_click(
-                                move |_, _, cx| {
-                                    if let Some(dir) = reveal.as_ref().and_then(|p| p.parent()) {
-                                        cx.open_url(&format!("file://{}", dir.display()));
-                                    }
-                                },
-                            ))
+                            .child(
+                                Button::new(SharedString::from(format!("programs-reveal-{}", p.release.name)))
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Show in folder")
+                                    .on_click(move |_, _, cx| {
+                                        if let Some(dir) = reveal.as_ref().and_then(|p| p.parent()) {
+                                            cx.open_url(&format!("file://{}", dir.display()));
+                                        }
+                                    }),
+                            )
                             .child(div().flex_1())
                             // Only what the app installed is checked or removed here (a build's own stay)
                             .when(ours, |d| {

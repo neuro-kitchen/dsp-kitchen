@@ -28,9 +28,9 @@ use std::path::PathBuf;
 use anyhow::{Result, bail};
 
 pub use cache::{ArtifactStatus, HubCache, compute_file_sha256};
-pub use kitchen_downloads::quick_sha256;
 pub use catalog::{Catalog, CatalogEntry, Credit, CreditCode, CreditPaper};
 pub use download::{RemoteLinkCheck, check_remote_link};
+pub use kitchen_downloads::quick_sha256;
 pub use providers::{ProviderKind, resolve_gh_uri, resolve_hf_uri, resolve_weights_uri, resolve_zenodo_uri};
 
 /// A published file to fetch and verify.

@@ -590,10 +590,8 @@ fn pipeline_edits_on_the_kilosort_sample(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 #[ignore = "needs datasets/nwb/myomatrix.nwb.zarr"]
 fn ops_preview_on_the_report_file(cx: &mut TestAppContext) {
-    let path = std::path::PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../../datasets/nwb/myomatrix.nwb.zarr"
-    ));
+    let path =
+        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../datasets/nwb/myomatrix.nwb.zarr"));
     ops_on_a_second_source(cx, path, "/acquisition/EMG", 275.0, 15.0);
 }
 
@@ -606,7 +604,13 @@ fn a_node_card_edits_its_parameters(cx: &mut TestAppContext) {
     let (window, store, app) = open(cx);
     cx.update(|cx| {
         store.update(cx, |s, cx| {
-            let recording = RecordingRef { path: "/data/rec.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
+            let recording = RecordingRef {
+                path: "/data/rec.bin".into(),
+                source: None,
+                channels: None,
+                start_sec: None,
+                end_sec: None,
+            };
             s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
             s.set_workspace(Workspace::Pipeline, cx);
         })

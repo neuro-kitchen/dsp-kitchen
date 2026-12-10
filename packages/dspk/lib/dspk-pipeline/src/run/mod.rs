@@ -311,7 +311,7 @@ fn execute(
     let mut script = match &script {
         Some((path, params)) => {
             let window = schedule.windows().iter().map(|w| (w.valid_global.end - w.valid_global.start) as usize).max();
-            Some(crate::script::ScriptStage::new(path, params, out_nch, window.unwrap_or(0))?)
+            Some(crate::script::ScriptStage::new(path, params, out_nch, out_rate, window.unwrap_or(0))?)
         }
         None => None,
     };

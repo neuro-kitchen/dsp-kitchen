@@ -20,7 +20,13 @@ pub(super) fn chip(id: &'static str, text: impl Into<SharedString>, hover: Strin
 }
 
 /// A chip in `tone` (border and text), or the plain one.
-pub(super) fn tone_chip(id: &'static str, text: impl Into<SharedString>, hover: String, tone: Option<Hsla>, cx: &App) -> impl IntoElement {
+pub(super) fn tone_chip(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    hover: String,
+    tone: Option<Hsla>,
+    cx: &App,
+) -> impl IntoElement {
     let t = cx.theme();
     let c = tone.unwrap_or(t.muted_foreground);
     div()
@@ -37,7 +43,13 @@ pub(super) fn tone_chip(id: &'static str, text: impl Into<SharedString>, hover: 
 }
 
 /// A chip with an icon before its text.
-pub(super) fn icon_chip(id: &'static str, icon: gpui_kit::assets::IconName, text: impl Into<SharedString>, hover: String, cx: &App) -> impl IntoElement {
+pub(super) fn icon_chip(
+    id: &'static str,
+    icon: gpui_kit::assets::IconName,
+    text: impl Into<SharedString>,
+    hover: String,
+    cx: &App,
+) -> impl IntoElement {
     let t = cx.theme();
     h_flex()
         .id(id)
@@ -103,6 +115,9 @@ mod about_tests {
             super::split_about("Kilosort4 (Pachitariu et al. 2024): high-density extracellular probes"),
             ("high-density extracellular probes".to_string(), Some("Pachitariu et al. 2024".to_string()))
         );
-        assert_eq!(super::split_about("SpyKING CIRCUS 2 (SpikeInterface)"), ("SpyKING CIRCUS 2 (SpikeInterface)".to_string(), None));
+        assert_eq!(
+            super::split_about("SpyKING CIRCUS 2 (SpikeInterface)"),
+            ("SpyKING CIRCUS 2 (SpikeInterface)".to_string(), None)
+        );
     }
 }

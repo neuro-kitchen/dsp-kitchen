@@ -19,6 +19,8 @@ license = "MIT OR Apache-2.0"
 # one feature set, so the build and the tests share what they compiled
 [build]
 profile = "validate"
+# What `cargo vr` starts
+run = "dspk-app"
 # The Python extension is built by maturin
 exclude = ["dspk-py"]
 # The desktop binary has no tests of its own (its UI tests are dspk-app-views')

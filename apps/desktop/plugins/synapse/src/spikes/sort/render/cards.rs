@@ -37,14 +37,27 @@ impl SortingWorkspace {
             .child(line("Sorter", sorter.map(|s| s.name.clone()).unwrap_or_else(|| "—".into()), cx))
             .child(line("Part", part, cx))
             .child(line("Probe", PROBES.get(probe).map_or("—", |p| p.1).to_string(), cx))
-            .child(line("Reads", if sorter.is_some_and(|s| !s.raw_input) { "processed view" } else { "raw recording" }, cx))
+            .child(line(
+                "Reads",
+                if sorter.is_some_and(|s| !s.raw_input) { "processed view" } else { "raw recording" },
+                cx,
+            ))
             .child(line(
                 "Changed",
-                if changed.is_empty() { "defaults".to_string() } else { format!("{} of {}", changed.len(), self.inputs.len()) },
+                if changed.is_empty() {
+                    "defaults".to_string()
+                } else {
+                    format!("{} of {}", changed.len(), self.inputs.len())
+                },
                 cx,
             ))
             .children(changed.iter().take(6).map(|(n, v)| {
-                div().pl(px(92.)).text_xs().truncate().font_family(kitchen_ui::theme::fonts::MONO).child(format!("{n} = {v}"))
+                div()
+                    .pl(px(92.))
+                    .text_xs()
+                    .truncate()
+                    .font_family(kitchen_ui::theme::fonts::MONO)
+                    .child(format!("{n} = {v}"))
             }))
             .child(line("Runtime", device, cx))
             .into_any_element()

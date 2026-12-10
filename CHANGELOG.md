@@ -4,7 +4,7 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
-## Unreleased
+## 0.0.16 — 2026-12-10
 
 ### Changed
 
@@ -48,8 +48,20 @@ version number.
   `results/`) on Sessions; Settings' sections as they are; `dspk::core` / `dspk::io` paths in
   place of the former `dspk-core` / `dspk-io` crates; install commands for the app and the CLI
   (`cargo install --git … --tag v0.0.16`).
+- **On kitchen 0.0.16** (its release tag; kitchen-math 0.0.2 and kitchen-compute 0.0.2 from
+  crates.io). The worker-to-UI channel and the lock that never waits on a browser page's main
+  thread now come from kitchen-threads (they started here); lucem and garnish use the same ones.
 
 ### Added
+
+- **dspk as another tool's data loader:** `dspk.io.as_array(rec)` is a recording as an array of
+  `(samples, channels)` that reads only the samples sliced, for every format dspk opens. Kilosort 4
+  sorts through it (`run_kilosort(..., file_object=dspk.io.as_array(rec))`); course page
+  *Kilosort 4 reading through dspk*.
+- **Your own filter** (Learn › Get started): a scipy band-pass and the same in Rust as `script`
+  nodes, from Python, a spec and the app, measured against dspk's own `iir` and scipy
+  (`benchmarks/signal-operations/script_nodes.py`). A script's `sample_rate` parameter is the
+  recording's unless the node sets it, in the app and in `.apply` / `.write`.
 
 - **Programs window** (Help → Programs…, title bar): the sorter programs this version runs, what
   each sorts with, installed or not, size and path, Show in folder, Remove, Install.

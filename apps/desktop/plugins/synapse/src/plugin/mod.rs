@@ -194,4 +194,3 @@ impl AppPlugin for SynapsePlugin {
         })
     }
 }
-
