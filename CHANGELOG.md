@@ -62,8 +62,8 @@ version number.
 ### Added
 
 - **Convert a recording to NWB Zarr, when you say so.** A SpikeGLX or raw `.bin` opens as it is,
-  and Explore offers to convert it beside it (`rec.ap.bin` → `rec.ap.nwb.zarr`): Convert, Not now,
-  or Keep as it is (remembered in the project). neuro-io reads it and writes NWB with the stored
+  and Explore offers an NWB Zarr copy (`rec.ap.bin` → `rec.ap.nwb.zarr`): Convert… (beside the
+  recording, or a folder you choose), Not now, or Keep as it is (remembered in the project). neuro-io reads it and writes NWB with the stored
   values and their gain; the original is never written. The copy is listed in the project and
   opens; opening the original afterwards offers Open the copy.
 - **dspk as another tool's data loader:** `dspk.io.as_array(rec)` is a recording as an array of
@@ -86,6 +86,10 @@ version number.
 - Help has Documentation and Report an issue; Settings lists its pages in groups.
 
 ### Fixed
+
+- **The Pipeline keeps to the open recording.** Deleting its last output brought every other
+  recording's chains onto the canvas; an output added on the canvas was a Write, so Explore had no
+  view and Processing nothing to show. A new output on the canvas is now a View.
 
 - Explore: choosing how many channels to show no longer stops scrolling through the rest.
 - Similar units: a click takes a unit out of the selection as well as adding it; All and None.
