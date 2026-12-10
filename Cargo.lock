@@ -4018,6 +4018,7 @@ dependencies = [
  "kitchen-network",
  "kitchen-threads",
  "mp4",
+ "oxideav-jpegxs",
  "prost",
  "prost-build",
  "protox",
@@ -9429,6 +9430,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1b04fb49957986fdce4d6ee7a65027d55d4b6d2265e5848bbb507b58ccfdb6f"
 
 [[package]]
+name = "oxideav-jpegxs"
+version = "0.0.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0079b421afb934bb2288be7b41eee6ba55344f2252652e2ce75ed6060f82e92f"
+
+[[package]]
 name = "pack1"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9838,7 +9845,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.13.2",
+ "hashbrown 0.17.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",

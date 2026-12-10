@@ -199,6 +199,8 @@ turso = { version = "0.8.4", default-features = false }
 # Live video streaming & in-process H.264 decoding (shared versions with kitchen-views)
 mp4 = "0.14.0"
 openh264 = "0.9.10"
+# Pure-Rust ISO/IEC 21122 JPEG XS sub-millisecond line-based wavelet video codec
+oxideav-jpegxs = { version = "0.0.9", default-features = false }
 anyhow = "1.0.105"
 num-traits = "0.2.19"
 num-complex = "0.4.6"

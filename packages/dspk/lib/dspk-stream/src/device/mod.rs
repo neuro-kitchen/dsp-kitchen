@@ -15,6 +15,7 @@ pub mod config;
 pub mod contract;
 pub mod coordinator;
 pub mod device;
+pub mod jpegxs;
 pub mod recordings;
 pub mod revisions;
 pub mod serve;
