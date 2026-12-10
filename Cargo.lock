@@ -8517,9 +8517,9 @@ dependencies = [
 
 [[package]]
 name = "neuro-io"
-version = "0.0.6"
+version = "0.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a2ea895d4bd2eb6f8ae6fbcc2abb43e8af6b47d704e1c8884c1971c51b790d1"
+checksum = "625ddd6565777d6b1cea2e7a800b75e388914a9b2d905cdf3204ce38e6748ad5"
 dependencies = [
  "flate2",
  "memmap2",
