@@ -138,7 +138,7 @@ impl DspApp {
         };
         // A page on its own: what is dropped on the window opens (no dialog, no browser prompt)
         #[cfg(target_family = "wasm")]
-        commands::open_dropped(&store, ctx.open_browser.clone(), window, cx);
+        commands::open_dropped(&store, window, cx);
         commands::register(&registry, &ctx);
         let open_browser = ctx.open_browser.clone();
         registry.extend(crate::screens::pipeline::kitchen_host::KitchenPipeline::commands(pipeline.downgrade()));

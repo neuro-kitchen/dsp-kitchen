@@ -50,22 +50,13 @@ impl WorkspaceBody {
                     h_flex()
                         .gap_2()
                         .child({
-                            let (store, browser) = (store.clone(), self.open_browser.clone());
-                            Button::new("start-open-file")
+                            let store = store.clone();
+                            Button::new("start-open")
                                 .primary()
-                                .icon(IconName::File)
-                                .label("Open file…")
-                                .tooltip("A .wav, or a .bin with its .meta (select both)")
-                                .on_click(move |_, w, cx| commands::pick_page_files(&store, false, browser.clone(), w, cx))
-                        })
-                        .child({
-                            let (store, browser) = (store.clone(), self.open_browser.clone());
-                            Button::new("start-open-project")
-                                .outline()
                                 .icon(IconName::FolderOpen)
-                                .label("Open project…")
-                                .tooltip("A project, or a .zarr / .nwb.zarr recording: your browser asks once to let this page read it")
-                                .on_click(move |_, w, cx| commands::pick_page_files(&store, true, browser.clone(), w, cx))
+                                .label("Open…")
+                                .tooltip("The folder of a recording or a project (a .zarr is a folder too): your browser asks once to let this page read it")
+                                .on_click(move |_, w, cx| commands::pick_page_files(&store, w, cx))
                         }),
                 )
                 .children(note.map(|n| div().pt_2().max_w(px(520.)).text_sm().text_color(cx.theme().danger).child(n)))
@@ -142,8 +133,75 @@ impl WorkspaceBody {
     }
 }
 
+impl WorkspaceBody {
+    /// "Which recording?": a folder picked in a page holds several recordings and no project
+    /// file. A short list of their names (not a file browser); a click opens one.
+    fn which_recording(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let choice = self.store.read(cx).open_choice.clone();
+        if choice.is_empty() {
+            return None;
+        }
+        let t = cx.theme();
+        let (bg, border, muted) = (t.background, t.border, t.muted_foreground);
+        let cancel = self.store.clone();
+        let list = v_flex().gap_1().children(choice.into_iter().enumerate().map(|(i, name)| {
+            let store = self.store.clone();
+            Button::new(("which-recording", i)).ghost().w_full().label(name.clone()).on_click(move |_, _, cx| {
+                store.update(cx, |s, cx| {
+                    s.ask_which_recording(Vec::new(), cx);
+                    s.open_remote(crate::platform::remote::page_profile(), name.clone(), cx)
+                })
+            })
+        }));
+        Some(
+            div()
+                .id("which-recording")
+                .test_support()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(gpui_kit::black().opacity(0.4))
+                .child(
+                    v_flex()
+                        .w(px(440.))
+                        .max_h(px(520.))
+                        .p_4()
+                        .gap_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(border)
+                        .bg(bg)
+                        .child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).child("Which recording?"))
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(muted)
+                                .child("This folder holds several recordings and no project file."),
+                        )
+                        .child(div().id("which-recording-list").overflow_y_scroll().child(list))
+                        .child(h_flex().justify_end().child(
+                            Button::new("which-recording-cancel").ghost().label("Cancel").on_click(move |_, _, cx| {
+                                cancel.update(cx, |s, cx| s.ask_which_recording(Vec::new(), cx))
+                            }),
+                        )),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
 impl Render for WorkspaceBody {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = self.body(window, cx);
+        let choice = self.which_recording(cx);
+        div().relative().size_full().child(body).children(choice)
+    }
+}
+
+impl WorkspaceBody {
+    fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let workspace = self.workspace;
         // No recording open: every workspace says to open one first
         if self.store.read(cx).recording.is_none() && workspace.planned().is_none() {

@@ -71,6 +71,8 @@ pub enum AppEvent {
     JobChanged,
     /// The convert offer for the open recording changed (Explore's banner).
     ConvertOffer,
+    /// "Which recording?" was asked, answered or dismissed ([`Store::open_choice`]).
+    OpenChoice,
     /// A plugin's own state changed (its panel redraws).
     PluginChanged,
     /// A floating window opened or closed.
@@ -285,6 +287,9 @@ pub struct Store {
     /// Why what the user last opened in a page is not a recording here: shown on the start
     /// screen, under its buttons (not only in the status bar).
     pub open_note: Option<String>,
+    /// The recordings of a folder picked in a page that holds several and no project file:
+    /// "Which recording?" asks among them (a short list, not a file browser).
+    pub open_choice: Vec<String>,
     /// Live preview of each view's op chain (views of the open recording with enabled ops).
     previews: HashMap<String, Arc<ProcessedSignal>>,
     /// The same, computed by the recording's server when this app cannot compute (a page
@@ -361,6 +366,7 @@ impl Store {
             settings_text: String::new(),
             _settings_watch: None,
             open_note: None,
+            open_choice: Vec::new(),
             previews: HashMap::new(),
             remote_previews: HashMap::new(),
             live: None,

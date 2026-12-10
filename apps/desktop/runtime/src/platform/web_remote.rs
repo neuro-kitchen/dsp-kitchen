@@ -122,13 +122,14 @@ pub fn connected() -> bool {
     LINK.get().is_some()
 }
 
-/// Asks the user for a project (`project`: its place, the browser's folder chooser, where the
-/// browser asks once to let the page read it) or a file (the file chooser, as for a PDF: no
-/// prompt), hands every file to the engine worker with its path, and returns the recordings among
-/// them by path and, when there is none, what was picked instead. A dialog closed without a choice
-/// fires no event: the page simply waits for the next one.
-pub async fn pick_files(project: bool) -> anyhow::Result<(Vec<String>, Option<String>)> {
-    let folder = project;
+/// **Open…** in a page on its own: asks for a folder (the browser's folder chooser, the only one
+/// that lets a page read the files around a recording: a `.bin`'s `.meta`, a `.zarr`'s inside, a
+/// project's recordings; the browser asks once to let the page read it), hands every file to the
+/// engine worker with its path, and returns the recordings among them by path (only the
+/// project's, when the folder holds a project file) and, when there is none, what was picked
+/// instead. A dialog closed without a choice fires no event: the page simply waits for the next.
+pub async fn pick_files() -> anyhow::Result<(Vec<String>, Option<String>)> {
+    let folder = true;
     let js = |e: wasm_bindgen::JsValue| anyhow::anyhow!("{e:?}");
     // Each picked file with its path "<folder picked>/<path inside>" (or its name alone)
     let picked: Vec<(String, web_sys::File)> = match folder.then(folder_picker).flatten() {
@@ -154,13 +155,32 @@ pub async fn pick_files(project: bool) -> anyhow::Result<(Vec<String>, Option<St
         }
         None => input_files(folder).await?,
     };
-    take_files(picked)
+    take_with_project(picked).await
+}
+
+/// [`take_files`], then a project file at the folder's top narrows the recordings to the one it
+/// opens ([`crate::data::opening::project_choice`]).
+async fn take_with_project(picked: Vec<(String, web_sys::File)>) -> anyhow::Result<(Vec<String>, Option<String>)> {
+    use crate::data::opening::{is_project_file, project_choice};
+    let project = picked.iter().find_map(|(relative, file)| {
+        let inside = relative.split_once('/').map_or(relative.as_str(), |(_, inside)| inside);
+        is_project_file(inside).then(|| file.clone())
+    });
+    let (recordings, note) = take_files(picked)?;
+    if recordings.len() > 1
+        && let Some(file) = project
+        && let Ok(text) = wasm_bindgen_futures::JsFuture::from(file.text()).await
+        && let Some(chosen) = text.as_string().and_then(|t| project_choice(&t, &recordings))
+    {
+        return Ok((vec![chosen], note));
+    }
+    Ok((recordings, note))
 }
 
 /// Files dropped on the page (a recording's `.zarr`, a `.wav`, a `.bin` with its `.meta`, or a
 /// project's place): the same as picking them, with no dialog and no prompt.
-pub fn take_dropped(dropped: Vec<(String, web_sys::File)>) -> anyhow::Result<(Vec<String>, Option<String>)> {
-    take_files(dropped)
+pub async fn take_dropped(dropped: Vec<(String, web_sys::File)>) -> anyhow::Result<(Vec<String>, Option<String>)> {
+    take_with_project(dropped).await
 }
 
 /// What the loader hands over when something is dropped on the page: each drop's files with
