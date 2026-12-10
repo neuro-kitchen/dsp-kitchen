@@ -31,4 +31,7 @@ The first that applies:
 The page keeps scripts in the browser's storage. They run on the server the page came from
 (`dspk serve --web`, paired with control); a page on its own writes and keeps them but runs none.
 
-To write a `@dspk.op` step, see [Custom operations](/dsp-kitchen/learn/python/custom-operations/).
+To write a `@dspk.op` step, see [Custom operations](/dsp-kitchen/learn/python/custom-operations/);
+a band-pass from scipy, and the same in Rust, step by step: [Your own filter](/dsp-kitchen/learn/get-started/your-own-filter/).
+A script can also hand the recording to another tool with dspk reading it, such as Kilosort 4
+([dspk as a data loader](/dsp-kitchen/learn/python/recordings/#dspk-as-another-tools-data-loader)).

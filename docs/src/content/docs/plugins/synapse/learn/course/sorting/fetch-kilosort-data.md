@@ -79,4 +79,4 @@ else:
 print("ready: dspk.io.open(", target, ")")
 ```
 
-The whole script is [`playground/09_sorting/00_fetch_kilosort_data.py`](https://github.com/neuro-kitchen/dsp-kitchen/blob/main/playground/09_sorting/00_fetch_kilosort_data.py). Run it with `uv run python playground/09_sorting/00_fetch_kilosort_data.py`.
+The whole script is [`playground/09_sorting/00_fetch_kilosort_data.py`](https://github.com/neuro-kitchen/dsp-kitchen/blob/main/playground/09_sorting/00_fetch_kilosort_data.py). Run it with `uv run python playground/09_sorting/00_fetch_kilosort_data.py [--url URL] [--dest DIR]`.

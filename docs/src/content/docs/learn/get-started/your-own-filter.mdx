@@ -1,0 +1,136 @@
+---
+title: Your own filter
+description: "A filter you write, in Python (scipy) or Rust, run by dspk over whole recordings and in the app's Pipeline."
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+A function of one window, `(channels, samples)` float32, that returns the same shape is an
+operation dspk can run: over a recording of any length from Python, as a `script` node in a
+pipeline spec, and on the app's Pipeline canvas. dspk reads each window with `halo` samples of the
+recording on both sides and keeps only the window's own, so the result equals your function on the
+whole recording. A parameter named `sample_rate` is filled with the recording's.
+
+Below, the same zero-phase Butterworth band-pass (300–6000 Hz, order 5): from scipy, and written in
+Rust. Both files are in the repository, `playground/06_pipelines/scripts/`.
+
+<Tabs syncKey="language">
+<TabItem label="Python">
+
+`scipy_bandpass.py`:
+
+```python
+import numpy as np
+from scipy import signal as sp
+
+import dspk
+
+
+@dspk.op(family="Filter", halo=3_000)
+@dspk.param("low", 300.0, min=1.0, max=20_000.0, unit="Hz")
+@dspk.param("high", 6_000.0, min=1.0, max=20_000.0, unit="Hz")
+@dspk.param("order", 5, min=1, max=10)
+def scipy_bandpass(x: dspk.Signal, low: float = 300.0, high: float = 6_000.0, order: int = 5,
+                   sample_rate: float = 30_000.0) -> dspk.Signal:
+    """Zero-phase Butterworth band-pass (scipy.signal.sosfiltfilt)."""
+    sos = sp.butter(int(order), (low, high), "bandpass", fs=sample_rate, output="sos")
+    padlen = dspk.ops.filter.settling_samples(sos)
+    y = sp.sosfiltfilt(sos, x.astype(np.float64), axis=1, padtype="odd", padlen=min(padlen, x.shape[1] - 1))
+    return y.astype(np.float32)
+```
+
+The decorator leaves the call as it is and adds the window mover:
+
+```python
+rec = dspk.io.open("recording.bin")
+y = scipy_bandpass.apply(rec, start=0, stop=300_000)   # one array in memory
+scipy_bandpass.write(rec, "filtered.zarr", low=500.0)  # the whole recording, window by window
+```
+
+</TabItem>
+<TabItem label="Rust">
+
+`bandpass.rs`: the `// kitchen:` lines say what the app and the pipeline read, `run` gets the window
+and the parameters. Standard library only: the file is compiled once, then run window by window.
+
+```rust
+// kitchen: name = Band-pass (Rust)
+// kitchen: family = Filter
+// kitchen: halo = 3000
+// kitchen: input x: signal
+// kitchen: param low = 300.0 (1..20000) Hz
+// kitchen: param high = 6000.0 (1..20000) Hz
+// kitchen: param order = 5 (1..10)
+// kitchen: param sample_rate = 30000.0 (1..1000000) Hz
+// kitchen: output signal: signal
+
+pub fn run(inputs: &Inputs, params: &Params) -> Result<Array, String> {
+    let x = inputs.get("x")?;                     // [channels, samples], float32
+    let fs = params.number("sample_rate")?;
+    // … design the sections, filter each row forward and backward (the whole file:
+    // playground/06_pipelines/scripts/bandpass.rs)
+    x.like(out)
+}
+```
+
+</TabItem>
+<TabItem label="Pipeline spec">
+
+A `script` node takes either file. Save as `bandpass.toml` beside the script and run
+`dspk run bandpass.toml` (or `dspk.pipeline.run("bandpass.toml")`):
+
+```toml
+dspk_pipeline = 1
+edges = [["raw", "band"], ["band", "out"]]
+
+[nodes.raw]
+op = "read"
+path = "recording.bin"
+
+[nodes.band]
+op = "script"
+path = "scipy_bandpass.py"   # or bandpass.rs
+params = { low = 300.0, high = 6000.0 }
+
+[nodes.out]
+op = "write"
+path = "filtered.zarr"
+format = "zarr"
+```
+
+Device stages can come before it; the script runs last, on the host. Python runs in one worker for
+the whole run (imports paid once), from the project's `.venv` when there is one.
+
+</TabItem>
+<TabItem label="App">
+
+1. **Code** (Ctrl/⌘+Alt+C) → **+**, paste the script, save it.
+2. **Add to pipeline**: the node goes on the Pipeline canvas, its parameters (`low`, `high`,
+   `order`) in the inspector. `sample_rate` is the recording's.
+3. **Run** the pipeline, or **Write outputs**.
+
+</TabItem>
+</Tabs>
+
+## How they compare
+
+5 s of a Neuropixels recording (Kilosort 4's test file: 385 channels × 150 000 samples), read
+from Zarr, filtered and written back, on a laptop (i7-9750H, 12 threads; RTX 2070 Max-Q). Error
+is the worst difference from scipy's `sosfiltfilt` on the whole part at once, relative to the
+signal's peak, inside the part and in its first and last 3000 samples.
+
+| How | Time | Samples/s | Error inside | Error at the ends |
+|---|---|---|---|---|
+| dspk's own `iir` node (CUDA) | 1.17 s | 49 M | 4.2e-7 | 2.9e-7 |
+| scipy script node | 5.00 s | 12 M | 5.2e-8 | 5.0e-8 |
+| Rust script node (channels over the cores) | 3.07 s | 19 M | 5.2e-8 | 5.0e-8 |
+| scipy `.apply` (in the Python process) | 1.93 s | 30 M | 5.2e-8 | 5.0e-8 |
+
+Every way gives scipy's result to float32 precision, at the recording's ends too: the halo carries
+the filter's memory across windows. A script node pays for handing each window to its worker (a
+file in memory each way), so it is slower than the same function in your own process; dspk's own
+operation runs on the GPU. Use a script for what dspk does not have, and dspk's operation where
+there is one. Measured by `benchmarks/signal-operations/script_nodes.py` (record:
+`results/script_nodes.json`).

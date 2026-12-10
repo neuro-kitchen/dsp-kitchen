@@ -54,6 +54,15 @@ version number.
 
 ### Added
 
+- **dspk as another tool's data loader:** `dspk.io.as_array(rec)` is a recording as an array of
+  `(samples, channels)` that reads only the samples sliced, for every format dspk opens. Kilosort 4
+  sorts through it (`run_kilosort(..., file_object=dspk.io.as_array(rec))`); course page
+  *Kilosort 4 reading through dspk*.
+- **Your own filter** (Learn › Get started): a scipy band-pass and the same in Rust as `script`
+  nodes, from Python, a spec and the app, measured against dspk's own `iir` and scipy
+  (`benchmarks/signal-operations/script_nodes.py`). A script's `sample_rate` parameter is the
+  recording's unless the node sets it, in the app and in `.apply` / `.write`.
+
 - **Programs window** (Help → Programs…, title bar): the sorter programs this version runs, what
   each sorts with, installed or not, size and path, Show in folder, Remove, Install.
 - **Each run keeps its parameters** in `dspk-run.json` inside its sorting: its id (the date-time

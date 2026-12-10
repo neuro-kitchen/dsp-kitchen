@@ -40,6 +40,12 @@ OPTIONAL_IMPORTS = {
 }
 
 
+def run_command(text: str, rel: str) -> str:
+    """The command the script's own prose gives (an indented `uv run … <script>` line), else the plain one."""
+    m = re.search(rf"^#\s+(uv run .*{re.escape(rel)}.*)$", text, flags=re.M)
+    return m.group(1).strip() if m else f"uv run python {rel}"
+
+
 def cells(text: str) -> list[tuple[str, str, list[str]]]:
     """(kind, title, lines) of each `# %%` cell."""
     out: list[tuple[str, str, list[str]]] = []
@@ -132,7 +138,7 @@ def convert(script: Path, chapter: str, folder: str, order: int) -> tuple[str, s
         "",
         "\n\n".join(b for b in body if b),
         "",
-        f"The whole script is [`{rel}`]({REPO}/{rel}). Run it with `uv run python {rel}`.",
+        f"The whole script is [`{rel}`]({REPO}/{rel}). Run it with `{run_command(text, rel)}`.",
         "",
     ]
     slug = re.sub(r"^\d+_", "", script.stem).replace("_", "-")
