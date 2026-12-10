@@ -19,16 +19,32 @@ the synapse bindings.
 
 | | |
 |---|---|
+| [`as_array`](#as_array) | `rec` as an array of `(samples, channels)` that reads only what is sliced (see [`ArrayView`](/dsp-kitchen/reference/python/io/#arrayview)). |
 | [`formats`](#formats) | Names of the formats `open` recognizes, in the order they are tried. |
 | [`open`](#open) | Opens a recording file. |
 | [`sources`](#sources) | Lists the sources of a file, reading only its metadata. |
 | [`write_raw`](#write_raw) | Writes a recording as raw binary with a JSON sidecar. |
 | [`write_zarr`](#write_zarr) | Writes a recording as a Zarr store (`/traces`, float32). |
+| [`ArrayView`](#arrayview) | A recording as an array of shape `(samples, channels)` that reads only what is sliced. |
 | [`Recording`](#recording) | A recording opened from a file, read in pieces. |
 | [`Source`](#source) | One source of a file. |
 | [`ZarrWriter`](#zarrwriter) | A Zarr store (`/traces`, float32) written block by block. |
 
 ## Functions
+
+### `as_array`
+
+```python
+as_array(rec: Recording, channels=None) -> ArrayView
+```
+
+`rec` as an array of `(samples, channels)` that reads only what is sliced (see
+[`ArrayView`](/dsp-kitchen/reference/python/io/#arrayview)): dspk as the data loader of another tool, for any format it opens.
+
+**Parameters**
+
+- **`rec`** : `Recording`
+- **`channels`**, default `None`
 
 ### `formats`
 
@@ -218,6 +234,36 @@ Chunks of `chunk_samples` (all channels) are compressed and stored on several th
 ```
 
 ## Classes
+
+### `ArrayView`
+
+```python
+ArrayView(rec: Recording, channels=None)
+```
+
+A recording as an array of shape `(samples, channels)` that reads only what is sliced.
+
+For tools that take an array-like recording and slice it batch by batch, such as Kilosort 4
+(`run_kilosort(..., file_object=dspk.io.as_array(rec))`): it has `shape`, `dtype` and
+`ndim`, and `view[a:b]` (or `view[a:b, channels]`) reads samples `a` to `b` from the
+file, never the whole recording. Values are `float32` in each channel's unit, as
+`read` gives them. `np.asarray(view)` reads it all.
+
+**Parameters**
+
+- **`rec`** : `Recording`
+- **`channels`**, default `None`
+
+**Properties**
+
+| Name | Type | Description |
+|---|---|---|
+| `recording` |  |  |
+| `channels` |  |  |
+| `shape` |  |  |
+| `dtype` |  |  |
+| `ndim` |  |  |
+| `size` | `int` |  |
 
 ### `Recording`
 
