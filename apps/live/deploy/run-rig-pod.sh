@@ -6,9 +6,15 @@
 set -euo pipefail
 
 IMAGE="${DSPK_DEVICE_IMAGE:-localhost/dspk-device:dev}"
-VIDEOS_DIR="${DSPK_VIDEOS_DIR:-/home/yezuss1/dev/rustProjects/neuro-kitchen/datasets/videos}"
-DATA_DIR="${DSPK_RIG_DATA:-/tmp/dspk-rig-data}"
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
+# The datasets folder beside the repository (../datasets from its root); DSPK_DATASETS from a
+# worktree or elsewhere
+REPO_DIR="$(git -C "$DEPLOY_DIR" rev-parse --path-format=absolute --git-common-dir)/.."
+DATASETS="${DSPK_DATASETS:-$(cd "$REPO_DIR/.." && pwd)/datasets}"
+VIDEOS_DIR="${DSPK_VIDEOS_DIR:-$DATASETS/videos}"
+# What the rig records (never /tmp: a RAM disk)
+DATA_DIR="${DSPK_RIG_DATA:-$DATASETS/dspk-rig}"
+[ -d "$VIDEOS_DIR" ] || { echo "no videos folder at $VIDEOS_DIR (set DSPK_DATASETS)"; exit 1; }
 
 mkdir -p "$DATA_DIR/ephys" "$DATA_DIR/video" "$DATA_DIR/coordinator"
 

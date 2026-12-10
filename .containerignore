@@ -1,0 +1,9 @@
+# Container builds (deploy/Containerfile.*) need the sources only
+target/
+**/target/
+.git/
+.tasks/
+.worktrees/
+**/node_modules/
+docs/
+playground/
