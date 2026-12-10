@@ -26,14 +26,14 @@ every kitchen app.
 | [Pipeline](/dsp-kitchen/app/pipeline/) | The processing graph: recordings, operations, views and writes on a canvas |
 | [Code](/dsp-kitchen/app/code/) | Your Python and Rust scripts; a script marked `@dspk.op` is a pipeline step |
 
-![The start screen, with Open file, Open folder and Synthetic recording](/dsp-kitchen/img/app/00_main-dark.png)
+![The start screen, with Open and Synthetic recording](/dsp-kitchen/img/app/00_main-dark.png)
 
 ## Start here
 
 Every workspace works on the open recording: until one is open, each shows the start screen
-(Open file, Open project, the recent recordings). The Code dock works without one.
+(Open…, the recent recordings). The Code dock works without one.
 
-1. **File → Open file…** (Ctrl+O) for a `.bin` or `.cbin`, **Open project…** (Ctrl+Shift+O) for a project or a Zarr recording (`.zarr`, `.nwb.zarr`), or **Synthetic recording** to try it with no data.
+1. **File → Open…** (Ctrl+O): a `.bin` or `.cbin`, a `.wav`, a project file (`project.dspk.json`), or any file inside a Zarr recording (`.zarr`, `.nwb.zarr`) to open that recording. Or **Synthetic recording** to try it with no data.
 2. Follow [Filter and inspect a recording](/dsp-kitchen/app/workflows/).
 
 Press **F1** at any time for the [keyboard and mouse list](/dsp-kitchen/app/keyboard/), and **Ctrl+K**

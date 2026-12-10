@@ -11,8 +11,8 @@ sidebar:
 |---|---|
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Explore / Spike sorting / Analysis |
 | Ctrl+Alt+P / Ctrl+Alt+C | Pipeline / Code |
-| Ctrl+O | Open a recording file |
-| Ctrl+Shift+O | Open a recording folder (Zarr) |
+| Ctrl+O | Open… a recording or a project |
+| Ctrl+Alt+O | Open a folder (a `.zarr` recording or a project's folder) |
 | Ctrl+T / Ctrl+H | Add a traces / heatmap view |
 | Ctrl+B / Ctrl+Alt+B / Ctrl+J | Show or hide Channels / View settings / Timeline |
 | Ctrl+K | Command palette: any action, view, operation or recipe by name |
