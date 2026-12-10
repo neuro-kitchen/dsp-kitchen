@@ -329,9 +329,14 @@ impl TimelinePanel {
                     .as_ref()
                     .map_or((crate::ui::widgets::LiveState::Unknown, false), |c| ((c.state)(), (c.may_control)()));
                 let store = self.store.clone();
-                crate::ui::widgets::live_bar("live", live.label.clone(), state, live.follow, may_control, move |a, _, cx| {
-                    store.update(cx, |s, cx| s.live_action(a, cx))
-                })
+                crate::ui::widgets::live_bar(
+                    "live",
+                    live.label.clone(),
+                    state,
+                    live.follow,
+                    may_control,
+                    move |a, _, cx| store.update(cx, |s, cx| s.live_action(a, cx)),
+                )
             }))
             .child({
                 let marking = self.marking;

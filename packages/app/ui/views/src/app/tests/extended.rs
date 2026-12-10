@@ -590,8 +590,10 @@ fn pipeline_edits_on_the_kilosort_sample(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 #[ignore = "needs datasets/nwb/myomatrix.nwb.zarr"]
 fn ops_preview_on_the_report_file(cx: &mut TestAppContext) {
-    let path =
-        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../datasets/nwb/myomatrix.nwb.zarr"));
+    let path = std::path::PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../../datasets/nwb/myomatrix.nwb.zarr"
+    ));
     ops_on_a_second_source(cx, path, "/acquisition/EMG", 275.0, 15.0);
 }
 
