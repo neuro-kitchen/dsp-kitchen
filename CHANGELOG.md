@@ -89,7 +89,11 @@ version number.
 
 - **The Pipeline keeps to the open recording.** Deleting its last output brought every other
   recording's chains onto the canvas; an output added on the canvas was a Write, so Explore had no
-  view and Processing nothing to show. A new output on the canvas is now a View.
+  view and Processing nothing to show. A new output on the canvas is now a View, and an edit
+  the session does not take whole is drawn again from the session, so no leftover chain comes
+  back later.
+- **Curate's key chips** (Merge G, Split S, Save Ctrl+S) show while Ctrl is held, as everywhere
+  else.
 
 - Explore: choosing how many channels to show no longer stops scrolling through the rest.
 - Similar units: a click takes a unit out of the selection as well as adding it; All and None.
