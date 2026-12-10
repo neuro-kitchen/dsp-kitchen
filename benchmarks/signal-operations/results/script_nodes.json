@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "benchmark": "signal-operations/script-nodes",
+  "date": "2026-12-10",
+  "dspk": {
+    "version": "0.0.16",
+    "commit": "c91e36b1",
+    "runtime": "cuda"
+  },
+  "reference": {
+    "name": "scipy.signal.sosfiltfilt",
+    "on": "the whole part, float64"
+  },
+  "machine": "NVIDIA GeForce RTX 2070 with Max-Q Design · Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (12 threads) · Linux 7.3.8-300.fc45.x86_64",
+  "notes": "385 channels × 150000 samples of ZFM-02370_mini.imec0.ap.short.bin; times end to end (read, filter, write) after one warm-up; reference time in memory.",
+  "cases": [
+    {
+      "name": "dspk iir node",
+      "shape": [
+        385,
+        150000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1172.6848360003714,
+      "reference_ms": 1603.855545999977,
+      "max_abs_err": 0.00024483027442556704,
+      "rel_err": 4.230864560947704e-07,
+      "tolerance": 0.0001,
+      "extra": {
+        "error_inside": 4.230864560947704e-07,
+        "error_ends": 2.87870523336904e-07,
+        "samples_per_s": 49245968.0786575
+      },
+      "pass": true
+    },
+    {
+      "name": "scipy script node",
+      "shape": [
+        385,
+        150000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 5003.076536000208,
+      "reference_ms": 1603.855545999977,
+      "max_abs_err": 3.035493750758178e-05,
+      "rel_err": 5.245577968326559e-08,
+      "tolerance": 0.0001,
+      "extra": {
+        "error_inside": 5.245577968326559e-08,
+        "error_ends": 5.0446474584972725e-08,
+        "samples_per_s": 11542897.572014596
+      },
+      "pass": true
+    },
+    {
+      "name": "Rust script node",
+      "shape": [
+        385,
+        150000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 3067.209484000159,
+      "reference_ms": 1603.855545999977,
+      "max_abs_err": 3.035493750758178e-05,
+      "rel_err": 5.245577968326559e-08,
+      "tolerance": 0.0001,
+      "extra": {
+        "error_inside": 5.245577968326559e-08,
+        "error_ends": 5.0446474584972725e-08,
+        "samples_per_s": 18828189.043248605
+      },
+      "pass": true
+    },
+    {
+      "name": "scipy .apply",
+      "shape": [
+        385,
+        150000
+      ],
+      "dtype": "float32",
+      "dspk_ms": 1933.7669940000524,
+      "reference_ms": 1603.855545999977,
+      "max_abs_err": 3.035493750758178e-05,
+      "rel_err": 5.245577968326559e-08,
+      "tolerance": 0.0001,
+      "extra": {
+        "error_inside": 5.245577968326559e-08,
+        "error_ends": 5.0446474584972725e-08,
+        "samples_per_s": 29863990.94574599
+      },
+      "pass": true
+    }
+  ]
+}
