@@ -102,6 +102,18 @@ enum DeviceCommand {
         #[arg(long, default_value_t = 50)]
         deadline_ms: u32,
     },
+    /// Probe Khronos Vulkan Video hardware GPUs (vendor-neutral, no NVENC) & benchmark encode
+    VulkanVideo {
+        #[arg(long, default_value_t = 1920)]
+        width: u32,
+        #[arg(long, default_value_t = 1080)]
+        height: u32,
+        #[arg(long, default_value_t = 60)]
+        frames: usize,
+        /// Skip running the ffmpeg h264_vulkan hardware encode benchmark (probe only)
+        #[arg(long)]
+        probe_only: bool,
+    },
     /// Benchmark pure-Rust ISO/IEC 21122 JPEG XS encode/decode latency & PSNR
     BenchCodec {
         #[arg(long, default_value_t = 400)]
@@ -406,6 +418,43 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             Ok(())
         })
         .await,
+        DeviceCommand::VulkanVideo { width, height, frames, probe_only } => {
+            use dspk_stream::device::vulkan_video::{benchmark_vulkan_h264_encode, probe_vulkan_video};
+            let adapters = probe_vulkan_video()?;
+            println!("=== Khronos Vulkan Video Hardware Probe ({} GPU(s)) ===", adapters.len());
+            for a in &adapters {
+                println!(
+                    "  [{}] {} (vendor=0x{:04x}) dec_q={:?} enc_q={:?} h264(d={} e={}) h265(d={} e={}) av1(d={} e={}) intra_refresh={} max_dec={:?} max_enc={:?} dpb={}",
+                    a.index,
+                    a.name,
+                    a.vendor_id,
+                    a.decode_queue_family,
+                    a.encode_queue_family,
+                    a.decode_h264,
+                    a.encode_h264,
+                    a.decode_h265,
+                    a.encode_h265,
+                    a.decode_av1,
+                    a.encode_av1,
+                    a.intra_refresh,
+                    a.max_decode_extent,
+                    a.max_encode_extent,
+                    a.max_dpb_slots,
+                );
+            }
+            if !probe_only
+                && let Some(enc) = adapters.iter().find(|a| a.encode_h264)
+            {
+                match benchmark_vulkan_h264_encode(enc.index, &enc.name, *width, *height, *frames) {
+                    Ok(r) => println!(
+                        "Vulkan Video h264_vulkan ({} · {}x{}, {} frames): {:.1} fps ({} µs/frame avg), {} B encoded in {:.1} ms",
+                        r.adapter_name, r.width, r.height, r.frames, r.fps, r.us_per_frame, r.encoded_bytes, r.total_ms
+                    ),
+                    Err(e) => println!("Vulkan Video h264_vulkan benchmark skipped/unavailable: {e}"),
+                }
+            }
+            Ok(())
+        }
         DeviceCommand::BenchCodec { width, height, quantization, frames } => {
             use dspk_stream::device::jpegxs::{JpegXsCodec, JpegXsProfile};
             let codec = JpegXsCodec::new(JpegXsProfile { width: *width, height: *height, quantization: *quantization });

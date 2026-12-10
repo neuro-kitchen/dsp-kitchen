@@ -59,6 +59,51 @@ impl DatagramHeader {
     }
 }
 
+/// Reusable scratch slab for zero-churn QUIC datagram fragmentation on the hot send path.
+#[derive(Default)]
+pub struct DatagramSlab {
+    buf: Vec<u8>,
+}
+
+impl DatagramSlab {
+    pub fn with_capacity(cap: usize) -> Self {
+        Self { buf: Vec::with_capacity(cap) }
+    }
+
+    /// Encodes each MTU-safe slice of `frame` into the reusable scratch buffer and invokes `emit`.
+    pub fn fragment_each<F>(&mut self, tap_id: u16, frame: &wire::TapFrame, max_dgram: usize, mut emit: F)
+    where
+        F: FnMut(&[u8]) -> bool,
+    {
+        let max_payload = max_dgram.saturating_sub(DATAGRAM_HEADER_BYTES).max(64);
+        let total = frame.data.len();
+        let slice_count = total.div_ceil(max_payload).max(1).min(u16::MAX as usize) as u16;
+        let flags = if frame.keyframe { FLAG_KEYFRAME } else { 0 };
+        for idx in 0..slice_count {
+            let start = idx as usize * max_payload;
+            let end = (start + max_payload).min(total);
+            let slice = if start < total { &frame.data[start..end] } else { &[] };
+            self.buf.clear();
+            let hdr = DatagramHeader {
+                tap_id,
+                flags,
+                sequence: frame.sequence as u32,
+                first_sample: frame.first_sample,
+                count: frame.count,
+                slice_idx: idx,
+                slice_count,
+                source_time_ns: frame.source_time_ns,
+                sent_unix_ns: frame.sent_unix_ns,
+            };
+            hdr.encode(&mut self.buf);
+            self.buf.extend_from_slice(slice);
+            if !emit(&self.buf) {
+                break;
+            }
+        }
+    }
+}
+
 /// Fragments one `TapFrame` into MTU-safe QUIC datagram payloads (`max_dgram` >= 64 bytes).
 pub fn fragment_frame(tap_id: u16, frame: &wire::TapFrame, max_dgram: usize) -> Vec<Vec<u8>> {
     let max_payload = max_dgram.saturating_sub(DATAGRAM_HEADER_BYTES).max(64);

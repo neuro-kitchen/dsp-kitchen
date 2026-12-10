@@ -14,7 +14,7 @@ publish = false
 [features]
 # Real time (`live`): the live protocol for devices (messages, the Device trait, the QUIC
 # transport) and the device library (`device`: live sources, a causal chain, taps, recording)
-live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:anyhow", "dep:mp4", "dep:turso", "dep:oxideav-jpegxs"]
+live = ["pipeline", "dspk/live-source", "dspk/zarr", "dspk-pipeline/live", "dep:anyhow", "dep:mp4", "dep:turso", "dep:oxideav-jpegxs", "dep:ash"]
 # A view's processing for the clients that ask for it (`pipeline`): dspk-pipeline's chains answer
 # `ViewProcessor` (what `dspk serve` and a browser page's engine run)
 pipeline = ["dep:dspk-pipeline"]
@@ -54,6 +54,7 @@ tokio.workspace = true
 mp4 = { workspace = true, optional = true }
 turso = { workspace = true, optional = true }
 oxideav-jpegxs = { workspace = true, optional = true }
+ash = { workspace = true, optional = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }

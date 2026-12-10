@@ -201,6 +201,8 @@ mp4 = "0.14.0"
 openh264 = "0.9.10"
 # Pure-Rust ISO/IEC 21122 JPEG XS sub-millisecond line-based wavelet video codec
 oxideav-jpegxs = { version = "0.0.9", default-features = false }
+# Vendor-neutral Khronos Vulkan Video hardware codec probing & sessions (reuses wgpu's ash 0.38)
+ash = { version = "0.38", default-features = false, features = ["loaded"] }
 anyhow = "1.0.105"
 num-traits = "0.2.19"
 num-complex = "0.4.6"

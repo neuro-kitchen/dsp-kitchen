@@ -4003,6 +4003,7 @@ name = "dspk-stream"
 version = "0.0.16"
 dependencies = [
  "anyhow",
+ "ash",
  "dspk",
  "dspk-ops",
  "dspk-pipeline",

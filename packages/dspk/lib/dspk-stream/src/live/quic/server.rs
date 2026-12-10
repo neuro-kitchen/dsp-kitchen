@@ -183,17 +183,16 @@ async fn answer(
                 wire::DeliveryMode::DeliveryQuicDatagram => {
                     let _ = uni.finish();
                     tokio::spawn(async move {
+                        let mut slab = datagram::DatagramSlab::with_capacity(2048);
                         while let Some(pushed) = frames.recv().await {
                             let Pushed::Frame(f) = pushed else { continue };
                             if unix_now_ns().saturating_sub(f.sent_unix_ns) > deadline_ns {
                                 continue;
                             }
                             let max_dgram = conn.max_datagram_size().unwrap_or(1200);
-                            for pkt in datagram::fragment_frame(tap_id as u16, &f, max_dgram) {
-                                if conn.send_datagram(pkt.into()).is_err() {
-                                    break;
-                                }
-                            }
+                            slab.fragment_each(tap_id as u16, &f, max_dgram, |pkt| {
+                                conn.send_datagram(pkt.to_vec().into()).is_ok()
+                            });
                         }
                     })
                 }

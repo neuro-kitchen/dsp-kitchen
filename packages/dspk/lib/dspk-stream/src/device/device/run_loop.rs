@@ -646,18 +646,26 @@ impl LiveDevice {
                     break;
                 }
             };
+            // Hybrid sleep + 250 µs micro-spin pacing to eliminate Linux hrtimer wake-up jitter.
             let target = Duration::from_nanos(frame.pts_ns);
-            let elapsed = started.elapsed();
-            if target > elapsed {
-                let mut rem = target - elapsed;
-                while rem > Duration::ZERO && !stop.load(Ordering::Relaxed) {
-                    let slice = rem.min(Duration::from_millis(5));
-                    std::thread::sleep(slice);
-                    rem = rem.saturating_sub(slice);
-                }
+            let spin_guard = Duration::from_micros(250);
+            loop {
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
+                let elapsed = started.elapsed();
+                if elapsed >= target {
+                    break;
+                }
+                let rem = target - elapsed;
+                if rem > spin_guard {
+                    std::thread::sleep((rem - spin_guard).min(Duration::from_millis(4)));
+                } else {
+                    std::hint::spin_loop();
+                }
+            }
+            if stop.load(Ordering::Relaxed) {
+                break;
             }
             self.taps.publish_video(&tap_name, frame.index, frame.pts_ns, frame.keyframe, &frame.bytes);
             if self.sources.is_empty() {

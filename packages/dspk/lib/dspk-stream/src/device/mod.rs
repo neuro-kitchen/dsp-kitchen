@@ -23,6 +23,7 @@ pub mod session_db;
 pub mod sources;
 pub mod taps;
 pub mod video_source;
+pub mod vulkan_video;
 
 pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode, VideoReplayConfig};
 pub use contract::{ActuatorPort, DeviceContract, Modality};
