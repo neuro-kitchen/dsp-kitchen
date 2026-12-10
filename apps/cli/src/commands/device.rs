@@ -85,13 +85,25 @@ enum DeviceCommand {
     },
     /// The device's taps
     Taps(ClientArgs),
-    /// Receive a tap for a while: frames, values per second, gaps, latency
+    /// Receive a tap for a while: frames, throughput, drops, and p50/p95/p99/max latency
     Watch {
         #[command(flatten)]
         client: ClientArgs,
         tap: String,
         #[arg(long, default_value_t = 5.0)]
         seconds: f64,
+        /// Optional channel subset for signal taps (e.g. "0..32" or "0,1,2"; empty = all)
+        #[arg(long)]
+        channels: Option<String>,
+    },
+    /// Fetch lightweight 1-second timeline overview bins (morning reconnect catch-up)
+    Timeline {
+        #[command(flatten)]
+        client: ClientArgs,
+        #[arg(long, default_value = "")]
+        filter: String,
+        #[arg(long, default_value_t = 200)]
+        max_bins: u32,
     },
     /// The device's last log entries
     Log(ClientArgs),
@@ -303,12 +315,17 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
             Ok(())
         })
         .await,
-        DeviceCommand::Watch { client, tap, seconds } => with_device(client, async |d| {
-            let mut rx = d.subscribe(tap, &[]).await?;
-            let (mut frames, mut values, mut gaps, mut last_seq, mut latencies) = (0u64, 0u64, 0u64, None::<u64>, Vec::new());
+        DeviceCommand::Watch { client, tap, seconds, channels } => with_device(client, async |d| {
+            let picked = parse_channel_spec(channels.as_deref())?;
+            let clock = d.clock().await.ok();
+            let mut rx = d.subscribe(tap, &picked).await?;
+            let (mut frames, mut values, mut bytes, mut keyframes, mut gaps, mut last_seq, mut latencies) =
+                (0u64, 0u64, 0u64, 0u64, 0u64, None::<u64>, Vec::new());
             let start = Instant::now();
-            let channels = rx.info().channels.len().max(1) as u64;
-            let events = rx.info().kind == wire::TapKind::Events as i32;
+            let info = rx.info().clone();
+            let ch_count = if picked.is_empty() { info.channels.len().max(1) } else { picked.len() } as u64;
+            let events = info.kind == wire::TapKind::Events as i32;
+            let video = info.kind == wire::TapKind::Video as i32;
             while start.elapsed() < Duration::from_secs_f64(*seconds) {
                 let Ok(next) = tokio::time::timeout(Duration::from_secs(2), rx.next()).await else {
                     println!("no frame for 2 s (is a run going?)");
@@ -322,14 +339,67 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
                 }
                 last_seq = Some(f.sequence);
                 frames += 1;
-                values += if events { f.count as u64 } else { f.count as u64 * channels };
+                bytes += f.data.len() as u64;
+                if f.keyframe {
+                    keyframes += 1;
+                }
+                values += if events || video { f.count as u64 } else { f.count as u64 * ch_count };
                 latencies.push(dspk_stream::live::unix_now_ns().saturating_sub(f.sent_unix_ns) / 1000);
             }
             latencies.sort_unstable();
-            let p = |q: f64| latencies.get(((latencies.len() as f64 - 1.0) * q).round().max(0.0) as usize).copied().unwrap_or(0);
-            let secs = start.elapsed().as_secs_f64();
-            let what = if events { "events" } else { "values" };
-            println!("{frames} frames, {:.0} {what}/s, {gaps} frames dropped for this client; delivery latency median {} µs, p99 {} µs", values as f64 / secs, p(0.5), p(0.99));
+            let p = |q: f64| {
+                latencies.get(((latencies.len() as f64 - 1.0) * q).round().max(0.0) as usize).copied().unwrap_or(0)
+            };
+            let secs = start.elapsed().as_secs_f64().max(1e-6);
+            let mbps = (bytes as f64) / (1024.0 * 1024.0) / secs;
+            let clock_note = clock
+                .map(|c| format!("clock_rtt={} µs offset={} µs", c.round_trip_ns / 1000, c.offset_ns / 1000))
+                .unwrap_or_else(|| "clock_rtt=n/a".into());
+            if video {
+                let w = info.tensor_shape.first().copied().unwrap_or(0);
+                let h = info.tensor_shape.get(1).copied().unwrap_or(0);
+                println!(
+                    "VIDEO {tap} ({w}x{h} {}): {frames} frames ({:.1} fps, {keyframes} keyframes), {:.2} MB/s, {gaps} dropped; latency p50={} µs p95={} µs p99={} µs max={} µs; {clock_note}",
+                    info.codec,
+                    frames as f64 / secs,
+                    mbps,
+                    p(0.50),
+                    p(0.95),
+                    p(0.99),
+                    p(1.0),
+                );
+            } else {
+                let what = if events { "events" } else { "values" };
+                println!(
+                    "{tap} ({ch_count} ch): {frames} frames, {:.0} {what}/s, {:.2} MB/s, {gaps} dropped; latency p50={} µs p95={} µs p99={} µs max={} µs; {clock_note}",
+                    values as f64 / secs,
+                    mbps,
+                    p(0.50),
+                    p(0.95),
+                    p(0.99),
+                    p(1.0),
+                );
+            }
+            Ok(())
+        })
+        .await,
+        DeviceCommand::Timeline { client, filter, max_bins } => with_device(client, async |d| {
+            let t0 = Instant::now();
+            let summary = d.timeline_summary(filter, *max_bins).await?;
+            println!(
+                "Timeline summary: {} bins fetched in {:.2} ms",
+                summary.bins.len(),
+                t0.elapsed().as_secs_f64() * 1000.0
+            );
+            for b in summary.bins.iter().take(10) {
+                println!(
+                    "  [{}] bin={} samples={}..{} min={:.2} max={:.2} rms={:.2} dropped={}",
+                    b.device, b.bin_idx, b.start_sample, b.end_sample, b.min_val, b.max_val, b.rms, b.dropped
+                );
+            }
+            if summary.bins.len() > 10 {
+                println!("  ... ({} more bins)", summary.bins.len() - 10);
+            }
             Ok(())
         })
         .await,
@@ -370,4 +440,22 @@ pub async fn run(args: &DeviceArgs) -> anyhow::Result<()> {
         })
         .await,
     }
+}
+
+fn parse_channel_spec(spec: Option<&str>) -> anyhow::Result<Vec<u32>> {
+    let Some(s) = spec.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for part in s.split(',') {
+        let part = part.trim();
+        if let Some((a, b)) = part.split_once("..") {
+            let start: u32 = a.trim().parse().with_context(|| format!("invalid channel range {part}"))?;
+            let end: u32 = b.trim().parse().with_context(|| format!("invalid channel range {part}"))?;
+            out.extend(start..end);
+        } else if !part.is_empty() {
+            out.push(part.parse().with_context(|| format!("invalid channel index {part}"))?);
+        }
+    }
+    Ok(out)
 }
