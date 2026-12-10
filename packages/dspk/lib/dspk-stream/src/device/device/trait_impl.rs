@@ -542,10 +542,8 @@ impl Device for LiveDevice {
 
     fn timeline_summary(&self, request: wire::GetTimelineSummary) -> wire::TimelineSummary {
         let bins = lock(&self.timeline_bins);
-        let filtered: Vec<&TimelineBinRow> = bins
-            .iter()
-            .filter(|b| request.device.is_empty() || b.device == request.device)
-            .collect();
+        let filtered: Vec<&TimelineBinRow> =
+            bins.iter().filter(|b| request.device.is_empty() || b.device == request.device).collect();
         let max_bins = request.max_bins as usize;
         if max_bins == 0 || filtered.len() <= max_bins {
             return wire::TimelineSummary { bins: filtered.into_iter().cloned().map(Into::into).collect() };

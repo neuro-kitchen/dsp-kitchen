@@ -147,6 +147,9 @@ kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v
 # Who may connect (authority, pairing, TLS), the admin commands' core and paired servers, a page's
 # sign-in and the threads data work is split over: kitchen's, every app the same
 kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+# Live streams (frames by deadline or datagram, one receiver per connection, video as data):
+# kitchen's dspk-live branch until kitchen releases it (plan 70); it uses no other kitchen crate
+kitchen-stream = { git = "https://github.com/neuro-kitchen/kitchen", branch = "feat/dspk-live", version = "0.0.17", default-features = false }
 kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }

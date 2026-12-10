@@ -22,7 +22,8 @@ async fn preview_hotswap_recording_lock_scalar_revisions_and_finalize() {
     dspk_stream::init();
     let data = std::env::temp_dir().join(format!("dspk-plan3-e2e-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
-    let params = GeneratorParams { channels: 4, sample_rate_hz: 1000.0, block_ms: 10.0, seed: 11, ..Default::default() };
+    let params =
+        GeneratorParams { channels: 4, sample_rate_hz: 1000.0, block_ms: 10.0, seed: 11, ..Default::default() };
     let mut config = DeviceConfig::generator(data.clone(), "127.0.0.1:0".parse().unwrap(), params);
     config.recording.overwrite_existing = true;
     let device = LiveDevice::open(config).unwrap();

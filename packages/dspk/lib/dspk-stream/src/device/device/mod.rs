@@ -180,11 +180,7 @@ pub fn raw_store_name(sources: usize, name: &str) -> String {
 /// Where a source's hot-path raw binary file goes while recording: `raw.bin` with one source,
 /// else `raw-<source>.bin`.
 pub fn raw_bin_name(sources: usize, name: &str) -> String {
-    if sources == 1 {
-        RAW_BIN.to_string()
-    } else {
-        format!("raw-{}.bin", crate::device::recordings::safe_label(name))
-    }
+    if sources == 1 { RAW_BIN.to_string() } else { format!("raw-{}.bin", crate::device::recordings::safe_label(name)) }
 }
 
 /// A viewer's ops on a live view: a chain of its own, run on the tap's values.

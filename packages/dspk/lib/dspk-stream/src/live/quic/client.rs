@@ -7,7 +7,10 @@ use tokio::sync::{Mutex, broadcast};
 use std::sync::Arc;
 use std::time::Duration;
 
+use kitchen_stream::quic::{FrameReceiver, Incoming};
+
 use super::super::{ClockEstimate, ClockSample, LiveError, PROTOCOL_VERSION, unix_now_ns, wire};
+use super::frames::from_frame;
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{DEFAULT_MAX_MESSAGE_BYTES, read_message, write_message};
 
@@ -15,15 +18,21 @@ use crate::protocol::{DEFAULT_MAX_MESSAGE_BYTES, read_message, write_message};
 const EVENT_QUEUE: usize = 256;
 /// How often the clocks are compared (each exchange also reports the last estimate to the device).
 const CLOCK_EVERY: Duration = Duration::from_secs(1);
+/// How long a frame sent as datagrams may wait for its missing slices (ms). The device already
+/// drops frames older than the subscription's deadline before sending; this only bounds how long
+/// an incomplete one is kept (at most 64 at once).
+const REASSEMBLY_MS: u32 = 250;
 
 /// A connection to one device.
 pub struct DeviceClient {
     /// Kept for the connection's lifetime (the endpoint drives it).
     _endpoint: quinn::Endpoint,
     connection: quinn::Connection,
+    /// Everything the device sends on one-way streams and datagrams, routed (kitchen-stream).
+    incoming: Arc<Incoming>,
     welcome: wire::DeviceWelcome,
     events: broadcast::Sender<wire::DeviceEvent>,
-    /// One subscription at a time, so the next stream the device opens is the one asked for.
+    /// One subscription at a time, so the next app stream the device opens is the one asked for.
     subscribing: Mutex<()>,
     clock: Arc<std::sync::Mutex<ClockEstimate>>,
     max_message_bytes: usize,
@@ -79,6 +88,7 @@ impl DeviceClient {
                 welcome.protocol_version
             )));
         }
+        let incoming = Arc::new(Incoming::start(connection.clone(), DEFAULT_MAX_MESSAGE_BYTES, REASSEMBLY_MS));
         let (events, _) = broadcast::channel(EVENT_QUEUE);
         let sender = events.clone();
         tokio::spawn(async move {
@@ -104,6 +114,7 @@ impl DeviceClient {
         Ok(Self {
             _endpoint: endpoint,
             connection,
+            incoming,
             welcome,
             events,
             subscribing: Mutex::new(()),
@@ -336,16 +347,12 @@ impl DeviceClient {
             .await?;
         let kind = match delivery {
             wire::DeliveryMode::DeliveryReliableStream => TapRecvKind::Reliable(recv),
-            wire::DeliveryMode::DeliveryMoqDeadline => {
+            // Both arrive through the connection's Incoming, by the tap's number (frames that
+            // came before this call are kept for it)
+            wire::DeliveryMode::DeliveryMoqDeadline | wire::DeliveryMode::DeliveryQuicDatagram => {
                 drop(recv);
-                TapRecvKind::MoqDeadline { connection: self.connection.clone(), tap_id }
-            }
-            wire::DeliveryMode::DeliveryQuicDatagram => {
-                drop(recv);
-                TapRecvKind::Datagram {
-                    connection: self.connection.clone(),
-                    reassembler: super::datagram::DatagramReassembler::new(tap_id as u16, deadline_ms),
-                }
+                let stream = tap_id as u16;
+                TapRecvKind::Frames { frames: self.incoming.frames(stream), incoming: self.incoming.clone(), stream }
             }
         };
         Ok(TapReceiver { kind, info, max_message_bytes: self.max_message_bytes })
@@ -375,7 +382,8 @@ impl DeviceClient {
         let wire::live_response::Kind::Taps(list) = answer else {
             return Err(StreamError::protocol("expected the tap"));
         };
-        let mut recv = self.connection.accept_uni().await?;
+        let mut recv =
+            self.incoming.next_app_stream().await.ok_or_else(|| StreamError::protocol("the connection closed"))?;
         let opened: wire::TapOpened = read_message(&mut recv, self.max_message_bytes)
             .await?
             .ok_or_else(|| StreamError::protocol("the tap's stream ended at once"))?;
@@ -389,8 +397,12 @@ impl DeviceClient {
 
 enum TapRecvKind {
     Reliable(quinn::RecvStream),
-    MoqDeadline { connection: quinn::Connection, tap_id: u32 },
-    Datagram { connection: quinn::Connection, reassembler: super::datagram::DatagramReassembler },
+    /// Deadline or datagram delivery: the tap's frames from the connection's [`Incoming`].
+    Frames {
+        frames: FrameReceiver,
+        incoming: Arc<Incoming>,
+        stream: u16,
+    },
 }
 
 /// The frames of one tap.
@@ -405,36 +417,20 @@ impl TapReceiver {
         &self.info
     }
 
-    /// The next frame; `None` when the device ended the tap (the run stopped, or unsubscribed).
+    /// The next frame; `None` when the device ended the tap (the run stopped, or unsubscribed) or
+    /// the connection closed.
     pub async fn next(&mut self) -> StreamResult<Option<wire::TapFrame>> {
         match &mut self.kind {
             TapRecvKind::Reliable(recv) => read_message(recv, self.max_message_bytes).await,
-            TapRecvKind::MoqDeadline { connection, tap_id } => loop {
-                let mut stream = match connection.accept_uni().await {
-                    Ok(s) => s,
-                    Err(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed) => {
-                        return Ok(None);
-                    }
-                    Err(e) => return Err(StreamError::from(e)),
-                };
-                match read_message::<wire::TapFrame>(&mut stream, self.max_message_bytes).await {
-                    Ok(Some(frame)) if frame.tap == *tap_id || *tap_id == 0 => return Ok(Some(frame)),
-                    // Stream reset by sender (stale frame past deadline) or other tap: skip cleanly.
-                    Ok(_) | Err(_) => continue,
-                }
-            },
-            TapRecvKind::Datagram { connection, reassembler } => loop {
-                let bytes = match connection.read_datagram().await {
-                    Ok(b) => b,
-                    Err(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed) => {
-                        return Ok(None);
-                    }
-                    Err(e) => return Err(StreamError::from(e)),
-                };
-                if let Some(frame) = reassembler.push(&bytes) {
-                    return Ok(Some(frame));
-                }
-            },
+            TapRecvKind::Frames { frames, .. } => Ok(frames.recv().await.map(from_frame)),
+        }
+    }
+}
+
+impl Drop for TapReceiver {
+    fn drop(&mut self) {
+        if let TapRecvKind::Frames { incoming, stream, .. } = &self.kind {
+            incoming.close(*stream);
         }
     }
 }

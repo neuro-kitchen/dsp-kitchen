@@ -314,12 +314,8 @@ impl DeviceConfig {
         if self.sources.is_empty() && self.videos.is_empty() {
             return Err(DspError::InvalidConfig("a device needs at least one signal or video source".into()));
         }
-        let mut names: Vec<&str> = self
-            .sources
-            .iter()
-            .map(SourceConfig::name)
-            .chain(self.videos.iter().map(|v| v.name.as_str()))
-            .collect();
+        let mut names: Vec<&str> =
+            self.sources.iter().map(SourceConfig::name).chain(self.videos.iter().map(|v| v.name.as_str())).collect();
         names.sort_unstable();
         if let Some(w) = names.windows(2).find(|w| w[0] == w[1]) {
             return Err(DspError::InvalidConfig(format!(

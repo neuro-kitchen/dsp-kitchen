@@ -3,13 +3,7 @@ use super::*;
 /// Hot-path raw recorder for one source: either flat sequential `raw.bin` finalized to compressed
 /// `raw.zarr` at session end, or direct inline Zarr chunks.
 pub(super) enum RawRecorder {
-    Bin {
-        writer: RawBinWriter,
-        zarr_path: PathBuf,
-        zarr_options: ZarrOptions,
-        delete_bin: bool,
-        overwrite_zarr: bool,
-    },
+    Bin { writer: RawBinWriter, zarr_path: PathBuf, zarr_options: ZarrOptions, delete_bin: bool, overwrite_zarr: bool },
     Zarr(LiveZarrWriter),
 }
 

@@ -96,14 +96,10 @@ pub fn probe_vulkan_video() -> Result<Vec<VulkanVideoAdapterInfo>> {
             .collect();
 
         let queues = unsafe { instance.get_physical_device_queue_family_properties(pdev) };
-        let decode_queue_family = queues
-            .iter()
-            .position(|q| q.queue_flags.contains(vk::QueueFlags::VIDEO_DECODE_KHR))
-            .map(|i| i as u32);
-        let encode_queue_family = queues
-            .iter()
-            .position(|q| q.queue_flags.contains(vk::QueueFlags::VIDEO_ENCODE_KHR))
-            .map(|i| i as u32);
+        let decode_queue_family =
+            queues.iter().position(|q| q.queue_flags.contains(vk::QueueFlags::VIDEO_DECODE_KHR)).map(|i| i as u32);
+        let encode_queue_family =
+            queues.iter().position(|q| q.queue_flags.contains(vk::QueueFlags::VIDEO_ENCODE_KHR)).map(|i| i as u32);
 
         let decode_h264 = exts.contains("VK_KHR_video_decode_h264");
         let encode_h264 = exts.contains("VK_KHR_video_encode_h264");
@@ -215,11 +211,8 @@ pub fn verify_vulkan_encode_session(
     let dmabuf_enabled = exts.contains("VK_KHR_external_memory_fd") && exts.contains("VK_EXT_external_memory_dma_buf");
     let intra_refresh_enabled = exts.contains("VK_KHR_video_encode_intra_refresh");
 
-    let mut req_exts: Vec<&'static CStr> = vec![
-        c"VK_KHR_video_queue",
-        c"VK_KHR_video_encode_queue",
-        c"VK_KHR_video_encode_h264",
-    ];
+    let mut req_exts: Vec<&'static CStr> =
+        vec![c"VK_KHR_video_queue", c"VK_KHR_video_encode_queue", c"VK_KHR_video_encode_h264"];
     if dmabuf_enabled {
         req_exts.push(c"VK_KHR_external_memory_fd");
         req_exts.push(c"VK_EXT_external_memory_dma_buf");
@@ -231,9 +224,7 @@ pub fn verify_vulkan_encode_session(
 
     let prio = [1.0f32];
     let q_ci = [vk::DeviceQueueCreateInfo::default().queue_family_index(enc_qf).queue_priorities(&prio)];
-    let dev_ci = vk::DeviceCreateInfo::default()
-        .queue_create_infos(&q_ci)
-        .enabled_extension_names(&ext_ptrs);
+    let dev_ci = vk::DeviceCreateInfo::default().queue_create_infos(&q_ci).enabled_extension_names(&ext_ptrs);
     let device = unsafe { instance.create_device(pdev, &dev_ci, None) }.context("create Vulkan Video VkDevice")?;
 
     let vq_dev = ash::khr::video_queue::DeviceFn::load(|name| unsafe {
@@ -264,7 +255,8 @@ pub fn verify_vulkan_encode_session(
         .std_header_version(&std_header);
 
     let mut session = vk::VideoSessionKHR::null();
-    let res = unsafe { (vq_dev.create_video_session_khr)(device.handle(), &session_ci, std::ptr::null(), &mut session) };
+    let res =
+        unsafe { (vq_dev.create_video_session_khr)(device.handle(), &session_ci, std::ptr::null(), &mut session) };
     if res != vk::Result::SUCCESS {
         unsafe {
             device.destroy_device(None);

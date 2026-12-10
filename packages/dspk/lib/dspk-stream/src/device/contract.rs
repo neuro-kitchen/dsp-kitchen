@@ -65,7 +65,9 @@ impl DeviceContract {
             return Err(DspError::InvalidConfig("device contract needs non-empty id and channels".into()));
         }
         if !(self.sample_rate_hz > 0.0) || !(self.recommended_chunk_seconds > 0.0) {
-            return Err(DspError::InvalidConfig("sample_rate_hz and recommended_chunk_seconds must be positive".into()));
+            return Err(DspError::InvalidConfig(
+                "sample_rate_hz and recommended_chunk_seconds must be positive".into(),
+            ));
         }
         if !self.supported_formats.contains(&self.default_format) {
             return Err(DspError::InvalidConfig("default_format must be listed in supported_formats".into()));

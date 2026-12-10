@@ -95,7 +95,15 @@ mod tests {
     fn chains_revisions_with_parent_hashes() {
         let mut log = RevisionLog::default();
         let r1 = log.commit("{\"a\":1}", 0, 100, "alice", "deposit_program", "initial", vec!["+ hp".into()]);
-        let r2 = log.commit("{\"a\":2}", 30_000, 200, "alice", "set_scalar", "a: 1 -> 2", vec!["- a=1".into(), "+ a=2".into()]);
+        let r2 = log.commit(
+            "{\"a\":2}",
+            30_000,
+            200,
+            "alice",
+            "set_scalar",
+            "a: 1 -> 2",
+            vec!["- a=1".into(), "+ a=2".into()],
+        );
         assert_eq!(r1.num, 1);
         assert_eq!(r1.parent_rev, None);
         assert_eq!(r2.num, 2);

@@ -178,9 +178,7 @@ impl Mp4AnnexBSource {
         } else {
             sample.bytes.to_vec()
         };
-        let pts_ns = self
-            .loop_offset_ns
-            .saturating_add(self.pts_ns.get(self.cursor as usize).copied().unwrap_or(0));
+        let pts_ns = self.loop_offset_ns.saturating_add(self.pts_ns.get(self.cursor as usize).copied().unwrap_or(0));
 
         let frame = AnnexBFrame { index: self.emitted, pts_ns, keyframe, bytes };
         self.cursor += 1;

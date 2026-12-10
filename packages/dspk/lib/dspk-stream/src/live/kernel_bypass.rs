@@ -128,11 +128,7 @@ pub fn benchmark_low_latency_udp(label: &str, payload_bytes: usize, packets: usi
     let elapsed = start.elapsed().as_secs_f64().max(1e-6);
     latencies_ns.sort_unstable();
     let pct = |q: f64| -> u64 {
-        latencies_ns
-            .get(((latencies_ns.len() as f64 - 1.0) * q).round().max(0.0) as usize)
-            .copied()
-            .unwrap_or(0)
-            / 1000
+        latencies_ns.get(((latencies_ns.len() as f64 - 1.0) * q).round().max(0.0) as usize).copied().unwrap_or(0) / 1000
     };
     let throughput_mbps = ((n * len) as f64) / (1024.0 * 1024.0) / elapsed;
     Ok(FabricBenchReport {

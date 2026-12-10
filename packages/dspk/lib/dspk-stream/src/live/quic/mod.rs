@@ -6,28 +6,18 @@
 //! - Client side: [`DeviceClient`].
 
 mod client;
-pub mod datagram;
+mod frames;
 mod server;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 pub use client::{DeviceClient, TapReceiver, ViewReceiver};
 pub use server::serve_device;
 
-/// Low-latency QUIC transport configuration shared by live servers and clients:
-/// - RFC 9221 QUIC Datagrams enabled (4 MB send/receive buffers)
-/// - Linux UDP GSO enabled for low-syscall packet pacing
-/// - 1 ms initial RTT for lab LAN sub-millisecond startup
-/// - 2048 concurrent uni-streams for MoQ per-frame/deadline streaming
+/// The QUIC settings of live servers and clients: kitchen-stream's for a lab network (datagrams
+/// on, segmentation offload, 1 ms first round-trip estimate, 2048 one-way streams in flight).
 pub fn live_transport_config() -> Arc<quinn::TransportConfig> {
-    let mut t = quinn::TransportConfig::default();
-    t.datagram_receive_buffer_size(Some(4 * 1024 * 1024));
-    t.datagram_send_buffer_size(4 * 1024 * 1024);
-    t.enable_segmentation_offload(true);
-    t.initial_rtt(Duration::from_millis(1));
-    t.max_concurrent_uni_streams(2048u32.into());
-    Arc::new(t)
+    kitchen_stream::quic::transport_config()
 }
 
 /// Whether `connection` speaks the live protocol (a device serves the session protocol too, for

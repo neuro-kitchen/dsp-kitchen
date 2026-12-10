@@ -108,7 +108,8 @@ impl TapHub {
             sequence: 0,
             view: None,
         });
-        let delivery = wire::DeliveryMode::try_from(request.delivery).unwrap_or(wire::DeliveryMode::DeliveryReliableStream);
+        let delivery =
+            wire::DeliveryMode::try_from(request.delivery).unwrap_or(wire::DeliveryMode::DeliveryReliableStream);
         Ok(Subscription { info, plot_key: 0, delivery, deadline_ms: request.deadline_ms, frames })
     }
 
@@ -399,7 +400,8 @@ mod tests {
     async fn frames_views_and_a_slow_client() {
         let hub = TapHub::default();
         hub.set_taps(vec![info("x", 2)]);
-        let mut raw = hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![1], ..Default::default() }).unwrap();
+        let mut raw =
+            hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![1], ..Default::default() }).unwrap();
         let mut view = hub
             .subscribe_view(
                 &wire::SubscribeView {
@@ -431,7 +433,8 @@ mod tests {
         assert_eq!((v2.first_sample, v2.sequence), (10, 1));
 
         // A client that never reads: frames beyond its queue are dropped and counted
-        let _slow = hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![], ..Default::default() }).unwrap();
+        let _slow =
+            hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![], ..Default::default() }).unwrap();
         let values = vec![0.0f32; 2];
         for k in 0..(SUBSCRIPTION_QUEUE as u64 + 10) {
             hub.publish("x", 2, 30 + k, 1, 0, 0, TapData::Values(&values));

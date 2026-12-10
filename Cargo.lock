@@ -4019,6 +4019,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "kitchen-network",
+ "kitchen-stream",
  "kitchen-threads",
  "libc",
  "mp4",
@@ -7533,6 +7534,17 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "zarrs",
+]
+
+[[package]]
+name = "kitchen-stream"
+version = "0.0.17"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=feat%2Fdspk-live#5bf889b691de2a6de2c64fb996674044c730b397"
+dependencies = [
+ "bytes",
+ "quinn",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
