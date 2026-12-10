@@ -191,26 +191,26 @@ impl Session {
         self.results_dir.clone().unwrap_or_else(Self::default_results_dir)
     }
 
-    /// The people who work in the app: `<config>/dspk-app/people.json`.
+    /// The people who work in the app: `<config>/<app>/people.json` ([`set_app_folder`]).
     pub fn people_path() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("people.json"))
+        Some(Self::config_dir()?.join(app_folder()).join("people.json"))
     }
 
     /// Which uv, ruff and ty the app uses (Settings › Python tools):
-    /// `<config>/dspk-app/python-tools.json`.
+    /// `<config>/<app>/python-tools.json`.
     pub fn python_tools_path() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("python-tools.json"))
+        Some(Self::config_dir()?.join(app_folder()).join("python-tools.json"))
     }
 
-    /// The user's recipe library: `<config>/dspk-app/recipes/`.
+    /// The user's recipe library: `<config>/<app>/recipes/`.
     pub fn recipes_dir() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("recipes"))
+        Some(Self::config_dir()?.join(app_folder()).join("recipes"))
     }
 
     /// The user's scripts (the Code workspace's folder, Python and Rust ops):
-    /// `<config>/dspk-app/scripts/`.
+    /// `<config>/<app>/scripts/`.
     pub fn scripts_dir() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("scripts"))
+        Some(Self::config_dir()?.join(app_folder()).join("scripts"))
     }
 
     fn config_dir() -> Option<PathBuf> {
@@ -218,23 +218,23 @@ impl Session {
     }
 
     pub fn path() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("workbench.json"))
+        Some(Self::config_dir()?.join(app_folder()).join("workbench.json"))
     }
 
     /// The preferences the user edits: `settings.toml` ([`crate::data::settings`]).
     pub fn settings_path() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("settings.toml"))
+        Some(Self::config_dir()?.join(app_folder()).join("settings.toml"))
     }
 
     /// The keys the user edits: `keybindings.toml` ([`crate::data::settings`]).
     pub fn keybindings_path() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("keybindings.toml"))
+        Some(Self::config_dir()?.join(app_folder()).join("keybindings.toml"))
     }
 
     /// The session document of the open work (views, op chains, linked sortings), next to the
     /// preferences: `current-session.json`. An agent edits it; the app picks the edits up.
     pub fn document_path() -> Option<PathBuf> {
-        Some(Self::config_dir()?.join("dspk-app").join("current-session.json"))
+        Some(Self::config_dir()?.join(app_folder()).join("current-session.json"))
     }
 
     /// The saved session; else the Slint app's recent files; else an empty one.
@@ -362,4 +362,20 @@ mod tests {
         assert_eq!(s.recent, vec![PathBuf::from("/data/x.bin")]);
         assert_eq!(s.workspace, Workspace::Explore);
     }
+}
+
+/// The folder under the user's config folder each app keeps its preferences, session and scripts
+/// in: `dspk-app` unless the app's entry names its own ([`set_app_folder`], once, before any of
+/// them is read), so two apps of the same core (dspk-app, dspk-live) never share a layout.
+static APP_FOLDER: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Names this app's folder (`dspk-live`); call before anything reads the preferences. A second
+/// call changes nothing.
+pub fn set_app_folder(name: &'static str) {
+    let _ = APP_FOLDER.set(name);
+}
+
+/// This app's folder ([`set_app_folder`]; `dspk-app` when not named).
+pub fn app_folder() -> &'static str {
+    APP_FOLDER.get().copied().unwrap_or("dspk-app")
 }

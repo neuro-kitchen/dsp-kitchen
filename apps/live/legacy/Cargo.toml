@@ -1,36 +1,23 @@
 [package]
-name = "dspk-live"
+name = "dspk-live-legacy"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "dsp-kitchen's live app: devices, streaming, a director and its viewers"
+description = "dspk-live's first GUI (its own views, live H.264 video): kept until the new dspk-live (apps/live/app) shows live video, then deleted"
 publish = false
 
 [[bin]]
-name = "dspk-live"
+name = "dspk-live-legacy"
 path = "src/main.rs"
-required-features = ["gui"]
-
-# The program a device runs next to its sensor: live sources, a causal chain, taps, recording, one
-# director and many viewers (headless — no GPUI dependency)
-[[bin]]
-name = "dspk-device"
-path = "src/bin/dspk-device.rs"
-
-# Lightweight control-plane coordinator for multi-device Podman rigs (headless)
-[[bin]]
-name = "dspk-coordinator"
-path = "src/bin/dspk-coordinator.rs"
 
 [features]
-default = ["wgpu", "cuda", "cpu", "gui"]
+default = ["wgpu", "cuda", "cpu"]
 wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
 cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
 cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
 hip = ["dspk/hip", "dspk-pipeline/hip"]
-gui = ["dep:gpui-kit", "dep:kitchen-ui", "dep:kitchen-views", "dep:kitchen-network", "dep:image", "dep:openh264"]
 
 [dependencies]
 dspk = { workspace = true, features = ["live-source", "zarr"] }
@@ -43,9 +30,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
 anyhow.workspace = true
-gpui-kit = { workspace = true, optional = true }
-kitchen-ui = { workspace = true, optional = true }
-kitchen-views = { workspace = true, features = ["h264"], optional = true }
-kitchen-network = { workspace = true, optional = true }
-image = { workspace = true, optional = true }
-openh264 = { workspace = true, optional = true }
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+kitchen-views = { workspace = true, features = ["h264"] }
+kitchen-network.workspace = true
+image.workspace = true
+openh264.workspace = true

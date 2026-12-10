@@ -4,6 +4,38 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## Unreleased (feat/dspk-live, for 0.0.17)
+
+### Added
+
+- **dspk-live, the live app** (`apps/live/app`): made of the same core as dspk-app with the
+  devices on and no spike sorting. It opens on the devices; a tap opened in Explore follows the
+  run with its **live bar** in the timeline: the device's state (Idle, Preview, Recording,
+  Faulted), Preview / Record / Stop / Mark for the director, Live / Return to live. Its
+  preferences, layout and recent files are its own (`<config>/dspk-live/`).
+- `dspk device network`: the machine's interfaces and link speeds, RDMA devices, and which
+  low-latency socket options the kernel grants (replaces `bench-fabric`).
+
+### Changed
+
+- **The app core moved to `packages/app/ui`** (dspk-app-runtime, -viewmodels, -api, -views), so
+  dspk-app and dspk-live are both made of it; `apps/desktop` keeps dspk-app's entry, web and the
+  synapse plugin. Widgets come from kitchen-ui through one place (`api::ui::widgets`); dspk's
+  copies of kitchen-ui's panes, edges and rails are gone, and its pane header and tool rail
+  moved to kitchen-ui. Every screen is a folder.
+- **Live streaming is kitchen-stream's** (frames by deadline or datagram, video as data, the
+  clock, socket options); dspk-stream keeps the device protocol on it. `apps/live` holds
+  `app/` (dspk-live), `device/` (dspk-device, dspk-coordinator) and `legacy/` (the first live
+  GUI, until dspk-live shows live video).
+
+### Fixed
+
+- **Two live subscriptions on one connection no longer lose each other's frames** (each read
+  every datagram and stream of the connection); frames over 65 535 datagrams are refused, not
+  cut; the sequence is no longer cut to 32 bits.
+- The rig's coordinator container: the device image now ships `dspk-coordinator` too.
+- The generator's float64 samples are µV, as its other float formats.
+
 ## 0.0.16 — 2026-12-10
 
 ### Changed

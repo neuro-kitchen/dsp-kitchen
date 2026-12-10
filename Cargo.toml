@@ -38,7 +38,10 @@ members = [
     "apps/desktop/web",
     "apps/desktop/engine-web",
     "apps/desktop/plugins/synapse",
-    "apps/live",
+    # live: dspk-live (the app, on the core), its headless programs, its first GUI until replaced
+    "apps/live/app",
+    "apps/live/device",
+    "apps/live/legacy",
     "apps/cli",
     # tools/: programs the apps run (own licence, own release; the sorters: GPL-3.0, never linked)
     "tools/sorter-kilosort",

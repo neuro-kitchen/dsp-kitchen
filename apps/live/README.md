@@ -1,8 +1,17 @@
 # dspk-live
 
-dsp-kitchen's live app: devices, streaming, and a director with its viewers, tuned for live
-operations. It is its own app (kitchen's decision 0018), built on dsp-kitchen's libraries.
+dsp-kitchen's live app: connect to dspk devices, direct a run, follow it live. It is made of the
+same core as dspk-app (`packages/app/ui`) with the devices on, and its own entry; plan 70 in the
+repository's notes.
 
-Today only the crate exists: `cargo run -p dspk-live` says what it is. The live code stays where it
-is, behind its `live` and `device` features, and moves here from Wednesday 2026-12-02 (see
-`.tasks/next/50_kitchen-shared-views.md`, section 9).
+| Folder | Crate | What |
+|---|---|---|
+| `app/` | `dspk-live` | the app (`dspk-live`): opens on the devices; a tap in Explore follows the run with its live bar (state, Preview, Record, Stop, Mark, Live) |
+| `device/` | `dspk-live-device` | the headless programs: `dspk-device` (next to a sensor) and `dspk-coordinator` (the recording machine's sources); see `device/README.md` |
+| `legacy/` | `dspk-live-legacy` | the first live GUI (its own views, live H.264 video), kept until `dspk-live` shows live video, then deleted |
+| `deploy/` | | a mock rig in Podman (two devices and a coordinator), `run-rig-pod.sh` |
+
+```sh
+cargo vr dspk-live            # the app
+cargo vr dspk-device -- --help
+```

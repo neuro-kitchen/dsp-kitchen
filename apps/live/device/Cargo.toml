@@ -1,0 +1,40 @@
+[package]
+name = "dspk-live-device"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "dspk-live's headless programs: dspk-device (next to a sensor) and dspk-coordinator (the recording machine's sources)"
+readme = "README.md"
+publish = false
+
+# The program a device runs next to its sensor: live sources, a causal chain, taps, recording, one
+# director and many viewers (headless: no GPUI)
+[[bin]]
+name = "dspk-device"
+path = "src/bin/dspk-device.rs"
+
+# The one program on the recording machine that manages all its sources (plan 70, Q4; headless)
+[[bin]]
+name = "dspk-coordinator"
+path = "src/bin/dspk-coordinator.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk/hip", "dspk-pipeline/hip"]
+
+[dependencies]
+dspk = { workspace = true, features = ["live-source", "zarr"] }
+dspk-ops.workspace = true
+dspk-stream = { workspace = true, features = ["live"] }
+dspk-pipeline.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+anyhow.workspace = true

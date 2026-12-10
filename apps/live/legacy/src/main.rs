@@ -1,4 +1,4 @@
-//! `dspk-live`: dsp-kitchen's live app (devices, streaming, director and viewers), built on
+//! `dspk-live-legacy`: dspk-live's first GUI (devices, streaming, director and viewers), built on
 //! `gpui-kit` and `kitchen-ui` matching the Plan 1 UI specification.
 
 mod client;
@@ -16,7 +16,7 @@ use client::{LiveBridge, LiveCommand};
 use views::LiveApp;
 
 #[derive(Parser, Debug)]
-#[command(name = "dspk-live", version, about = "dsp-kitchen live: Source Engine director, viewer and monitor")]
+#[command(name = "dspk-live-legacy", version, about = "dsp-kitchen live: Source Engine director, viewer and monitor")]
 struct Args {
     /// Device QUIC endpoint to connect to on launch (e.g. 127.0.0.1:50060).
     #[arg(long)]
@@ -57,7 +57,7 @@ fn main() -> anyhow::Result<()> {
             titlebar: Some(TitlebarOptions { title: Some("dsp-kitchen live".into()), ..Default::default() }),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1360.), px(840.)), cx))),
             window_min_size: Some(size(px(800.), px(540.))),
-            app_id: Some("org.neuro-kitchen.dspk-live".into()),
+            app_id: Some("org.neuro-kitchen.dspk-live-legacy".into()),
             ..Default::default()
         };
         let b = bridge.clone();

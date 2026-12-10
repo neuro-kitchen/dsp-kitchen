@@ -28,11 +28,13 @@ COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     --mount=type=cache,target=/root/.local/share/tracel \
-    cargo build --release --locked -p dspk-live --bin dspk-device --no-default-features --features "${FEATURES}" \
-    && install -s -D -m 0755 target/release/dspk-device /out/dspk-device
+    cargo build --release --locked -p dspk-live-device --no-default-features --features "${FEATURES}" \
+    && install -s -D -m 0755 target/release/dspk-device /out/dspk-device \
+    && install -s -D -m 0755 target/release/dspk-coordinator /out/dspk-coordinator
 
 FROM docker.io/library/debian:${DEBIAN}-slim@${DEBIAN_DIGEST}
-COPY --from=build --chmod=0755 /out/dspk-device /usr/local/bin/
+# The device, and the coordinator (the rig's pod runs it from this image: apps/live/deploy)
+COPY --from=build --chmod=0755 /out/dspk-device /out/dspk-coordinator /usr/local/bin/
 COPY deploy/device.toml /etc/dspk/device.toml
 # Not root; /data holds recordings, session logs, the device's id and authority
 RUN useradd --create-home --uid 10001 dspk && install -d -o dspk -g dspk /data \
