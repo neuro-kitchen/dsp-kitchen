@@ -101,22 +101,28 @@ impl LiveApp {
         let video_view = cx.new(|cx| VideoView::new(vsource, clock.clone(), Alignment::identity(), cx));
         let frame_view = cx.new(|cx| FrameView::new(video_view, selection.clone(), None, cx));
 
-        // Periodic refresh of live telemetry snapshot from the QUIC worker thread
+        // Periodic refresh (~30 fps) of live telemetry, Traces ring, and FrameView clock
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(200)).await;
+                cx.background_executor().timer(Duration::from_millis(33)).await;
                 let keep = this.update(cx, |app, cx| {
                     app.telemetry = app.bridge.snapshot();
                     if app.telemetry.sample_rate_hz > 0.0 {
                         app.state.sample_rate_hz = app.telemetry.sample_rate_hz;
-                        app.state.channels_total = app.telemetry.channels.max(1);
+                        app.state.channels_total = app.telemetry.channels.min(32).max(1);
                         app.state.live_head_sec = app.telemetry.head_sample as f64 / app.telemetry.sample_rate_hz;
                         if app.state.following {
                             app.state.view_head_sec = app.state.live_head_sec;
                         }
                     }
-                    let t_sec = app.state.view_head_sec;
-                    app.clock.update(cx, |c, cx| c.seek(t_sec, cx));
+                    let v_time = {
+                        let vr = app.bridge.video_ring();
+                        let g = vr.lock().unwrap_or_else(|e| e.into_inner());
+                        (g.decoded_count > 0).then_some(g.latest_time_sec)
+                    };
+                    if let Some(t_sec) = v_time {
+                        app.clock.update(cx, |c, cx| c.seek(t_sec, cx));
+                    }
                     cx.notify();
                 });
                 if keep.is_err() {

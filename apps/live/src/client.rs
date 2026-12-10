@@ -101,6 +101,7 @@ impl LiveBridge {
         let ring = Arc::new(Mutex::new(UiRollingRing::new(32, 30_000 * 60)));
         let video = LiveVideoDecoder::spawn(400, 450, 300);
         let t = telemetry.clone();
+        let r = ring.clone();
         let v = video.clone();
         std::thread::Builder::new()
             .name("dspk-live-net".into())
@@ -109,7 +110,7 @@ impl LiveBridge {
                     .enable_all()
                     .build()
                     .expect("dspk-live tokio runtime");
-                rt.block_on(worker_loop(rx, t, v));
+                rt.block_on(worker_loop(rx, t, r, v));
             })
             .expect("spawn dspk-live-net");
         Self { tx, telemetry, ring, video }
@@ -143,10 +144,12 @@ const DEFAULT_CAUSAL_CHAIN: &str = r#"{"dspk_pipeline": 1, "live": {"block_ms": 
 async fn worker_loop(
     mut rx: mpsc::UnboundedReceiver<LiveCommand>,
     shared: Arc<Mutex<LiveTelemetry>>,
+    ring: Arc<Mutex<UiRollingRing>>,
     video_decoder: LiveVideoDecoder,
 ) {
-    let mut client: Option<DeviceClient> = None;
+    let mut client: Option<Arc<DeviceClient>> = None;
     let mut video_client: Option<Arc<DeviceClient>> = None;
+    let mut ephys_task: Option<tokio::task::JoinHandle<()>> = None;
     let mut video_task: Option<tokio::task::JoinHandle<()>> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(500));
 
@@ -178,7 +181,7 @@ async fn worker_loop(
                                         ));
                                     }
                                 }
-                                client = Some(c);
+                                client = Some(Arc::new(c));
                             }
                             Err(e) => {
                                 let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -246,8 +249,59 @@ async fn worker_loop(
                     }
                     LiveCommand::ToggleLiveSubscribe { active } => {
                         shared.lock().unwrap_or_else(|e| e.into_inner()).live_subscribed = active;
+                        if let Some(h) = ephys_task.take() {
+                            h.abort();
+                        }
                         if let Some(h) = video_task.take() {
                             h.abort();
+                        }
+                        if active && let Some(ec) = client.clone() {
+                            let ring_bg = ring.clone();
+                            let sh = shared.clone();
+                            ephys_task = Some(tokio::spawn(async move {
+                                let taps = ec.list_taps().await.unwrap_or_default();
+                                let Some(stap) = taps.into_iter().find(|t| t.kind == wire::TapKind::Samples as i32) else {
+                                    return;
+                                };
+                                let ch_total = stap.channels.len().max(1);
+                                let ch_pick: Vec<u32> = (0..ch_total.min(32) as u32).collect();
+                                let n_ch = ch_pick.len();
+                                let gains: Vec<f32> =
+                                    ch_pick.iter().map(|&c| stap.channels.get(c as usize).map_or(1.0, |ch| ch.gain)).collect();
+                                let is_f32 = stap.format == dspk_stream::protocol::wire::SampleFormat::F32 as i32;
+                                if let Ok(mut srx) = ec.subscribe(&stap.name, &ch_pick).await {
+                                    while let Ok(Some(frame)) = srx.next().await {
+                                        let samples = frame.count as usize;
+                                        if samples == 0 || frame.data.is_empty() {
+                                            continue;
+                                        }
+                                        let mut vals = vec![0.0f32; n_ch * samples];
+                                        if is_f32 {
+                                            for (dst, chunk) in vals.iter_mut().zip(frame.data.chunks_exact(4)) {
+                                                *dst = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                                            }
+                                        } else {
+                                            for ch in 0..n_ch {
+                                                let g = gains[ch];
+                                                let row_off = ch * samples * 2;
+                                                for s in 0..samples {
+                                                    let idx = row_off + s * 2;
+                                                    if idx + 1 < frame.data.len() {
+                                                        let raw = i16::from_le_bytes([frame.data[idx], frame.data[idx + 1]]);
+                                                        vals[ch * samples + s] = f32::from(raw) * g;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        ring_bg
+                                            .lock()
+                                            .unwrap_or_else(|e| e.into_inner())
+                                            .push_f32(frame.first_sample, samples, &vals);
+                                        sh.lock().unwrap_or_else(|e| e.into_inner()).head_sample =
+                                            frame.first_sample + samples as u64;
+                                    }
+                                }
+                            }));
                         }
                         if active && let Some(vc) = video_client.clone() {
                             let dec = video_decoder.clone();
