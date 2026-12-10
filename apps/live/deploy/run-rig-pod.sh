@@ -21,7 +21,8 @@ mkdir -p "$DATA_DIR/ephys" "$DATA_DIR/video" "$DATA_DIR/coordinator"
 # Clean up any prior pod cleanly
 podman pod rm -f dspk-rig >/dev/null 2>&1 || true
 
-podman pod create --name dspk-rig --network host
+# The image's user (dspk, 10001) is this user on the host, so it may write the data folders
+podman pod create --name dspk-rig --network host --userns=keep-id:uid=10001,gid=10001
 
 podman run -d --pod dspk-rig --name dspk-ephys \
   -v "$VIDEOS_DIR:/data/videos:ro,z" \

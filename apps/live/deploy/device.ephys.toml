@@ -18,6 +18,10 @@ storage = "bin-then-zarr"
 delete_bin_after_zarr = true
 overwrite_existing = true
 
+# Taps in shared memory too, for programs in the same container (dspk device read-shm)
+[local]
+shm = true
+
 [[sources]]
 name = "ephys"
 kind = "replay"
