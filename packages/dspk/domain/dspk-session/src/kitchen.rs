@@ -127,6 +127,54 @@ impl std::fmt::Display for MappingError {
 /// displays, tables, node values not shown as parameters). `template(op)` is a new op's node
 /// (the catalog's), for nodes that are not in `base`. Each node that cannot be made is reported
 /// and left out.
+/// `pipeline` with every source, node and output whose id is in `taken` renamed (`teager_kaiser`
+/// → `teager_kaiser_2`), and the new ids by old. The canvas shows one recording's part of the
+/// session and names what is added after the op (or the recording) without seeing the rest; a
+/// name another recording's chain already holds would join that chain when merged back, and the
+/// node would vanish from the canvas into it.
+pub fn rename_apart(pipeline: &Pipeline, taken: &BTreeSet<String>) -> (Pipeline, BTreeMap<String, String>) {
+    let mut used: BTreeSet<String> = taken.clone();
+    used.extend(pipeline.sources.keys().cloned());
+    used.extend(pipeline.nodes.keys().cloned());
+    used.extend(pipeline.outputs.keys().map(|n| n.strip_prefix(VIEW_PREFIX).unwrap_or(n).to_string()));
+    let mut fresh = |id: &str| {
+        let new = (2..).map(|i| format!("{id}_{i}")).find(|c| !used.contains(c)).unwrap();
+        used.insert(new.clone());
+        new
+    };
+    let mut renamed = BTreeMap::new();
+    for id in pipeline.sources.keys().chain(pipeline.nodes.keys()) {
+        if taken.contains(id) {
+            renamed.insert(id.clone(), fresh(id));
+        }
+    }
+    let mut outputs = BTreeMap::new();
+    for name in pipeline.outputs.keys() {
+        let (prefix, id) = name.strip_prefix(VIEW_PREFIX).map_or(("", name.as_str()), |id| (VIEW_PREFIX, id));
+        if taken.contains(id) {
+            outputs.insert(name.clone(), format!("{prefix}{}", fresh(id)));
+        }
+    }
+    if renamed.is_empty() && outputs.is_empty() {
+        return (pipeline.clone(), renamed);
+    }
+    let node = |id: &String| renamed.get(id).unwrap_or(id).clone();
+    let end = |e: &Endpoint| Endpoint { node: node(&e.node), port: e.port.clone() };
+    let output = |n: &String| outputs.get(n).unwrap_or(n).clone();
+    let out = Pipeline {
+        sources: pipeline.sources.iter().map(|(k, v)| (node(k), v.clone())).collect(),
+        nodes: pipeline.nodes.iter().map(|(k, v)| (node(k), v.clone())).collect(),
+        edges: pipeline.edges.iter().map(|Edge(a, b)| Edge(end(a), end(b))).collect(),
+        outputs: pipeline.outputs.iter().map(|(k, v)| (output(k), end(v))).collect(),
+        layout: Layout {
+            sources: pipeline.layout.sources.iter().map(|(k, v)| (node(k), *v)).collect(),
+            outputs: pipeline.layout.outputs.iter().map(|(k, v)| (output(k), *v)).collect(),
+        },
+        ..pipeline.clone()
+    };
+    (out, renamed)
+}
+
 pub fn to_graph(
     pipeline: &Pipeline,
     base: &GraphDoc,
@@ -459,5 +507,28 @@ mod tests {
         p.sources.insert("s9".into(), Type::new("signal"));
         let (_, errors) = to_graph(&p, &g, &template);
         assert_eq!(errors.len(), 1);
+    }
+    /// A node added on the canvas under a name another recording's chain holds gets its own.
+    #[test]
+    fn names_held_aside_are_not_reused() {
+        let mut p = Pipeline {
+            version: PIPELINE_VERSION,
+            app: String::new(),
+            sources: BTreeMap::from([("s1".to_string(), Type::new(SIGNAL))]),
+            nodes: BTreeMap::from([("teager_kaiser".to_string(), KNode::new("teager_kaiser".to_string()))]),
+            edges: vec![Edge(Endpoint::source("s1"), Endpoint::port("teager_kaiser", SIGNAL))],
+            outputs: BTreeMap::from([("view:v1".to_string(), Endpoint::port("teager_kaiser", SIGNAL))]),
+            layout: Layout::default(),
+        };
+        p.layout.sources.insert("s1".into(), [1.0, 2.0]);
+        let taken: BTreeSet<String> = ["s1", "teager_kaiser", "v1"].map(String::from).into();
+        let (q, renamed) = rename_apart(&p, &taken);
+        assert_eq!(renamed["s1"], "s1_2");
+        assert_eq!(renamed["teager_kaiser"], "teager_kaiser_2");
+        assert!(q.outputs.contains_key("view:v1_2"));
+        assert_eq!(q.edges[0], Edge(Endpoint::source("s1_2"), Endpoint::port("teager_kaiser_2", SIGNAL)));
+        assert_eq!(q.layout.sources["s1_2"], [1.0, 2.0]);
+        // Nothing taken: unchanged
+        assert_eq!(rename_apart(&p, &BTreeSet::new()).0, p);
     }
 }

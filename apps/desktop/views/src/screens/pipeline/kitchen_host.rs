@@ -309,11 +309,17 @@ impl PipelineHost for DspkPipelineHost {
         // Only the open recording's part is on the canvas: the rest is merged back unchanged
         let full = self.store.read(cx).doc.graph.clone();
         let (mut base, aside) = scoped(&self.store, cx);
+        // What was added under a name another recording's chain holds gets its own
+        let canvas = pipeline;
+        let taken = aside.nodes.iter().map(|n| n.id.clone()).collect();
+        let (pipeline, renamed) = dspk_session::kitchen::rename_apart(canvas, &taken);
+        let pipeline = &pipeline;
         // A source added on the canvas from the loaded recordings: its node, with its recording
         let offered = self.recording_sources(cx);
         let new: Vec<&String> = pipeline.sources.keys().filter(|n| base.node(n).is_none()).collect();
         for name in new {
-            if let Some((_, _, recording)) = offered.iter().find(|(n, _, _)| n == name) {
+            let offered_as = renamed.iter().find(|(_, to)| *to == name).map_or(name, |(from, _)| from);
+            if let Some((_, _, recording)) = offered.iter().find(|(n, _, _)| n == offered_as) {
                 let [x, y] = pipeline.layout.sources.get(name).copied().unwrap_or([0.0, 0.0]);
                 base.nodes.push(GraphNode {
                     id: name.clone(),
@@ -341,7 +347,7 @@ impl PipelineHost for DspkPipelineHost {
             });
         // The canvas shows the session, never more: an edit the session did not take whole (or
         // took under other names) is drawn again from it, so nothing left over comes back later
-        if !applied || &to_pipeline(&scoped(&self.store, cx).0) != pipeline {
+        if !applied || &to_pipeline(&scoped(&self.store, cx).0) != canvas {
             self.store.update(cx, |_, cx| cx.emit(AppEvent::Document(dspk_session::command::Changed::Graph)));
         }
     }

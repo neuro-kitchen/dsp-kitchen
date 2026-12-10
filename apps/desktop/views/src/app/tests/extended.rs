@@ -740,4 +740,22 @@ fn an_output_deleted_and_added_again_on_the_canvas(cx: &mut TestAppContext) {
         dspk_session::kitchen::to_pipeline(&dspk_session::graph_scope::split(&s.doc.graph, &open).0)
     });
     assert_eq!(canvas, session, "the canvas shows the session's graph, nothing more");
+    // An operation added under a name another recording's chain holds (a.bin's `v1`): it stays
+    // on the canvas under its own name, and a.bin's view is untouched
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, _| {
+                g.pipeline.nodes.insert("v1".into(), kitchen_contract::Node::new("teager_kaiser"));
+                Ok(())
+            })
+        })
+    });
+    cx.run_until_parked();
+    let nodes = cx.update(|cx| doc.read(cx).pipeline().nodes.keys().cloned().collect::<Vec<_>>());
+    assert!(nodes.contains(&"v1_2".to_string()), "still on the canvas, renamed: {nodes:?}");
+    cx.update(|cx| {
+        let g = &store.read(cx).doc.graph;
+        assert!(matches!(g.node("v1").map(|n| &n.kind), Some(NodeKind::View { .. })), "a.bin's view stays");
+        assert!(matches!(g.node("v1_2").map(|n| &n.kind), Some(NodeKind::Op { .. })));
+    });
 }
