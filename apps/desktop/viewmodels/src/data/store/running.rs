@@ -156,8 +156,8 @@ impl Store {
         }
     }
 
-    /// Writes the chain of graph node `id` (a write or view node) to
-    /// `<recording>.<id>.processed.zarr` next to its recording.
+    /// Writes the chain of graph node `id` (a write or view node) to the project's
+    /// `results/<recording>.<id>.processed.zarr`, listed in `project.dspk.json`.
     pub fn write_node(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some((recording, ops)) = self.doc.graph.chain(id, &self.doc.recipes) else {
             self.set_status(format!("{id} is not connected to a recording"), cx);
@@ -195,6 +195,8 @@ impl Store {
         }
         let mut chains = Vec::new();
         let mut outputs = Vec::new();
+        // (recording, output): listed in project.dspk.json once written
+        let mut listed = Vec::new();
         for w in &writes {
             let Some((recording, ops)) = self.doc.graph.chain(w, &self.doc.recipes) else { continue };
             let v = ViewDoc {
@@ -212,6 +214,7 @@ impl Store {
                 continue;
             }
             outputs.push(jobs::processed_path(&recording.path, w));
+            listed.push((recording.path.clone(), outputs[outputs.len() - 1].clone()));
             chains.push(ViewDoc {
                 id: w.clone(),
                 drv_id: None,
@@ -228,7 +231,15 @@ impl Store {
             nodes,
             format!("Write {n} outputs"),
             move |send| jobs::write_branches(chains, outputs, move |m| send(m)),
-            move |s, _, cx| s.set_status(format!("Written: {n} outputs in one read"), cx),
+            move |s, _, cx| {
+                #[cfg(not(target_family = "wasm"))]
+                for (recording, output) in &listed {
+                    jobs::record_result(recording, output, "processed");
+                }
+                #[cfg(target_family = "wasm")]
+                let _ = &listed;
+                s.set_status(format!("Written: {n} outputs in one read"), cx)
+            },
             cx,
         );
     }
@@ -263,8 +274,8 @@ impl Store {
         })
     }
 
-    /// Writes the active view (its recording through its enabled ops) to
-    /// `<recording>.<view>.processed.zarr` next to the recording.
+    /// Writes the active view (its recording through its enabled ops) to the project's
+    /// `results/<recording>.<view>.processed.zarr`, listed in `project.dspk.json`.
     pub fn write_active_view(&mut self, cx: &mut Context<Self>) {
         let Some(v) = self.doc.active().cloned() else { return };
         self.write_view(v, cx);
@@ -279,12 +290,17 @@ impl Store {
             return self.write_events(v, cx);
         }
         let output = jobs::processed_path(&v.recording.path, &v.id);
+        let recording = v.recording.path.clone();
         let nodes = self.chain_nodes(&v.id);
         self.start_job_on(
             nodes,
             format!("Write {}", v.name),
             move |send| jobs::write_view(&v, output, move |m| send(m)),
-            |s, path, cx| s.set_status(format!("Written: {}", dspk_session::paths::short_path(&path)), cx),
+            move |s, path, cx| {
+                #[cfg(not(target_family = "wasm"))]
+                jobs::record_result(&recording, &path, "processed");
+                s.set_status(format!("Written: {}", dspk_session::paths::short_path(&path)), cx)
+            },
             cx,
         );
     }

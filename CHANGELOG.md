@@ -27,10 +27,17 @@ version number.
 - **Table columns fit their contents** (sampled, up to 360 px) and can still be dragged; compact
   lists fill their width. Right-click a row for the table's menu (Show thumbnails).
 - Quit (Ctrl+Q) is the shell's; the app's own Quit command, bound to the same key, is gone.
-- **A recording's folder is its project.** Opening a recording opens `session.json` beside it
-  (made the first time; a session kept in the cache by an earlier version moves there), so each
-  folder keeps its own views, pipelines and sortings. A folder the app cannot write keeps it in
-  the cache folder. Undo starts again when the session changes.
+- **A recording's folder is its project.** Opening a recording opens its session
+  (`.dspk/session.json`, made the first time), so each folder keeps its own views, pipelines and
+  sortings. A folder the app cannot write keeps it in the cache folder. Undo starts again when the
+  session changes. `project.dspk.json` beside the recording lists it and everything made from it
+  (sortings, Write outputs, the derived store, a converted copy), each with what it came from, by
+  which version and when, in paths relative to the folder. Write outputs go to `results/` (not the
+  cache); a result of a result stays in the same project. Opening `project.dspk.json` opens its
+  recording, and Curation lists the sortings it names, wherever they are kept.
+- **Epochs in a recording dspk converted are saved in the file,** as NWB's `/intervals/epochs`
+  (label, kind, notes), so other NWB tools see them; anywhere else they stay in `<rec>.dspk.zarr`
+  (a recording you brought is never written). The older `.epochs.zarr` is no longer read.
 - **Sort's part of the recording** is one control, shared across the app: Whole, Visible or an
   epoch from a list fill Start and Duration; typing makes it custom.
 - **Sort's right panel has Parameters | Runs.** Parameters are listed by stage (Preprocessing,
@@ -48,12 +55,17 @@ version number.
   `results/`) on Sessions; Settings' sections as they are; `dspk::core` / `dspk::io` paths in
   place of the former `dspk-core` / `dspk-io` crates; install commands for the app and the CLI
   (`cargo install --git … --tag v0.0.16`).
-- **On kitchen 0.0.16** (its release tag; kitchen-math 0.0.2 and kitchen-compute 0.0.2 from
-  crates.io). The worker-to-UI channel and the lock that never waits on a browser page's main
+- **On kitchen 0.0.17** (its release tag; kitchen-math 0.0.4, kitchen-compute 0.0.3 and
+  neuro-io 0.0.6 from crates.io). The worker-to-UI channel and the lock that never waits on a browser page's main
   thread now come from kitchen-threads (they started here); lucem and garnish use the same ones.
 
 ### Added
 
+- **Convert a recording to NWB Zarr, when you say so.** A SpikeGLX or raw `.bin` opens as it is,
+  and Explore offers an NWB Zarr copy (`rec.ap.bin` → `rec.ap.nwb.zarr`): Convert… (beside the
+  recording, or a folder you choose), Not now, or Keep as it is (remembered in the project). neuro-io reads it and writes NWB with the stored
+  values and their gain; the original is never written. The copy is listed in the project and
+  opens; opening the original afterwards offers Open the copy.
 - **dspk as another tool's data loader:** `dspk.io.as_array(rec)` is a recording as an array of
   `(samples, channels)` that reads only the samples sliced, for every format dspk opens. Kilosort 4
   sorts through it (`run_kilosort(..., file_object=dspk.io.as_array(rec))`); course page
@@ -74,6 +86,20 @@ version number.
 - Help has Documentation and Report an issue; Settings lists its pages in groups.
 
 ### Fixed
+
+- **The Pipeline keeps to the open recording.** Deleting its last output brought every other
+  recording's chains onto the canvas; an output added on the canvas was a Write, so Explore had no
+  view and Processing nothing to show. A new output on the canvas is now a View, and an edit
+  the session does not take whole is drawn again from the session, so no leftover chain comes
+  back later.
+- **An operation added from the menu stayed off the canvas** when another recording's chain
+  already had a node of that name (`teager_kaiser`): the new node joined that chain. What is
+  added on the canvas now gets a name of its own across the session.
+- **Without a recording open, every workspace says to open one first** (with the recent
+  recordings), and the Pipeline no longer shows the last session's chains at start. The Code
+  dock still works.
+- **Curate's key chips** (Merge G, Split S, Save Ctrl+S) show while Ctrl is held, as everywhere
+  else.
 
 - Explore: choosing how many channels to show no longer stops scrolling through the rest.
 - Similar units: a click takes a unit out of the selection as well as adding it; All and None.

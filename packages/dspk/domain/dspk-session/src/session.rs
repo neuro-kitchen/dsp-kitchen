@@ -52,6 +52,10 @@ pub struct SessionDoc {
     /// Id of the view shown (and edited by default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_view: Option<String>,
+    /// Recordings (file names in the project folder) the user keeps as they are: dspk does not
+    /// offer to convert them to NWB Zarr again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep_original: Vec<String>,
 }
 
 impl Default for SessionDoc {
@@ -65,6 +69,7 @@ impl Default for SessionDoc {
             event_sets: Vec::new(),
             views: Vec::new(),
             active_view: None,
+            keep_original: Vec::new(),
         }
     }
 }

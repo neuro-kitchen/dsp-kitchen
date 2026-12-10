@@ -309,11 +309,17 @@ impl PipelineHost for DspkPipelineHost {
         // Only the open recording's part is on the canvas: the rest is merged back unchanged
         let full = self.store.read(cx).doc.graph.clone();
         let (mut base, aside) = scoped(&self.store, cx);
+        // What was added under a name another recording's chain holds gets its own
+        let canvas = pipeline;
+        let taken = aside.nodes.iter().map(|n| n.id.clone()).collect();
+        let (pipeline, renamed) = dspk_session::kitchen::rename_apart(canvas, &taken);
+        let pipeline = &pipeline;
         // A source added on the canvas from the loaded recordings: its node, with its recording
         let offered = self.recording_sources(cx);
         let new: Vec<&String> = pipeline.sources.keys().filter(|n| base.node(n).is_none()).collect();
         for name in new {
-            if let Some((_, _, recording)) = offered.iter().find(|(n, _, _)| n == name) {
+            let offered_as = renamed.iter().find(|(_, to)| *to == name).map_or(name, |(from, _)| from);
+            if let Some((_, _, recording)) = offered.iter().find(|(n, _, _)| n == offered_as) {
                 let [x, y] = pipeline.layout.sources.get(name).copied().unwrap_or([0.0, 0.0]);
                 base.nodes.push(GraphNode {
                     id: name.clone(),
@@ -326,27 +332,39 @@ impl PipelineHost for DspkPipelineHost {
         let base = base;
         let (graph, errors) = to_graph(pipeline, &base, &|op| template(op, &scripts));
         let graph = dspk_session::graph_scope::merge(graph, &aside);
-        if same(&graph, &full) {
-            return;
+        let applied = same(&graph, &full)
+            || self.store.update(cx, |s, cx| match s.execute(SessionCommand::SetGraph { graph }, cx) {
+                Ok(_) if errors.is_empty() => true,
+                Ok(_) => {
+                    let why: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                    s.set_status(format!("Left out: {}", why.join("; ")), cx);
+                    false
+                }
+                Err(e) => {
+                    s.set_status(format!("The pipeline was not changed: {e}"), cx);
+                    false
+                }
+            });
+        // The canvas shows the session, never more: an edit the session did not take whole (or
+        // took under other names) is drawn again from it, so nothing left over comes back later
+        if !applied || &to_pipeline(&scoped(&self.store, cx).0) != canvas {
+            self.store.update(cx, |_, cx| cx.emit(AppEvent::Document(dspk_session::command::Changed::Graph)));
         }
-        self.store.update(cx, |s, cx| match s.execute(SessionCommand::SetGraph { graph }, cx) {
-            Ok(_) if errors.is_empty() => {}
-            Ok(_) => {
-                let why: Vec<String> = errors.iter().map(ToString::to_string).collect();
-                s.set_status(format!("Left out: {}", why.join("; ")), cx);
-            }
-            Err(e) => s.set_status(format!("The pipeline was not changed: {e}"), cx),
-        });
     }
 }
 
 /// The session's graph as the Pipeline shows it: the open recording's chains (and nodes not
-/// joined to any recording yet), and the other recordings' chains kept aside. No recording open:
-/// all of it.
+/// joined to any recording yet), and the other recordings' chains kept aside. The open recording,
+/// not the active view: with its last output deleted there is no view, and the other recordings'
+/// chains must not come onto the canvas. A recording without a path (synthetic): the active
+/// view's. Nothing open: nothing shown, all of it aside.
 fn scoped(store: &Entity<Store>, cx: &App) -> (GraphDoc, GraphDoc) {
     let s = store.read(cx);
-    match s.active_view() {
-        Some(v) => dspk_session::graph_scope::split(&s.doc.graph, &v.recording.path),
+    let Some(recording) = s.recording.as_ref() else {
+        return (GraphDoc::default(), s.doc.graph.clone());
+    };
+    match recording.path.clone().or_else(|| s.active_view().map(|v| v.recording.path.clone())) {
+        Some(path) => dspk_session::graph_scope::split(&s.doc.graph, &path),
         None => (s.doc.graph.clone(), GraphDoc::default()),
     }
 }

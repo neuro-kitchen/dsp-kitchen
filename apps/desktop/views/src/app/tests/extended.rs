@@ -611,6 +611,9 @@ fn a_node_card_edits_its_parameters(cx: &mut TestAppContext) {
                 start_sec: None,
                 end_sec: None,
             };
+            // The Pipeline shows the open recording's chains
+            let ds = Dataset::generate_synthetic(4, 1_000.0, 2.0);
+            s.install(Recording::new(SourceSet::single(ds), Some("/data/rec.bin".into())), cx);
             s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
             s.set_workspace(Workspace::Pipeline, cx);
         })
@@ -659,4 +662,129 @@ fn who_works_shows_in_the_title_bar(cx: &mut TestAppContext) {
         assert!(window.find("title-person").bounds().size.width.as_f32() > 0.0, "the person button is shown");
     })
     .unwrap();
+}
+
+/// The Pipeline, as the user found it: the open recording's last output deleted on the canvas
+/// must not bring another recording's chain onto it, and an output added again on the canvas is a
+/// View, so Processing has its chain again.
+#[gpui_kit::test]
+fn an_output_deleted_and_added_again_on_the_canvas(cx: &mut TestAppContext) {
+    use dspk_session::command::SessionCommand;
+    use dspk_session::graph::NodeKind;
+    use dspk_session::session::RecordingRef;
+    use kitchen_pipeline::ItemId;
+    let (window, store, app) = open(cx);
+    let rec = |p: &str| RecordingRef { path: p.into(), source: None, channels: None, start_sec: None, end_sec: None };
+    cx.update(|cx| {
+        let ds = Dataset::generate_synthetic(4, 1_000.0, 2.0);
+        store.update(cx, |s, cx| {
+            s.install(Recording::new(SourceSet::single(ds), Some("/data/b.bin".into())), cx);
+            // Another recording's chain, kept aside, then the open one's
+            s.execute(SessionCommand::OpenView { recording: rec("/data/a.bin"), name: None }, cx).unwrap();
+            s.execute(SessionCommand::OpenView { recording: rec("/data/b.bin"), name: None }, cx).unwrap();
+            s.set_workspace(Workspace::Pipeline, cx);
+        })
+    });
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
+    cx.run_until_parked();
+    let doc = cx.update(|cx| app.read(cx).pipeline.read(cx).workspace().read(cx).doc().clone());
+    let on_canvas = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let p = doc.read(cx).pipeline();
+            (p.sources.keys().cloned().collect::<Vec<_>>(), p.outputs.keys().cloned().collect::<Vec<_>>())
+        })
+    };
+    assert_eq!(on_canvas(cx), (vec!["s2".to_string()], vec!["view:v2".to_string()]), "the open recording's chain only");
+    // Its output deleted: no view, and still only its source on the canvas
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, _| {
+                g.remove(&ItemId::Output("view:v2".into()));
+                Ok(())
+            })
+        })
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|cx| store.read(cx).doc.views.iter().all(|v| v.recording.path.as_os_str() != "/data/b.bin")));
+    assert_eq!(on_canvas(cx).0, vec!["s2".to_string()], "another recording's chain stays aside");
+    assert!(cx.update(|cx| store.read(cx).shown_view().is_none()), "Processing shows no other recording's chain");
+    // An output added on the canvas: a View, the active one
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, catalog| g.add_output(&ItemId::Source("s2".into()), 0, catalog).ok_or("no output".into()))
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let s = store.read(cx);
+        let active = s.active_view().expect("the new output is the view shown");
+        assert_eq!(active.recording.path.as_os_str(), "/data/b.bin");
+        let node = s.doc.graph.node(&active.id).unwrap();
+        assert!(matches!(node.kind, NodeKind::View { .. }));
+        assert!(s.doc.graph.node("v1").is_some(), "a.bin's chain is still there");
+    });
+    // A canvas edit the session cannot take (a source with no recording) does not stay drawn:
+    // the canvas is the session again, so it cannot come back later
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, _| {
+                g.pipeline.sources.insert("ghost".into(), kitchen_contract::Type::new("signal"));
+                Ok(())
+            })
+        })
+    });
+    cx.run_until_parked();
+    assert!(!on_canvas(cx).0.contains(&"ghost".to_string()), "drawn again from the session");
+    let canvas = cx.update(|cx| doc.read(cx).pipeline().clone());
+    let session = cx.update(|cx| {
+        let s = store.read(cx);
+        let open = s.recording.as_ref().and_then(|r| r.path.clone()).unwrap();
+        dspk_session::kitchen::to_pipeline(&dspk_session::graph_scope::split(&s.doc.graph, &open).0)
+    });
+    assert_eq!(canvas, session, "the canvas shows the session's graph, nothing more");
+    // An operation added under a name another recording's chain holds (a.bin's `v1`): it stays
+    // on the canvas under its own name, and a.bin's view is untouched
+    cx.update(|cx| {
+        doc.update(cx, |d, cx| {
+            d.edit(cx, |g, _| {
+                g.pipeline.nodes.insert("v1".into(), kitchen_contract::Node::new("teager_kaiser"));
+                Ok(())
+            })
+        })
+    });
+    cx.run_until_parked();
+    let nodes = cx.update(|cx| doc.read(cx).pipeline().nodes.keys().cloned().collect::<Vec<_>>());
+    assert!(nodes.contains(&"v1_2".to_string()), "still on the canvas, renamed: {nodes:?}");
+    cx.update(|cx| {
+        let g = &store.read(cx).doc.graph;
+        assert!(matches!(g.node("v1").map(|n| &n.kind), Some(NodeKind::View { .. })), "a.bin's view stays");
+        assert!(matches!(g.node("v1_2").map(|n| &n.kind), Some(NodeKind::Op { .. })));
+    });
+}
+
+/// With no recording open every workspace says to open one first (the Code dock is not one), and
+/// the Pipeline's canvas holds nothing of the session's chains.
+#[gpui_kit::test]
+fn without_a_recording_every_workspace_asks_for_one(cx: &mut TestAppContext) {
+    use dspk_session::command::SessionCommand;
+    use dspk_session::session::RecordingRef;
+    let (window, store, app) = open(cx);
+    let recording =
+        RecordingRef { path: "/data/a.bin".into(), source: None, channels: None, start_sec: None, end_sec: None };
+    cx.update(|cx| {
+        store.update(cx, |s, cx| s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap())
+    });
+    for w in Workspace::ALL.into_iter().filter(|w| w.planned().is_none()) {
+        cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(w, cx)));
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find("start-screen").is_some(), "{w:?} asks for a recording");
+        })
+        .unwrap();
+    }
+    let doc = cx.update(|cx| app.read(cx).pipeline.read(cx).workspace().read(cx).doc().clone());
+    let p = cx.update(|cx| doc.read(cx).pipeline().clone());
+    assert!(p.sources.is_empty() && p.nodes.is_empty() && p.outputs.is_empty(), "{p:?}");
 }

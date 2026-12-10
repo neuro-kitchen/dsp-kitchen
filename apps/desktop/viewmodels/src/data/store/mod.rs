@@ -23,6 +23,8 @@ use dspk_session::command::{Changed, CommandError, SessionCommand, apply};
 use dspk_session::session::{RecordingRef, SessionDoc, Show, ViewDoc};
 use dspk_session::timeline::TimelineState;
 
+mod convert;
+pub use convert::ConvertOffer;
 mod document;
 mod recordings;
 mod running;
@@ -67,6 +69,8 @@ pub enum AppEvent {
     Picked,
     /// A job started, progressed or ended (status bar, panels).
     JobChanged,
+    /// The convert offer for the open recording changed (Explore's banner).
+    ConvertOffer,
     /// A plugin's own state changed (its panel redraws).
     PluginChanged,
     /// A floating window opened or closed.
@@ -296,6 +300,10 @@ pub struct Store {
     pub picked_channel: Option<usize>,
     pub picked_op: Option<String>,
     pub job: Option<RunningJob>,
+    /// What Explore offers for the open recording: convert it to NWB Zarr, or open its copy.
+    pub convert_offer: Option<ConvertOffer>,
+    /// The convert dialog is open (where to write the copy).
+    pub convert_asking: bool,
     /// The compute device processing runs on (named once at start, off the UI thread).
     pub device: Option<crate::data::device::DeviceInfo>,
     /// The last job that failed: its label and why (cleared when the next job starts).
@@ -362,6 +370,8 @@ impl Store {
             picked_channel: None,
             picked_op: None,
             job: None,
+            convert_offer: None,
+            convert_asking: false,
             device: None,
             last_failed: None,
             job_nodes: Vec::new(),
@@ -450,9 +460,9 @@ struct RecordingExtras {
 
 impl RecordingExtras {
     /// Reads them (blocking: on a background thread). `start`: the recording's start, in seconds;
-    /// `known`: the session's event tables not read yet.
-    fn read(path: &Path, start: f64, known: Vec<PathBuf>) -> Self {
-        let mut epochs = crate::data::epochs::load(path).map_err(|e| e.to_string());
+    /// `known`: the session's event tables not read yet; `home`: where its epochs are kept.
+    fn read(path: &Path, start: f64, known: Vec<PathBuf>, home: crate::data::epochs::Home) -> Self {
+        let mut epochs = crate::data::epochs::load(path, home).map_err(|e| e.to_string());
         if let Ok(found) = &mut epochs {
             found.extend(crate::plugin::plugins().iter().flat_map(|p| p.recording_epochs(path, start)));
         }

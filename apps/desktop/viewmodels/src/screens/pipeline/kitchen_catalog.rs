@@ -257,4 +257,26 @@ mod tests {
         assert!(presets.iter().any(|(n, p)| n.starts_with("EMG") && p["high_hz"] == ParamValue::Number(450.0)));
         assert!(help("notch").unwrap().docs.ends_with("#notch"));
     }
+
+    /// Every operation the menu lists can be put on the canvas: its id finds its template and
+    /// its default parameters apply (an op that cannot is dropped from the session's graph, so
+    /// clicking it in the menu would do nothing).
+    #[test]
+    fn every_listed_operation_can_be_added() {
+        let c = kitchen_catalog(&[], &[]);
+        let broken: Vec<String> = c
+            .all()
+            .filter(|s| !s.id.starts_with(RECIPE_PREFIX) && !s.id.starts_with(SCRIPT_PREFIX))
+            .filter_map(|s| {
+                let Some(node) = template(&s.id, &[]) else { return Some(format!("{}: no template", s.id)) };
+                if op_params(&node).0 != s.id {
+                    return Some(format!("{}: template is {}", s.id, op_params(&node).0));
+                }
+                let defaults: BTreeMap<String, ParamValue> =
+                    s.params.iter().map(|p| (p.name.clone(), p.default.clone())).collect();
+                with_params(&node, &defaults).err().map(|e| format!("{}: {e}", s.id))
+            })
+            .collect();
+        assert!(broken.is_empty(), "{broken:#?}");
+    }
 }

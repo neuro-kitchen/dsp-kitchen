@@ -40,6 +40,7 @@ fn config(data: std::path::PathBuf) -> DeviceConfig {
             SourceConfig::Generator { name: "ephys".into(), params: source(4, 2000.0, SampleFormat::I16) },
             SourceConfig::Generator { name: "ppg".into(), params: source(2, 400.0, SampleFormat::F16) },
         ],
+        videos: Vec::new(),
         web: Some(dspk_stream::device::config::WebConfig { listen: "127.0.0.1:0".parse().unwrap(), root: None }),
     }
 }

@@ -17,14 +17,27 @@ the first time:
 
 ```text
 recordings/            the project: the recording's folder
-  rec.ap.bin
-  project.json         names the recording (kitchen's project file)
+  rec.ap.bin           the recording: never written
+  rec.ap.dspk.zarr     what dspk derives (epochs, event sets, notes)
+  rec.ap.nwb.zarr      its NWB Zarr copy, if you converted it
+  project.dspk.json    the project file: the recording and everything made from it
   .dspk/
     session.json       this page's document
     presets/           sorter presets saved in this project
+    cache/             what can be made again (pyramids, indexes, video proxies)
     .gitignore         keeps the cache out of git
-  results/             sortings and runs
+  results/             sortings, runs and Write outputs
 ```
+
+`project.dspk.json` lists every result with what it was made from, by which version, and when
+(sortings when a sort finishes, Write outputs when written, the derived store, and an NWB Zarr
+copy of the recording when you accept the convert offer). Paths in it are
+relative to the folder, so the folder moves as one. Opening `project.dspk.json` (File › Open)
+opens its recording, and Curation lists the sortings it names, wherever they are kept.
+
+Epochs are saved after every change. In an NWB Zarr copy dspk made, they go into the file itself, as
+NWB's `/intervals/epochs` table (columns `label`, `kind`, `notes`), so other NWB tools see them.
+Anywhere else they go in `<rec>.dspk.zarr`: a recording you brought is never written.
 
 Every recording in that folder shares the session, and the Pipeline shows the chains of the
 recording that is open. A recording in another folder opens that folder's session. A

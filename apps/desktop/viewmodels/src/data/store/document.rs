@@ -17,15 +17,15 @@ impl Store {
     }
 
     /// The session document of the project `recording` is in (the folder,
-    /// `knowledge/kitchen/07-project-folder.md`): `.dspk/session.json`, with `project.json` beside
-    /// the data naming the recording and `.dspk/.gitignore` keeping the cache out of git. A
+    /// `knowledge/kitchen/07-project-folder.md`): `.dspk/session.json`, with `project.dspk.json`
+    /// beside the data naming the recording and listing its results and `.dspk/.gitignore` keeping the cache out of git. A
     /// session kept beside the recording, or in the cache by an earlier version, moves there
     /// once. A folder the app cannot write keeps it in the recording's cache folder. Not in a
     /// browser.
     #[cfg(not(target_family = "wasm"))]
     pub fn session_file_of(recording: &Path) -> Option<PathBuf> {
         use kitchen_shell::project::{DataFile, ProjectFile, ProjectLayout};
-        let project = ProjectLayout::of_data(recording, "dspk");
+        let project = crate::data::jobs::project_of(recording);
         let cache = dspk::view::cache_dir(recording);
         kitchen_shell::python_env::set_project(Some(project.root.clone()));
         if project.writable() && project.ensure().is_ok() {
@@ -39,6 +39,11 @@ impl Store {
             let data = DataFile { path: recording.to_path_buf(), bytes, quick_sha256: None };
             if let Err(e) = ProjectFile::record_data(&project, data, concat!("dspk ", env!("CARGO_PKG_VERSION"))) {
                 tracing::warn!("{}: {e}", project.project_file().display());
+            }
+            // What dspk derives (epochs, event sets, notes) beside the recording, once it exists
+            let derived = crate::data::derived::derived_store(recording);
+            if derived.is_dir() {
+                crate::data::jobs::record_result(recording, &derived, "derived");
             }
             return Some(file);
         }
@@ -173,6 +178,10 @@ impl Store {
                 let idle = self.doc.active().is_none_or(|a| a.ops.is_empty());
                 if let Some(id) = edited.filter(|_| idle).map(|v| v.id.clone()) {
                     let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
+                } else if let Some(id) = self.open_recordings_view() {
+                    // The shown view is another recording's (the open one's last output was
+                    // deleted, then one added again): the open recording's, when it has one
+                    let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
                 }
             }
             Err(e) => self.set_status(e.to_string(), cx),
@@ -181,6 +190,26 @@ impl Store {
             self.write_epochs(&before, cx);
         }
         result
+    }
+
+    /// A view of the open recording to show instead of the active one, when the active one is
+    /// another recording's.
+    fn open_recordings_view(&self) -> Option<String> {
+        let open = self.recording.as_ref()?.path.as_deref()?;
+        if self.doc.active().is_some_and(|v| v.recording.path == open) {
+            return None;
+        }
+        self.doc.views.iter().find(|v| v.recording.path == open).map(|v| v.id.clone())
+    }
+
+    /// The active view when it is the open recording's (or no recording is open): what Processing
+    /// edits. Another recording's view is not the open one's chain.
+    pub fn shown_view(&self) -> Option<&ViewDoc> {
+        let v = self.doc.active()?;
+        match self.recording.as_ref().and_then(|r| r.path.as_deref()) {
+            Some(open) if v.recording.path != open => None,
+            _ => Some(v),
+        }
     }
 
     /// Back to the document before the last change (`redo`: forward again).
@@ -221,7 +250,7 @@ impl Store {
             if now == of(before, &r) || !r.exists() {
                 continue;
             }
-            if let Err(e) = crate::data::epochs::save(&r, &now) {
+            if let Err(e) = crate::data::epochs::save(&r, &now, self.epochs_home(&r)) {
                 self.set_status(format!("Epochs of {} not saved: {e}", dspk_session::paths::short_path(&r)), cx);
             }
         }
@@ -298,9 +327,10 @@ impl Store {
             .map(|s| s.table.clone())
             .filter(|t| !self.event_tables.contains_key(t))
             .collect();
+        let home = self.epochs_home(path);
         let read = cx.background_spawn({
             let path = path.to_path_buf();
-            async move { RecordingExtras::read(&path, start, known) }
+            async move { RecordingExtras::read(&path, start, known, home) }
         });
         let path = path.to_path_buf();
         cx.spawn(async move |this, cx| {

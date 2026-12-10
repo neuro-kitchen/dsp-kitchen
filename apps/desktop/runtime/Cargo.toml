@@ -54,6 +54,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["zarr"] }
 tokio.workspace = true
+# A recording converted to NWB Zarr (the convert offer, plan 68)
+neuro-io = { workspace = true, features = ["raw", "spikeglx", "nwb", "zarr"] }
 
 # A browser tab (`platform::web`): web workers when the build has threads; the page's address
 # and storage (its server's name, the token kept between visits)

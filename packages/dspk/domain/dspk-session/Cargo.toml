@@ -38,3 +38,5 @@ getrandom.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["zarr"] }
 zarrs = { workspace = true, features = ["filesystem"] }
+# Epochs in a recording dspk converted: NWB's /intervals/epochs
+neuro-io = { workspace = true, features = ["nwb"] }
