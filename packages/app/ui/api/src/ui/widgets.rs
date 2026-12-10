@@ -6,10 +6,10 @@
 use gpui_kit::component::Icon;
 use gpui_kit::{App, DragMoveEvent, Entity, SharedString};
 pub use kitchen_ui::widgets::{
-    AccentChanged, AccentPicker, EmptyState, HEADER_HEIGHT, MAX_PANE, MIN_PANE, MenuSelect, OnSlide, OnStep,
+    AccentChanged, AccentPicker, EmptyState, HEADER_HEIGHT, LiveAction, LiveBar, LiveState, MAX_PANE, MIN_PANE, MenuSelect, OnSlide, OnStep,
     OnTool, PaneResize, PaneSide, PanelHeader, RAIL_W, RailItem, SCRUB_PX, Section, ToolGroup, ToolItem,
     hidden_pane, icon_button, pane, pane_corners, pane_drag_size, pane_edge, rail, rail_groups, row, scrub_field,
-    scrub_label, slider, stepper, swatch, tool_rail,
+    live_bar, scrub_label, slider, stepper, swatch, tool_rail,
 };
 
 use crate::data::store::Store;

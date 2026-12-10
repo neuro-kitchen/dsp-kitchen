@@ -22,7 +22,7 @@ use crate::data::instrument::{Instrument, LiveColumns};
 use crate::data::remote::ServerProfile;
 use crate::data::store::Store;
 use crate::ui::recording_picker::Pick;
-use crate::ui::widgets::{MenuSelect, row};
+use crate::ui::widgets::{LiveAction, LiveState, MenuSelect, row};
 
 /// How often the screen redraws while connected (status and the live strip).
 const REDRAW: Duration = Duration::from_millis(100);
@@ -153,6 +153,7 @@ impl DevicesPanel {
             let delay = r.chain.as_ref().map_or(0, |c| c.delay_samples);
             Ok(format!("The device runs this view's ops as its chain (delay {delay} samples); its taps follow"))
         });
+        let control = live_control(instrument.clone());
         let t = tap.clone();
         let task =
             cx.background_executor().spawn(async move { crate::data::instrument::LiveTapSignal::open(instrument, &t) });
@@ -175,7 +176,7 @@ impl DevicesPanel {
                         Some(crate::data::recording::dataset::Dataset::new(longer, None))
                     });
                     p.store.update(cx, |s, cx| {
-                        s.open_live(label, first, grow, Some(send.clone()), cx);
+                        s.open_live(label, first, grow, Some(send.clone()), Some(control.clone()), cx);
                         s.set_workspace(crate::navigation::route::Workspace::Explore, cx);
                     });
                 }
@@ -512,5 +513,36 @@ impl Render for DevicesPanel {
             .child(body)
             .children(self.message.clone().map(|(good, text)| div().text_xs().text_color(if good { ok } else { danger }).child(text)))
             .child(div().text_xs().text_color(muted).child("The device runs and records on its own: closing this, or losing the connection, never stops it."))
+    }
+}
+
+/// The device's state as its live bar shows it.
+fn live_state(status: &wire::DeviceStatus) -> LiveState {
+    match wire::DeviceState::try_from(status.state).unwrap_or_default() {
+        wire::DeviceState::Running if status.run.as_ref().is_some_and(|r| r.recording) => LiveState::Recording,
+        wire::DeviceState::Running => LiveState::Preview,
+        wire::DeviceState::Stopped => LiveState::Idle,
+        wire::DeviceState::Error => LiveState::Faulted,
+        _ => LiveState::Unknown,
+    }
+}
+
+/// The live bar's controls on `instrument`: its state from its status (kept current by its
+/// events), control while this client is the director, and each action as a request.
+fn live_control(instrument: Arc<Instrument>) -> crate::data::store::LiveControl {
+    let (a, b) = (instrument.clone(), instrument.clone());
+    crate::data::store::LiveControl {
+        state: Arc::new(move || live_state(&a.status())),
+        may_control: Arc::new(move || b.is_director()),
+        act: Arc::new(move |action| {
+            let done = match action {
+                LiveAction::Preview => instrument.start(false, "").map(|_| "Preview: running, nothing stored"),
+                LiveAction::Record => instrument.start(true, "").map(|_| "Recording"),
+                LiveAction::Stop => instrument.stop().map(|_| "Stopped"),
+                LiveAction::Mark => instrument.mark("mark").map(|_| "Marked"),
+                LiveAction::Follow => Ok(""),
+            };
+            done.map(str::to_string).map_err(|e| format!("{e:#}"))
+        }),
     }
 }

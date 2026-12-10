@@ -184,6 +184,19 @@ pub struct LiveFollow {
     pub label: String,
     /// Sends a view's ops to the device as its chain (`None`: the source cannot take one).
     pub send: Option<LiveSend>,
+    /// The source's controls (`None`: it takes none).
+    pub control: Option<LiveControl>,
+    /// Its state when last drawn (a change redraws even when no data comes).
+    last_state: kitchen_ui::widgets::LiveState,
+}
+
+/// A live source's controls, for its live bar: its state, whether this client may control it, and
+/// an action (blocking: run off the UI thread; what the source said, or why it refused).
+#[derive(Clone)]
+pub struct LiveControl {
+    pub state: Arc<dyn Fn() -> kitchen_ui::widgets::LiveState + Send + Sync>,
+    pub may_control: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub act: Arc<dyn Fn(kitchen_ui::widgets::LiveAction) -> Result<String, String> + Send + Sync>,
 }
 
 /// Sends ops (pipeline nodes in JSON) to a device as its chain: what it says, or why it refused.

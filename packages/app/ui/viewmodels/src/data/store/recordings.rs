@@ -136,6 +136,7 @@ impl Store {
         first: Dataset,
         grow: LiveGrow,
         send: Option<LiveSend>,
+        control: Option<LiveControl>,
         cx: &mut Context<Self>,
     ) {
         let mut recording = Recording::new(SourceSet::single(first), None);
@@ -148,6 +149,8 @@ impl Store {
             last_end: self.timeline.window_start_sec + self.timeline.visible_window_sec,
             label,
             send,
+            last_state: control.as_ref().map(|c| (c.state)()).unwrap_or_default(),
+            control,
         });
         self.live_task = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -160,6 +163,14 @@ impl Store {
                     }
                     if let Some(ds) = grown {
                         s.grow_live(ds, cx);
+                    }
+                    // The source stopped or started: its bar shows it, data or not
+                    if let Some(live) = s.live.as_mut()
+                        && let Some(state) = live.control.as_ref().map(|c| (c.state)())
+                        && state != live.last_state
+                    {
+                        live.last_state = state;
+                        cx.notify();
                     }
                     true
                 });
@@ -190,6 +201,23 @@ impl Store {
         live.last_end = t.window_start_sec + t.visible_window_sec;
         cx.emit(AppEvent::WindowMoved);
         cx.notify();
+    }
+
+    /// What the user asked of the live source's bar: follow it, or an action run on the source
+    /// (off the UI thread; what it said goes to the status bar).
+    pub fn live_action(&mut self, action: kitchen_ui::widgets::LiveAction, cx: &mut Context<Self>) {
+        if action == kitchen_ui::widgets::LiveAction::Follow {
+            return self.follow_live(cx);
+        }
+        let Some(control) = self.live.as_ref().and_then(|l| l.control.clone()) else { return };
+        cx.spawn(async move |this, cx| {
+            let said = cx.background_spawn(async move { (control.act)(action) }).await;
+            let _ = this.update(cx, |s, cx| {
+                s.set_status(said.unwrap_or_else(|e| format!("The device refused: {e}")), cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Back to the head of the run in progress, following it.

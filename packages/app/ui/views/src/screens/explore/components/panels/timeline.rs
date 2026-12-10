@@ -323,17 +323,15 @@ impl TimelinePanel {
             )
             .child(speed)
             .children(s.live.as_ref().map(|live| {
-                let following = live.follow;
-                Button::new("live-follow")
-                    .small()
-                    .map(|b| if following { b.primary() } else { b.outline() })
-                    .label(if following { "● Live" } else { "● Return to live" })
-                    .tooltip(if following {
-                        format!("Following {}: scroll back any time, the run goes on", live.label)
-                    } else {
-                        format!("Back to the newest data of {} and follow it", live.label)
-                    })
-                    .on_click(act(Store::follow_live))
+                // The live source's bar: its state, Preview / Record / Stop / Mark, Live
+                let (state, may_control) = live
+                    .control
+                    .as_ref()
+                    .map_or((crate::ui::widgets::LiveState::Unknown, false), |c| ((c.state)(), (c.may_control)()));
+                let store = self.store.clone();
+                crate::ui::widgets::live_bar("live", live.label.clone(), state, live.follow, may_control, move |a, _, cx| {
+                    store.update(cx, |s, cx| s.live_action(a, cx))
+                })
             }))
             .child({
                 let marking = self.marking;
