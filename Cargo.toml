@@ -62,7 +62,7 @@ categories = ["science", "algorithms", "concurrency"]
 
 [workspace.dependencies]
 # Recording and sorting files: every vendor format is read by neuro-io (plan 52, rule 5)
-neuro-io = { version = "0.0.4", default-features = false }
+neuro-io = { version = "0.0.5", default-features = false }
 dspk-ops = { path = "packages/dspk/lib/dspk-ops", version = "0.0.16", default-features = false }
 dspk = { path = "packages/dspk/lib/dspk", version = "0.0.16", default-features = false }
 dspk-pipeline = { path = "packages/dspk/lib/dspk-pipeline", version = "0.0.16", default-features = false }
@@ -130,32 +130,32 @@ gpui-kit = "=0.13.0"
 # [patch."https://github.com/neuro-kitchen/kitchen"]
 # kitchen-ui = { path = "../kitchen/interface/kitchen-ui" }
 # cargo vb | vt | vc (xtask only, never published)
-kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
-kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-services = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # The Code workspace every app shares (Python and Rust scripts beside the Pipeline)
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # The Pipeline workspace every app shares (the canvas, inspector, panes; dsp-kitchen gives its ops)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Script ops (Python and Rust) read, checked and run out of process: the pipeline's `script` node
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Ops described as data (a script's parameters: ParamSpec)
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Verified downloads and their cache (dspk-hub)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Who may connect (authority, pairing, TLS), the admin commands' core and paired servers, a page's
 # sign-in and the threads data work is split over: kitchen's, every app the same
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
-kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
-kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # The compute layer (kitchen's decision 0018): backend choice, device lifetime, the device-memory
 # budget, the lost GPU (from crates.io, as kitchen-math's:
 # one copy in the build).
-kitchen-compute = { version = "0.0.2", default-features = false }
+kitchen-compute = { version = "0.0.3", default-features = false }
 # Math shared with lucem, garnish and kitchen-table
-kitchen-math = { version = "0.0.1", default-features = false }
+kitchen-math = { version = "0.0.4", default-features = false }
 # The wgpu adapters the app names (the version CubeCL and GPUI use: one wgpu in the build; GPUI
 # pins it exactly)
 wgpu = "30.0.1"
@@ -187,12 +187,12 @@ thiserror = "2.0.21"
 # The clock, also in a browser (std's has none there); std's own on every other target
 web-time = "1.1.0"
 # Tables: kitchen-dataframe (Arrow; the same in a browser) + kitchen-table (GPUI surface)
-kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16", default-features = false }
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 # Live plots (Curation's charts, upstream in kitchen) and the scene: ids, the selection, and the
 # scene store dspk's readers serve through (`DenseSource`)
-kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
-kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
+kitchen-scene-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.17", version = "0.0.17" }
 anyhow = "1.0.105"
 num-traits = "0.2.19"
 num-complex = "0.4.6"
