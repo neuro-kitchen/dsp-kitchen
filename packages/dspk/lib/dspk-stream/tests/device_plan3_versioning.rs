@@ -97,6 +97,12 @@ async fn preview_hotswap_recording_lock_scalar_revisions_and_finalize() {
 
     // 5. Stop Recording -> verifies raw.bin -> compressed raw.zarr + raw.bin deleted + session log
     director.stop().await.unwrap();
+    // Stop answers at once; the files are finished after it (FINISHING meanwhile)
+    let until = std::time::Instant::now() + Duration::from_secs(60);
+    while director.status().await.unwrap().state != wire::DeviceState::Stopped as i32 {
+        assert!(std::time::Instant::now() < until, "the files never finished");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     let rec_dir = data.join(&rec_rel);
     assert!(rec_dir.join(RAW_ZARR).exists(), "raw.zarr must exist after stop");
     assert!(!rec_dir.join(RAW_BIN).exists(), "raw.bin must be deleted after verified finalization");
