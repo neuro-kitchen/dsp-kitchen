@@ -44,6 +44,9 @@ enum DeviceState {
   // leads here: a chain failing during a run ends the run (back to STOPPED, with the reason); a
   // source that stops sending is a source's status (SourceStatus), and its gap is recorded.
   DEVICE_STATE_ERROR = 4;
+  // The run stopped and its files are being finished (raw.bin → raw.zarr, checked): Stop has
+  // answered; DeviceHealth.finishing_progress says how far; STOPPED when done.
+  DEVICE_STATE_FINISHING = 5;
 }
 
 // ── Connecting ──────────────────────────────────────────────────────────────────────────────
@@ -108,10 +111,46 @@ message DeviceHealth {
   // Time from a block's arrival to its taps being sent (µs).
   uint32 block_latency_median_us = 1;
   uint32 block_latency_max_us = 2;
-  // How full the ring buffer is (0 – 1): near 1, the recorder is not keeping up.
-  float ring_use = 3;
+  // Seconds of the newest data the history ring holds (scroll-back without asking the disk).
+  float ring_seconds_held = 3;
   // Frames dropped for slow clients since the run started (all clients, all taps).
   uint64 frames_dropped = 4;
+  // Seconds the ring can hold when full.
+  float ring_seconds = 5;
+  // Each chain step's time per block and what it emits.
+  repeated NodeTiming nodes = 6;
+  // Free space where recordings go (bytes; 0 = unknown).
+  uint64 disk_free_bytes = 7;
+  // Data acquired per second over the last seconds (bytes/s, all sources and videos).
+  double throughput_bytes_per_s = 8;
+  // FINISHING: how far the files are (0 – 1).
+  float finishing_progress = 9;
+  // Video frames published since the run started (all videos), and the measured rate.
+  uint64 video_frames = 10;
+  double video_fps = 11;
+}
+
+// One chain step's cost and output, measured on the device.
+message NodeTiming {
+  // The spec's node id.
+  string node = 1;
+  uint32 median_us = 2;
+  uint32 max_us = 3;
+  // EVENTS taps: events per second it emits (0 otherwise).
+  double events_per_s = 4;
+}
+
+// What a session keeps: how much history, how recordings are stored, and its metadata
+// (NWB fields as JSON, written beside the data when the run ends).
+message SessionSettings {
+  // Scroll-back kept in memory (s).
+  double history_seconds = 1;
+  // The Zarr codec of stored data ("delta+zstd", "zstd", "none").
+  string codec = 2;
+  // Remove raw.bin once raw.zarr is written and checked.
+  bool delete_bin = 3;
+  // The session's metadata (NWB: NWBFile and Subject fields), JSON; "" = none.
+  string metadata_json = 4;
 }
 
 // The device's state: the answer to most requests, and pushed on every change.
@@ -129,6 +168,9 @@ message DeviceStatus {
   LiveRun run = 6;
   repeated SourceStatus sources = 7;
   DeviceHealth health = 8;
+  // Every tap the device has now: its sources' and videos' raw ones, its chain's.
+  repeated TapInfo taps = 9;
+  SessionSettings session = 10;
 }
 
 // A configured chain.
@@ -450,6 +492,29 @@ message PairingCode {
 }
 
 message GetStatus {}
+// Change what the session keeps (director, stopped): answered with the status.
+message SetSession {
+  SessionSettings settings = 1;
+}
+// The chain's revisions, oldest first.
+message GetRevisions {}
+message Revision {
+  uint64 num = 1;
+  string rev_id = 2;
+  string parent_rev = 3;
+  // The first sample it applies to.
+  uint64 effective_sample = 4;
+  uint64 unix_ns = 5;
+  // Who made it.
+  string actor = 6;
+  // "configure", "parameter", …
+  string change_type = 7;
+  string summary = 8;
+  repeated string diff = 9;
+}
+message Revisions {
+  repeated Revision revisions = 1;
+}
 message GetLog {
   // The last entries (0 = all the device keeps).
   uint32 entries = 1;
@@ -502,6 +567,8 @@ message LiveRequest {
     Mark mark = 17;
     NewPairingCode pairing_code = 18;
     GetTimelineSummary timeline_summary = 19;
+    SetSession set_session = 20;
+    GetRevisions revisions = 21;
   }
 }
 
@@ -518,6 +585,7 @@ message LiveResponse {
     Error error = 8;
     PairingCode pairing_code = 9;
     TimelineSummary timeline_summary = 10;
+    Revisions revisions = 11;
   }
 }
 

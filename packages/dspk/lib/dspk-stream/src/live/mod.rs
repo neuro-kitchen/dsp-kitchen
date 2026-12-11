@@ -151,6 +151,16 @@ pub trait Device: Send + Sync + 'static {
     fn timeline_summary(&self, _request: wire::GetTimelineSummary) -> wire::TimelineSummary {
         wire::TimelineSummary::default()
     }
+
+    /// Changes what the session keeps (history, storage, metadata): the director, while stopped.
+    fn set_session(&self, _caller: &Caller, _request: wire::SetSession) -> LiveResult<wire::DeviceStatus> {
+        Err(LiveError::invalid("this device keeps no session settings"))
+    }
+
+    /// The chain's revisions, oldest first.
+    fn revisions(&self) -> wire::Revisions {
+        wire::Revisions::default()
+    }
 }
 
 /// The device's clock (Unix ns).
@@ -218,6 +228,8 @@ pub fn dispatch(device: &dyn Device, caller: &Caller, request: wire::LiveRequest
         Some(Rq::Log(l)) => Ok(Rs::Log(device.log(l))),
         Some(Rq::PairingCode(p)) => device.new_pairing_code(caller, p.control).map(Rs::PairingCode),
         Some(Rq::TimelineSummary(t)) => Ok(Rs::TimelineSummary(device.timeline_summary(t))),
+        Some(Rq::SetSession(s)) => status(device.set_session(caller, s)),
+        Some(Rq::Revisions(_)) => Ok(Rs::Revisions(device.revisions())),
     };
     let kind = match answer {
         Ok(kind) => kind,

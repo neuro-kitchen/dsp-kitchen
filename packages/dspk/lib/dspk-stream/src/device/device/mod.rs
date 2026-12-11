@@ -4,7 +4,6 @@
 //! A lost connection never stops it.
 
 use std::collections::{HashMap, VecDeque};
-use std::io::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -55,6 +54,8 @@ const RATE_WINDOW: Duration = Duration::from_secs(2);
 const CLOCK_LOG_EVERY: Duration = Duration::from_secs(1);
 /// Seconds of a derived tap kept in its ring (range reads, views of the last seconds).
 const DERIVED_RING_SECONDS: f64 = 30.0;
+/// The session's settings in the data folder.
+const SESSION_FILE: &str = "session-settings.json";
 /// Before a past range is viewed through live ops, the chain runs on this much signal before it, so
 /// its filters have settled (s).
 const VIEW_WARMUP_SECONDS: f64 = 1.0;
@@ -99,8 +100,14 @@ struct RunShared {
     derived: Mutex<HashMap<String, Arc<LiveRing>>>,
     /// A chain with a parameter changed, for the run thread to take at its next block.
     pending_chain: Mutex<Option<LiveChain>>,
-    /// The chain running now (`None` for video-only devices).
+    /// The chain running now (`None`: raw taps only, or a video-only device).
     chain: Mutex<Option<LiveChain>>,
+    /// Stores to finish after the run (raw.bin → raw.zarr), done once Stop has answered.
+    finalize: Mutex<Vec<run_loop::Finalize>>,
+    /// The session's settings when the run started.
+    session: wire::SessionSettings,
+    /// Min / max columns of the chain's signal taps, by tap, for views zoomed out over the run.
+    derived_overview: Mutex<HashMap<String, dspk::io::live::overview::LiveOverview>>,
 }
 
 struct Run {
@@ -124,6 +131,8 @@ struct Inner {
     last: Option<Arc<RunShared>>,
     /// Connections per client name.
     connected: HashMap<String, usize>,
+    /// What the session keeps (history, storage, metadata), kept in the data folder.
+    session: wire::SessionSettings,
 }
 
 pub struct LiveDevice {
@@ -263,6 +272,7 @@ impl LiveDevice {
         if config.local.shm {
             taps.share_locally(&config.name, config.local.slots);
         }
+        let session = Self::load_session(&config);
         let device = Arc::new_cyclic(|me| Self {
             config,
             id,
@@ -281,6 +291,7 @@ impl LiveDevice {
                 run: None,
                 last: None,
                 connected: HashMap::new(),
+                session,
             }),
             ended: Arc::default(),
             authority: OnceLock::new(),
@@ -301,9 +312,8 @@ impl LiveDevice {
         {
             let mut inner = lock(&device.inner);
             inner.lifecycle.ready();
-            if device.sources.is_empty() && !device.videos.is_empty() {
-                inner.lifecycle.end_configure(true, "video-only device ready");
-            }
+            // Ready to run at once: its raw taps (and videos) until a chain is configured
+            inner.lifecycle.end_configure(true, "ready: raw taps until a chain is configured");
         }
         for s in &device.sources {
             device.log(
@@ -527,21 +537,100 @@ impl LiveDevice {
         let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::Status(self.status())) });
     }
 
+    /// After a run: its stores still to finish (raw.bin → raw.zarr) are done on a thread of their
+    /// own, the device FINISHING meanwhile, so Stop answers at once.
+    fn finish_files(&self, shared: Arc<RunShared>) {
+        let jobs: Vec<run_loop::Finalize> = std::mem::take(&mut *lock(&shared.finalize));
+        if jobs.is_empty() {
+            return;
+        }
+        lock(&self.inner).lifecycle.finishing();
+        lock(&shared.health).finishing_progress = 0.0;
+        self.push_status();
+        let device = self.arc();
+        let total = jobs.len();
+        let spawned = std::thread::Builder::new().name("dspk-device-finish".into()).spawn(move || {
+            let began = Instant::now();
+            for (k, job) in jobs.into_iter().enumerate() {
+                if let Err(e) = job.run(&shared.log) {
+                    device.log(wire::LogLevel::Error, "recorder", format!("finishing the recording: {e}"));
+                }
+                lock(&shared.health).finishing_progress = (k + 1) as f32 / total as f32;
+                device.push_status();
+            }
+            lock(&device.inner).lifecycle.finished();
+            device.log(
+                wire::LogLevel::Info,
+                "recorder",
+                format!("the recording's files are finished ({:.1} s)", began.elapsed().as_secs_f64()),
+            );
+            device.push_status();
+        });
+        if let Err(e) = spawned {
+            self.log(wire::LogLevel::Error, "recorder", format!("could not finish the recording: {e}"));
+            lock(&self.inner).lifecycle.finished();
+        }
+    }
+
+    /// The session's settings as the device's configuration gives them.
+    fn default_session(config: &DeviceConfig) -> wire::SessionSettings {
+        wire::SessionSettings {
+            history_seconds: config.ring.seconds,
+            codec: match config.recording.compression {
+                crate::device::config::Compression::Zstd => "zstd".into(),
+                crate::device::config::Compression::None => "none".into(),
+            },
+            delete_bin: config.recording.delete_bin_after_zarr,
+            metadata_json: String::new(),
+        }
+    }
+
+    /// The session's settings kept in the data folder, else the configuration's.
+    fn load_session(config: &DeviceConfig) -> wire::SessionSettings {
+        let path = config.data.join(SESSION_FILE);
+        std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .map(|v| wire::SessionSettings {
+                history_seconds: v["history_seconds"].as_f64().unwrap_or(config.ring.seconds),
+                codec: v["codec"].as_str().unwrap_or("zstd").to_string(),
+                delete_bin: v["delete_bin"].as_bool().unwrap_or(config.recording.delete_bin_after_zarr),
+                metadata_json: v["metadata_json"].as_str().unwrap_or("").to_string(),
+            })
+            .unwrap_or_else(|| Self::default_session(config))
+    }
+
+    /// Keeps `session` in the data folder.
+    fn save_session(&self, session: &wire::SessionSettings) -> std::io::Result<()> {
+        let v = json!({
+            "history_seconds": session.history_seconds,
+            "codec": session.codec,
+            "delete_bin": session.delete_bin,
+            "metadata_json": session.metadata_json,
+        });
+        std::fs::write(self.config.data.join(SESSION_FILE), serde_json::to_vec_pretty(&v).unwrap_or_default())
+    }
+
     /// Ends a run whose thread ended by itself (a source ended, the chain failed).
     fn reap(&self) {
         let reason = lock(&self.ended).take();
         if let Some(reason) = reason {
             let mut inner = lock(&self.inner);
+            let mut ended = None;
             if let Some(run) = inner.run.take() {
                 run.stop.store(true, Ordering::Relaxed);
                 for t in run.threads {
                     let _ = t.join();
                 }
-                inner.last = Some(run.shared);
+                inner.last = Some(run.shared.clone());
                 let _ = inner.lifecycle.stop(reason.clone());
+                ended = Some(run.shared);
             }
             drop(inner);
             self.log(wire::LogLevel::Warn, "device", format!("the run ended: {reason}"));
+            if let Some(shared) = ended {
+                self.finish_files(shared);
+            }
             self.push_status();
         }
     }
@@ -554,13 +643,14 @@ impl LiveDevice {
         Err(LiveError::not_director(inner.director.holder(now).unwrap_or("")))
     }
 
-    fn zarr_options(&self, rate_hz: f64) -> ZarrOptions {
+    /// Zarr options for data at `rate_hz` stored with `codec` (the session's: "zstd", "none").
+    fn zarr_options(&self, rate_hz: f64, codec: &str) -> ZarrOptions {
         let chunk = ((self.config.recording.chunk_seconds * rate_hz).round() as usize).max(1);
-        ZarrOptions {
-            chunk_samples: chunk,
-            compression: self.config.recording.zarr_compression(),
-            ..Default::default()
-        }
+        let compression = match codec {
+            "none" => dspk::io::ZarrCompression::None,
+            _ => self.config.recording.zarr_compression(),
+        };
+        ZarrOptions { chunk_samples: chunk, compression, ..Default::default() }
     }
 
     fn runner_for(&self, chain: &LiveChain) -> DspResult<LiveRunner> {
@@ -645,6 +735,13 @@ impl LiveDevice {
             run.stop.store(true, Ordering::Relaxed);
             for t in run.threads {
                 let _ = t.join();
+            }
+            // The process is ending: the files are finished before it does
+            let jobs: Vec<run_loop::Finalize> = std::mem::take(&mut *lock(&run.shared.finalize));
+            for job in jobs {
+                if let Err(e) = job.run(&run.shared.log) {
+                    self.log(wire::LogLevel::Error, "recorder", format!("finishing the recording: {e}"));
+                }
             }
             lock(&self.inner).last = Some(run.shared);
             self.log(wire::LogLevel::Info, "device", format!("the run was stopped: {why}"));

@@ -396,11 +396,8 @@ impl Render for DevicesPanel {
                 body = body.child(row(
                     "Health",
                     div().text_sm().child(format!(
-                        "block latency {} µs (max {}), ring {:.0} %, {} frames dropped",
-                        h.block_latency_median_us,
-                        h.block_latency_max_us,
-                        h.ring_use * 100.0,
-                        h.frames_dropped
+                        "block latency {} µs (max {}), {:.0} s held, {} frames dropped",
+                        h.block_latency_median_us, h.block_latency_max_us, h.ring_seconds_held, h.frames_dropped
                     )),
                 ));
             }
@@ -588,6 +585,7 @@ fn live_state(status: &wire::DeviceStatus) -> LiveState {
         wire::DeviceState::Running => LiveState::Preview,
         wire::DeviceState::Stopped => LiveState::Idle,
         wire::DeviceState::Error => LiveState::Faulted,
+        wire::DeviceState::Finishing => LiveState::Finishing,
         _ => LiveState::Unknown,
     }
 }

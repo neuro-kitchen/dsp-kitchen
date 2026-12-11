@@ -339,6 +339,19 @@ impl DeviceClient {
         }
     }
 
+    /// Changes what the session keeps (history, storage, metadata); the new status.
+    pub async fn set_session(&self, settings: wire::SessionSettings) -> StreamResult<wire::DeviceStatus> {
+        self.status_of(wire::live_request::Kind::SetSession(wire::SetSession { settings: Some(settings) })).await
+    }
+
+    /// The chain's revisions, oldest first.
+    pub async fn revisions(&self) -> StreamResult<Vec<wire::Revision>> {
+        match self.request(wire::live_request::Kind::Revisions(wire::GetRevisions {})).await? {
+            wire::live_response::Kind::Revisions(r) => Ok(r.revisions),
+            _ => Err(StreamError::protocol("expected revisions")),
+        }
+    }
+
     /// Every value of `tap` from the head on (`channels` empty: all), over a reliable uni-stream.
     pub async fn subscribe(&self, tap: &str, channels: &[u32]) -> StreamResult<TapReceiver> {
         self.subscribe_with(tap, channels, wire::DeliveryMode::DeliveryReliableStream, 0).await

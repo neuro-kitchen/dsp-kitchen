@@ -250,11 +250,8 @@ fn print_status(s: &wire::DeviceStatus) {
         && !waiting
     {
         println!(
-            "health    block latency {} µs median, {} µs max; ring {:.0} %; {} frames dropped",
-            h.block_latency_median_us,
-            h.block_latency_max_us,
-            h.ring_use * 100.0,
-            h.frames_dropped
+            "health    block latency {} µs median, {} µs max; {:.0} of {:.0} s held; {} frames dropped",
+            h.block_latency_median_us, h.block_latency_max_us, h.ring_seconds_held, h.ring_seconds, h.frames_dropped
         );
     }
 }

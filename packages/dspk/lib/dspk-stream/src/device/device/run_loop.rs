@@ -1,4 +1,5 @@
 use super::*;
+use crate::device::events_file::EventsWriter;
 
 /// Hot-path raw recorder for one source: either flat sequential `raw.bin` finalized to compressed
 /// `raw.zarr` at session end, or direct inline Zarr chunks.
@@ -22,31 +23,56 @@ impl RawRecorder {
         }
     }
 
-    fn finish_and_finalize(self, log: &Mutex<Option<SessionLog>>) -> DspResult<u64> {
+    /// Closes the store (fast: the last bytes flushed); a `raw.bin` still to become `raw.zarr` is
+    /// returned as a job for after Stop has answered.
+    fn close(self) -> DspResult<(u64, Option<Finalize>)> {
         match self {
-            RawRecorder::Zarr(writer) => writer.finish(),
+            RawRecorder::Zarr(writer) => Ok((writer.finish()?, None)),
             RawRecorder::Bin { writer, zarr_path, zarr_options, delete_bin, overwrite_zarr } => {
                 let bin_path = writer.path().to_path_buf();
                 let layout = writer.layout().clone();
                 let samples = writer.finish()?;
-                let report =
-                    finalize_bin_to_zarr(&bin_path, &zarr_path, &layout, &zarr_options, delete_bin, overwrite_zarr)?;
-                if let Some(session_log) = lock(log).as_mut() {
-                    let _ = session_log.log(
-                        "finalized",
-                        json!({
-                            "source": layout.name,
-                            "samples": report.samples,
-                            "raw_bin_bytes": report.raw_bin_bytes,
-                            "zarr_bytes": report.zarr_bytes,
-                            "compression_ratio": report.compression_ratio,
-                            "bin_deleted": report.bin_deleted,
-                        }),
-                    );
-                }
-                Ok(samples)
+                Ok((samples, Some(Finalize { bin_path, zarr_path, layout, zarr_options, delete_bin, overwrite_zarr })))
             }
         }
+    }
+}
+
+/// A recording's `raw.bin` to write as `raw.zarr` (and check, and maybe delete), after the run.
+pub(super) struct Finalize {
+    bin_path: PathBuf,
+    zarr_path: PathBuf,
+    layout: LiveLayout,
+    zarr_options: ZarrOptions,
+    delete_bin: bool,
+    overwrite_zarr: bool,
+}
+
+impl Finalize {
+    /// Writes it, and says so in the session log.
+    pub(super) fn run(self, log: &Mutex<Option<SessionLog>>) -> DspResult<()> {
+        let report = finalize_bin_to_zarr(
+            &self.bin_path,
+            &self.zarr_path,
+            &self.layout,
+            &self.zarr_options,
+            self.delete_bin,
+            self.overwrite_zarr,
+        )?;
+        if let Some(session_log) = lock(log).as_mut() {
+            let _ = session_log.log(
+                "finalized",
+                json!({
+                    "source": self.layout.name,
+                    "samples": report.samples,
+                    "raw_bin_bytes": report.raw_bin_bytes,
+                    "zarr_bytes": report.zarr_bytes,
+                    "compression_ratio": report.compression_ratio,
+                    "bin_deleted": report.bin_deleted,
+                }),
+            );
+        }
+        Ok(())
     }
 }
 
@@ -55,9 +81,7 @@ impl LiveDevice {
         let mut inner = lock(&self.inner);
         Self::require_director(&mut inner, caller)?;
         let chain = inner.chain.clone();
-        if !self.sources.is_empty() && chain.is_none() {
-            return Err(LiveError::wrong_state("no chain is configured: configure one first"));
-        }
+        let session = inner.session.clone();
         inner.lifecycle.start()?;
         let fail = |inner: &mut Inner, e: String| {
             let _ = inner.lifecycle.stop(format!("could not start: {e}"));
@@ -113,7 +137,7 @@ impl LiveDevice {
                 )?;
                 for (i, slot) in self.sources.iter().enumerate() {
                     let zarr_path = folder.join(raw_store_name(n, &slot.layout.name));
-                    let zarr_options = self.zarr_options(slot.layout.sample_rate.rate_hz());
+                    let zarr_options = self.zarr_options(slot.layout.sample_rate.rate_hz(), &session.codec);
                     recorders[i] = Some(match self.config.recording.storage {
                         StorageMode::BinThenZarr => {
                             let bin_path = folder.join(raw_bin_name(n, &slot.layout.name));
@@ -125,7 +149,7 @@ impl LiveDevice {
                                 )?,
                                 zarr_path,
                                 zarr_options,
-                                delete_bin: self.config.recording.delete_bin_after_zarr,
+                                delete_bin: session.delete_bin,
                                 overwrite_zarr: self.config.recording.overwrite_existing,
                             }
                         }
@@ -135,6 +159,10 @@ impl LiveDevice {
                     });
                 }
                 let mut log = SessionLog::create(&folder)?;
+                // The session's metadata (NWB fields) beside the data
+                if !session.metadata_json.is_empty() {
+                    std::fs::write(folder.join("session-metadata.json"), &session.metadata_json)?;
+                }
                 let sources: Vec<serde_json::Value> = self
                     .sources
                     .iter()
@@ -183,10 +211,11 @@ impl LiveDevice {
                 .sources
                 .iter()
                 .map(|slot| {
-                    let chunk = self.zarr_options(slot.layout.sample_rate.rate_hz()).chunk_samples as u64;
+                    let chunk =
+                        self.zarr_options(slot.layout.sample_rate.rate_hz(), &session.codec).chunk_samples as u64;
                     let capacity = LiveRing::capacity_for(
                         &slot.layout,
-                        self.config.ring.seconds,
+                        session.history_seconds,
                         self.config.ring.max_mb << 20,
                         2 * chunk,
                     );
@@ -208,6 +237,9 @@ impl LiveDevice {
             derived: Mutex::default(),
             pending_chain: Mutex::new(None),
             chain: Mutex::new(chain),
+            finalize: Mutex::default(),
+            session: session.clone(),
+            derived_overview: Mutex::default(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let stopped_by = Arc::new(Mutex::new(String::new()));
@@ -249,6 +281,9 @@ impl LiveDevice {
     ) {
         let layout = self.sources[index].layout.clone();
         let is_chain = runner.is_some();
+        // The thread that keeps the run's books (head, losses, health, status): the chain's, or
+        // with no chain (raw taps only) the first source's
+        let leads = is_chain || (index == 0 && lock(&shared.chain).is_none());
         let gains: Vec<f32> = layout.channels.iter().map(|c| c.gain).collect();
         let offsets: Vec<f32> = layout.channels.iter().map(|c| c.offset).collect();
         let mut state = ChainState::default();
@@ -284,11 +319,12 @@ impl LiveDevice {
                 Ok(LiveEvent::Block(block)) => {
                     last_data = Some(Instant::now());
                     arrivals.push_back((Instant::now(), block.samples as u64));
-                    if is_chain && lock(&shared.run).head_sample == 0 {
+                    if leads && lock(&shared.run).head_sample == 0 {
                         lock(&shared.run).started_source_time_ns = block.source_time_ns;
                     }
                     if let Err(e) = self.handle_block(
                         index,
+                        leads,
                         &block,
                         &shared,
                         runner.as_mut(),
@@ -347,7 +383,7 @@ impl LiveDevice {
                     None => 0,
                 };
             }
-            if !is_chain {
+            if !leads {
                 continue;
             }
             {
@@ -356,8 +392,11 @@ impl LiveDevice {
                 sorted.sort_unstable();
                 h.block_latency_median_us = sorted.get(sorted.len() / 2).copied().unwrap_or(0) as u32;
                 h.block_latency_max_us = sorted.last().copied().unwrap_or(0) as u32;
-                h.ring_use = shared.sources[index].ring.stats().use_fraction();
+                let (held, seconds) = ring_seconds(&shared.sources[index].ring.stats(), layout.sample_rate.rate_hz());
+                h.ring_seconds_held = held;
+                h.ring_seconds = seconds;
                 h.frames_dropped = self.taps.dropped();
+                h.nodes = runner.as_ref().map(|r| node_timings(r, &state)).unwrap_or_default();
             }
             if last_status.elapsed() >= STATUS_EVERY {
                 last_status = Instant::now();
@@ -379,7 +418,7 @@ impl LiveDevice {
                 if let Some(log) = lock(&shared.log).as_mut() {
                     let _ = log.log(
                         "heartbeat",
-                        json!({"head_sample": run.head_sample, "samples_stored": stored, "lost_samples": run.lost_samples, "ring_use": health.ring_use,
+                        json!({"head_sample": run.head_sample, "samples_stored": stored, "lost_samples": run.lost_samples, "ring_seconds_held": health.ring_seconds_held,
                                "block_latency_median_us": health.block_latency_median_us, "block_latency_max_us": health.block_latency_max_us,
                                "frames_dropped": health.frames_dropped, "sources": sources, "events": state.events_written}),
                     );
@@ -387,8 +426,16 @@ impl LiveDevice {
             }
         }
 
-        // End: flush raw.bin and finalize to compressed raw.zarr (+ cleanup), then write the stop line
-        let stored = recorder.map(|r| r.finish_and_finalize(&shared.log));
+        // End: close the stores (raw.bin flushed), then write the stop line; raw.bin becomes
+        // raw.zarr after Stop has answered (the device is FINISHING meanwhile)
+        let stored = recorder.map(|r| r.close()).map(|closed| {
+            closed.map(|(samples, job)| {
+                if let Some(job) = job {
+                    lock(&shared.finalize).push(job);
+                }
+                samples
+            })
+        });
         for (_, writer) in state.derived.drain() {
             let _ = writer.finish();
         }
@@ -403,7 +450,7 @@ impl LiveDevice {
             stop.store(true, Ordering::Relaxed);
             *lock(&self.ended) = Some(why.clone());
         }
-        if is_chain {
+        if leads {
             lock(&shared.run).running = false;
             let run = lock(&shared.run).clone();
             let by = lock(&stopped_by).clone();
@@ -428,6 +475,7 @@ impl LiveDevice {
     pub(super) fn handle_block(
         &self,
         index: usize,
+        leads: bool,
         block: &LiveBlock,
         shared: &RunShared,
         runner: Option<&mut LiveRunner>,
@@ -438,7 +486,6 @@ impl LiveDevice {
     ) -> DspResult<()> {
         let layout = &self.sources[index].layout;
         block.check(layout)?;
-        let is_chain = runner.is_some();
         if block.lost_before > 0 {
             if let Some(log) = lock(&shared.log).as_mut() {
                 let _ = log.log(
@@ -446,7 +493,7 @@ impl LiveDevice {
                     json!({"sample": block.first_sample, "lost_samples": block.lost_before, "source": layout.name}),
                 );
             }
-            if is_chain {
+            if leads {
                 lock(&shared.run).lost_samples += block.lost_before;
             }
         }
@@ -520,7 +567,13 @@ impl LiveDevice {
             block.lost_before,
             TapData::Stored { bytes: &block.data, format: layout.format, gains, offsets },
         );
-        let Some(runner) = runner else { return Ok(()) };
+        let Some(runner) = runner else {
+            // Raw taps only: the head is this source's
+            if leads {
+                lock(&shared.run).head_sample = block.end_sample();
+            }
+            return Ok(());
+        };
         let recording = lock(&shared.run).recording;
         let outputs = runner.process(&block.data, block.samples, block.first_sample)?;
         for output in outputs {
@@ -548,11 +601,18 @@ impl LiveDevice {
                     if let Some(ring) = state.rings.get(&tap) {
                         ring.push(Arc::new(derived.clone()));
                     }
+                    // Its min / max columns, as a source's, for views zoomed out (a heatmap)
+                    lock(&shared.derived_overview)
+                        .entry(name.clone())
+                        .or_insert_with(|| dspk::io::live::overview::LiveOverview::new(channels))
+                        .push(first_sample, &values, samples);
                     if recording && runner.chain().taps[tap].record {
                         self.record_derived(state, tap, shared, &derived)?;
                     }
                 }
                 TapOutput::Events { tap, events } => {
+                    let node = runner.chain().taps[tap].node.clone();
+                    state.count_events(&node, events.len());
                     if events.is_empty() {
                         continue;
                     }
@@ -575,22 +635,16 @@ impl LiveDevice {
                         && runner.chain().taps[tap].record
                         && let Some(folder) = &shared.folder
                     {
-                        // Events in a file of their own, one JSON object per line
+                        // Events in a binary file of their own (events_file: 32 bytes each)
                         let file = match state.events.entry(tap) {
                             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                             std::collections::hash_map::Entry::Vacant(v) => {
-                                let path = folder
-                                    .join(format!("{}.events.jsonl", crate::device::recordings::safe_label(&name)));
-                                v.insert(std::io::BufWriter::new(
-                                    std::fs::OpenOptions::new().create(true).append(true).open(&path)?,
-                                ))
+                                let path =
+                                    folder.join(format!("{}.events.bin", crate::device::recordings::safe_label(&name)));
+                                v.insert(EventsWriter::create(&path, &name, layout.sample_rate.rate_hz())?)
                             }
                         };
-                        for e in &events {
-                            let line = json!({"channel": e.channel, "onset": e.onset, "offset": e.offset, "peak_sample": e.peak_sample, "peak_value": e.peak_value});
-                            serde_json::to_writer(&mut *file, &line).map_err(|e| DspError::Io(e.to_string()))?;
-                            file.write_all(b"\n")?;
-                        }
+                        file.push(&events)?;
                         file.flush()?;
                         state.events_written += events.len() as u64;
                     }
@@ -636,7 +690,7 @@ impl LiveDevice {
             let writer = LiveZarrWriter::create(
                 &folder.join(format!("{name}.zarr")),
                 &layout,
-                &self.zarr_options(layout.sample_rate.rate_hz()),
+                &self.zarr_options(layout.sample_rate.rate_hz(), &shared.session.codec),
             )?;
             state.derived.insert(tap, writer);
         }
@@ -654,6 +708,10 @@ impl LiveDevice {
         let started = Instant::now();
         let mut last_bin_sec = u64::MAX;
         let mut frames_in_sec = 0u64;
+        // A video-only device: this thread keeps the run's books and pushes the status
+        let leads = self.sources.is_empty() && self.videos.first().is_some_and(|v| v.config.name == tap_name);
+        let mut last_status = Instant::now();
+        let mut arrivals: VecDeque<(Instant, u64)> = VecDeque::new();
         while !stop.load(Ordering::Relaxed) {
             let frame = match source.next_frame() {
                 Ok(Some(f)) => f,
@@ -685,8 +743,27 @@ impl LiveDevice {
                 break;
             }
             self.taps.publish_video(&tap_name, frame.index, frame.pts_ns, frame.keyframe, &frame.bytes);
-            if self.sources.is_empty() {
+            if leads {
                 lock(&shared.run).head_sample = frame.index + 1;
+            }
+            {
+                let now = Instant::now();
+                arrivals.push_back((now, frame.bytes.len() as u64));
+                while arrivals.front().is_some_and(|(t, _)| now.duration_since(*t) > RATE_WINDOW) {
+                    arrivals.pop_front();
+                }
+                let window = now.duration_since(started).min(RATE_WINDOW).as_secs_f64().max(1e-3);
+                let mut h = lock(&shared.health);
+                h.video_frames += 1;
+                h.video_fps = arrivals.len() as f64 / window;
+                if self.sources.is_empty() {
+                    h.throughput_bytes_per_s = arrivals.iter().map(|(_, b)| *b).sum::<u64>() as f64 / window;
+                    h.frames_dropped = self.taps.dropped();
+                }
+            }
+            if leads && last_status.elapsed() >= STATUS_EVERY {
+                last_status = Instant::now();
+                self.push_status();
             }
             let sec = frame.pts_ns / 1_000_000_000;
             frames_in_sec += 1;
@@ -706,10 +783,32 @@ impl LiveDevice {
                 frames_in_sec = 0;
             }
         }
-        if self.sources.is_empty() {
+        if leads {
             lock(&shared.run).running = false;
         }
     }
+}
+
+/// Seconds of data a ring holds now, and when full, at `rate_hz`.
+fn ring_seconds(stats: &dspk::io::live::RingStats, rate_hz: f64) -> (f32, f32) {
+    if rate_hz <= 0.0 {
+        return (0.0, 0.0);
+    }
+    ((stats.samples as f64 / rate_hz) as f32, (stats.capacity as f64 / rate_hz) as f32)
+}
+
+/// Each step's time per block, from the runner's own measures, and the events its taps emit.
+fn node_timings(runner: &LiveRunner, state: &ChainState) -> Vec<wire::NodeTiming> {
+    runner
+        .step_timings()
+        .into_iter()
+        .map(|(node, median_us, max_us)| wire::NodeTiming {
+            events_per_s: state.events_rate.get(&node).copied().unwrap_or(0.0),
+            node,
+            median_us,
+            max_us,
+        })
+        .collect()
 }
 
 /// What the chain's thread keeps about the chain's taps.
@@ -720,8 +819,26 @@ pub(super) struct ChainState {
     layouts: Vec<LiveLayout>,
     rings: HashMap<usize, Arc<LiveRing>>,
     derived: HashMap<usize, LiveZarrWriter>,
-    events: HashMap<usize, std::io::BufWriter<std::fs::File>>,
+    events: HashMap<usize, EventsWriter>,
     events_written: u64,
+    /// Events each step emitted over the last seconds (arrival, count), and their rate per second.
+    events_seen: HashMap<String, VecDeque<(Instant, usize)>>,
+    events_rate: HashMap<String, f64>,
+}
+
+impl ChainState {
+    /// `node` emitted `n` events now.
+    fn count_events(&mut self, node: &str, n: usize) {
+        let now = Instant::now();
+        let seen = self.events_seen.entry(node.to_string()).or_default();
+        seen.push_back((now, n));
+        while seen.front().is_some_and(|(t, _)| now.duration_since(*t) > RATE_WINDOW) {
+            seen.pop_front();
+        }
+        let span = seen.front().map_or(0.0, |(t, _)| now.duration_since(*t).as_secs_f64()).max(1.0);
+        let total: usize = seen.iter().map(|(_, n)| n).sum();
+        self.events_rate.insert(node.to_string(), total as f64 / span);
+    }
 }
 
 impl ChainState {

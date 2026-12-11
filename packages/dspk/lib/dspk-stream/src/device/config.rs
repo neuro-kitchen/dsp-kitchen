@@ -13,6 +13,11 @@
 //! [recording]
 //! chunk_seconds = 1.0
 //!
+//! [discovery]                        # found without typing an address
+//! announce = true                    # on the local network (mDNS: _dspk._udp)
+//! local_code = true                  # a pairing code for this computer's apps, in a private file
+//! # local_dir = "/run/user/1000/dspk/local"   # default: the user's runtime folder
+//!
 //! [local]                            # programs on this machine (a recorder, a sorter)
 //! shm = true                         # every tap also in shared memory: /dev/shm/dspk-<device>-<tap>
 //! slots = 64                         # frames each ring keeps
@@ -77,6 +82,32 @@ pub struct DeviceConfig {
     /// the web app's files when `root` is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<WebConfig>,
+    /// How apps find the device without its address.
+    #[serde(default)]
+    pub discovery: DiscoveryConfig,
+}
+
+/// How apps find a device: announced on the local network, and a pairing code left for the apps
+/// of this computer (`kitchen_network::discovery`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryConfig {
+    /// Announce the device on the local network (mDNS).
+    #[serde(default = "default_true")]
+    pub announce: bool,
+    /// Leave a pairing code (director) for this computer's apps, renewed before it expires.
+    #[serde(default = "default_true")]
+    pub local_code: bool,
+    /// Where the code goes (shared with a container by mounting it); default: the user's
+    /// runtime folder (`kitchen_network::discovery::local_dir`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_dir: Option<PathBuf>,
+}
+
+impl Default for DiscoveryConfig {
+    fn default() -> Self {
+        Self { announce: true, local_code: true, local_dir: None }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -348,6 +379,7 @@ impl DeviceConfig {
             sources: vec![SourceConfig::Generator { name: "gen".into(), params }],
             videos: Vec::new(),
             web: None,
+            discovery: DiscoveryConfig::default(),
         }
     }
 

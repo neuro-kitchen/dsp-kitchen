@@ -16,6 +16,7 @@ pub mod config;
 pub mod contract;
 pub mod coordinator;
 pub mod device;
+pub mod events_file;
 #[cfg(unix)]
 pub mod local_shm;
 pub mod recordings;
@@ -25,17 +26,17 @@ pub mod session_db;
 pub mod session_store;
 pub mod sources;
 pub mod taps;
-/// Video as data (MP4 access units, JPEG XS, Vulkan Video support): kitchen-stream's `media`.
-pub use kitchen_stream::media::{jpegxs, mp4_source as video_source};
 #[cfg(not(target_family = "wasm"))]
 pub use kitchen_stream::media::vulkan_video;
+/// Video as data (MP4 access units, JPEG XS, Vulkan Video support): kitchen-stream's `media`.
+pub use kitchen_stream::media::{jpegxs, mp4_source as video_source};
 
 pub use config::{DEFAULT_PORT, DeviceConfig, SourceConfig, StorageMode, VideoReplayConfig};
 pub use contract::{ActuatorPort, DeviceContract, Modality};
 pub use coordinator::{CoordinatorConfig, RigCoordinator, RigDeviceEndpoint};
 pub use device::LiveDevice;
+pub use kitchen_stream::media::{AnnexBFrame, Mp4AnnexBSource, VideoStreamMeta};
 pub use revisions::{PipelineRevision, RevisionLog};
 pub use serve::{Listening, serve};
 pub use session_db::{ClockSyncRow, SessionEventRow, TimelineBinRow, TursoSessionDb, VideoFrameIndexRow};
 pub use session_store::SessionStore;
-pub use kitchen_stream::media::{AnnexBFrame, Mp4AnnexBSource, VideoStreamMeta};

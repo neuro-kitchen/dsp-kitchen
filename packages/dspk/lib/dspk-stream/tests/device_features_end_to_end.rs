@@ -43,6 +43,7 @@ fn config(data: std::path::PathBuf) -> DeviceConfig {
         ],
         videos: Vec::new(),
         web: Some(dspk_stream::device::config::WebConfig { listen: "127.0.0.1:0".parse().unwrap(), root: None }),
+        discovery: dspk_stream::device::config::DiscoveryConfig { announce: false, local_code: false, local_dir: None },
     }
 }
 
@@ -166,7 +167,7 @@ async fn the_second_round() {
     d.finish().await;
     tokio::task::spawn_blocking(move || device.shutdown("test")).await.unwrap();
     assert!(SessionLog::ended_cleanly(&path));
-    for f in ["raw-ephys.zarr", "raw-ppg.zarr", "smooth.zarr", "spikes.events.jsonl"] {
+    for f in ["raw-ephys.zarr", "raw-ppg.zarr", "smooth.zarr", "spikes.events.bin"] {
         assert!(path.join(f).exists(), "{f}");
     }
     let (entries, _) = SessionLog::read(&path).unwrap();

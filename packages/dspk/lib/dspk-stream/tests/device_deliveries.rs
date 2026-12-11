@@ -41,6 +41,7 @@ fn config(data: std::path::PathBuf) -> DeviceConfig {
         ],
         videos: Vec::new(),
         web: None,
+        discovery: dspk_stream::device::config::DiscoveryConfig { announce: false, local_code: false, local_dir: None },
     }
 }
 

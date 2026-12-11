@@ -25,6 +25,8 @@ async fn preview_hotswap_recording_lock_scalar_revisions_and_finalize() {
     let params =
         GeneratorParams { channels: 4, sample_rate_hz: 1000.0, block_ms: 10.0, seed: 11, ..Default::default() };
     let mut config = DeviceConfig::generator(data.clone(), "127.0.0.1:0".parse().unwrap(), params);
+    config.discovery =
+        dspk_stream::device::config::DiscoveryConfig { announce: false, local_code: false, local_dir: None };
     config.recording.overwrite_existing = true;
     let device = LiveDevice::open(config).unwrap();
     let device_ref = device.clone();

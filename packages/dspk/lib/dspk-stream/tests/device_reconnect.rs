@@ -29,7 +29,9 @@ async fn a_client_that_reconnects_sees_no_hole() {
     dspk_stream::init();
     let data = std::env::temp_dir().join(format!("dspk-device-reconnect-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
-    let config = DeviceConfig::generator(data.clone(), "127.0.0.1:0".parse().unwrap(), params());
+    let mut config = DeviceConfig::generator(data.clone(), "127.0.0.1:0".parse().unwrap(), params());
+    config.discovery =
+        dspk_stream::device::config::DiscoveryConfig { announce: false, local_code: false, local_dir: None };
     let device = LiveDevice::open(config).unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel();
     tokio::spawn(serve(device, false, move |l| {

@@ -42,6 +42,7 @@ fn config(data: std::path::PathBuf) -> DeviceConfig {
         }],
         videos: Vec::new(),
         web: None,
+        discovery: dspk_stream::device::config::DiscoveryConfig { announce: false, local_code: false, local_dir: None },
     }
 }
 
@@ -144,5 +145,105 @@ async fn a_device_keeps_its_session_and_shares_its_taps() {
     assert!(!clock.is_empty(), "the client's clock comparison");
     assert_eq!(clock[0].peer, "director");
     assert!(clock[0].rtt_ns > 0);
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// What the rig test asked for: a device previews its raw taps with no chain, lists its taps in
+/// its status, keeps the session's settings (history, codec, metadata), answers Stop at once and
+/// finishes the files after it (FINISHING), stores events in their binary file, and gives its
+/// revisions over the wire.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_previews_without_a_chain_and_finishes_after_stop() {
+    use dspk_stream::live::wire;
+    dspk_stream::init();
+    let data = std::env::temp_dir().join(format!("dspk-device-fixes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let mut config = config(data.clone());
+    config.name = format!("{DEVICE}-fixes-{}", std::process::id());
+    config.local = LocalConfig::default();
+    let device = LiveDevice::open(config).unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(serve(device.clone(), false, move |l| {
+        let _ = tx.send(l.addr);
+    }));
+    let addr = rx.await.unwrap();
+    let authority = Authority::open_or_create(&data.join("authority")).unwrap();
+    let id =
+        ClientIdentity::from_pem(authority.enroll("director", Permission::Control).unwrap().pem.as_bytes()).unwrap();
+    let d = DeviceClient::connect(addr, NAME, live_client_config(&ServerTrust::from_identity(&id), Some(&id)).unwrap())
+        .await
+        .unwrap();
+    d.request_control().await.unwrap();
+
+    // Its taps are in its status before any chain
+    let status = d.status().await.unwrap();
+    assert!(status.taps.iter().any(|t| t.name == "ephys"), "{:?}", status.taps);
+
+    // The session's settings: checked, kept, and in the status
+    let settings = wire::SessionSettings {
+        history_seconds: 10.0,
+        codec: "none".into(),
+        delete_bin: false,
+        metadata_json: r#"{"subject_id": "m04", "species": "Mus musculus"}"#.into(),
+    };
+    assert!(d.set_session(wire::SessionSettings { codec: "lz4".into(), ..settings.clone() }).await.is_err());
+    let status = d.set_session(settings.clone()).await.unwrap();
+    assert_eq!(status.session.as_ref(), Some(&settings));
+    assert!(data.join("session-settings.json").exists());
+
+    // Preview with no chain: the raw tap flows, the head moves, the ring says how much it holds
+    let mut net = d.subscribe("ephys", &[]).await.unwrap();
+    d.start(false, "", "").await.unwrap();
+    tokio::time::timeout(WAIT, net.next()).await.unwrap().unwrap().unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let status = d.status().await.unwrap();
+    assert!(status.run.as_ref().is_some_and(|r| r.head_sample > 0), "{:?}", status.run);
+    let health = status.health.clone().unwrap_or_default();
+    assert!(health.ring_seconds_held > 0.0 && health.ring_seconds >= 10.0 - 1e-3, "{health:?}");
+    assert!(health.throughput_bytes_per_s > 0.0, "{health:?}");
+    d.stop().await.unwrap();
+
+    // A recording with a chain: Stop answers before the files are finished
+    let chain = r#"{"dspk_pipeline": 1, "live": {"source": "ephys", "block_ms": 5},
+        "nodes": {"in": {"op": "read"},
+                  "hp": {"op": "iir", "band": "highpass", "cutoff": [20], "mode": "forward", "tap": "filtered"},
+                  "det": {"op": "crossings", "level": -10, "direction": "falling", "refractory_ms": 5, "tap": {"name": "spikes", "record": true}}},
+        "edges": [["in", "hp"], ["hp", "det"]]}"#;
+    let r = d.configure(chain, false).await.unwrap();
+    assert!(r.refusals.is_empty(), "{:?}", r.refusals);
+    d.start(true, "fixes", "").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let status = d.status().await.unwrap();
+    let path = data.join(&status.run.as_ref().unwrap().path);
+    assert!(status.health.as_ref().unwrap().nodes.iter().any(|n| n.node == "det"), "{:?}", status.health);
+    let asked = Instant::now();
+    let answer = d.stop().await.unwrap();
+    let took = asked.elapsed();
+    let state = wire::DeviceState::try_from(answer.state).unwrap();
+    assert!(matches!(state, wire::DeviceState::Finishing | wire::DeviceState::Stopped), "{state:?}");
+    assert!(took < Duration::from_secs(2), "Stop answered in {took:?}");
+    let until = Instant::now() + WAIT;
+    loop {
+        let s = d.status().await.unwrap();
+        if s.state == wire::DeviceState::Stopped as i32 {
+            break;
+        }
+        assert!(Instant::now() < until, "the files never finished");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(path.join("raw.zarr").exists(), "raw.zarr made after Stop");
+    assert!(path.join("raw.bin").exists(), "kept: the session said not to delete it");
+    let meta: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path.join("session-metadata.json")).unwrap()).unwrap();
+    assert_eq!(meta["subject_id"], "m04");
+    let events = path.join("spikes.events.bin");
+    if events.exists() {
+        let (header, _) = dspk_stream::device::events_file::read(&events).unwrap();
+        assert_eq!(header["tap"], "spikes");
+    }
+    // The revisions over the wire
+    let revisions = d.revisions().await.unwrap();
+    assert!(!revisions.is_empty());
+    assert!(!revisions[0].rev_id.is_empty());
     let _ = std::fs::remove_dir_all(&data);
 }

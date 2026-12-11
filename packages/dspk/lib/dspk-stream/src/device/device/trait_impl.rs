@@ -39,6 +39,27 @@ impl Device for LiveDevice {
             info.taps = self.taps.taps();
             info
         });
+        let session = inner.session.clone();
+        let sources: Vec<wire::SourceStatus> = shared
+            .as_ref()
+            .map(|s| s.sources.iter().map(|src| lock(&src.status).clone()).collect())
+            .unwrap_or_default();
+        let health = shared.as_ref().map(|s| {
+            let mut h = lock(&s.health).clone();
+            // Bytes acquired per second: the sources' measured rates (videos add their own)
+            let samples: f64 = sources
+                .iter()
+                .zip(&self.sources)
+                .map(|(st, slot)| {
+                    st.measured_rate_hz * slot.layout.channel_count() as f64 * slot.layout.format.bytes() as f64
+                })
+                .sum();
+            if !self.sources.is_empty() {
+                h.throughput_bytes_per_s += samples;
+            }
+            h.disk_free_bytes = disk_free(&self.config.recordings_dir());
+            h
+        });
         wire::DeviceStatus {
             state: inner.lifecycle.state() as i32,
             message: inner.lifecycle.message().to_string(),
@@ -46,11 +67,10 @@ impl Device for LiveDevice {
             director_kept_until_unix_ns: kept,
             chain,
             run: shared.as_ref().map(|s| lock(&s.run).clone()),
-            sources: shared
-                .as_ref()
-                .map(|s| s.sources.iter().map(|src| lock(&src.status).clone()).collect())
-                .unwrap_or_default(),
-            health: shared.as_ref().map(|s| lock(&s.health).clone()),
+            sources,
+            health,
+            taps: self.taps.taps(),
+            session: Some(session),
         }
     }
 
@@ -217,11 +237,62 @@ impl Device for LiveDevice {
             for t in run.threads {
                 let _ = t.join();
             }
-            lock(&self.inner).last = Some(run.shared);
+            lock(&self.inner).last = Some(run.shared.clone());
+            // raw.bin → raw.zarr after this answer (FINISHING meanwhile)
+            self.finish_files(run.shared);
         }
         self.log(wire::LogLevel::Info, "device", format!("{} stopped the run", caller.name));
         self.push_status();
         Ok(self.status())
+    }
+
+    fn set_session(&self, caller: &Caller, request: wire::SetSession) -> LiveResult<wire::DeviceStatus> {
+        let settings = request.settings.ok_or_else(|| LiveError::invalid("no settings"))?;
+        if !(settings.history_seconds > 0.0 && settings.history_seconds <= 24.0 * 3600.0) {
+            return Err(LiveError::invalid("history: between 0 and 24 h"));
+        }
+        if !matches!(settings.codec.as_str(), "zstd" | "none") {
+            return Err(LiveError::invalid(format!("codec {}: zstd or none", settings.codec)));
+        }
+        if !settings.metadata_json.is_empty()
+            && serde_json::from_str::<serde_json::Value>(&settings.metadata_json).is_err()
+        {
+            return Err(LiveError::invalid("the metadata is not JSON"));
+        }
+        {
+            let mut inner = lock(&self.inner);
+            Self::require_director(&mut inner, caller)?;
+            if inner.lifecycle.state() != wire::DeviceState::Stopped {
+                return Err(LiveError::wrong_state("the session's settings change while stopped"));
+            }
+            inner.session = settings.clone();
+        }
+        if let Err(e) = self.save_session(&settings) {
+            self.log(wire::LogLevel::Warn, "device", format!("the session's settings were not kept: {e}"));
+        }
+        self.log(wire::LogLevel::Info, "device", format!("{} changed the session's settings", caller.name));
+        self.push_status();
+        Ok(self.status())
+    }
+
+    fn revisions(&self) -> wire::Revisions {
+        wire::Revisions {
+            revisions: self
+                .revisions()
+                .into_iter()
+                .map(|r| wire::Revision {
+                    num: r.num,
+                    rev_id: r.rev_id,
+                    parent_rev: r.parent_rev.unwrap_or_default(),
+                    effective_sample: r.effective_sample,
+                    unix_ns: r.unix_ns,
+                    actor: r.actor,
+                    change_type: r.change_type,
+                    summary: r.summary,
+                    diff: r.diff,
+                })
+                .collect(),
+        }
     }
 
     fn set_parameter(&self, caller: &Caller, request: wire::SetParameter) -> LiveResult<wire::DeviceStatus> {
@@ -391,7 +462,7 @@ impl Device for LiveDevice {
             self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         if info.kind != wire::TapKind::Samples as i32 {
             return Err(LiveError::invalid(format!(
-                "tap {} carries events: they are in the recording's {}.events.jsonl",
+                "tap {} carries events: they are in the recording's {}.events.bin",
                 request.tap, request.tap
             )));
         }
@@ -471,6 +542,20 @@ impl Device for LiveDevice {
             && let Some(shared) = self.current_shared()
             && let Some(min_max) =
                 lock(&shared.sources[i].overview).columns(&channels, view.start..view.end, view.width as usize)
+        {
+            return Ok(session::EnvelopeFrame {
+                content: Some(session::envelope_frame::Content::Columns(crate::protocol::wire::Columns {
+                    min_max,
+                    complete: true,
+                })),
+            });
+        }
+        // Zoomed out, unprocessed, a chain's signal tap: from its overview too
+        if ops.is_empty()
+            && let Some(shared) = self.current_shared()
+            && let Some(min_max) = lock(&shared.derived_overview)
+                .get(&request.tap)
+                .and_then(|o| o.columns(&channels, view.start..view.end, view.width as usize))
         {
             return Ok(session::EnvelopeFrame {
                 content: Some(session::envelope_frame::Content::Columns(crate::protocol::wire::Columns {
@@ -595,5 +680,19 @@ impl Device for LiveDevice {
             "clock",
             json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns, "rate_ppm": rate_ppm}),
         );
+    }
+}
+
+/// Free space (bytes) where `dir` is; 0 when it cannot be read.
+fn disk_free(dir: &std::path::Path) -> u64 {
+    #[cfg(unix)]
+    {
+        let probe = dir.ancestors().find(|p| p.exists()).unwrap_or(dir);
+        rustix::fs::statvfs(probe).map(|s| s.f_bavail.saturating_mul(s.f_frsize)).unwrap_or(0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        0
     }
 }

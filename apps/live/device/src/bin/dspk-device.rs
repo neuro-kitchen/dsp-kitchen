@@ -172,7 +172,12 @@ fn run_self_test(config: &DeviceConfig, seconds: f64) -> anyhow::Result<()> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
+    // pliron (the GPU compiler's IR) logs every pass at INFO: only its warnings here
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,pliron=warn".into()),
+        )
+        .init();
     let args = Args::parse();
     let mut config = match (&args.config, args.generator) {
         (Some(path), _) => DeviceConfig::from_file(path)?,

@@ -23,6 +23,10 @@
 //! The `read` node may name the device's source in `source` instead of `live.source`. Version 1
 //! runs one chain without branches.
 
+mod timing;
+
+pub use timing::StepTimes;
+
 use std::collections::BTreeMap;
 
 use dspk_ops::base::{ComputeTarget, DspError, DspResult};
@@ -428,6 +432,8 @@ pub struct LiveRunner {
     format: dspk_ops::base::SampleFormat,
     source_channels: usize,
     block: usize,
+    /// Each segment's time per block, then the crossings' (the last part).
+    times: StepTimes,
 }
 
 impl LiveRunner {
@@ -510,7 +516,11 @@ impl LiveRunner {
             None => None,
         };
         let source_channels = gains.len();
+        let times = StepTimes::new(
+            segments.iter().map(|s| s.node.clone()).chain(chain.crossings.as_ref().map(|(node, _)| node.clone())),
+        );
         Ok(Self {
+            times,
             chain,
             client,
             segments,
@@ -552,7 +562,7 @@ impl LiveRunner {
 
     /// Forgets every carried state: the next block starts as the first one.
     pub fn reset(&mut self) -> DspResult<()> {
-        for seg in &mut self.segments {
+        for seg in self.segments.iter_mut() {
             match &mut seg.kind {
                 SegmentKind::Stateful(Some(ws)) => ws.reset(),
                 SegmentKind::Stateful(None) => {}
@@ -569,6 +579,12 @@ impl LiveRunner {
     /// Runs one block of the source (stored values, channel-major, every source channel) whose
     /// first sample is `first_sample`, and returns each tap's output. A tap after stencils starts
     /// its frames that many samples late (samples before the run's start are left out).
+    /// Each part's median and longest time per block (µs), over the last blocks: segments (fused
+    /// steps, named by their last step), then the crossings.
+    pub fn step_timings(&self) -> Vec<(String, u32, u32)> {
+        self.times.summary()
+    }
+
     pub fn process(&mut self, stored: &[u8], samples: usize, first_sample: u64) -> DspResult<Vec<TapOutput>> {
         let bytes = self.format.bytes();
         if stored.len() != self.source_channels * samples * bytes {
@@ -596,7 +612,8 @@ impl LiveRunner {
                 (None, None) => unreachable!("a block always has an input"),
             }
         };
-        for seg in &mut self.segments {
+        for (part, seg) in self.segments.iter_mut().enumerate() {
+            let began = std::time::Instant::now();
             match &mut seg.kind {
                 SegmentKind::Stateful(Some(ws)) => {
                     let out = match (handle.take(), host.take()) {
@@ -639,8 +656,11 @@ impl LiveRunner {
                     outputs.push(TapOutput::Samples { tap, first_sample: first, samples, channels: n, values });
                 }
             }
+            self.times.record(part, began.elapsed());
         }
+        let parts = self.segments.len();
         if let Some((tap, tracker, _)) = self.tracker.as_mut() {
+            let began = std::time::Instant::now();
             let values = to_host(&mut handle, &mut host);
             if let Some((first, kept, values)) = trim_delayed(values, n, samples, first_sample, self.tracker_delay) {
                 tracker.push_host_window(&values, kept, 0..kept, first);
@@ -649,6 +669,7 @@ impl LiveRunner {
             if *tap != usize::MAX {
                 outputs.push(TapOutput::Events { tap: *tap, events });
             }
+            self.times.record(parts, began.elapsed());
         }
         Ok(outputs)
     }
