@@ -145,6 +145,10 @@ pub fn autotune(
         let whitening = SpatialWhitening::fit_zca::<f32>(client, &recording_like(channels, fit), channels, fit, 1e-6);
         run(client, &input, Stage::SpatialWhitening(whitening), channels, samples, options.sample_rate)?;
         advance(&mut progress);
+        // This size's buffers go back to the device, not kept reserved in the pool: tuning leaves
+        // nothing behind for the views to compete with
+        drop((input, heights));
+        let _ = client.memory_cleanup();
     }
     Ok(AutotuneSummary { sizes: sizes.len(), seconds: start.elapsed().as_secs_f64() })
 }
