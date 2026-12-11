@@ -150,6 +150,7 @@ impl TimelineTab {
         let open = s.recording.as_ref().and_then(|r| r.path.clone());
         let window = (s.timeline.window_start_sec, s.timeline.visible_window_sec);
         let epochs: Vec<EpochDoc> = s.doc.epochs.clone();
+        let videos = super::timeline_videos::rows(&self.store, s.videos(), cx);
         let rows = tracks.iter().enumerate().map(|(i, tr)| {
             let (a, w) = ((tr.start / span) as f32, ((tr.length.max(span * 0.01)) / span) as f32);
             let (store, store2, store3, store4) =
@@ -378,6 +379,11 @@ impl TimelineTab {
             .when(tracks.is_empty(), |d| {
                 d.child(div().px_1().text_xs().text_color(muted).child("None yet: + → Recording…"))
             })
+            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child("VIDEOS"))
+            .when(videos.is_empty(), |d| {
+                d.child(div().px_1().text_xs().text_color(muted).child("None: File › Add video…"))
+            })
+            .children(videos)
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child("EPOCHS"))
             .when(epochs.is_empty(), |d| {
                 d.child(

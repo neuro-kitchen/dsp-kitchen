@@ -83,6 +83,23 @@ pub fn prompt_open(store: &Entity<Store>, pick: Pick, cx: &mut App) {
     .detach();
 }
 
+/// File › Add video…: video files (or a folder of frames) added to the open recording.
+#[cfg(not(target_family = "wasm"))]
+fn prompt_add_video(store: &Entity<Store>, cx: &mut App) {
+    let rx = cx.prompt_for_paths(Pick::File.options("Add video", true, cx));
+    let store = store.clone();
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(paths))) = rx.await {
+            store.update(cx, |s, cx| {
+                for path in paths {
+                    s.add_video(path, cx);
+                }
+            });
+        }
+    })
+    .detach();
+}
+
 /// What "Open…" (and the palette's "Open folder…") do here: the system's file dialog on a computer; on
 /// a page served by `dspk serve`, the server's recordings; on a page on its own, the files the
 /// user picks, read by the page's engine.
@@ -234,6 +251,8 @@ pub fn register(registry: &Registry, c: &Ctx) {
         move |_: &mut Window, cx: &mut App| store.update(cx, f)
     };
     let (o1, o2, o3, o4, o5) = (s.clone(), s.clone(), s.clone(), s.clone(), s.clone());
+    #[cfg(not(target_family = "wasm"))]
+    let o6 = s.clone();
     let (help, about, browser) = (c.toggle_help.clone(), c.toggle_about.clone(), c.open_browser.clone());
     let (b1, b2) = (browser.clone(), browser.clone());
     let recent = s.clone();
@@ -323,6 +342,14 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .hint("Write the curated sorting as Phy reads it (spike_clusters.npy, cluster_group.tsv, cluster_info.tsv)")
         .enabled(|_| crate::platform::LOCAL_FILES.then_some(()).ok_or_else(|| "Available in the desktop app".into())),
     ];
+    // A video of the open recording (it is taken to match it: started together; plan 74)
+    #[cfg(not(target_family = "wasm"))]
+    list.push(
+        CommandSpec::new("file.add_video", "Add video…", IconName::Camera, move |_, cx| prompt_add_video(&o6, cx))
+            .group("File")
+            .hint("A camera's video of the open recording (MP4, AVI, MKV, or a folder of frames): shown in Explore on the recording's time")
+            .enabled(needs_recording(s)),
+    );
     // Real time: dspk devices (feature `device`)
     #[cfg(feature = "device")]
     {
@@ -527,6 +554,8 @@ pub fn app_menu(cx: &App) -> Vec<MenuItem> {
         .map(|(_, pick)| MenuItem::command(if *pick == Pick::File { "file.open" } else { "file.open_folder" }))
         .collect();
     items.push(MenuItem::command("file.open_server"));
+    #[cfg(not(target_family = "wasm"))]
+    items.push(MenuItem::command("file.add_video"));
     // Real time: the devices (built with the `device` feature)
     #[cfg(feature = "device")]
     items.push(MenuItem::command("file.devices"));

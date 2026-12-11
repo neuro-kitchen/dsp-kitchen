@@ -34,6 +34,9 @@ use super::components::processing::ProcessingPanel;
 use super::components::timeline_tab::TimelineTab;
 use super::trace::trace_panel::TracePanel;
 
+#[cfg(not(target_family = "wasm"))]
+mod videos;
+
 /// Widths of the side panels and their icon bars, and the open timeline's height (logical px).
 const LEFT_W: f32 = 264.;
 const RIGHT_W: f32 = 328.;
@@ -89,6 +92,9 @@ pub struct ExploreView {
     dialog_cursor: usize,
     /// The Epochs views shown, by session view.
     epochs: HashMap<String, Entity<super::components::epochs_panel::EpochsPanel>>,
+    /// The open recording's videos, beside the views.
+    #[cfg(not(target_family = "wasm"))]
+    videos: videos::Videos,
     _subs: Vec<Subscription>,
 }
 
@@ -147,7 +153,12 @@ impl ExploreView {
         let saved = store.read(cx).session.explore.clone();
         let last_right = RightPanel::from_key(&saved.right_panel);
         let sub = cx.subscribe_in(&vm, window, |this, _, event, window, cx| match event {
-            ExploreEvent::Reset(views) => this.reset(views.clone(), window, cx),
+            ExploreEvent::Reset(views) => {
+                this.reset(views.clone(), window, cx);
+                // The views laid out anew: the videos again beside them
+                #[cfg(not(target_family = "wasm"))]
+                this.sync_videos(window, cx);
+            }
             ExploreEvent::Added { vm, below } => this.add(vm.clone(), *below, window, cx),
             ExploreEvent::Focus => {}
             ExploreEvent::Close(id) => {
@@ -161,6 +172,10 @@ impl ExploreView {
         let epochs = cx.subscribe_in(&store, window, |this, _, e: &AppEvent, window, cx| {
             if let AppEvent::ShowEpochs(view) = e {
                 this.show_epochs(view.clone(), window, cx);
+            }
+            #[cfg(not(target_family = "wasm"))]
+            if matches!(e, AppEvent::VideosChanged) {
+                this.sync_videos(window, cx);
             }
         });
         // Picking a recording source opens Inspector; picking/adding an op keeps/opens Processing (never reverts to Inspector)
@@ -199,6 +214,8 @@ impl ExploreView {
             dialog_focus: cx.focus_handle(),
             dialog_cursor: 0,
             epochs: HashMap::new(),
+            #[cfg(not(target_family = "wasm"))]
+            videos: Default::default(),
             _subs: vec![sub, picked, epochs],
         };
         let views = this.vm.read(cx).views.clone();

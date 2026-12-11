@@ -271,8 +271,17 @@ impl Store {
             self.loaded.push(old);
         }
         self.loaded.retain(|r| r.path.is_none() || r.path != recording.path);
+        let videos_of = recording.path.clone();
         self.recording = Some(recording);
         self.save_session();
+        // Its videos (the project's): known a moment later
+        if !self.videos.is_empty() {
+            self.videos.clear();
+            cx.emit(AppEvent::VideosChanged);
+        }
+        if let Some(path) = videos_of {
+            self.load_videos(&path, cx);
+        }
         cx.emit(AppEvent::RecordingChanged);
         cx.emit(AppEvent::Status);
     }

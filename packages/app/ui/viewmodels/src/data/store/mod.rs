@@ -30,7 +30,11 @@ mod recordings;
 mod running;
 mod settings;
 mod timeline;
+mod videos;
 mod views;
+pub use videos::VIDEO_KIND;
+#[cfg(not(target_family = "wasm"))]
+pub use videos::videos_of;
 
 /// Previews kept by chain.
 /// Changes of the session that can be undone.
@@ -79,6 +83,8 @@ pub enum AppEvent {
     Floating,
     /// User asked to export the active Curation sorting to Phy from the top Export menu.
     ExportPhy,
+    /// The open recording's videos changed ([`Store::videos`]).
+    VideosChanged,
     /// Show the document `name` in Code (a plugin's, from `code_documents`: `runs/<run>.json`).
     OpenInCode(String),
 }
@@ -253,6 +259,8 @@ pub struct Store {
     pub recording: Option<Recording>,
     /// Other recordings loaded this session (each file once): switching to one is instant.
     pub loaded: Vec<Recording>,
+    /// The open recording's videos (its project's, and those added): see `videos.rs`.
+    videos: Vec<PathBuf>,
     /// A recording's source the Inspector shows (picked under Recordings; a view's focus clears it).
     pub inspected: Option<(PathBuf, String)>,
     pub timeline: TimelineState,
@@ -354,6 +362,7 @@ impl Store {
         Self {
             recording: None,
             loaded: Vec::new(),
+            videos: Vec::new(),
             inspected: None,
             timeline: TimelineState::new(1.0),
             selection: HashMap::new(),

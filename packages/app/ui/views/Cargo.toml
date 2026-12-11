@@ -20,7 +20,7 @@ cpu = ["dspk-app-api/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu", "dsp
 cuda = ["dspk-app-api/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda", "dspk-session/cuda"]
 hip = ["dspk-app-api/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-session/hip"]
 # Real time: connect to a dspk device, follow it, direct it, live views
-device = ["dspk-app-api/device", "dspk-stream/live", "dspk-pipeline/live", "dspk/live-source", "dep:kitchen-views", "kitchen-views/h264"]
+device = ["dspk-app-api/device", "dspk-stream/live", "dspk-pipeline/live", "dspk/live-source", "kitchen-views/h264"]
 
 [dependencies]
 dspk-app-api.workspace = true
@@ -45,8 +45,6 @@ image.workspace = true
 # GPUI (pinned in the workspace) and the shared UI of the neuro-kitchen apps
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
-# Live video in Devices: H.264 decoded as it arrives (feature device)
-kitchen-views = { workspace = true, optional = true }
 # The shared frame: command registry, menus, search, status bar, Settings, jobs
 kitchen-shell.workspace = true
 # The wgpu adapters, named in the status bar and Settings › Compute (the same wgpu CubeCL runs on)
@@ -61,6 +59,8 @@ kitchen-contract.workspace = true
 
 # Files on disk, the network runtime: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+# Videos: a recording's (ffmpeg reads them), live video in Devices (feature device: H.264 in process)
+kitchen-views.workspace = true
 dspk = { workspace = true, features = ["zarr"] }
 tokio.workspace = true
 
