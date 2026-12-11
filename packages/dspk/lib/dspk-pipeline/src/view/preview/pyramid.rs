@@ -220,7 +220,6 @@ impl Preview {
 
     /// Reduces `range` on the GPU into `count` exact level-0 buckets of `base` samples (before
     /// `finish`, so empty buckets remain [`EMPTY`], as [`Pyramid::build_page_from_buckets`] expects).
-    #[cfg(not(target_family = "wasm"))]
     pub(super) async fn reduce_buckets_async(
         &self,
         range: Range<u64>,

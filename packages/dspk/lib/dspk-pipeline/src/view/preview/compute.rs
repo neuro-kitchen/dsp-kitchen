@@ -317,8 +317,15 @@ impl Preview {
         let mut state = self.state.lock().unwrap();
         state.timings.readback = ms(t);
         // Still the block read back (not replaced meanwhile)
-        if let Some(b) = state.block.as_mut().filter(|b| b.range == want && b.read == read) {
-            b.data = Some((region, data));
+        let current = state.block.as_ref().is_some_and(|b| b.range == want && b.read == read);
+        drop(state);
+        if current {
+            // Its whole tiles are kept: computed anyway
+            self.keep_tiles_of_block(&region, &data);
+            let mut state = self.state.lock().unwrap();
+            if let Some(b) = state.block.as_mut().filter(|b| b.range == want && b.read == read) {
+                b.data = Some((region, data));
+            }
         }
         Ok(())
     }
@@ -462,6 +469,12 @@ impl Preview {
         let one_block = self.fits_one_block(len);
         self.focus.store((range.start + range.end) / 2, Ordering::Relaxed);
         self.start_pyramid_builder(!one_block);
+        // A browser has no builder thread: a window past the preview's tiles builds the pyramid
+        // pages nearest it for a moment, then is drawn from what is built
+        #[cfg(target_family = "wasm")]
+        if !self.exact_now(len) && self.pyramid.get().is_some_and(|p| !p.covers(range.start, range.end)) {
+            self.fill_pyramid_near(&range, PYRAMID_FILL_MS).await;
+        }
 
         if let Some(out) = self.cached_or_pyramid_columns(&range, width)? {
             return Ok(out);

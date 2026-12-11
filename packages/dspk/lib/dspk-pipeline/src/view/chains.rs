@@ -29,8 +29,10 @@ use sha2::{Digest, Sha256};
 
 use super::budget::{DeviceBudget, next_id};
 use super::cached::CachedSource;
-#[cfg(not(target_family = "wasm"))]
 use super::preview::SUMMARY_BUCKET;
+#[cfg(not(target_family = "wasm"))]
+use super::preview::tiles::TILE_DISK_BYTES;
+use super::preview::tiles::{TILE_MEMORY_BYTES, TileStore};
 use super::preview::{InputCache, ViewPlan, view_plan};
 use super::processed::ProcessedSignal;
 use crate::WhitenFit;
@@ -352,14 +354,28 @@ impl ProcessedChains {
                 Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new)
             }
         };
+        // In a browser, in memory: each view's request builds the pages nearest it
         #[cfg(target_family = "wasm")]
-        let pyramid: Option<Arc<Pyramid>> = {
-            let _ = (drv_file, sig, rows, info);
-            None
-        };
+        let pyramid =
+            Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new);
         if let Some(p) = pyramid {
             built.attach_pyramid(p);
         }
+        // The last op's tiles: beside the pyramid's file for a named chain, else in memory
+        #[cfg(not(target_family = "wasm"))]
+        let tiles = drv_file.and_then(|(rec_path, drv_id)| {
+            let path = dspk::view::drv_pyramid_path(rec_path, source_key, drv_id).with_extension("tiles");
+            TileStore::open_file(&path, &sig, rows, info.samples, TILE_DISK_BYTES)
+                .inspect_err(|e| tracing::warn!("tiles for {drv_id}: {e}; kept in memory"))
+                .ok()
+        });
+        #[cfg(target_family = "wasm")]
+        let tiles: Option<TileStore> = {
+            let _ = (drv_file, sig);
+            None
+        };
+        let tiles = tiles.unwrap_or_else(|| TileStore::in_memory(rows, info.samples, TILE_MEMORY_BYTES));
+        built.attach_tiles(Arc::new(tiles));
     }
 
     /// `source` read through the RAM cache: one wrapper per source, kept (the same object for every

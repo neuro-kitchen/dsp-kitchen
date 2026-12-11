@@ -39,7 +39,11 @@ use super::budget::{DeviceBudget, Holder, next_id, size_class};
 use super::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES};
 
 mod compute;
+mod fill;
 mod pyramid;
+pub mod tiles;
+pub use fill::AHEAD_SECS;
+pub use tiles::{TILE_SAMPLES, TileStore};
 /// Samples a block's read range is rounded out to (both ends): two chains over one window with
 /// slightly different settling halos read the same samples, so the second reuses the first's
 /// uploaded input ([`InputCache`]). Applied to every block, so a block is the same whether its input
@@ -51,6 +55,10 @@ const INPUTS_KEPT: usize = 2;
 
 /// Recent zoomed-out column results kept per preview (Traces + Heatmap + slight resize widths).
 const COLUMNS_KEPT: usize = 4;
+
+/// How long one view's request builds pyramid pages in a browser before it is answered (ms).
+#[cfg(target_family = "wasm")]
+const PYRAMID_FILL_MS: f64 = 120.0;
 
 /// Samples per bucket of an in-memory processed pyramid ([`Pyramid`]).
 pub const SUMMARY_BUCKET: u64 = 256;
@@ -354,6 +362,13 @@ pub struct Preview {
     in_flight: Mutex<Vec<((Range<u64>, usize), Vec<std::task::Waker>)>>,
     last_view: Mutex<Instant>,
     me: OnceLock<Weak<Preview>>,
+    /// The last op's output kept in tiles ([`TileStore`]): views it covers draw from it.
+    tiles: OnceLock<Arc<TileStore>>,
+    /// The window the views last asked for and the clock's speed (the tile filler's aim).
+    tile_want: Arc<Mutex<fill::TileWant>>,
+    /// The tile filler runs.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    filling: Arc<AtomicBool>,
 }
 
 impl Drop for Preview {
@@ -453,6 +468,9 @@ impl Preview {
             in_flight: Mutex::new(Vec::new()),
             last_view: Mutex::new(Instant::now()),
             me: OnceLock::new(),
+            tiles: OnceLock::new(),
+            tile_want: Arc::new(Mutex::new(fill::TileWant::default())),
+            filling: Arc::new(AtomicBool::new(false)),
         };
         preview.max_values = preview.max_values_for_budget(PREVIEW_MAX_VALUES);
         Ok(preview)

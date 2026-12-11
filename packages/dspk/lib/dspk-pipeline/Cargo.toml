@@ -46,3 +46,5 @@ kitchen-contract.workspace = true
 # Zarr outputs and events: off the browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["view-gpu", "zarr"] }
+# A chain's last-op tiles on disk (view/preview/tiles.rs)
+memmap2.workspace = true
