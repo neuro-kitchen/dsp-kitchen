@@ -6,13 +6,16 @@
 //!
 //! - Each tile is computed with the chain's settling halo, so it equals processing the whole
 //!   recording (as every block does).
+//! - A playback buffer, not a copy of the recording: a ring of at most [`TILE_DISK_BYTES`] on
+//!   disk (about 20 s of 385 channels) or [`TILE_MEMORY_BYTES`] in memory, whatever the
+//!   recording's length; full, the tile used longest ago gives its slot. A ten-hour recording
+//!   costs what a minute does.
 //! - On disk (a named derived chain): `drv/<drv_id>_drv_<source>.tiles`, memory-mapped, beside
-//!   its `.minmax`. Sized for at most [`TILE_DISK_BYTES`] and created sparse: only tiles written
-//!   take room. Its header holds the chain's signature; another chain resets it.
-//! - In memory (an unnamed chain, a browser): at most [`TILE_MEMORY_BYTES`].
-//! - Full: the tile used longest ago gives its slot.
-//! - Values are float32 (equal to what the view computes; f16 would halve the room, later if it
-//!   matters). The file is little-endian, as every machine the apps run on.
+//!   its `.minmax`, created sparse (only tiles written take room). Its header holds the chain's
+//!   signature; another chain makes it anew.
+//! - In memory: an unnamed chain, a browser.
+//! - Values are float32, exactly what the chain computes (fidelity over room). The file is
+//!   little-endian, as every machine the apps run on.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -26,7 +29,7 @@ pub const TILE_SAMPLES: u64 = 8192;
 pub const BUCKET: usize = 16;
 /// The most a chain's tile file holds.
 #[cfg(not(target_family = "wasm"))]
-pub const TILE_DISK_BYTES: u64 = 2 << 30;
+pub const TILE_DISK_BYTES: u64 = 1 << 30;
 /// The most a chain's tiles hold in memory.
 pub const TILE_MEMORY_BYTES: u64 = 128 << 20;
 
@@ -253,9 +256,10 @@ impl TileStore {
                 // leaves it empty, never a tile with another's samples
                 map[table_at + slot * 8..table_at + slot * 8 + 8].copy_from_slice(&0u64.to_le_bytes());
                 let at = slots_at + slot * slot_floats(rows) * 4;
-                for (i, v) in slot_data.iter().enumerate() {
-                    map[at + i * 4..at + i * 4 + 4].copy_from_slice(&v.to_le_bytes());
-                }
+                // One copy (the file is little-endian, as the machine)
+                // SAFETY: f32 has no padding; the bytes are read back as f32 by `with_tile`
+                let bytes = unsafe { std::slice::from_raw_parts(slot_data.as_ptr().cast::<u8>(), slot_data.len() * 4) };
+                map[at..at + bytes.len()].copy_from_slice(bytes);
                 map[table_at + slot * 8..table_at + slot * 8 + 8].copy_from_slice(&(t + 1).to_le_bytes());
             }
         }
@@ -338,29 +342,36 @@ impl TileStore {
         for o in out.iter_mut().take(rows.len() * width) {
             *o = [f32::INFINITY, f32::NEG_INFINITY];
         }
+        // Tile by tile, row by row, in memory order; each bucket goes to the column its start
+        // (moved into the range) falls in. One lock for the whole frame
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        for c in 0..width {
-            // The column's buckets (global), edges moved to bucket edges
-            let (a, z) = (edge(c) / b, edge(c + 1).div_ceil(b).max(edge(c) / b + 1));
-            let mut bucket = a;
-            while bucket < z {
-                let t = bucket * b / TILE_SAMPLES;
-                let first = (bucket - t * buckets as u64) as usize;
-                let last = ((z - t * buckets as u64) as usize).min(buckets);
-                let ok = self.with_tile(&mut inner, t, |v| {
-                    for (k, &r) in rows.iter().enumerate() {
-                        let o = &mut out[k * width + c];
-                        for i in first..last {
-                            let at = self.rows * cap + (r * buckets + i) * 2;
-                            o[0] = o[0].min(v[at]);
-                            o[1] = o[1].max(v[at + 1]);
-                        }
+        let mut column_of = Vec::with_capacity(buckets);
+        for t in self.tiles_of(&range) {
+            let first_bucket = t * buckets as u64;
+            let (lo, hi) = (range.start / b, range.end.div_ceil(b));
+            let (i0, i1) =
+                (lo.saturating_sub(first_bucket) as usize, (hi.saturating_sub(first_bucket) as usize).min(buckets));
+            if i0 >= i1 {
+                continue;
+            }
+            column_of.clear();
+            column_of.extend((i0..i1).map(|i| {
+                let start = ((first_bucket + i as u64) * b).max(range.start);
+                (((start - range.start) as f64 / per) as usize).min(width - 1)
+            }));
+            let ok = self.with_tile(&mut inner, t, |v| {
+                for (k, &r) in rows.iter().enumerate() {
+                    let pairs = &v[self.rows * cap + (r * buckets + i0) * 2..self.rows * cap + (r * buckets + i1) * 2];
+                    let row = &mut out[k * width..(k + 1) * width];
+                    for (pair, &c) in pairs.chunks_exact(2).zip(&column_of) {
+                        let o = &mut row[c];
+                        o[0] = o[0].min(pair[0]);
+                        o[1] = o[1].max(pair[1]);
                     }
-                });
-                if ok.is_none() {
-                    return false;
                 }
-                bucket = (t + 1) * buckets as u64;
+            });
+            if ok.is_none() {
+                return false;
             }
         }
         true

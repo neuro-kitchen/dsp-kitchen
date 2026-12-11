@@ -55,6 +55,8 @@ const INPUTS_KEPT: usize = 2;
 
 /// Recent zoomed-out column results kept per preview (Traces + Heatmap + slight resize widths).
 const COLUMNS_KEPT: usize = 4;
+/// Values a background builder's pass holds (the overview's and the tiles'): 16 MiB a buffer.
+const BUILDER_VALUES: usize = 1 << 22;
 
 /// How long one view's request builds pyramid pages in a browser before it is answered (ms).
 #[cfg(target_family = "wasm")]
@@ -693,6 +695,30 @@ impl Preview {
     }
 
     /// The default compute target's client (where previews run).
+    /// Stops this chain's background work (its overview builder and tile filler): it was replaced.
+    pub fn stop_background(&self) {
+        self.pyramid_cancel.store(true, Ordering::Relaxed);
+    }
+
+    /// Asks the device's memory pool to give back what no buffer uses any more (a replaced
+    /// chain's), after `delay` (the views drop the old chain when they draw the new one). Off the
+    /// browser, on a thread of its own.
+    pub fn release_unused_memory(delay: std::time::Duration) {
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let _ = std::thread::Builder::new().name("dspk-release".into()).spawn(move || {
+                std::thread::sleep(delay);
+                if let Ok(client) = Self::client()
+                    && let Err(e) = client.memory_cleanup()
+                {
+                    tracing::debug!("device memory cleanup: {e:?}");
+                }
+            });
+        }
+        #[cfg(target_family = "wasm")]
+        let _ = delay;
+    }
+
     fn client() -> DspResult<Client> {
         ComputeTarget::from_env().and_then(ComputeTarget::client).map_err(|e| DspError::ComputeError(e.to_string()))
     }

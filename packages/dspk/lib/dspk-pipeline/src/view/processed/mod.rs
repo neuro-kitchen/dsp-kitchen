@@ -125,6 +125,11 @@ impl ProcessedSignal {
         Self::from_parts(self.raw, shared(preview.with_output_way(way)))
     }
 
+    /// Stops this chain's background work (it was replaced by an edited chain).
+    pub fn stop_background(&self) {
+        self.preview.stop_background();
+    }
+
     /// The source channel each output row stands for (the read channels through the reorders).
     pub fn out_channels(&self) -> &[usize] {
         self.preview.out_channels()
@@ -319,6 +324,10 @@ impl SignalBackend for ProcessedSignal {
     }
 }
 
+/// The most samples a column drawn from the tiles spans (the file pyramid's base: past it the
+/// pyramid reads fewer values).
+const TILED_MAX_PER_COLUMN: usize = dspk::view::FILE_BASE as usize;
+
 impl ProcessedSignal {
     /// `view` drawn from the chain's tiles when they cover it and it shows only the group's
     /// channels (columns from the tiles' buckets or samples); false otherwise.
@@ -333,8 +342,12 @@ impl ProcessedSignal {
         if rows.is_empty() || !tiles.covers(&range) {
             return Ok(false);
         }
-        view.validate(self.info().channel_count(), self.info().samples)?;
         let n = view.samples() as usize;
+        // Wider than this a column is the pyramid's (fewer values to read than the tiles' buckets)
+        if n > view.width * TILED_MAX_PER_COLUMN {
+            return Ok(false);
+        }
+        view.validate(self.info().channel_count(), self.info().samples)?;
         if n > view.width {
             let mut values = vec![[f32::NAN; 2]; rows.len() * view.width];
             if !tiles.columns(&rows, range, view.width, &mut values) {

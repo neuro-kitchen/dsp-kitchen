@@ -77,7 +77,7 @@ impl FitJob {
 pub struct ProcessedChains {
     base_dir: PathBuf,
     /// Recording path on disk when this chain table serves a specific recording (`dspk serve`):
-    /// enables disk-backed mmapped pyramids under `<rec>.cache/drv/` instead of in-memory RAM.
+    /// enables disk-backed mmapped pyramids under `.dspk/cache/<rec>/drv/` instead of in-memory RAM.
     recording_path: Option<PathBuf>,
     /// Named derived chains: strictly one flat `ProcessedSignal` slot per `drv_id`.
     by_drv: Mutex<HashMap<String, (Vec<String>, Arc<ProcessedSignal>)>>,
@@ -112,7 +112,7 @@ impl ProcessedChains {
     }
 
     /// A chain table bound to a recording file on disk (`dspk serve`): derived chains persist
-    /// their mmapped pyramids under `<rec>.cache/drv/` instead of holding them in RAM.
+    /// their mmapped pyramids under `.dspk/cache/<rec>/drv/` instead of holding them in RAM.
     pub fn for_recording(recording: &Path) -> Self {
         let base_dir = recording.parent().map(Path::to_path_buf).unwrap_or_default();
         let mut chains = Self::with_budget(base_dir, DeviceBudget::global());
@@ -163,7 +163,7 @@ impl ProcessedChains {
     }
 
     /// The flat processed signal for a named derived chain (`drv_id`), backed by its resumable
-    /// mmapped pyramid at `<dir>/cache/<rec>.cache/drv/<drv_id>_drv_<source_key>.minmax` when
+    /// mmapped pyramid at `<dir>/.dspk/cache/<rec>/drv/<drv_id>_drv_<source_key>.minmax` when
     /// `recording_path` is provided (else in memory).
     ///
     /// Strictly one slot is kept per `drv_id`: changing the chain replaces the slot in place
@@ -195,8 +195,21 @@ impl ProcessedChains {
             &key,
             recording_path.map(|p| (p, drv_id)),
         )?;
-        lock(&self.by_drv).insert(drv_id.to_string(), (key, built.clone()));
+        let old = lock(&self.by_drv).insert(drv_id.to_string(), (key, built.clone()));
+        // The chain it replaces goes from every list (its device memory with it, once the views
+        // draw the new one)
+        if let Some((_, old)) = old {
+            self.forget_signal(&old);
+        }
         Ok(Made::Ready(built))
+    }
+
+    /// `signal` dropped from the kept chains, and the device asked to give its memory back.
+    fn forget_signal(&self, signal: &Arc<ProcessedSignal>) {
+        lock(&self.made).retain(|(_, s)| !Arc::ptr_eq(s, signal));
+        lock(&self.asked).retain(|(_, s)| !Arc::ptr_eq(s, signal));
+        signal.stop_background();
+        super::preview::Preview::release_unused_memory(std::time::Duration::from_millis(1500));
     }
 
     /// Removes a derived chain's runtime slot (its mmapped `drv/` file on disk is left intact).

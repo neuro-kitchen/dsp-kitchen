@@ -25,6 +25,10 @@ const PLAYING_FRESH_SECS: f64 = 0.5;
 /// The filler ends after this long with nothing to do (a view asking again starts it).
 #[cfg(not(target_family = "wasm"))]
 const IDLE_SECS: f64 = 2.0;
+/// Tiles one filler pass computes, always (a pass of one size keeps the device's memory pool to
+/// one size of buffers; passes of every size would each keep their own).
+#[cfg(not(target_family = "wasm"))]
+const PASS_TILES: u64 = 1;
 /// Windows wider than this are the pyramid's: not tiled.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 const MAX_TILED_SECS: f64 = 10.0;
@@ -155,15 +159,13 @@ impl Preview {
             (p.recipe.0.clone(), p.recipe.1.clone(), p.recipe.2.clone(), p.budget.clone(), rate)
         };
         let Ok(builder) = Preview::new(source, group, stages) else { return };
-        // A block holds a few tiles, within a quarter of a view's block
-        let need =
-            builder.group.len() * (TILE_SAMPLES as usize + builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize);
-        let quarter = (budget.limit() / (4 * Self::BUFFERS_PER_BLOCK) / 4) as usize;
-        let builder = Arc::new(builder.with_budget(budget).with_max_values(quarter.max(need)));
+        // Exactly one pass of PASS_TILES tiles with its halo: one size of device buffers
+        let need = builder.group.len()
+            * ((PASS_TILES * TILE_SAMPLES) as usize + builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize);
+        let builder = Arc::new(builder.with_budget(budget).with_max_values(need));
         Preview::register(&builder);
-        let fit = (builder.max_values / builder.group.len().max(1))
-            .saturating_sub(builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize) as u64;
-        let max = (fit / TILE_SAMPLES).max(1) as usize;
+        let max = PASS_TILES as usize;
+        let last_tile = tiles.total().div_ceil(TILE_SAMPLES).saturating_sub(1);
         let channels = builder.out_channels.clone();
         let mut idle = Instant::now();
         loop {
@@ -185,6 +187,10 @@ impl Preview {
                 continue;
             };
             idle = Instant::now();
+            // Always a whole pass (moved back from the recording's end), the kept tiles in it
+            // skipped when stored
+            let first = batch.start.min(last_tile.saturating_sub(PASS_TILES - 1));
+            let batch = first..(first + PASS_TILES).min(last_tile + 1);
             let seg = tiles.tile_range(batch.start).start..tiles.tile_range(batch.end - 1).end;
             let n = (seg.end - seg.start) as usize;
             let mut out = vec![0.0f32; channels.len() * n];
@@ -195,7 +201,7 @@ impl Preview {
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 continue;
             }
-            for t in batch {
+            for t in batch.filter(|t| !tiles.has(*t)) {
                 let tr = tiles.tile_range(t);
                 let (a, m) = ((tr.start - seg.start) as usize, (tr.end - tr.start) as usize);
                 let mut v = Vec::with_capacity(channels.len() * m);

@@ -103,10 +103,10 @@ impl Preview {
         if cancel.load(Ordering::Relaxed) || me.strong_count() == 0 || pyramid.is_complete() {
             return;
         }
-        // Quarter of a view's block so interactive zoomed-in views always have headroom
-        let quarter = (budget.limit() / (4 * Self::BUFFERS_PER_BLOCK) / 4) as usize;
+        // Small fixed passes: the overview fills in the background page by page, and its
+        // buffers stay small beside the views' (a share of the budget cost ~620 MiB a chain)
         let Ok(builder) = Preview::new(source, group, stages) else { return };
-        let builder = Arc::new(builder.with_budget(budget.clone()).with_max_values(quarter.max(1 << 20)));
+        let builder = Arc::new(builder.with_budget(budget.clone()).with_max_values(BUILDER_VALUES));
         Preview::register(&builder);
         let Ok(client) = Self::client() else { return };
         let rows = builder.out_channels.len();
