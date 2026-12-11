@@ -165,7 +165,7 @@ impl Store {
             }
             return;
         }
-        // Flat single-workspace derived signal backed by `<rec>.cache/drv/<drv_id>_drv_<source>.minmax`
+        // Flat single-workspace derived signal backed by `.dspk/cache/<rec>/drv/<drv_id>_drv_<source>.minmax`
         let drv_id = v.drv_id.as_deref().unwrap_or(&v.id);
         let rec_path = self.recording.as_ref().and_then(|r| r.path.as_deref());
         match self.chains.signal_for_drv(drv_id, rec_path, ds.signal().clone(), raw, &source, &plan) {

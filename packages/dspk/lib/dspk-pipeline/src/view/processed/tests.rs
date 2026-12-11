@@ -572,7 +572,7 @@ fn test_window_equals_processing_the_whole_recording() {
 }
 
 /// A named derived chain (`signal_for_drv`) runs flat (constant VRAM even with 4+ ops),
-/// persists its mmapped pyramid under `<rec>.cache/drv/<uuid>_drv_<source>.minmax`,
+/// persists its mmapped pyramid under `.dspk/cache/<rec>/drv/<uuid>_drv_<source>.minmax`,
 /// reopens complete on the next session without recomputing, and resets in place when edited.
 #[test]
 fn derived_chain_persists_drv_minmax_and_resets_in_place_on_edit() {

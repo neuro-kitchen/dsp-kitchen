@@ -31,7 +31,7 @@ use storage::{Storage, data_offset};
 
 pub use builder::{OnProgress, Progress, PyramidBuilder};
 pub use layout::PAGE_SEC;
-pub use storage::{PyramidIdentity, cache_dir, drv_pyramid_path, new_uuid, pyramid_path, recording_uuid};
+pub use storage::{PyramidIdentity, cache_dir, drv_pyramid_path, new_uuid, prune_drv, pyramid_path, recording_uuid};
 
 /// Level-0 bucket (samples) of an in-memory pyramid. The pyramid holds about `4 / base` floats
 /// per sample, so 256 costs 1/64 of the recording as f32 (filled regions only).
@@ -39,6 +39,22 @@ pub const MEMORY_BASE: u64 = 256;
 /// Level-0 bucket (samples) of a file pyramid: finer than [`MEMORY_BASE`] (zooms closer before
 /// raw reads take over) at 1/16 of the recording as f32, on disk.
 pub const FILE_BASE: u64 = 64;
+/// The most a pyramid file holds: its base doubles from [`FILE_BASE`] until it fits (a 45 s
+/// recording of 385 channels keeps 64; ten hours, about 32 Ki samples a bucket). Finer than its
+/// base is computed on the device.
+pub const FILE_BYTES: u64 = 256 << 20;
+/// The most an in-memory pyramid holds (a browser commits all of it at once).
+pub const MEMORY_BYTES: u64 = 128 << 20;
+
+/// The finest base from `min_base` up (doubling) whose pyramid of `channels` × `samples` fits in
+/// `budget` bytes.
+pub fn sized_base(channels: usize, samples: u64, sample_rate_hz: f64, min_base: u64, budget: u64) -> u64 {
+    let mut base = min_base.max(1);
+    while (Layout::new(channels, samples, sample_rate_hz, base, 0).bytes as u64) > budget && base < samples {
+        base *= 2;
+    }
+    base
+}
 
 /// State of a bucket coarser than a page: children still to come (1 or 2), then `MERGING`
 /// while the last child's thread merges them, then `DONE`.
@@ -72,7 +88,9 @@ fn bits(n: u64) -> Vec<AtomicU64> {
 }
 
 impl Pyramid {
+    /// `base` is the finest asked for: the file's is the finest from it that fits [`FILE_BYTES`].
     fn file_layout(channels: usize, samples: u64, sample_rate_hz: f64, base: u64) -> Layout {
+        let base = sized_base(channels, samples, sample_rate_hz, base, FILE_BYTES);
         let pages = Layout::new(channels, samples, sample_rate_hz, base, 0).pages;
         Layout::new(channels, samples, sample_rate_hz, base, data_offset(pages))
     }
@@ -153,6 +171,7 @@ impl Pyramid {
     pub fn in_memory(source: &dyn RecordingSource, base: u64) -> DspResult<Self> {
         check_base(base)?;
         let info = source.info();
+        let base = sized_base(info.channel_count(), info.samples, info.sample_rate_hz(), base, MEMORY_BYTES);
         let layout = Layout::new(info.channel_count(), info.samples, info.sample_rate_hz(), base, 0);
         Ok(Self::with_storage(Storage::memory(layout.bytes)?, layout, None, false))
     }
@@ -161,6 +180,7 @@ impl Pyramid {
     /// differs from the raw recording's).
     pub fn in_memory_shape(channels: usize, samples: u64, sample_rate_hz: f64, base: u64) -> DspResult<Self> {
         check_base(base)?;
+        let base = sized_base(channels, samples, sample_rate_hz, base, MEMORY_BYTES);
         let layout = Layout::new(channels, samples, sample_rate_hz, base, 0);
         Ok(Self::with_storage(Storage::memory(layout.bytes)?, layout, None, false))
     }
@@ -172,7 +192,7 @@ impl Pyramid {
         check_base(base)?;
         let layout = Self::file_layout(identity.channels, identity.samples, identity.sample_rate_hz, base);
         let words = layout.pages.div_ceil(64) as usize;
-        Ok(Storage::open_file(path, identity, base, layout.bytes, words)?.map(|(s, ready, complete)| {
+        Ok(Storage::open_file(path, identity, layout.base, layout.bytes, words)?.map(|(s, ready, complete)| {
             Self::with_storage(s, layout, if complete { None } else { Some(&ready) }, complete)
         }))
     }
@@ -182,11 +202,16 @@ impl Pyramid {
         check_base(base)?;
         let layout = Self::file_layout(identity.channels, identity.samples, identity.sample_rate_hz, base);
         let words = layout.pages.div_ceil(64) as usize;
-        Ok(Self::with_storage(Storage::create_file(path, identity, base, layout.bytes, words)?, layout, None, false))
+        Ok(Self::with_storage(
+            Storage::create_file(path, identity, layout.base, layout.bytes, words)?,
+            layout,
+            None,
+            false,
+        ))
     }
 
     /// Opens or creates/resets the derived-chain pyramid at
-    /// `<dir>/cache/<file name>.cache/drv/<drv_id>_drv_<source_id>.minmax` for `identity` (which
+    /// `<dir>/.dspk/cache/<file name>/drv/<drv_id>_drv_<source_id>.minmax` for `identity` (which
     /// carries the chain's signature). Resumes if the file matches `identity`; resets in place if
     /// the chain changed; falls back to memory if the folder cannot be written.
     pub fn open_or_create_drv(
@@ -618,6 +643,18 @@ mod tests {
     use dspk_ops::base::MemoryRecording;
     use std::path::PathBuf;
     use std::sync::Arc;
+
+    #[test]
+    fn a_file_pyramid_fits_its_budget_at_any_length() {
+        // 385 channels at 30 kHz: 45 s keeps the finest base, ten hours a coarser one that fits
+        let short = sized_base(385, 45 * 30_000, 30_000.0, FILE_BASE, FILE_BYTES);
+        assert_eq!(short, FILE_BASE);
+        let samples = 10 * 3600 * 30_000;
+        let long = sized_base(385, samples, 30_000.0, FILE_BASE, FILE_BYTES);
+        assert!(long > FILE_BASE && long.is_power_of_two(), "{long}");
+        assert!(Layout::new(385, samples, 30_000.0, long, 0).bytes as u64 <= FILE_BYTES);
+        assert!(Layout::new(385, samples, 30_000.0, long / 2, 0).bytes as u64 > FILE_BYTES, "the finest that fits");
+    }
 
     fn recording(channels: usize, samples: usize) -> MemoryRecording {
         let data: Vec<f32> = (0..channels * samples)

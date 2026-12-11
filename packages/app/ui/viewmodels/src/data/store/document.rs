@@ -461,6 +461,18 @@ impl Store {
         }
         crate::data::writer::write_later(path.clone(), text.clone().into_bytes());
         self.doc_text = text;
+        // The open recording's caches of chains no view uses any more go (off the UI thread)
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(rec) = self.recording.as_ref().and_then(|r| r.path.clone()) {
+            let keep: Vec<String> =
+                self.doc.views.iter().map(|v| v.drv_id.clone().unwrap_or_else(|| v.id.clone())).collect();
+            let _ = std::thread::Builder::new().name("dspk-prune".into()).spawn(move || {
+                let freed = dspk::view::prune_drv(&rec, &keep);
+                if freed > 0 {
+                    tracing::info!("freed {} MB of caches of removed chains", freed >> 20);
+                }
+            });
+        }
     }
 
     /// A view of `path`'s `source` (the active one if it shows it; else the first; else a new one).

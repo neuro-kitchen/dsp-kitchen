@@ -1,7 +1,7 @@
 //! The bytes behind a pyramid: an anonymous mapping (in memory; the OS commits only the pages
 //! that are filled) or a file next to the recording (kept between sessions).
 //!
-//! Files live in `<dir>/cache/<file name>.cache/`:
+//! Files live in `<dir>/.dspk/cache/<file name>/`:
 //! - `raw/<rec_uuid>_<source>.minmax` ([`pyramid_path`]): the raw recording's min/max pyramid;
 //! - `drv/<drv_uuid>_drv_<source>.minmax` ([`drv_pyramid_path`]): a derived chain's min/max pyramid.
 //!
@@ -46,14 +46,15 @@ fn sanitize(s: &str, fallback: &str) -> String {
     if id.is_empty() { fallback.to_string() } else { id }
 }
 
-/// `<dir>/cache/<file name>.cache` for the recording at `path`.
+/// `<dir>/.dspk/cache/<file name>/` for the recording at `path`: beside the project's other
+/// caches (`.dspk/cache/`), one folder per recording. Everything in it can be made again.
 pub fn cache_dir(path: &Path) -> PathBuf {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    dir.join("cache").join(format!("{name}.cache"))
+    dir.join(".dspk").join("cache").join(name)
 }
 
-/// Persistent UUID tag for the recording at `path`, stored in `<dir>/cache/<file name>.cache/id`.
+/// Persistent UUID tag for the recording at `path`, stored in `<dir>/.dspk/cache/<file name>/id`.
 /// Created once on first open and reused across restarts.
 pub fn recording_uuid(path: &Path) -> DspResult<String> {
     let dir = cache_dir(path);
@@ -82,19 +83,41 @@ pub fn recording_uuid(path: &Path) -> DspResult<String> {
     }
 }
 
-/// `<dir>/cache/<file name>.cache/raw/<rec_uuid>_<source id>.minmax` for the recording at `path`.
+/// `<dir>/.dspk/cache/<file name>/raw/<rec_uuid>_<source id>.minmax` for the recording at `path`.
 pub fn pyramid_path(path: &Path, source_id: &str) -> PathBuf {
     let rec_id = recording_uuid(path).unwrap_or_else(|_| "raw".to_string());
     let id = sanitize(source_id, "main");
     cache_dir(path).join("raw").join(format!("{rec_id}_{id}.minmax"))
 }
 
-/// `<dir>/cache/<file name>.cache/drv/<drv_uuid>_drv_<source id>.minmax` for a derived chain on
+/// `<dir>/.dspk/cache/<file name>/drv/<drv_uuid>_drv_<source id>.minmax` for a derived chain on
 /// `source_id` of the recording at `path`.
 pub fn drv_pyramid_path(path: &Path, source_id: &str, drv_id: &str) -> PathBuf {
     let id = sanitize(source_id, "main");
     let drv = sanitize(drv_id, "drv");
     cache_dir(path).join("drv").join(format!("{drv}_drv_{id}.minmax"))
+}
+
+/// Deletes the derived chains' files (`drv/<drv_id>_drv_*`: overviews and tiles) of the
+/// recording at `path` whose chain is not in `keep` (the session's views): a chain removed from
+/// the session leaves nothing behind. Returns the bytes freed. Files mapped by a chain still
+/// alive are unlinked only (its mapping stays valid until it goes).
+pub fn prune_drv(path: &Path, keep: &[String]) -> u64 {
+    let keep: Vec<String> = keep.iter().map(|k| sanitize(k, "drv")).collect();
+    let Ok(entries) = fs::read_dir(cache_dir(path).join("drv")) else { return 0 };
+    let mut freed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some((id, _)) = name.split_once("_drv_") else { continue };
+        if keep.iter().any(|k| k == id) {
+            continue;
+        }
+        let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        if fs::remove_file(entry.path()).is_ok() {
+            freed += bytes;
+        }
+    }
+    freed
 }
 
 /// Page-aligned byte size of the persisted ready-page bitmap for `pages` pages.
@@ -244,8 +267,9 @@ impl Storage {
         )))
     }
 
-    /// A new, empty file at `path` (replacing any other in place), `bytes` long, headed by
-    /// `identity` with a zeroed ready-page bitmap.
+    /// A new, empty file at `path` (replacing any other), `bytes` long, headed by `identity` with
+    /// a zeroed ready-page bitmap. The file it replaces is unlinked, never truncated: a chain being
+    /// replaced may still map it (a mapping cut shorter kills the process with SIGBUS).
     pub fn create_file(
         path: &Path,
         identity: &PyramidIdentity,
@@ -259,11 +283,15 @@ impl Storage {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|e| DspError::Io(format!("{}: {e}", dir.display())))?;
         }
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(DspError::Io(format!("{}: {e}", path.display()))),
+        }
         let file = OpenOptions::new()
             .read(true)
             .write(true)
-            .create(true)
-            .truncate(true)
+            .create_new(true)
             .open(path)
             .map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
         file.set_len(bytes as u64)?;
@@ -345,10 +373,30 @@ mod tests {
         let rec = dir.join("a.ap.bin");
         let raw = pyramid_path(&rec, "ElectricalSeries/x");
         let uuid = recording_uuid(&rec).unwrap();
-        assert_eq!(raw, dir.join("cache/a.ap.bin.cache/raw").join(format!("{uuid}_ElectricalSeries_x.minmax")));
+        assert_eq!(raw, dir.join(".dspk/cache/a.ap.bin/raw").join(format!("{uuid}_ElectricalSeries_x.minmax")));
         assert_eq!(pyramid_path(&rec, "ElectricalSeries/x"), raw, "recording uuid is stable across opens");
         let drv = drv_pyramid_path(&rec, "ElectricalSeries/x", "abc-123");
-        assert_eq!(drv, dir.join("cache/a.ap.bin.cache/drv/abc-123_drv_ElectricalSeries_x.minmax"));
+        assert_eq!(drv, dir.join(".dspk/cache/a.ap.bin/drv/abc-123_drv_ElectricalSeries_x.minmax"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removed_chains_leave_no_files() {
+        let dir = std::env::current_dir().unwrap().join(format!("target/dk_prune_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let rec = dir.join("r.bin");
+        let drv = cache_dir(&rec).join("drv");
+        fs::create_dir_all(&drv).unwrap();
+        for name in
+            ["kept-1_drv_main.minmax", "kept-1_drv_main.tiles", "gone-2_drv_main.minmax", "gone-2_drv_main.tiles"]
+        {
+            fs::write(drv.join(name), b"x").unwrap();
+        }
+        assert_eq!(prune_drv(&rec, &["kept-1".to_string()]), 2);
+        let mut left: Vec<String> =
+            fs::read_dir(&drv).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["kept-1_drv_main.minmax", "kept-1_drv_main.tiles"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

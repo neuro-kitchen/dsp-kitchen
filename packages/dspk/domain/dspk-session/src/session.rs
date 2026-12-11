@@ -97,7 +97,7 @@ pub fn new_drv_id() -> String {
 pub struct ViewDoc {
     /// Unique within the session (`v1`, `v2`, …).
     pub id: String,
-    /// Persistent UUID of the derived signal chain (`<rec>.cache/drv/<drv_id>_drv_<source>.minmax`).
+    /// Persistent UUID of the derived signal chain (`.dspk/cache/<rec>/drv/<drv_id>_drv_<source>.minmax`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drv_id: Option<String>,
     /// Shown in tabs and lists.
