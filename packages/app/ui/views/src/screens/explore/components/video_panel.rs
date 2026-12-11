@@ -28,15 +28,18 @@ impl VideoClock {
     pub fn new(store: &Entity<Store>, cx: &mut App) -> Self {
         let clock = cx.new(|_| Clock::new());
         let follow = |store: &Entity<Store>, clock: &Entity<Clock>, cx: &mut App| {
-            let (t, total) = {
+            let (t, total, playing, speed) = {
                 let s = store.read(cx);
-                (s.timeline.current_time_sec, s.timeline.total_duration_sec)
+                let tl = &s.timeline;
+                (tl.current_time_sec, tl.total_duration_sec, tl.is_playing, tl.playback_speed)
             };
             clock.update(cx, |c, cx| {
                 // The recording's span at least (a video extends it with its own)
                 let (a, b) = c.range().unwrap_or((0.0, total));
                 c.set_range(a.min(0.0), b.max(total), cx);
                 c.seek(t, cx);
+                // Playing: the videos decode ahead instead of waiting for the cursor to rest
+                c.follow_playback(playing, speed, cx);
             });
         };
         follow(store, &clock, cx);
