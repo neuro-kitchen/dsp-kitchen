@@ -1,19 +1,13 @@
-//! Icons: gpui-kit's component icons plus the few Lucide icons this app adds (transport,
-//! workspaces, view kinds, the status bar's meters), embedded on their own so the binary does not
-//! carry the whole catalog; shipped through kitchen-ui's `AppAssets`.
-
-gpui_kit::assets::icon_assets!(
-    pub ExtraIcons,
-    [AudioWaveform, SlidersHorizontal, Workflow, Microscope, SkipBack, SkipForward, StepBack, StepForward, Repeat, Rows3, Flame, LayoutGrid, Table, Activity, ChartScatter, GitCommitVertical, ZoomIn, ZoomOut, Unlink, Trash, Merge, Split, Tag, Save, Undo2, Redo2, Cpu, ChartGantt, Package, Layers, MousePointer2, Hand, Scissors, ChartColumn, ChartLine, ChartNoAxesColumn, ChartSpline, Grid2x2, MapPin, Settings2, AppWindow, Columns2, Rows2, ListOrdered, Clock, X, Server, Monitor, MemoryStick, Download, Gauge, Grip, GripVertical, GripHorizontal, BookOpen, FileCode, Grid3x3, Blend, ChartArea, ChartBar, ChartNoAxesCombined, Keyboard, Power, Scan, SquareDashed, SunMoon, Palette, Gpu]
-);
+//! What the app ships: kitchen's icons (every icon comes from kitchen-ui's `FrameIcons`; a new
+//! one is added there) and the logo.
 
 /// The neuro-kitchen logo (256 px PNG), for `img(BRAND_LOGO)`: the about dialog.
 pub const BRAND_LOGO: &str = "brand/neuro-kitchen-logo.png";
 const BRAND_LOGO_PNG: &[u8] = include_bytes!("../../assets/brand/neuro-kitchen-logo.png");
 
-/// What the app ships: gpui-kit's component icons, [`ExtraIcons`] and the logo.
+/// What the app ships: kitchen's icons and the logo.
 pub fn app_assets() -> kitchen_ui::icons::AppAssets {
-    kitchen_ui::icons::AppAssets::new().icons(ExtraIcons).file(BRAND_LOGO, BRAND_LOGO_PNG)
+    kitchen_ui::icons::AppAssets::new().file(BRAND_LOGO, BRAND_LOGO_PNG)
 }
 
 #[cfg(test)]
@@ -21,7 +15,7 @@ mod tests {
     use super::*;
 
     /// Every icon the core's code names (`IconName::Name`, or through an alias) is in the assets
-    /// the apps ship (a plugin checks its own, against the same assets): a name missing from [`ExtraIcons`] draws
+    /// the apps ship (a plugin checks its own, against the same assets): a name missing from kitchen's icons draws
     /// nothing and logs an error.
     #[test]
     fn every_icon_used_is_bundled() {
