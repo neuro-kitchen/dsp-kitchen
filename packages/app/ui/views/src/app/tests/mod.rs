@@ -41,7 +41,7 @@ fn open_at(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle
 }
 
 /// A test's own folder under `target/dspk-app-views-tests/`, emptied first: the app keeps a
-/// session next to each recording it opens (`cache/<recording>.cache/session.json`), so a
+/// session beside each recording it opens (`.dspk/session.json`), so a
 /// shared or reused folder hands one run's (or test's) graph to the next.
 fn test_dir(name: &str) -> std::path::PathBuf {
     let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../target/dspk-app-views-tests"))
@@ -347,8 +347,8 @@ fn add_view_or_container(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     assert!(!dialog_open(cx), "Close closes it");
-    // The keyboard: Esc closes; from the first row, ↑ wraps to the last it can run (Heatmap:
-    // Raster has no units) and Enter adds it
+    // The keyboard: Esc closes; from the first row, ↑ wraps to the last it can run (Video), ↑
+    // again to Heatmap (Raster has no units), and Enter adds it
     let open_with_click = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
@@ -362,7 +362,7 @@ fn add_view_or_container(cx: &mut TestAppContext) {
     assert!(!dialog_open(cx), "Esc closes it");
     open_with_click(cx);
     let n = views(cx, &app).len();
-    cx.simulate_keystrokes(window, "up enter");
+    cx.simulate_keystrokes(window, "up up enter");
     cx.run_until_parked();
     assert!(!dialog_open(cx));
     assert_eq!(views(cx, &app).len(), n + 1, "↑ then Enter added a heatmap");

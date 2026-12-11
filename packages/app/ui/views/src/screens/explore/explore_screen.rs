@@ -117,6 +117,8 @@ pub enum Arrangement {
 enum DialogRow {
     Arrange(Arrangement),
     Add(TimeViewKind),
+    /// The recording's videos shown again, or a video added when it has none shown.
+    Video,
 }
 
 /// Opens / closes one side of `explore` (the panels' hide buttons).
@@ -242,6 +244,13 @@ impl ExploreView {
         });
     }
 
+    /// The right side shows `which` (it stays when it shows it already).
+    pub fn open_right(&mut self, which: RightPanel, cx: &mut Context<Self>) {
+        if self.right != Some(which) {
+            self.show_right(which, cx);
+        }
+    }
+
     /// The right side shows `which`; when it shows it already, the side hides.
     pub fn show_right(&mut self, which: RightPanel, cx: &mut Context<Self>) {
         self.right = if self.right == Some(which) { None } else { Some(which) };
@@ -326,6 +335,7 @@ impl ExploreView {
             (DialogRow::Add(TimeViewKind::Traces), true),
             (DialogRow::Add(TimeViewKind::Heatmap), true),
             (DialogRow::Add(TimeViewKind::Raster), units),
+            (DialogRow::Video, s.recording.is_some() && cfg!(not(target_family = "wasm"))),
         ]);
         rows
     }
@@ -342,6 +352,7 @@ impl ExploreView {
                 });
                 self.show_right(RightPanel::Inspector, cx);
             }
+            DialogRow::Video => self.add_or_show_videos(window, cx),
         }
     }
 
@@ -539,6 +550,7 @@ impl ExploreView {
             source.as_ref().and_then(|id| s.sources().map(|ss| ss.entry(id).name.clone())).unwrap_or_default();
         let enabled: Vec<bool> = self.dialog_rows(cx).into_iter().map(|(_, on)| on).collect();
         let units = enabled[6];
+        let videos = s.videos().len();
         let containers = [
             (Arrangement::Tabs, Assets::AppWindow, "Tabs", "Every view as a tab of one group"),
             (Arrangement::Horizontal, Assets::Columns2, "Horizontal", "Every view side by side"),
@@ -618,6 +630,21 @@ impl ExploreView {
                 let id = format!("add-view-kind-{}", title.to_lowercase());
                 row(4 + i, id, icon, title, text, enabled[4 + i], DialogRow::Add(kind))
             }))
+            .child(row(
+                7,
+                "add-view-kind-video".into(),
+                Assets::Camera,
+                "Video",
+                if cfg!(target_family = "wasm") {
+                    "In the desktop app".into()
+                } else if videos == 0 {
+                    "Add a camera's video of the recording…".into()
+                } else {
+                    format!("The recording's video{} (or add one)", if videos == 1 { "" } else { "s" })
+                },
+                enabled[7],
+                DialogRow::Video,
+            ))
             .child(div().mx_2().my_2().h(px(1.)).bg(border))
             .child({
                 let (vm, store) = (self.vm.clone(), self.store.clone());

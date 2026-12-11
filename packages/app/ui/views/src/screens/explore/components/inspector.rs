@@ -1,6 +1,7 @@
 //! The Inspector, Explore's right panel: what is selected, in one place. A view: its source (the
 //! one place to pick it, with what the source is), how it is drawn, its processing chain and its
-//! output. A recording's source (clicked under Timeline → Recordings): what it holds.
+//! output. A recording's source (clicked under Timeline → Recordings): what it holds. A video
+//! (its panel clicked): how its picture is shown.
 
 use std::path::PathBuf;
 
@@ -16,6 +17,9 @@ use gpui_kit::{
     Subscription, Window, div,
 };
 
+use kitchen_views::VideoView;
+use kitchen_views::video_view::display_settings;
+
 use crate::data::store::{AppEvent, Floating, Store, file_label};
 use crate::screens::explore::ExploreVm;
 use crate::ui::widgets::{PanelHeader, Section};
@@ -27,6 +31,8 @@ pub struct InspectorPanel {
     dock: DockToggle,
     focus: FocusHandle,
     settings: Entity<SettingsPanel>,
+    /// The video inspected (its panel clicked), until a view or a source is picked.
+    video: Option<(PathBuf, Entity<VideoView>)>,
     _subs: Vec<Subscription>,
 }
 
@@ -38,19 +44,56 @@ impl InspectorPanel {
         let settings = cx.new(|cx| SettingsPanel::new(explore.clone(), dock.clone(), cx));
         let subs = vec![
             cx.observe(&settings, |_, _, cx| cx.notify()),
-            cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
+            cx.subscribe(&store, |this, _, e: &AppEvent, cx| {
+                if matches!(e, AppEvent::Picked | AppEvent::RecordingChanged) {
+                    this.video = None;
+                }
                 if matches!(e, AppEvent::Picked | AppEvent::Status | AppEvent::RecordingChanged | AppEvent::Document(_))
                 {
                     cx.notify();
                 }
             }),
         ];
-        Self { store, dock, focus: cx.focus_handle(), settings, _subs: subs }
+        Self { store, dock, focus: cx.focus_handle(), settings, video: None, _subs: subs }
+    }
+
+    /// Shows how `video`'s picture is shown (its panel was clicked); `None`: the focused view.
+    pub fn inspect_video(&mut self, video: Option<(PathBuf, Entity<VideoView>)>, cx: &mut Context<Self>) {
+        if let Some((_, v)) = &video {
+            self._subs.push(cx.observe(v, |_, _, cx| cx.notify()));
+        }
+        self.video = video;
+        cx.notify();
+    }
+
+    /// A video: its file, and how its picture is shown.
+    fn video_sections(&self, path: &PathBuf, view: &Entity<VideoView>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let muted = cx.theme().muted_foreground;
+        let me = cx.entity().downgrade();
+        let mut out = vec![
+            Section::new("Video")
+                .child(div().text_sm().truncate().child(file_label(path)))
+                .child(div().text_xs().text_color(muted).truncate().child(view.read(cx).info().format.clone()))
+                .into_any_element(),
+        ];
+        out.extend(display_settings(view, cx));
+        out.push(
+            Button::new("inspector-video-back")
+                .ghost()
+                .small()
+                .label("Back to the focused view")
+                .on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |i, cx| i.inspect_video(None, cx));
+                })
+                .into_any_element(),
+        );
+        out
     }
 
     fn header_extra(&self, cx: &App) -> Option<AnyElement> {
         let s = self.store.read(cx);
         let label = match &s.inspected {
+            _ if self.video.is_some() => file_label(&self.video.as_ref()?.0),
             Some((path, _)) => file_label(path),
             None => s.active_view()?.name.clone(),
         };
@@ -94,9 +137,10 @@ impl InspectorPanel {
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let sections = match self.store.read(cx).inspected.clone() {
-            Some((path, source)) => self.source_sections(&path, &source, cx),
-            None => self.settings.update(cx, |p, cx| p.sections(window, cx)),
+        let sections = match (self.video.clone(), self.store.read(cx).inspected.clone()) {
+            (Some((path, view)), _) => self.video_sections(&path, &view, cx),
+            (None, Some((path, source))) => self.source_sections(&path, &source, cx),
+            (None, None) => self.settings.update(cx, |p, cx| p.sections(window, cx)),
         };
         v_flex()
             .id("inspector-panel")

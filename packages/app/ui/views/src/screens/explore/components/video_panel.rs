@@ -4,21 +4,19 @@
 //!
 //! The video and the recording match for now (alignment = identity); see plan 74.
 //!
-//! The panel's settings button shows how the picture is shown beside it (kitchen-views'
-//! [`display_settings`]: fit, zoom, turn, levels); the session keeps it per video.
+//! Clicking the panel shows how its picture is shown in the Inspector (kitchen-views'
+//! `display_settings`: fit, zoom, turn, levels); the session keeps it per video.
 
 use std::path::PathBuf;
 
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::dock::Panel;
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    px,
+    IntoElement, MouseButton, ParentElement as _, Render, Styled as _, Subscription, Window, div,
 };
-use kitchen_views::video_view::{VideoDisplay, VideoViewEvent, display_settings};
+use kitchen_views::video_view::{VideoDisplay, VideoViewEvent};
 use kitchen_views::{Alignment, Clock, VideoView};
 
 use crate::data::store::{AppEvent, Store, file_label};
@@ -67,13 +65,16 @@ pub struct VideoPanel {
     note: String,
     focus: FocusHandle,
     store: Entity<Store>,
-    /// The display settings are shown beside the picture.
-    settings: bool,
     _display: Option<Subscription>,
 }
 
-/// Width of the display settings beside the picture (px).
-const SETTINGS_W: f32 = 300.;
+/// What a video panel tells Explore.
+pub enum VideoPanelEvent {
+    /// Clicked: its display settings belong in the Inspector.
+    Inspect,
+}
+
+impl EventEmitter<VideoPanelEvent> for VideoPanel {}
 
 impl VideoPanel {
     pub fn new(path: PathBuf, clock: Entity<Clock>, store: Entity<Store>, cx: &mut Context<Self>) -> Self {
@@ -114,9 +115,15 @@ impl VideoPanel {
             view: None,
             focus: cx.focus_handle(),
             store,
-            settings: false,
             _display: None,
         }
+    }
+}
+
+impl VideoPanel {
+    /// The video, once it is open.
+    pub fn view(&self) -> Option<Entity<VideoView>> {
+        self.view.clone()
     }
 }
 
@@ -131,43 +138,11 @@ impl Render for VideoPanel {
                 .child(self.note.clone())
                 .into_any_element(),
         };
-        let toggle = self.view.as_ref().map(|_| {
-            let on = self.settings;
-            crate::ui::widgets::icon_button(
-                "video-settings",
-                gpui_kit::assets::IconName::SlidersHorizontal,
-                if on { "Hide display settings" } else { "Display settings" },
-            )
-            .on_click(cx.listener(|p, _, _, cx| {
-                p.settings = !p.settings;
-                cx.notify();
-            }))
-        });
-        let settings = self.view.as_ref().filter(|_| self.settings).map(|v| {
-            v_flex()
-                .id("video-display-settings")
-                .flex_none()
-                .w(px(SETTINGS_W))
-                .h_full()
-                .overflow_y_scroll()
-                .border_l_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().background)
-                .child(display_settings(v, cx))
-        });
-        h_flex()
+        v_flex()
             .id("video-panel")
             .size_full()
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(body)
-                    .children(toggle.map(|t| div().absolute().top(px(4.)).right(px(4.)).child(t))),
-            )
-            .when_some(settings, |d, s| d.child(s))
+            .on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(VideoPanelEvent::Inspect)))
+            .child(body)
     }
 }
 

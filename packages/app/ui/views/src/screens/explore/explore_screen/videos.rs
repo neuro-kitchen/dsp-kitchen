@@ -6,19 +6,44 @@ use std::path::PathBuf;
 use gpui_kit::base::Placement;
 use gpui_kit::base::dock::{DockPlacement, InsertTarget, PanelId};
 use gpui_kit::component::dock::panel_handle;
-use gpui_kit::{AppContext as _, Context, Entity, Window};
+use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
 
 use super::ExploreView;
-use crate::screens::explore::components::video_panel::{VideoClock, VideoPanel};
+use super::RightPanel;
+use crate::screens::explore::components::video_panel::{VideoClock, VideoPanel, VideoPanelEvent};
 
 /// Explore's videos: their clock (made with the first one) and their panels by file.
 #[derive(Default)]
 pub struct Videos {
     clock: Option<VideoClock>,
     panels: Vec<(PathBuf, Entity<VideoPanel>)>,
+    /// Each panel's clicks (its display in the Inspector).
+    subs: Vec<Subscription>,
 }
 
 impl ExploreView {
+    /// "Add view → Video": the recording's videos shown again when one is closed, else a video
+    /// added (the file dialog).
+    pub(super) fn add_or_show_videos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let closed = self.store.read(cx).videos().iter().any(|p| {
+            !self.videos.panels.iter().any(|(q, v)| {
+                q == p
+                    && self
+                        .dock
+                        .read(cx)
+                        .layout(DockPlacement::Center)
+                        .and_then(|l| l.find_panel_node(PanelId::from(v.entity_id())))
+                        .is_some()
+            })
+        });
+        if closed {
+            self.sync_videos(window, cx);
+        } else {
+            #[cfg(not(target_family = "wasm"))]
+            crate::commands::prompt_add_video(&self.store, cx);
+        }
+    }
+
     /// Shows the open recording's videos (each once, to the right of the views; again when its
     /// tab was closed or the views were laid out anew) and closes those it no longer has.
     pub(super) fn sync_videos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -54,6 +79,14 @@ impl ExploreView {
                 }
                 None => {
                     let v = cx.new(|cx| VideoPanel::new(path.clone(), clock.clone(), self.store.clone(), cx));
+                    let p = path.clone();
+                    self.videos.subs.push(cx.subscribe(&v, move |this, panel, e: &VideoPanelEvent, cx| {
+                        let VideoPanelEvent::Inspect = e;
+                        if let Some(view) = panel.read(cx).view() {
+                            this.inspector.update(cx, |i, cx| i.inspect_video(Some((p.clone(), view)), cx));
+                            this.open_right(RightPanel::Inspector, cx);
+                        }
+                    }));
                     self.videos.panels.push((path.clone(), v.clone()));
                     v
                 }

@@ -85,7 +85,7 @@ pub fn prompt_open(store: &Entity<Store>, pick: Pick, cx: &mut App) {
 
 /// File › Add video…: video files (or a folder of frames) added to the open recording.
 #[cfg(not(target_family = "wasm"))]
-fn prompt_add_video(store: &Entity<Store>, cx: &mut App) {
+pub(crate) fn prompt_add_video(store: &Entity<Store>, cx: &mut App) {
     let rx = cx.prompt_for_paths(Pick::File.options("Add video", true, cx));
     let store = store.clone();
     cx.spawn(async move |cx| {
