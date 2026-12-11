@@ -51,6 +51,11 @@ impl Store {
         Some(cache.join("session.json"))
     }
 
+    /// The session document's file, if one is attached.
+    pub fn document_file(&self) -> Option<&Path> {
+        self.doc_path.as_deref()
+    }
+
     /// Makes `path` the session document (the one before stays as written; undo starts again),
     /// then runs `then` once it is read.
     pub fn switch_document(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {

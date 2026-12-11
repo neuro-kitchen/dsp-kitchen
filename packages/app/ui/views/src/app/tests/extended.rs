@@ -790,3 +790,21 @@ fn without_a_recording_every_workspace_asks_for_one(cx: &mut TestAppContext) {
     let p = cx.update(|cx| doc.read(cx).pipeline().clone());
     assert!(p.sources.is_empty() && p.nodes.is_empty() && p.outputs.is_empty(), "{p:?}");
 }
+
+/// Opening a recording makes its project's `.dspk/`: the session (`.dspk/session.json`) and the
+/// recording's cache (`.dspk/cache/<file>/`), beside the data.
+#[gpui_kit::test]
+fn opening_a_recording_makes_its_dspk_folder(cx: &mut TestAppContext) {
+    test_formats();
+    let dir = test_dir("dot-dspk");
+    let path = dir.join("rec.twosource");
+    std::fs::write(&path, b"").unwrap();
+    let (window, store, _app) = open(cx);
+    cx.update(|cx| store.update(cx, |s, cx| s.open(path.clone(), cx)));
+    wait_long(cx, window, |cx| cx.update(|cx| store.read(cx).recording.is_some()));
+    let doc = cx.update(|cx| store.read(cx).document_file().map(std::path::Path::to_path_buf));
+    assert_eq!(doc, Some(dir.join(".dspk/session.json")), "the project's session");
+    crate::data::writer::flush();
+    let dspk = dir.join(".dspk");
+    wait_long(cx, window, |_| dspk.join("session.json").exists() && dspk.join("cache").join("rec.twosource").exists());
+}
