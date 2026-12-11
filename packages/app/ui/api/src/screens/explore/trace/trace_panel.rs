@@ -415,6 +415,29 @@ impl TracePanel {
         out
     }
 
+    /// "Processing…" while the frame shown waits for the chain's overview (parts not computed yet
+    /// are drawn empty, never as the raw recording).
+    fn processing_note(&self, cx: &App) -> Option<gpui_kit::AnyElement> {
+        let vm = self.vm.read(cx);
+        if !vm.incomplete() {
+            return None;
+        }
+        let palette = vm.store().read(cx).palette();
+        Some(
+            div()
+                .absolute()
+                .bottom(px(6.))
+                .right(px(8.))
+                .px_1()
+                .rounded(px(3.))
+                .bg(color(palette.background))
+                .text_xs()
+                .text_color(color(palette.text))
+                .child("Processing…")
+                .into_any_element(),
+        )
+    }
+
     /// The live events of the window (the chain ends with Crossings): a tick at each onset and a
     /// faint band to its offset, in the event's lane; or why there are none.
     fn live_ticks(&self, cx: &App) -> Vec<gpui_kit::AnyElement> {
@@ -591,6 +614,7 @@ impl TracePanel {
         out.extend(self.event_ticks(cx));
         out.extend(self.live_ticks(cx));
         out.extend(self.ruler_lines(cx));
+        out.extend(self.processing_note(cx));
         // One channel shown alone: say so; the chip (or double-click, or Esc) goes back
         if let Some(solo) = &vm.view.solo {
             let ch = solo.channel;

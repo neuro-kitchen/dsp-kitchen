@@ -329,6 +329,10 @@ impl TraceVm {
         let center_sec = timeline.window_start_sec + timeline.visible_window_sec * 0.5;
         let center_sample = ((center_sec - dataset.start_time_sec) * dataset.sample_rate).max(0.0) as u64;
         signal.focus(center_sample);
+        // Playing: a processed signal computes ahead of the window
+        if timeline.is_playing {
+            signal.playing(timeline.playback_speed);
+        }
         let mut req = self.view.render_request(&timeline, signal, events, store.palette());
         let window = req.window_start_sec..req.window_start_sec + req.window_sec;
         match req.mode {
@@ -393,6 +397,11 @@ impl TraceVm {
     }
 
     /// Whether it is the tab shown in its tab group.
+    /// The frame shown is not whole yet (the chain's overview is still being computed).
+    pub fn incomplete(&self) -> bool {
+        self.incomplete
+    }
+
     pub fn is_active(&self) -> bool {
         self.active
     }
