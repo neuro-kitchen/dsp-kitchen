@@ -3,16 +3,22 @@
 //! taken at or before it (frames hold between them; the traces are finer than the video).
 //!
 //! The video and the recording match for now (alignment = identity); see plan 74.
+//!
+//! The panel's settings button shows how the picture is shown beside it (kitchen-views'
+//! [`display_settings`]: fit, zoom, turn, levels); the session keeps it per video.
 
 use std::path::PathBuf;
 
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
 use gpui_kit::component::dock::Panel;
-use gpui_kit::component::{ActiveTheme as _, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, Styled as _, Subscription, Window, div,
+    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    px,
 };
+use kitchen_views::video_view::{VideoDisplay, VideoViewEvent, display_settings};
 use kitchen_views::{Alignment, Clock, VideoView};
 
 use crate::data::store::{AppEvent, Store, file_label};
@@ -60,10 +66,17 @@ pub struct VideoPanel {
     view: Option<Entity<VideoView>>,
     note: String,
     focus: FocusHandle,
+    store: Entity<Store>,
+    /// The display settings are shown beside the picture.
+    settings: bool,
+    _display: Option<Subscription>,
 }
 
+/// Width of the display settings beside the picture (px).
+const SETTINGS_W: f32 = 300.;
+
 impl VideoPanel {
-    pub fn new(path: PathBuf, clock: Entity<Clock>, cx: &mut Context<Self>) -> Self {
+    pub fn new(path: PathBuf, clock: Entity<Clock>, store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let open = cx.background_spawn({
             let path = path.clone();
             async move { kitchen_views::video::open(&path, None).map_err(|e| e.to_string()) }
@@ -74,7 +87,20 @@ impl VideoPanel {
                 match opened {
                     // Matching recordings: the video's clock is the recording's
                     Ok(source) => {
-                        p.view = Some(cx.new(|cx| VideoView::new(source, clock.clone(), Alignment::identity(), cx)))
+                        let view = cx.new(|cx| VideoView::new(source, clock.clone(), Alignment::identity(), cx));
+                        // As it was last shown in this session; changes are kept with it
+                        let kept = p.store.read(cx).video_display(&p.path);
+                        if let Some(d) = kept.and_then(|v| serde_json::from_value::<VideoDisplay>(v).ok()) {
+                            view.update(cx, |v, cx| v.set_display(d, cx));
+                        }
+                        let (store, path) = (p.store.clone(), p.path.clone());
+                        p._display = Some(cx.subscribe(&view, move |_, _, e: &VideoViewEvent, cx| {
+                            let VideoViewEvent::DisplayChanged(d) = e;
+                            if let Ok(v) = serde_json::to_value(d) {
+                                store.update(cx, |s, _| s.set_video_display(&path, v));
+                            }
+                        }));
+                        p.view = Some(view);
                     }
                     Err(e) => p.note = format!("Could not read this video: {e}"),
                 }
@@ -82,7 +108,15 @@ impl VideoPanel {
             });
         })
         .detach();
-        Self { note: format!("Reading {}…", file_label(&path)), path, view: None, focus: cx.focus_handle() }
+        Self {
+            note: format!("Reading {}…", file_label(&path)),
+            path,
+            view: None,
+            focus: cx.focus_handle(),
+            store,
+            settings: false,
+            _display: None,
+        }
     }
 }
 
@@ -97,7 +131,43 @@ impl Render for VideoPanel {
                 .child(self.note.clone())
                 .into_any_element(),
         };
-        v_flex().id("video-panel").size_full().child(body)
+        let toggle = self.view.as_ref().map(|_| {
+            let on = self.settings;
+            crate::ui::widgets::icon_button(
+                "video-settings",
+                gpui_kit::assets::IconName::SlidersHorizontal,
+                if on { "Hide display settings" } else { "Display settings" },
+            )
+            .on_click(cx.listener(|p, _, _, cx| {
+                p.settings = !p.settings;
+                cx.notify();
+            }))
+        });
+        let settings = self.view.as_ref().filter(|_| self.settings).map(|v| {
+            v_flex()
+                .id("video-display-settings")
+                .flex_none()
+                .w(px(SETTINGS_W))
+                .h_full()
+                .overflow_y_scroll()
+                .border_l_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().background)
+                .child(display_settings(v, cx))
+        });
+        h_flex()
+            .id("video-panel")
+            .size_full()
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(body)
+                    .children(toggle.map(|t| div().absolute().top(px(4.)).right(px(4.)).child(t))),
+            )
+            .when_some(settings, |d, s| d.child(s))
     }
 }
 

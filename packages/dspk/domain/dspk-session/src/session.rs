@@ -56,6 +56,10 @@ pub struct SessionDoc {
     /// offer to convert them to NWB Zarr again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keep_original: Vec<String>,
+    /// How each video is shown (fit, zoom, turn, levels: kitchen-views' `VideoDisplay`), by its
+    /// file name in the project folder.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub videos: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for SessionDoc {
@@ -70,6 +74,7 @@ impl Default for SessionDoc {
             views: Vec::new(),
             active_view: None,
             keep_original: Vec::new(),
+            videos: BTreeMap::new(),
         }
     }
 }

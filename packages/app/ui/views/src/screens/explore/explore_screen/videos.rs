@@ -53,7 +53,7 @@ impl ExploreView {
                     v
                 }
                 None => {
-                    let v = cx.new(|cx| VideoPanel::new(path.clone(), clock.clone(), cx));
+                    let v = cx.new(|cx| VideoPanel::new(path.clone(), clock.clone(), self.store.clone(), cx));
                     self.videos.panels.push((path.clone(), v.clone()));
                     v
                 }

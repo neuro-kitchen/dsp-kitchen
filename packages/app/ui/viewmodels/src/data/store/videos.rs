@@ -86,6 +86,27 @@ impl Store {
     }
 }
 
+/// The key a video's display is kept by in the session (its file name).
+fn display_key(video: &Path) -> String {
+    video.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+impl Store {
+    /// How `video` was last shown in this session (kitchen-views' `VideoDisplay`, as JSON).
+    pub fn video_display(&self, video: &Path) -> Option<serde_json::Value> {
+        self.doc.videos.get(&display_key(video)).cloned()
+    }
+
+    /// Keeps how `video` is shown with the session.
+    pub fn set_video_display(&mut self, video: &Path, display: serde_json::Value) {
+        let key = display_key(video);
+        if self.doc.videos.get(&key) != Some(&display) {
+            self.doc.videos.insert(key, display);
+            self.save_document();
+        }
+    }
+}
+
 /// The videos `recording`'s project lists that are on disk (a project with no videos, or none:
 /// empty).
 #[cfg(not(target_family = "wasm"))]
