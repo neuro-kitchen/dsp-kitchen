@@ -62,7 +62,6 @@ impl Store {
         self.save_document();
         self.history.clear();
         self.future.clear();
-        self.gesture = None;
         self.attach_document_then(path, then, cx);
     }
 
@@ -92,24 +91,7 @@ impl Store {
             if attached.is_err() {
                 return;
             }
-            let mut seen = modified(&path);
-            loop {
-                cx.background_executor().timer(DOCUMENT_POLL).await;
-                // Its time asked off the UI thread; the file read only when it changed
-                let now = cx.background_spawn({
-                    let path = path.clone();
-                    async move { modified(&path) }
-                });
-                let now = now.await;
-                if now == seen {
-                    continue;
-                }
-                seen = now;
-                let text = read_in_background(&path, cx).await.unwrap_or_default();
-                if this.update(cx, |s, cx| s.document_file_changed(text, cx)).is_err() {
-                    break;
-                }
-            }
+            watch_file(this, path, cx, Self::document_file_changed).await;
         }));
     }
 
@@ -133,28 +115,8 @@ impl Store {
         }
     }
 
-    /// As [`Self::execute`], one of the commands of a continuous `gesture` (a number dragged):
-    /// the gesture's commands, while no other command comes between them, are one undo step.
-    pub fn execute_gesture(
-        &mut self,
-        gesture: &str,
-        cmd: SessionCommand,
-        cx: &mut Context<Self>,
-    ) -> Result<Changed, CommandError> {
-        let continuing = self.gesture.as_deref() == Some(gesture);
-        let depth = self.history.len();
-        let result = self.execute(cmd, cx);
-        // The document before the gesture is already the undo step
-        if continuing && self.history.len() > depth {
-            self.history.truncate(depth);
-        }
-        self.gesture = Some(gesture.to_string());
-        result
-    }
-
     /// Runs a command on the session document, saves it and emits what changed.
     pub fn execute(&mut self, cmd: SessionCommand, cx: &mut Context<Self>) -> Result<Changed, CommandError> {
-        self.gesture = None;
         let before = self.doc.clone();
         let result = apply(&mut self.doc, cmd);
         match &result {
@@ -219,8 +181,6 @@ impl Store {
 
     /// Back to the document before the last change (`redo`: forward again).
     pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
-        // A drag after an undo is a new undo step
-        self.gesture = None;
         let next = if redo { self.future.pop() } else { self.history.pop() };
         let Some(doc) = next else {
             self.set_status(if redo { "Nothing to redo" } else { "Nothing to undo" }, cx);
@@ -264,14 +224,19 @@ impl Store {
     /// The events of `set`, once its table is read ([`Self::add_event_set`], or on opening the
     /// recording).
     pub fn events_of(&self, set: &dspk_session::epoch::EventSetDoc) -> Option<Arc<Vec<crate::data::events::Event>>> {
-        self.event_tables.get(&set.table).cloned()
+        self.event_tables.get(&set.table).map(|t| t.events.clone())
+    }
+
+    /// The longest event of `set` (s; 0 when its table is not read).
+    pub fn longest_event(&self, set: &dspk_session::epoch::EventSetDoc) -> f64 {
+        self.event_tables.get(&set.table).map_or(0.0, |t| t.longest_s)
     }
 
     /// Reads `set`'s table (again) and adds the set to the session, or updates it.
     pub fn add_event_set(&mut self, set: dspk_session::epoch::EventSetDoc, cx: &mut Context<Self>) {
         match crate::data::events::read(&set.table) {
             Ok(events) => {
-                self.event_tables.insert(set.table.clone(), Arc::new(events));
+                self.event_tables.insert(set.table.clone(), EventTable::new(events));
             }
             Err(e) => self.set_status(format!("Events {}: {e}", set.name), cx),
         }
@@ -349,7 +314,7 @@ impl Store {
     pub(super) fn apply_extras(&mut self, path: &Path, extras: RecordingExtras, cx: &mut Context<Self>) {
         self.load_epochs(path, extras.epochs, cx);
         for (table, events) in extras.events {
-            self.event_tables.insert(table, Arc::new(events));
+            self.event_tables.insert(table, EventTable::new(events));
         }
         self.load_event_sets(path, extras.tables, cx);
         // The tables of the sets just added
@@ -371,7 +336,7 @@ impl Store {
                 let read = read.await;
                 let _ = this.update(cx, |s, cx| {
                     for (table, events) in read {
-                        s.event_tables.insert(table, Arc::new(events));
+                        s.event_tables.insert(table, EventTable::new(events));
                     }
                     cx.notify();
                 });
@@ -389,7 +354,13 @@ impl Store {
                 continue;
             }
             let name = table.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-            self.add_event_set(dspk_session::epoch::EventSetDoc::new(path.to_path_buf(), name, table), cx);
+            let set = dspk_session::epoch::EventSetDoc::new(path.to_path_buf(), name, table);
+            // Its table came with `tables`; one that could not be read is read again, to say why
+            if self.event_tables.contains_key(&set.table) {
+                let _ = self.execute(SessionCommand::SetEventSet { set }, cx);
+            } else {
+                self.add_event_set(set, cx);
+            }
         }
     }
 
@@ -466,18 +437,28 @@ impl Store {
         }
         crate::data::writer::write_later(path.clone(), text.clone().into_bytes());
         self.doc_text = text;
-        // The open recording's caches of chains no view uses any more go (off the UI thread)
         #[cfg(not(target_family = "wasm"))]
-        if let Some(rec) = self.recording.as_ref().and_then(|r| r.path.clone()) {
-            let keep: Vec<String> =
-                self.doc.views.iter().map(|v| v.drv_id.clone().unwrap_or_else(|| v.id.clone())).collect();
-            let _ = std::thread::Builder::new().name("dspk-prune".into()).spawn(move || {
-                let freed = dspk::view::prune_drv(&rec, &keep);
-                if freed > 0 {
-                    tracing::info!("freed {} MB of caches of removed chains", freed >> 20);
-                }
-            });
+        self.prune_chains();
+    }
+
+    /// Deletes the open recording's caches of chains no view uses any more, off the UI thread, when
+    /// the chains kept changed since the last time.
+    #[cfg(not(target_family = "wasm"))]
+    fn prune_chains(&mut self) {
+        let Some(rec) = self.recording.as_ref().and_then(|r| r.path.clone()) else { return };
+        let keep: Vec<String> =
+            self.doc.views.iter().map(|v| v.drv_id.clone().unwrap_or_else(|| v.id.clone())).collect();
+        let now = (rec, keep);
+        if self.pruned.as_ref() == Some(&now) {
+            return;
         }
+        self.pruned = Some(now.clone());
+        let _ = std::thread::Builder::new().name("dspk-prune".into()).spawn(move || {
+            let freed = dspk::view::prune_drv(&now.0, &now.1);
+            if freed > 0 {
+                tracing::info!("freed {} MB of caches of removed chains", freed >> 20);
+            }
+        });
     }
 
     /// A view of `path`'s `source` (the active one if it shows it; else the first; else a new one).

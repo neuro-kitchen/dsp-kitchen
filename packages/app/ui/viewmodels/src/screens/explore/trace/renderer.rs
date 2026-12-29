@@ -92,8 +92,6 @@ pub struct RenderRequest {
     pub grid_times: Vec<f64>,
     /// Draw the amplitude scale bar (traces).
     pub scale_bar: bool,
-    /// Sorted spikes to mark in a cluster color: (color, [(time_sec, channel)]).
-    pub highlights: Vec<(crate::ui::plot::canvas::Pixel, Vec<(f64, usize)>)>,
     /// A plugin's marks over the traces (e.g. spikes coloured by unit over their template's
     /// extent, the traces faint).
     pub overlay: Option<Arc<crate::plugin::TraceOverlay>>,
@@ -453,19 +451,6 @@ impl WaveformRenderer {
                 canvas.set(x, by, req.palette.baseline);
             }
 
-            // Spikes of selected clusters: colored band + thick tick
-            for (color, spikes) in &req.highlights {
-                for &(t, sch) in spikes {
-                    if sch != ch || t < req.window_start_sec || t > t_end {
-                        continue;
-                    }
-                    let x = ((t - req.window_start_sec) / req.window_sec * canvas.width as f64) as f32;
-                    let top = lane as f32 * lane_h;
-                    canvas.rect(x - 2.0 * req.scale, top, x + 2.0 * req.scale, top + lane_h, *color, 0.16);
-                    canvas.rect(x - thickness, top + 1.0, x + thickness, top + 1.0 + 10.0 * req.scale, *color, 1.0);
-                }
-            }
-
             // Spike ticks: faint full-lane line + solid tick at the lane top
             for &t in events.in_window(ch, req.window_start_sec, t_end) {
                 let x = ((t - req.window_start_sec) / req.window_sec * canvas.width as f64) as usize;
@@ -605,7 +590,6 @@ mod tests {
             scale_hint: 0.0,
             grid_times: vec![0.05],
             scale_bar: true,
-            highlights: vec![(crate::ui::plot::canvas::Pixel::rgb(255, 0, 0), vec![(0.05, 0)])],
             overlay: None,
             raster: None,
             raster_tick_w: 1.0,
@@ -679,7 +663,6 @@ mod tests {
             start_time_sec: 1.0,
             grid_times: Vec::new(),
             events: Arc::new(SpikeEventStore::default()),
-            highlights: Vec::new(),
             overlay: None,
             raster: None,
             color_by: ColorBy::default(),

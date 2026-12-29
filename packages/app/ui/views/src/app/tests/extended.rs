@@ -212,7 +212,7 @@ impl crate::plugin::Sources for TestFormats {
 }
 
 /// Registers [`TestFormats`] (once per test binary).
-fn test_formats() {
+pub(super) fn test_formats() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| crate::plugin::register(vec![std::sync::Arc::new(TestFormats)]));
 }

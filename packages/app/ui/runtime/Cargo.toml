@@ -48,7 +48,6 @@ wgpu = { workspace = true, optional = true }
 dspk-synapse = { workspace = true, optional = true }
 # Worker threads to the UI thread without a lock (`data::channel`)
 futures-channel = "0.3"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # Files on disk, the network runtime: not in a browser
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

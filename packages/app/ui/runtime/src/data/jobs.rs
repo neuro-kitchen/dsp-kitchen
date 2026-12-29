@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use dspk_pipeline::{OutputFormat, PipelineSpec};
 
-use dspk_session::session::ViewDoc;
+use dspk_session::session::{RecordingRef, ViewDoc};
 
 /// A message from a running job.
 #[derive(Debug, Clone)]
@@ -78,21 +78,34 @@ pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + S
         send(JobMessage::Failed("A page on its own writes no files yet: open it from dspk serve".into()));
         return Cancel::default();
     }
-    let range = view.recording.clone();
+    let doing = format!("Writing {}", file_name(&output));
+    run_spec(spec, view.recording.clone(), output, doing, "Write failed", send)
+}
+
+/// Runs `spec` on its own thread over the part of the recording `rec` names: progress as
+/// `<doing> · 40 %`, then [`JobMessage::Done`] with `output`, or `<failed>: <why>`.
+fn run_spec(
+    spec: PipelineSpec,
+    rec: RecordingRef,
+    output: PathBuf,
+    doing: String,
+    failed: &'static str,
+    send: impl Fn(JobMessage) + Send + 'static,
+) -> Cancel {
     let cancel = Cancel::default();
     let c = cancel.clone();
     std::thread::spawn(move || {
         let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
-        let spec = read_range(spec, &range);
+        let spec = read_range(spec, &rec);
         let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
-            send(JobMessage::Progress(format!("Writing {} · {:.0} %", file_name(&output), f * 100.0), Some(f)));
+            send(JobMessage::Progress(format!("{doing} · {:.0} %", f * 100.0), Some(f)));
             !c.cancelled()
         });
         send(match result {
             Ok(_) => JobMessage::Done(output),
-            Err(e) => JobMessage::Failed(format!("Write failed: {e}")),
+            Err(e) => JobMessage::Failed(format!("{failed}: {e}")),
         });
     });
     cancel
@@ -102,29 +115,12 @@ pub fn write_view(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + S
 /// (inside the recording's `.dspk.zarr`).
 pub fn write_events(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) + Send + 'static) -> Cancel {
     let spec: PipelineSpec = view.pipeline(output.clone(), OutputFormat::Events);
-    let range = view.recording.clone();
-    let cancel = Cancel::default();
-    let c = cancel.clone();
-    std::thread::spawn(move || {
-        let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
-        let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
-        let spec = read_range(spec, &range);
-        let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
-            let f = p.windows_done as f32 / p.windows.max(1) as f32;
-            send(JobMessage::Progress(format!("Finding events · {:.0} %", f * 100.0), Some(f)));
-            !c.cancelled()
-        });
-        send(match result {
-            Ok(_) => JobMessage::Done(output),
-            Err(e) => JobMessage::Failed(format!("Events failed: {e}")),
-        });
-    });
-    cancel
+    run_spec(spec, view.recording.clone(), output, "Finding events".into(), "Events failed", send)
 }
 
 /// `spec` reading only the part of the recording `rec` names (its `start_sec` / `end_sec`, in
 /// samples of the recording's rate); unchanged when it names none or the file does not open.
-fn read_range(mut spec: PipelineSpec, rec: &dspk_session::session::RecordingRef) -> PipelineSpec {
+fn read_range(mut spec: PipelineSpec, rec: &RecordingRef) -> PipelineSpec {
     if rec.start_sec.is_none() && rec.end_sec.is_none() {
         return spec;
     }
@@ -145,17 +141,30 @@ pub fn gives_events(view: &ViewDoc) -> bool {
     view.ops.iter().rev().find(|o| o.enabled).is_some_and(|o| matches!(o.node, dspk_pipeline::Node::Crossings { .. }))
 }
 
+/// Whether [`write_branches`] can write `a` and `b` in one read: the same part of the same
+/// recording, and no op a branched spec refuses (a resample, a script, events) or that changes
+/// what is read (a channel map). A page's server writes one output at a time.
+pub fn branches_together(a: &ViewDoc, b: &ViewDoc) -> bool {
+    use dspk_pipeline::Node;
+    let alone = |v: &ViewDoc| {
+        v.ops.iter().filter(|o| o.enabled).any(|o| {
+            matches!(o.node, Node::Resample { .. } | Node::Script { .. } | Node::Crossings { .. } | Node::Remap { .. })
+        })
+    };
+    !cfg!(target_family = "wasm") && a.recording == b.recording && !alone(a) && !alone(b)
+}
+
 /// Writes several chains of one recording in one read of it (a branched spec: chains that start
-/// with the same ops share those nodes in the spec); `outputs[i]` is chain `i`'s file.
+/// with the same ops share those nodes in the spec); `outputs[i]` is chain `i`'s file. The chains
+/// go together ([`branches_together`]).
 pub fn write_branches(
     chains: Vec<ViewDoc>,
     outputs: Vec<PathBuf>,
     send: impl Fn(JobMessage) + Send + 'static,
 ) -> Cancel {
-    let cancel = Cancel::default();
-    let Some(first) = chains.first().cloned() else {
+    let Some(first) = chains.first() else {
         send(JobMessage::Failed("nothing to write".into()));
-        return cancel;
+        return Cancel::default();
     };
     let mut nodes = std::collections::BTreeMap::new();
     let mut edges = Vec::new();
@@ -209,23 +218,8 @@ pub fn write_branches(
         edges,
         execution: Default::default(),
     };
-    let c = cancel.clone();
-    let done = outputs[0].clone();
-    std::thread::spawn(move || {
-        let base = done.parent().map(Path::to_path_buf).unwrap_or_default();
-        let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
-        let n = outputs.len();
-        let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
-            let f = p.windows_done as f32 / p.windows.max(1) as f32;
-            send(JobMessage::Progress(format!("Writing {n} outputs in one read · {:.0} %", f * 100.0), Some(f)));
-            !c.cancelled()
-        });
-        send(match result {
-            Ok(_) => JobMessage::Done(done),
-            Err(e) => JobMessage::Failed(format!("Write failed: {e}")),
-        });
-    });
-    cancel
+    let doing = format!("Writing {} outputs in one read", outputs.len());
+    run_spec(spec, first.recording.clone(), outputs[0].clone(), doing, "Write failed", send)
 }
 
 /// Runs a program (e.g. a plugin's sorter program) that writes `output`: its output lines are
@@ -358,20 +352,9 @@ fn json_stage(line: &str) -> Option<(usize, usize, String)> {
     (step > 0).then_some((step, steps, name))
 }
 
-/// The project `data` belongs to: its folder, or, for a result in `results/` (or a cached file in
-/// `.dspk/cache/`), the folder above, so a result of a result stays in the same project. A data
-/// folder named `results` with its own project file is its own project. (kitchen 0.0.18's
-/// `ProjectLayout::of_data` does this itself: this goes when dspk moves to it.)
+/// dspk's project `data` belongs to (kitchen's rule: a result of a result stays in its project).
 pub fn project_of(data: &Path) -> kitchen_services::project::ProjectLayout {
-    use kitchen_services::project::{ProjectLayout, RESULTS};
-    let parent = data.parent();
-    let in_results = parent.filter(|p| {
-        p.file_name().is_some_and(|n| n == RESULTS) && !ProjectLayout::new(*p, "dspk").project_file().exists()
-    });
-    match in_results.and_then(Path::parent) {
-        Some(root) => ProjectLayout::new(root, "dspk"),
-        None => ProjectLayout::of_data(data, "dspk"),
-    }
+    kitchen_services::project::ProjectLayout::of_data(data, "dspk")
 }
 
 /// `rec.bin` → `results/rec.<view id>.processed.zarr` in its project: a Write is the user's

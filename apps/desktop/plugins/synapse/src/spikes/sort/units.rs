@@ -8,16 +8,16 @@ pub(super) type ChannelPictures = (Vec<(usize, Arc<RenderImage>)>, Option<Arc<Re
 
 /// Draws a channel's cards and clusters (on a background thread).
 pub(super) fn draw_channel(sorting: &SortingData, found: &ChannelUnits, palette: &Palette) -> ChannelPictures {
+    let style = |(width, height)| plots::PlotStyle { palette, width, height, scale: 1.5 };
     let card = |w: &UnitWave| {
         let isi = compute_isi_histogram(&sorting.unit_times(w.unit), sorting.sample_rate, ISI_MAX_MS, ISI_BIN_MS);
         let refractory = (REFRACTORY_MS / ISI_BIN_MS) as f32;
         let colour = palette.instance(w.unit as u64);
-        let frame = plots::unit_card(&w.mean, &w.sd, &isi, refractory, colour, palette, CARD_PX.0, CARD_PX.1, 1.5);
+        let frame = plots::unit_card(&w.mean, &w.sd, &isi, refractory, colour, &style(CARD_PX));
         plots::to_image(frame).map(|i| (w.unit, i))
     };
     let cards = found.waves.iter().filter(|w| w.unit < sorting.units.len()).filter_map(card).collect();
-    let (w, h) = CLUSTER_PX;
-    (cards, plots::to_image(plots::scatter(&found.points, &found.labels, palette, w, h, 1.5)))
+    (cards, plots::to_image(plots::scatter(&found.points, &found.labels, &style(CLUSTER_PX))))
 }
 
 impl SortingWorkspace {

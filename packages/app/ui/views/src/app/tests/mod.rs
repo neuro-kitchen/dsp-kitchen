@@ -1,4 +1,5 @@
 mod extended;
+mod store;
 use extended::wait_long;
 
 use std::time::Duration;

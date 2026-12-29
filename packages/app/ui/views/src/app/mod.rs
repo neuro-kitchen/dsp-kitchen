@@ -25,6 +25,7 @@ use crate::data::store::{AppEvent, Store, file_label};
 use crate::navigation::actions::HELP;
 use crate::navigation::route::Workspace;
 use crate::screens::explore::ExploreView;
+use crate::screens::pipeline::KitchenPipeline;
 use crate::screens::settings::{Section, SettingsScreen};
 use crate::ui::recording_picker::{Pick, open_actions};
 use crate::ui::theme::{self, color};
@@ -33,11 +34,13 @@ use crate::ui::widgets::EmptyState;
 /// The synthetic recording of the start screen and the File menu.
 pub const SYNTHETIC: (usize, f64, f64) = commands::SYNTHETIC;
 
+mod code;
 mod sheets;
 #[cfg(test)]
 mod tests;
 mod workspace;
 
+use code::ShellCell;
 pub use sheets::{AboutSheet, HelpSheet, Modal, StatusReadings};
 pub use workspace::WorkspaceBody;
 
@@ -48,24 +51,75 @@ pub struct DspApp {
     /// Every command (menus, keys, search, agents).
     pub registry: Registry,
     pub explore: Entity<ExploreView>,
-    pipeline: Entity<crate::screens::pipeline::kitchen_host::KitchenPipeline>,
+    pipeline: Entity<KitchenPipeline>,
     floating: Entity<crate::screens::floating::FloatingLayer>,
     _subs: Vec<Subscription>,
 }
 
 /// Shows `view` over the frame, or hides it when it is the one shown (`toggle`).
-fn overlay(
-    shell: &Rc<std::cell::OnceCell<WeakEntity<Shell>>>,
-    view: Option<AnyView>,
-    toggle: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn overlay(shell: &ShellCell, view: Option<AnyView>, toggle: bool, window: &mut Window, cx: &mut App) {
     if let Some(s) = shell.get().and_then(|w| w.upgrade()) {
         s.update(cx, |s, cx| {
             let view = if toggle && s.has_overlay() { None } else { view };
             s.set_overlay(view, window, cx)
         });
+    }
+}
+
+/// dsp-kitchen's sections of Settings.
+fn settings_sections(store: &Entity<Store>, window: &mut Window, cx: &mut Context<DspApp>) -> Vec<SettingsSection> {
+    let settings_view = cx.new(|cx| SettingsScreen::new(store.clone(), window, cx));
+    Section::ALL
+        .into_iter()
+        .map(|sec| {
+            let view = settings_view.clone();
+            let s = SettingsSection::new(sec.title(), sec.icon(), move |window, cx| {
+                view.update(cx, |v, cx| v.body(sec, window, cx))
+            });
+            match sec.group() {
+                Some(g) => s.group(g),
+                None => s,
+            }
+        })
+        .collect()
+}
+
+/// Binds every command's key (the time views bind their own), as `keybindings.toml` says in
+/// `[commands]`; the file is written with every default when it is missing.
+fn bind_keys(store: &Entity<Store>, registry: &Registry, cx: &mut App) {
+    let commands = registry.all();
+    let defaults: Vec<(String, Vec<String>)> =
+        commands.iter().map(|c| (c.id.to_string(), c.key.iter().map(|k| k.to_string()).collect())).collect();
+    let borrowed: Vec<(&str, Vec<&str>)> =
+        defaults.iter().map(|(id, keys)| (id.as_str(), keys.iter().map(String::as_str).collect())).collect();
+    let slices: Vec<(&str, &[&str])> = borrowed.iter().map(|(id, keys)| (*id, keys.as_slice())).collect();
+    let probe =
+        |key: &str| gpui_kit::KeyBinding::load(key, Box::new(gpui_kit::NoAction), None, false, None, cx).is_ok();
+    for ((id, keys), mut command) in
+        crate::data::settings::resolve("commands", &slices, probe).into_iter().zip(commands)
+    {
+        // A command has one key: the first the file gives it
+        let key = keys.first().map(|k| gpui_kit::SharedString::from(k.clone()));
+        if command.id.as_ref() == id && command.key != key {
+            command.key = key;
+            registry.add(command);
+        }
+    }
+    for bad in registry.bind_keys(None, cx) {
+        eprintln!("key binding: {bad}");
+    }
+    if store.read(cx).has_settings_file()
+        && let Some(path) = crate::data::preferences::Session::keybindings_path()
+        && let Err(e) = crate::data::settings::write_default_keybindings(&path)
+    {
+        tracing::warn!("could not write {}: {e}", path.display());
+    }
+    let notices = crate::data::settings::take_notices();
+    for notice in &notices {
+        eprintln!("{notice}");
+    }
+    if let Some(first) = notices.into_iter().next() {
+        store.update(cx, |s, cx| s.set_status(first, cx));
     }
 }
 
@@ -81,15 +135,14 @@ impl DspApp {
             let _ = found.update(cx, |s, cx| s.set_device(device, cx));
         })
         .detach();
-        let pipeline =
-            cx.new(|cx| crate::screens::pipeline::kitchen_host::KitchenPipeline::new(store.clone(), window, cx));
+        let pipeline = cx.new(|cx| KitchenPipeline::new(store.clone(), window, cx));
         let explore = cx.new(|cx| ExploreView::new(store.clone(), window, cx));
         let analytics = cx.new(|cx| crate::screens::analytics::AnalyticsWorkspace::new(store.clone(), window, cx));
         let floating = cx.new(|cx| crate::screens::floating::FloatingLayer::new(store.clone(), window, cx));
 
         // The commands, then the frame that draws them
         let registry = Registry::default();
-        let shell_cell: Rc<std::cell::OnceCell<WeakEntity<Shell>>> = Rc::default();
+        let shell_cell = ShellCell::default();
         let close: Rc<dyn Fn(&mut Window, &mut App)> = {
             let cell = shell_cell.clone();
             Rc::new(move |w, cx| overlay(&cell, None, false, w, cx))
@@ -141,7 +194,7 @@ impl DspApp {
         commands::open_dropped(&store, window, cx);
         commands::register(&registry, &ctx);
         let open_browser = ctx.open_browser.clone();
-        registry.extend(crate::screens::pipeline::kitchen_host::KitchenPipeline::commands(pipeline.downgrade()));
+        registry.extend(KitchenPipeline::commands(pipeline.downgrade()));
         let workspace = pipeline.read(cx).workspace().clone();
         kitchen_pipeline::PipelineWorkspace::register(workspace.downgrade(), &registry);
 
@@ -156,7 +209,20 @@ impl DspApp {
                 analytics,
                 plugin_view: None,
                 open_browser,
-                _subs: vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())],
+                _subs: vec![cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
+                    // Events the views themselves follow, or that change nothing drawn here
+                    let elsewhere = matches!(
+                        e,
+                        AppEvent::WindowMoved
+                            | AppEvent::PlaybackChanged
+                            | AppEvent::PyramidProgress(_)
+                            | AppEvent::ExportPhy
+                            | AppEvent::OpenInCode(_)
+                    );
+                    if !elsewhere {
+                        cx.notify();
+                    }
+                })],
             })
         };
         let workspaces: Vec<WorkspaceSpec> = Workspace::ALL
@@ -164,7 +230,7 @@ impl DspApp {
             .map(|w| {
                 let menus = match w {
                     Workspace::Explore => commands::explore_menus(),
-                    Workspace::Pipeline => crate::screens::pipeline::kitchen_host::KitchenPipeline::menu_specs(),
+                    Workspace::Pipeline => KitchenPipeline::menu_specs(),
                     Workspace::Sorting => commands::curation_menus(),
                     _ => commands::other_menus(),
                 };
@@ -186,235 +252,19 @@ impl DspApp {
                 }
             })
             .collect();
-        // kitchen's Code workspace at the right, beside Pipeline (Ctrl/⌘+Alt+C): the user's scripts,
-        // dsp-kitchen's port types, and the open recording as the script's context. On a computer
-        // the scripts are files; on a page they are kept in the browser's storage and run on a
-        // computer or a server. A script marked `@dspk.op` is a pipeline step: "Add to pipeline"
-        // puts it on the canvas with its parameters' defaults.
-        let workspaces = {
-            let mut workspaces = workspaces;
-            kitchen_editor::keys::bind_keys(cx);
-            #[cfg(not(target_family = "wasm"))]
-            let (dir, store_): (PathBuf, Rc<dyn kitchen_editor::ScriptStore>) = (
-                crate::data::preferences::Session::scripts_dir()
-                    .unwrap_or_else(|| std::env::temp_dir().join("dspk-scripts")),
-                Rc::new(kitchen_editor::FileStore),
-            );
-            #[cfg(target_family = "wasm")]
-            let (dir, store_): (PathBuf, Rc<dyn kitchen_editor::ScriptStore>) = (
-                PathBuf::from(crate::platform::SCRIPTS_DIR),
-                Rc::new(
-                    kitchen_editor::MemoryStore::new(crate::platform::kept_scripts())
-                        .on_save(|p, t| crate::platform::keep_script(p, t)),
-                ),
-            );
-            let types = ["signal", "events", "table", "sorting"].map(String::from).to_vec();
-            let st = store.clone();
-            let code = cx.new(|cx| {
-                #[allow(unused_mut)]
-                let mut ws = kitchen_editor::CodeWorkspace::with_store(
-                    dir,
-                    store_,
-                    Some(dspk_pipeline::script_info::options()),
-                    types,
-                    move |cx| {
-                        let s = st.read(cx);
-                        let rec = s.recording.as_ref();
-                        serde_json::json!({
-                            "recording": rec.and_then(|r| r.path.as_ref()).map(|p| p.display().to_string()),
-                            "name": rec.map(|r| r.name.clone()),
-                        })
-                    },
-                    window,
-                    cx,
-                );
-                // A page: a script runs on the server that served it (its `scripts` plugin, a page
-                // paired with control); a page on its own runs none
-                #[cfg(target_family = "wasm")]
-                ws.set_async_runner(Rc::new(|script, text, input| {
-                    let name = script.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    Box::pin(async move {
-                        if !crate::platform::remote::served() {
-                            return Err("Scripts run in the desktop app or on a server: open this page from \
-                                        `dspk serve` to run them; here they are written and kept"
-                                .to_string());
-                        }
-                        let body = serde_json::to_vec(&serde_json::json!({"name": name, "text": text, "input": input}))
-                            .map_err(|e| e.to_string())?;
-                        let reply = crate::platform::remote::plugin_call("scripts", "run", body)
-                            .await
-                            .map_err(|e| format!("{e:#}"))?;
-                        let v: serde_json::Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
-                        let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-                        Ok(kitchen_editor::RunOutput {
-                            ok: v["ok"].as_bool().unwrap_or(false),
-                            stdout: text("stdout"),
-                            stderr: text("stderr"),
-                            result: v.get("result").filter(|r| !r.is_null()).cloned(),
-                            errors: v["errors"]
-                                .as_array()
-                                .map(|a| {
-                                    a.iter()
-                                        .filter_map(|e| {
-                                            Some((e["line"].as_u64()? as usize, e["message"].as_str()?.to_string()))
-                                        })
-                                        .collect()
-                                })
-                                .unwrap_or_default(),
-                        })
-                    })
-                }));
-                ws
-            });
-            let (st, pl) = (store.clone(), pipeline.clone());
-            cx.subscribe_in(&code, window, move |_, code, e: &kitchen_editor::CodeEvent, window, cx| {
-                if let kitchen_editor::CodeEvent::AddToPipeline(spec) = e {
-                    let text = code.read(cx).editor().map(|ed| ed.read(cx).text(cx)).unwrap_or_default();
-                    match dspk_pipeline::script_info::describe(&spec.script, &text) {
-                        Some(info) if info.usable() => {
-                            let template = crate::screens::pipeline::catalog::Template::Op(info.node());
-                            st.update(cx, |s, cx| s.set_workspace(Workspace::Pipeline, cx));
-                            pl.update(cx, |p, cx| p.add(&template, window, cx));
-                        }
-                        Some(info) => st.update(cx, |s, cx| {
-                            s.set_status(
-                                format!("{} is not a pipeline step: {}", info.title, info.problems.join("; ")),
-                                cx,
-                            )
-                        }),
-                        None => st.update(cx, |s, cx| {
-                            s.set_status("Not a pipeline step: mark the function with @dspk.op".to_string(), cx)
-                        }),
-                    }
-                }
-            })
-            .detach();
-            // "Open in Code" (a script node in the Pipeline): the script opened, Code shown
-            {
-                #[derive(serde::Deserialize, schemars::JsonSchema)]
-                struct OpenScript {
-                    /// The script's file.
-                    path: PathBuf,
-                }
-                let (code, shell) = (code.clone(), shell_cell.clone());
-                registry.add(
-                    kitchen_shell::CommandSpec::with_args::<OpenScript>(
-                        "code.open",
-                        "Open a script in Code",
-                        IconName::FileCode,
-                        move |a, window, cx| {
-                            if !code.update(cx, |c, cx| c.open_path(&a.path, window, cx)) {
-                                return Err(format!("{}: not in the scripts folder", a.path.display()));
-                            }
-                            if let Some(shell) = shell.get().and_then(|s| s.upgrade()) {
-                                shell.update(cx, |s, cx| s.set_workspace("code", cx));
-                            }
-                            Ok(serde_json::Value::Null)
-                        },
-                    )
-                    .group("Code")
-                    .hint("Opens the script in the Code workspace"),
-                );
-            }
-            // The pipeline as JSON, view only, as it is now: a block added shows at once
-            {
-                let show = |store: &Entity<Store>, code: &Entity<kitchen_editor::CodeWorkspace>, cx: &mut App| {
-                    let text = crate::screens::pipeline::kitchen_host::pipeline_json(&store.read(cx).doc.graph);
-                    code.update(cx, |c, cx| c.set_document("pipeline.json", text, cx));
-                    // What the plugins keep (a sorter run's parameters…), registered by each
-                    for p in crate::plugin::plugins() {
-                        if let Some((prefix, docs)) = p.code_documents(store, cx) {
-                            code.update(cx, |c, cx| c.set_documents(prefix, docs, cx));
-                        }
-                    }
-                };
-                show(&store, &code, cx);
-                let code = code.downgrade();
-                let shell = shell_cell.clone();
-                cx.subscribe(&store, move |_, store, e: &AppEvent, cx| {
-                    let Some(code) = code.upgrade() else { return };
-                    match e {
-                        AppEvent::Document(_) | AppEvent::RecordingChanged => show(&store, &code, cx),
-                        // A plugin's document (a run's record): made current, opened, Code shown
-                        AppEvent::OpenInCode(name) => {
-                            show(&store, &code, cx);
-                            if code.update(cx, |c, cx| c.open_document(name, cx))
-                                && let Some(shell) = shell.get().and_then(|s| s.upgrade())
-                            {
-                                shell.update(cx, |s, cx| s.set_workspace("code", cx));
-                            }
-                        }
-                        _ => {}
-                    }
-                })
-                .detach();
-            }
-            // The Console under the editor: the plugins' tables by name (`units`, `channels`), their
-            // columns written in the project's `.dspk/variables/` when code uses them. Desktop
-            // only (a cell runs a process)
-            #[cfg(not(target_family = "wasm"))]
-            {
-                let project =
-                    |s: &Store| s.active_view().map(|v| v.recording.path.clone()).filter(|p| p.is_file() || p.is_dir());
-                let fallback = crate::data::preferences::Session::scripts_dir()
-                    .and_then(|d| d.parent().map(std::path::Path::to_path_buf))
-                    .unwrap_or_else(std::env::temp_dir);
-                let (st_dir, st_tables, st_open, st_sent) =
-                    (store.clone(), store.clone(), store.clone(), store.clone());
-                let fb = fallback.clone();
-                let host = Rc::new(kitchen_editor::TablesHost {
-                    dir: Rc::new(move |cx| match project(st_dir.read(cx)) {
-                        Some(rec) => crate::data::jobs::project_of(&rec).variables_dir(),
-                        None => fb.join("variables"),
-                    }),
-                    tables: Rc::new(move |cx| {
-                        crate::plugin::plugins().iter().flat_map(|p| p.console_tables(&st_tables, cx)).collect()
-                    }),
-                    open: Rc::new(move |name, cx| {
-                        let name = name.to_string();
-                        st_open.update(cx, |s, cx| s.set_status(format!("{name}: shown in Sort and Curate"), cx));
-                    }),
-                    sent: Rc::new(move |tables, cx| {
-                        let names: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
-                        st_sent.update(cx, |s, cx| {
-                            s.set_status(
-                                format!("Code handed over {} (kept in the Console's folder)", names.join(", ")),
-                                cx,
-                            )
-                        });
-                    }),
-                });
-                let folder = project(store.read(cx))
-                    .and_then(|r| r.parent().map(std::path::Path::to_path_buf))
-                    .unwrap_or(fallback.clone());
-                let console_dir = fallback.join("console");
-                let console = cx.new(|cx| kitchen_editor::ConsoleView::new(host, folder, console_dir, window, cx));
-                code.update(cx, |c, _| c.set_console(console));
-            }
-            workspaces.push(WorkspaceSpec::code(code));
-            workspaces
-        };
-        let settings_view = cx.new(|cx| SettingsScreen::new(store.clone(), window, cx));
-        let sections: Vec<SettingsSection> = Section::ALL
-            .into_iter()
-            .map(|sec| {
-                let view = settings_view.clone();
-                let s = SettingsSection::new(sec.title(), sec.icon(), move |window, cx| {
-                    view.update(cx, |v, cx| v.body(sec, window, cx))
-                });
-                match sec.group() {
-                    Some(g) => s.group(g),
-                    None => s,
-                }
-            })
-            .collect();
-        // uv, ruff and ty (kitchen's section; loading it sets the choices for the process). A
-        // browser runs no programs.
-        // (uv, ruff and ty's choices are in Programs › Language servers, with their health)
+        let mut workspaces = workspaces;
+        let code = code::code_workspace(&store, &pipeline, &registry, &shell_cell, window, cx);
+        workspaces.push(WorkspaceSpec::code(code));
+        let sections = settings_sections(&store, window, cx);
         let readings = cx.new(|cx| StatusReadings {
             store: store.clone(),
             _subs: vec![
-                cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify()),
+                cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
+                    if matches!(e, AppEvent::Status | AppEvent::JobChanged | AppEvent::RecordingChanged) {
+                        cx.notify();
+                    }
+                }),
+                // What has no event of its own (the render time, the device, unread notifications)
                 cx.observe(&store, |_, _, cx| cx.notify()),
             ],
         });
@@ -445,47 +295,28 @@ impl DspApp {
         let shell = cx.new(|cx| Shell::new(spec, window, cx));
         let _ = shell_cell.set(shell.downgrade());
 
-        // Keys: every command's (the time views bind their own), as `keybindings.toml` says in
-        // `[commands]`; the file is written with every default when it is missing
-        let commands = registry.all();
-        let defaults: Vec<(String, Vec<String>)> =
-            commands.iter().map(|c| (c.id.to_string(), c.key.iter().map(|k| k.to_string()).collect())).collect();
-        let borrowed: Vec<(&str, Vec<&str>)> =
-            defaults.iter().map(|(id, keys)| (id.as_str(), keys.iter().map(String::as_str).collect())).collect();
-        let slices: Vec<(&str, &[&str])> = borrowed.iter().map(|(id, keys)| (*id, keys.as_slice())).collect();
-        let probe =
-            |key: &str| gpui_kit::KeyBinding::load(key, Box::new(gpui_kit::NoAction), None, false, None, cx).is_ok();
-        for ((id, keys), mut command) in
-            crate::data::settings::resolve("commands", &slices, probe).into_iter().zip(commands)
-        {
-            // A command has one key: the first the file gives it
-            let key = keys.first().map(|k| gpui_kit::SharedString::from(k.clone()));
-            if command.id.as_ref() == id && command.key != key {
-                command.key = key;
-                registry.add(command);
-            }
-        }
-        for bad in registry.bind_keys(None, cx) {
-            eprintln!("key binding: {bad}");
-        }
-        if store.read(cx).has_settings_file()
-            && let Some(path) = crate::data::preferences::Session::keybindings_path()
-            && let Err(e) = crate::data::settings::write_default_keybindings(&path)
-        {
-            tracing::warn!("could not write {}: {e}", path.display());
-        }
-        let notices = crate::data::settings::take_notices();
-        for notice in &notices {
-            eprintln!("{notice}");
-        }
-        if let Some(first) = notices.into_iter().next() {
-            store.update(cx, |s, cx| s.set_status(first, cx));
-        }
+        bind_keys(&store, &registry, cx);
 
-        // The frame and the store follow each other: workspace, status line, recording, look
-        let subs = vec![
-            cx.subscribe(&shell, |this, _, e: &ShellEvent, cx| match e {
+        let subs = Self::subscriptions(&store, &shell, window, cx);
+        let this = Self { store, shell, registry, explore, pipeline, floating, _subs: subs };
+        this.sync_shell(cx);
+        this
+    }
+
+    /// The frame and the store follow each other: workspace, status line, recording, look.
+    fn subscriptions(
+        store: &Entity<Store>,
+        shell: &Entity<Shell>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
+        vec![
+            cx.subscribe(shell, |this, _, e: &ShellEvent, cx| match e {
                 ShellEvent::WorkspaceChanged(id) => {
+                    // Scripts may have changed since (in Code, or in another editor)
+                    if *id == commands::workspace_id(Workspace::Pipeline) {
+                        this.pipeline.update(cx, |p, cx| p.rescan_scripts(cx));
+                    }
                     if let Some(w) = Workspace::ALL.into_iter().find(|w| commands::workspace_id(*w) == *id) {
                         this.store.update(cx, |s, cx| s.set_workspace(w, cx));
                     }
@@ -499,7 +330,7 @@ impl DspApp {
                     });
                 }
             }),
-            cx.subscribe(&store, |this, _, e: &AppEvent, cx| {
+            cx.subscribe(store, |this, _, e: &AppEvent, cx| {
                 if matches!(
                     e,
                     AppEvent::RecordingChanged | AppEvent::WorkspaceChanged | AppEvent::Status | AppEvent::JobChanged
@@ -509,7 +340,7 @@ impl DspApp {
                 }
             }),
             // settings.toml edited outside the app: its look
-            cx.subscribe_in(&store, window, |this, _, e: &AppEvent, window, cx| {
+            cx.subscribe_in(store, window, |this, _, e: &AppEvent, window, cx| {
                 if matches!(e, AppEvent::SettingsChanged) {
                     let choice = this.store.read(cx).session.dark;
                     Self::apply_theme(&this.store, choice, window, cx);
@@ -521,10 +352,7 @@ impl DspApp {
                     Self::apply_theme(&this.store, None, window, cx);
                 }
             }),
-        ];
-        let this = Self { store, shell, registry, explore, pipeline, floating, _subs: subs };
-        this.sync_shell(cx);
-        this
+        ]
     }
 
     /// Tells the frame what changed in the store: the workspace, the status line, the recording.
@@ -563,8 +391,7 @@ impl DspApp {
         store.update(cx, |s, cx| s.set_dark(is_dark, cx));
     }
 
-    /// Opens the recording at `path` in Explore. (Sorting folders open in Curation, parked in
-    /// `.refactoring/dspk-app/`.)
+    /// Opens the recording at `path` in Explore.
     pub fn open_any(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.store.update(cx, |s, cx| s.open(path, cx));
     }
@@ -572,7 +399,6 @@ impl DspApp {
 
 impl Render for DspApp {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let _ = &self.pipeline;
         let (notifs_open, notifs) = {
             let s = self.store.read(cx);
             (s.notifications_open, s.notifications.clone())

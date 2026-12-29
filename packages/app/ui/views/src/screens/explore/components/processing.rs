@@ -29,7 +29,7 @@ use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::ExploreVm;
 use crate::ui::widgets::{PanelHeader, Section, icon_button};
 use dspk_session::command::SessionCommand;
-use dspk_session::session::{DisplayDoc, Show};
+use dspk_session::session::{DisplayDoc, Show, ViewDoc};
 
 use super::panels::{DockToggle, side_panel};
 
@@ -121,157 +121,106 @@ impl ProcessingPanel {
             .into_any_element()
     }
 
-    /// The active view's processing (raw / processed, the op chain, the picked op's parameters)
-    /// and its output: the Inspector's lower half.
-    pub fn sections(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let t = cx.theme();
-        let (muted, accent, border) = (t.muted_foreground, t.accent, t.border);
-        let s = self.store.read(cx);
-        let Some(view) = s.shown_view().cloned() else {
-            // A recording open with no view: its chains end in Write only, or in nothing
-            let message = if s.recording.is_some() {
-                "No view shows a chain: in the Pipeline, end one in a View (Output → View)."
-            } else {
-                "Open a recording: its view's processing shows here."
-            };
-            return vec![div().text_sm().text_color(muted).child(message).into_any_element()];
-        };
-        let source = s.view_source(&view);
-        let total = s.sources().map_or(0, |ss| ss.entry(&source).channels);
-        let picked = s.picked_channel;
-        let picked_op = s.picked_op.clone().filter(|op| view.op(op).is_some());
-        let label = picked
-            .and_then(|c| s.sources().map(|ss| ss.get(&source)).and_then(|d| d.channel_label(c).map(str::to_string)));
-        let window_samples = {
-            let rate = s.sources().map_or(0.0, |ss| ss.entry(&source).sample_rate.rate_hz());
-            (s.timeline.visible_window_sec * rate) as u64
-        };
-        let covers = s.preview_covers(&source, window_samples);
-        let job = s.job.as_ref().map(|j| (j.label.clone(), j.fraction, j.line.clone()));
-        let in_view = view.recording.channels.as_ref().map_or(total, Vec::len);
-        let id = view.id.clone();
-
-        // Raw / processed
-        let show_store = self.store.clone();
-        let show = |which: Show, text: &'static str| {
-            let (store, id, display) = (show_store.clone(), id.clone(), view.display.clone());
-            Button::new(SharedString::from(format!("show-{text}")))
-                .small()
+    /// The Quick Start card of an empty chain: common first ops in one click.
+    fn quick_start(&self, id: &str, cx: &Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let apply_nodes = |id_btn: &'static str,
+                           icon: gpui_kit::assets::IconName,
+                           text: &'static str,
+                           tip: &'static str,
+                           nodes: Vec<Node>| {
+            let (store, view_id) = (self.store.clone(), id.to_string());
+            Button::new(id_btn)
+                .ghost()
+                .xsmall()
+                .icon(gpui_kit::component::Icon::new(icon))
                 .label(text)
-                .map(|b| if display.show == which { b.primary() } else { b.outline() })
+                .tooltip(tip)
                 .on_click(move |_, _, cx| {
-                    let display = DisplayDoc { show: which, ..display.clone() };
-                    let _ = store
-                        .update(cx, |s, cx| s.execute(SessionCommand::SetDisplay { view: id.clone(), display }, cx));
+                    store.update(cx, |s, cx| {
+                        for node in nodes.clone() {
+                            let _ = s.execute(
+                                SessionCommand::AddOp { view: view_id.clone(), node, index: None, id: None },
+                                cx,
+                            );
+                        }
+                        let new = s.active_view().and_then(|v| v.ops.last()).map(|o| o.id.clone());
+                        s.pick_op(new, cx);
+                    });
                 })
         };
-        let preview_note = match (view.display.show, covers) {
-            (Show::Raw, _) => Some("Showing the recording as stored."),
-            (Show::Processed, Some(false)) => {
-                Some("Zoomed out past the preview: showing raw. Zoom in to see the processing.")
-            }
-            (Show::Processed, None) if view.ops.iter().any(|o| o.enabled) => Some("Preview off for this recording."),
-            _ => None,
+        let bp = Node::Iir {
+            band: Band::Bandpass,
+            cutoff: vec![300.0, 6000.0],
+            order: 3,
+            design: Default::default(),
+            ripple_db: None,
+            mode: dspk_pipeline::Mode::ForwardBackward,
+            start: Default::default(),
         };
+        let lp = Node::Iir {
+            band: Band::Lowpass,
+            cutoff: vec![20.0],
+            order: 3,
+            design: Default::default(),
+            ripple_db: None,
+            mode: dspk_pipeline::Mode::ForwardBackward,
+            start: Default::default(),
+        };
+        v_flex()
+            .gap_1()
+            .p_2()
+            .rounded_md()
+            .bg(cx.theme().secondary)
+            .child(
+                h_flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(muted)
+                            .child("QUICK START"),
+                    )
+                    .child(icon_button("starter-dismiss", IconName::Close, "Dismiss quick start").xsmall().on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.starters_dismissed = true;
+                            cx.notify();
+                        }),
+                    )),
+            )
+            .child(apply_nodes(
+                "qs-bp",
+                gpui_kit::assets::IconName::AudioWaveform,
+                "Spike band-pass (300–6 kHz)",
+                "Zero-phase Butterworth band-pass",
+                vec![bp.clone()],
+            ))
+            .child(apply_nodes(
+                "qs-cmr",
+                gpui_kit::assets::IconName::SlidersHorizontal,
+                "Common median reference",
+                "Subtract median across channels",
+                vec![Node::Cmr {}],
+            ))
+            .child(apply_nodes(
+                "qs-env",
+                gpui_kit::assets::IconName::Activity,
+                "Envelope (BP → TKEO → LP 20 Hz)",
+                "Band-pass, Teager–Kaiser energy, 20 Hz low-pass",
+                vec![bp, Node::TeagerKaiser { edge: dspk_pipeline::Edge::Zeros }, lp],
+            ))
+            .child(div().text_xs().text_color(muted).child("Or press Ctrl+Shift+O to search GPU ops."))
+            .into_any_element()
+    }
 
-        let _ = (picked, label);
-        // Lucem-style Quick Start card when the chain is still empty
-        let quick_start = (view.ops.is_empty() && !self.starters_dismissed).then(|| {
-            let apply_nodes = |id_btn: &'static str,
-                               icon: gpui_kit::assets::IconName,
-                               text: &'static str,
-                               tip: &'static str,
-                               nodes: Vec<Node>| {
-                let (store, view_id) = (self.store.clone(), id.clone());
-                Button::new(id_btn)
-                    .ghost()
-                    .xsmall()
-                    .icon(gpui_kit::component::Icon::new(icon))
-                    .label(text)
-                    .tooltip(tip)
-                    .on_click(move |_, _, cx| {
-                        store.update(cx, |s, cx| {
-                            for node in nodes.clone() {
-                                let _ = s.execute(
-                                    SessionCommand::AddOp { view: view_id.clone(), node, index: None, id: None },
-                                    cx,
-                                );
-                            }
-                            let new = s.active_view().and_then(|v| v.ops.last()).map(|o| o.id.clone());
-                            s.pick_op(new, cx);
-                        });
-                    })
-            };
-            let bp = Node::Iir {
-                band: Band::Bandpass,
-                cutoff: vec![300.0, 6000.0],
-                order: 3,
-                design: Default::default(),
-                ripple_db: None,
-                mode: dspk_pipeline::Mode::ForwardBackward,
-                start: Default::default(),
-            };
-            let lp = Node::Iir {
-                band: Band::Lowpass,
-                cutoff: vec![20.0],
-                order: 3,
-                design: Default::default(),
-                ripple_db: None,
-                mode: dspk_pipeline::Mode::ForwardBackward,
-                start: Default::default(),
-            };
-            v_flex()
-                .gap_1()
-                .p_2()
-                .rounded_md()
-                .bg(cx.theme().secondary)
-                .child(
-                    h_flex()
-                        .items_center()
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(muted)
-                                .child("QUICK START"),
-                        )
-                        .child(
-                            icon_button("starter-dismiss", IconName::Close, "Dismiss quick start").xsmall().on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.starters_dismissed = true;
-                                    cx.notify();
-                                }),
-                            ),
-                        ),
-                )
-                .child(apply_nodes(
-                    "qs-bp",
-                    gpui_kit::assets::IconName::AudioWaveform,
-                    "Spike band-pass (300–6 kHz)",
-                    "Zero-phase Butterworth band-pass",
-                    vec![bp.clone()],
-                ))
-                .child(apply_nodes(
-                    "qs-cmr",
-                    gpui_kit::assets::IconName::SlidersHorizontal,
-                    "Common median reference",
-                    "Subtract median across channels",
-                    vec![Node::Cmr {}],
-                ))
-                .child(apply_nodes(
-                    "qs-env",
-                    gpui_kit::assets::IconName::Activity,
-                    "Envelope (BP → TKEO → LP 20 Hz)",
-                    "Band-pass, Teager–Kaiser energy, 20 Hz low-pass",
-                    vec![bp, Node::TeagerKaiser { edge: dspk_pipeline::Edge::Zeros }, lp],
-                ))
-                .child(div().text_xs().text_color(muted).child("Or press Ctrl+Shift+O to search GPU ops."))
-        });
-
-        // The op tree
+    /// The view's chain, one row per op: on or off, its name (click to pick it), move, remove.
+    fn op_tree(&self, view: &ViewDoc, picked_op: Option<&str>, cx: &Context<Self>) -> AnyElement {
+        let t = cx.theme();
+        let (muted, accent, border) = (t.muted_foreground, t.accent, t.border);
         let n_ops = view.ops.len();
-        let tree = v_flex()
+        v_flex()
             .gap_0p5()
             .child(
                 h_flex()
@@ -281,8 +230,8 @@ impl ProcessingPanel {
                     .child(div().text_sm().child("Recording (raw)")),
             )
             .children(view.ops.iter().enumerate().map(|(i, op)| {
-                let is_sel = picked_op.as_deref() == Some(op.id.as_str());
-                let (store, id, op_id, enabled) = (self.store.clone(), id.clone(), op.id.clone(), op.enabled);
+                let is_sel = picked_op == Some(op.id.as_str());
+                let (store, id, op_id, enabled) = (self.store.clone(), view.id.clone(), op.id.clone(), op.enabled);
                 let pick = {
                     let (store, op_id) = (self.store.clone(), op.id.clone());
                     move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
@@ -345,79 +294,133 @@ impl ProcessingPanel {
                                 });
                             })
                     })
-            }));
-        let add = {
-            let (store, id) = (self.store.clone(), id.clone());
-            // The Pipeline's families (one catalog for both), with the ops a view previews; an op
-            // with presets opens them (its default first)
-            Button::new("add-op").outline().small().icon(IconName::Plus).label("Add op").dropdown_menu(
-                move |menu, window, cx| {
-                    let add = |store: Entity<Store>, id: String, value: Value| {
-                        move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
-                            let Ok(node) = serde_json::from_value::<Node>(value.clone()) else { return };
-                            store.update(cx, |s, cx| {
-                                if s.execute(
-                                    SessionCommand::AddOp { view: id.clone(), node, index: None, id: None },
-                                    cx,
-                                )
+            }))
+            .into_any_element()
+    }
+
+    /// "Add op": the catalog's families, for view `id`.
+    fn add_op_button(&self, id: &str) -> impl IntoElement + use<> {
+        let (store, id) = (self.store.clone(), id.to_string());
+        // The Pipeline's families (one catalog for both), with the ops a view previews; an op
+        // with presets opens them (its default first)
+        Button::new("add-op").outline().small().icon(IconName::Plus).label("Add op").dropdown_menu(
+            move |menu, window, cx| {
+                let add = |store: Entity<Store>, id: String, value: Value| {
+                    move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
+                        let Ok(node) = serde_json::from_value::<Node>(value.clone()) else { return };
+                        store.update(cx, |s, cx| {
+                            if s.execute(SessionCommand::AddOp { view: id.clone(), node, index: None, id: None }, cx)
                                 .is_ok()
-                                {
-                                    let new = s.active_view().and_then(|v| v.ops.last()).map(|o| o.id.clone());
-                                    s.pick_op(new, cx);
-                                }
-                            });
-                        }
-                    };
-                    let mut menu = menu;
-                    // A run in progress takes live ops only: the others are shown, greyed, with why
-                    let live = store.read(cx).live.is_some();
-                    for family in view_ops() {
-                        let (store, id) = (store.clone(), id.clone());
-                        menu = menu.submenu(family.name, window, cx, move |m, window, cx| {
-                            let mut m = m;
-                            for (label, value) in &family.ops {
-                                let value = &match live_variant(value, live) {
-                                    Ok(v) => v,
-                                    Err(why) => {
-                                        m = m.item(
-                                            PopupMenuItem::new(format!("{label} · not on a live run")).disabled(true),
-                                        );
-                                        let _ = why;
-                                        continue;
-                                    }
-                                };
-                                let node: Node = serde_json::from_value(value.clone()).expect("catalog ops are valid");
-                                let presets = crate::screens::pipeline::catalog::presets(&node);
-                                let (store, id, value) = (store.clone(), id.clone(), value.clone());
-                                if presets.is_empty() {
-                                    m = m.item(PopupMenuItem::new(*label).on_click(add(store, id, value)));
-                                } else {
-                                    m = m.submenu(*label, window, cx, move |sub, _, _| {
-                                        let mut sub = sub
-                                            .item(PopupMenuItem::new("Default").on_click(add(
-                                                store.clone(),
-                                                id.clone(),
-                                                value.clone(),
-                                            )))
-                                            .separator();
-                                        for (preset, v) in &presets {
-                                            sub = sub.item(PopupMenuItem::new(*preset).on_click(add(
-                                                store.clone(),
-                                                id.clone(),
-                                                v.clone(),
-                                            )));
-                                        }
-                                        sub
-                                    });
-                                }
+                            {
+                                let new = s.active_view().and_then(|v| v.ops.last()).map(|o| o.id.clone());
+                                s.pick_op(new, cx);
                             }
-                            m
                         });
                     }
-                    menu
-                },
-            )
+                };
+                let mut menu = menu;
+                // A run in progress takes live ops only: the others are shown, greyed, with why
+                let live = store.read(cx).live.is_some();
+                for family in view_ops() {
+                    let (store, id) = (store.clone(), id.clone());
+                    menu = menu.submenu(family.name, window, cx, move |m, window, cx| {
+                        let mut m = m;
+                        for (label, value) in &family.ops {
+                            let value = &match live_variant(value, live) {
+                                Ok(v) => v,
+                                Err(_) => {
+                                    m = m.item(
+                                        PopupMenuItem::new(format!("{label} · not on a live run")).disabled(true),
+                                    );
+                                    continue;
+                                }
+                            };
+                            let node: Node = serde_json::from_value(value.clone()).expect("catalog ops are valid");
+                            let presets = crate::screens::pipeline::catalog::presets(&node);
+                            let (store, id, value) = (store.clone(), id.clone(), value.clone());
+                            if presets.is_empty() {
+                                m = m.item(PopupMenuItem::new(*label).on_click(add(store, id, value)));
+                            } else {
+                                m = m.submenu(*label, window, cx, move |sub, _, _| {
+                                    let mut sub = sub
+                                        .item(PopupMenuItem::new("Default").on_click(add(
+                                            store.clone(),
+                                            id.clone(),
+                                            value.clone(),
+                                        )))
+                                        .separator();
+                                    for (preset, v) in &presets {
+                                        sub = sub.item(PopupMenuItem::new(*preset).on_click(add(
+                                            store.clone(),
+                                            id.clone(),
+                                            v.clone(),
+                                        )));
+                                    }
+                                    sub
+                                });
+                            }
+                        }
+                        m
+                    });
+                }
+                menu
+            },
+        )
+    }
+
+    /// The active view's processing (raw / processed, the op chain, the picked op's parameters)
+    /// and its output: the Inspector's lower half.
+    pub fn sections(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let t = cx.theme();
+        let muted = t.muted_foreground;
+        let s = self.store.read(cx);
+        let Some(view) = s.shown_view().cloned() else {
+            // A recording open with no view: its chains end in Write only, or in nothing
+            let message = if s.recording.is_some() {
+                "No view shows a chain: in the Pipeline, end one in a View (Output → View)."
+            } else {
+                "Open a recording: its view's processing shows here."
+            };
+            return vec![div().text_sm().text_color(muted).child(message).into_any_element()];
         };
+        let source = s.view_source(&view);
+        let total = s.sources().map_or(0, |ss| ss.entry(&source).channels);
+        let picked_op = s.picked_op.clone().filter(|op| view.op(op).is_some());
+        let window_samples = {
+            let rate = s.sources().map_or(0.0, |ss| ss.entry(&source).sample_rate.rate_hz());
+            (s.timeline.visible_window_sec * rate) as u64
+        };
+        let covers = s.preview_covers(&source, window_samples);
+        let job = s.job.as_ref().map(|j| (j.label.clone(), j.fraction, j.line.clone()));
+        let in_view = view.recording.channels.as_ref().map_or(total, Vec::len);
+        let id = view.id.clone();
+
+        // Raw / processed
+        let show_store = self.store.clone();
+        let show = |which: Show, text: &'static str| {
+            let (store, id, display) = (show_store.clone(), id.clone(), view.display.clone());
+            Button::new(SharedString::from(format!("show-{text}")))
+                .small()
+                .label(text)
+                .map(|b| if display.show == which { b.primary() } else { b.outline() })
+                .on_click(move |_, _, cx| {
+                    let display = DisplayDoc { show: which, ..display.clone() };
+                    let _ = store
+                        .update(cx, |s, cx| s.execute(SessionCommand::SetDisplay { view: id.clone(), display }, cx));
+                })
+        };
+        let preview_note = match (view.display.show, covers) {
+            (Show::Raw, _) => Some("Showing the recording as stored."),
+            (Show::Processed, Some(false)) => {
+                Some("Zoomed out past the preview: showing raw. Zoom in to see the processing.")
+            }
+            (Show::Processed, None) if view.ops.iter().any(|o| o.enabled) => Some("Preview off for this recording."),
+            _ => None,
+        };
+
+        let quick_start = (view.ops.is_empty() && !self.starters_dismissed).then(|| self.quick_start(&id, cx));
+        let tree = self.op_tree(&view, picked_op.as_deref(), cx);
+        let add = self.add_op_button(&id);
 
         // Parameters of the selected op
         let params = picked_op.as_ref().and_then(|op| view.op(op).cloned()).map(|op| {

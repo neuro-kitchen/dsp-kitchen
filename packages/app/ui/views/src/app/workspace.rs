@@ -7,7 +7,7 @@ pub struct WorkspaceBody {
     pub(super) store: Entity<Store>,
     pub(super) workspace: Workspace,
     pub(super) explore: Entity<ExploreView>,
-    pub(super) pipeline: Entity<crate::screens::pipeline::kitchen_host::KitchenPipeline>,
+    pub(super) pipeline: Entity<KitchenPipeline>,
     pub(super) analytics: Entity<crate::screens::analytics::AnalyticsWorkspace>,
     pub(super) plugin_view: Option<AnyView>,
     /// Opens "Open from server" (the start screen of a page offers only that).

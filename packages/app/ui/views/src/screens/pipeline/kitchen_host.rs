@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use dspk_pipeline::script_info::ScriptInfo;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
@@ -36,7 +37,7 @@ use super::kitchen_catalog::{
 use crate::data::store::{AppEvent, Store};
 use crate::ui::param_editor::{Commit, EditNode as _, ParamEditor};
 use crate::ui::widgets::{Section, row};
-use dspk_session::command::SessionCommand;
+use dspk_session::command::{Changed, SessionCommand};
 use dspk_session::graph::{GraphDoc, GraphNode, NodeKind};
 use dspk_session::kitchen::{RECIPE_PREFIX, SIGNAL, VIEW_PREFIX, to_graph, to_pipeline};
 use dspk_session::recipe::{RecipeDoc, builtin};
@@ -267,12 +268,12 @@ impl PipelineHost for DspkPipelineHost {
         let status = if writes.is_empty() {
             "Nothing to write: add a Write output (views are drawn in Explore)".to_string()
         } else {
-            self.store.update(cx, |s, cx| {
-                for w in &writes {
-                    s.write_node(w, cx);
-                }
-            });
-            format!("Writing {} (see Jobs)", writes.join(", "))
+            let started = self.store.update(cx, |s, cx| s.write_outputs(&writes, cx));
+            if started.is_empty() {
+                self.store.read(cx).status.clone()
+            } else {
+                format!("Writing {} (see Jobs)", started.join(", "))
+            }
         };
         let _ = doc.update(cx, |d, cx| d.set_status(status, cx));
     }
@@ -348,7 +349,7 @@ impl PipelineHost for DspkPipelineHost {
         // The canvas shows the session, never more: an edit the session did not take whole (or
         // took under other names) is drawn again from it, so nothing left over comes back later
         if !applied || &to_pipeline(&scoped(&self.store, cx).0) != canvas {
-            self.store.update(cx, |_, cx| cx.emit(AppEvent::Document(dspk_session::command::Changed::Graph)));
+            self.store.update(cx, |_, cx| cx.emit(AppEvent::Document(Changed::Graph)));
         }
     }
 }
@@ -402,7 +403,11 @@ impl KitchenPipeline {
         // when recipes or scripts may have changed
         let ws = workspace.clone();
         cx.subscribe(&store, move |_, store, e: &AppEvent, cx| {
-            if !matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
+            let changed = match e {
+                AppEvent::Document(c) => matches!(c, Changed::Graph | Changed::Views | Changed::Ops(_)),
+                e => matches!(e, AppEvent::RecordingChanged),
+            };
+            if !changed {
                 return;
             }
             let now = to_pipeline(&scoped(&store, cx).0);
@@ -416,6 +421,13 @@ impl KitchenPipeline {
         })
         .detach();
         Self { workspace, store }
+    }
+
+    /// Reads the scripts again and offers their operations as they are now.
+    pub fn rescan_scripts(&mut self, cx: &mut Context<Self>) {
+        SCRIPTS.set(None);
+        let doc = self.workspace.read(cx).doc().clone();
+        doc.update(cx, |d, cx| d.refresh_catalog(cx));
     }
 
     /// The canvas.
@@ -442,8 +454,7 @@ impl KitchenPipeline {
                     Ok(node) => dspk_session::kitchen::op_params(&node).0,
                     Err(e) => return self.store.update(cx, |s, cx| s.set_status(e.to_string(), cx)),
                 };
-                let doc = self.workspace.read(cx).doc().clone();
-                doc.update(cx, |d, cx| d.refresh_catalog(cx));
+                self.rescan_scripts(cx);
                 self.canvas(cx).update(cx, |c, cx| c.add_op(&op, None, cx));
                 return;
             }
@@ -480,16 +491,10 @@ impl KitchenPipeline {
                 let channels = self.store.read(cx).sources().map(|ss| ss.default_entry().channels).unwrap_or(1);
                 NodeKind::Op { enabled: true, node: super::channel_table::Rows::identity(channels).node() }
             }
-            Template::View | Template::EpochsView => {
-                let epochs = matches!(template, Template::EpochsView);
+            Template::View => {
                 let g = &self.store.read(cx).doc.graph;
                 let n = g.nodes.iter().filter(|n| matches!(n.kind, NodeKind::View { .. })).count() + 1;
-                let mut kind =
-                    dspk_session::command::view_kind(if epochs { format!("Epochs {n}") } else { format!("View {n}") });
-                if epochs && let NodeKind::View { display, .. } = &mut kind {
-                    display.layout = dspk_session::session::ViewLayout::Epochs;
-                }
-                kind
+                dspk_session::command::view_kind(format!("View {n}"))
             }
             Template::Write => NodeKind::Write {},
         };
@@ -573,6 +578,13 @@ impl Render for KitchenPipeline {
     }
 }
 
+/// Draws an inspector section again when the session or the recording changed.
+fn notify_on_session<T: 'static>(_: &mut T, _: Entity<Store>, e: &AppEvent, cx: &mut Context<T>) {
+    if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
+        cx.notify();
+    }
+}
+
 /// A Remap node's channel table in kitchen's inspector (drawn again when the session changes).
 struct RemapTable {
     store: Entity<Store>,
@@ -581,7 +593,7 @@ struct RemapTable {
 
 impl RemapTable {
     fn new(store: Entity<Store>, id: String, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&store, notify_on_session).detach();
         Self { store, id }
     }
 }
@@ -612,7 +624,7 @@ struct RecipeSection {
 
 impl RecipeSection {
     fn new(store: Entity<Store>, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&store, notify_on_session).detach();
         Self {
             store,
             id,
@@ -726,10 +738,19 @@ impl Render for RecipeSection {
     }
 }
 
-/// The user's scripts that declare an operation: the scripts folder on a computer, the browser's
-/// storage on a page (the Code workspace's).
-/// The Code workspace's scripts, read as pipeline steps.
-pub fn your_scripts() -> Vec<dspk_pipeline::script_info::ScriptInfo> {
+thread_local! {
+    /// The scripts as last read: the catalogue is asked for at every edit
+    /// ([`KitchenPipeline::rescan_scripts`] reads them again).
+    static SCRIPTS: RefCell<Option<Vec<ScriptInfo>>> = const { RefCell::new(None) };
+}
+
+/// The user's scripts that declare an operation, as last read.
+fn your_scripts() -> Vec<ScriptInfo> {
+    SCRIPTS.with_borrow_mut(|s| s.get_or_insert_with(read_scripts).clone())
+}
+
+/// Reads them: the scripts folder on a computer, the browser's storage on a page.
+fn read_scripts() -> Vec<ScriptInfo> {
     #[cfg(not(target_family = "wasm"))]
     {
         crate::data::preferences::Session::scripts_dir()

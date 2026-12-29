@@ -10,7 +10,7 @@
 //! | [`AppPlugin::workspace`] | the body of a workspace tab | Sorting |
 //! | [`Sources::recording_epochs`] | the epochs a recording file holds | NWB `/intervals` (epochs, trials) |
 //! | [`AppPlugin::aligned`] | what to show in Analysis around a set of events | units: raster and PETH |
-//! | [`AppPlugin::panel`], [`AppPlugin::view_section`] | a panel on the right side bar, for the active view | Sorting: the linked sorting, units, Sort… |
+//! | [`AppPlugin::timeline_section`], [`AppPlugin::timeline_add`] | a section of Explore's Timeline panel and its `+` entries | the linked sorting |
 //! | per-view data in the session document | `views[i].plugins.<id>` (any JSON) | the linked `.sorting.zarr` |
 //!
 //! Plugins are compiled in (Rust has no stable plugin ABI): the `dspk-app` binary registers the
@@ -200,22 +200,6 @@ pub trait AppPlugin: Sources + 'static {
     /// Whether this plugin provides workspace `ws` (its tab is shown).
     fn provides(&self, _ws: Workspace) -> bool {
         false
-    }
-
-    /// Its panel on the right side bar: title and icon (its body is [`Self::view_section`]).
-    fn panel(&self) -> Option<(&'static str, std::rc::Rc<dyn Fn() -> gpui_kit::component::Icon>)> {
-        None
-    }
-
-    /// The body of its panel for `view`.
-    fn view_section(
-        &self,
-        _store: &Entity<Store>,
-        _view: &ViewDoc,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> Option<AnyElement> {
-        None
     }
 }
 

@@ -176,6 +176,8 @@ impl Store {
                 let src = source.clone();
                 cx.spawn(async move |this, cx| {
                     while rx.recv().await.is_ok() {
+                        // One redraw for what came meanwhile
+                        while rx.try_recv().is_some() {}
                         if this.update(cx, |_, cx| cx.emit(AppEvent::PyramidProgress(src.clone()))).is_err() {
                             break;
                         }
@@ -190,28 +192,35 @@ impl Store {
             // A whitening fit reads the recording: it runs in the background (the view draws the
             // raw signal meanwhile) and the preview is built again when it is done
             Ok(Made::NeedsFit(job)) => {
-                if self.whiten_fitting.insert(job.key.clone()) {
-                    self.set_status(format!("{}: fitting the whitening…", v.name), cx);
-                    let (view, name, chains, key) =
-                        (id.to_string(), v.name.clone(), self.chains.clone(), job.key.clone());
-                    let task = cx.background_spawn(async move { job.run() });
-                    cx.spawn(async move |this, cx| {
-                        let result = task.await;
-                        let _ = this.update(cx, |s, cx| {
-                            s.whiten_fitting.remove(&key);
-                            match result {
-                                Ok(w) => {
-                                    chains.put_fit(key, w);
-                                    s.set_status(format!("{name}: whitening fitted"), cx);
-                                    s.rebuild_preview(&view, cx);
-                                    cx.emit(AppEvent::WindowMoved);
-                                }
-                                Err(e) => s.set_status(format!("{name}: whiten: {e}"), cx),
-                            }
-                        });
-                    })
-                    .detach();
+                // Views waiting for the same fit are built again together
+                if let Some(waiting) = self.whiten_fitting.get_mut(&job.key) {
+                    if !waiting.iter().any(|w| w == id) {
+                        waiting.push(id.to_string());
+                    }
+                    return;
                 }
+                self.whiten_fitting.insert(job.key.clone(), vec![id.to_string()]);
+                self.set_status(format!("{}: fitting the whitening…", v.name), cx);
+                let (name, chains, key) = (v.name.clone(), self.chains.clone(), job.key.clone());
+                let task = cx.background_spawn(async move { job.run() });
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    let _ = this.update(cx, |s, cx| {
+                        let waiting = s.whiten_fitting.remove(&key).unwrap_or_default();
+                        match result {
+                            Ok(w) => {
+                                chains.put_fit(key, w);
+                                s.set_status(format!("{name}: whitening fitted"), cx);
+                                for view in &waiting {
+                                    s.rebuild_preview(view, cx);
+                                }
+                                cx.emit(AppEvent::WindowMoved);
+                            }
+                            Err(e) => s.set_status(format!("{name}: whiten: {e}"), cx),
+                        }
+                    });
+                })
+                .detach();
             }
             Err(e) => self.set_status(format!("{}: {e}", v.name), cx),
         }

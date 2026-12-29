@@ -485,7 +485,6 @@ impl TimeView {
             grid_times: self.time_ticks(timeline).iter().map(|t| t.time_sec).collect(),
             scale_bar: self.kind == TimeViewKind::Traces,
             // Sorted-spike marks come with curation (set on the request by the caller)
-            highlights: Vec::new(),
             // A plugin's marks (spikes) are set by the view model, which knows the plugins
             overlay: None,
             raster: None,

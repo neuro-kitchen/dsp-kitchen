@@ -36,7 +36,6 @@ pub use videos::VIDEO_KIND;
 #[cfg(not(target_family = "wasm"))]
 pub use videos::videos_of;
 
-/// Previews kept by chain.
 /// Changes of the session that can be undone.
 const UNDO_DEPTH: usize = 200;
 /// Playback clock period.
@@ -50,8 +49,6 @@ pub enum AppEvent {
     RecordingChanged,
     /// A recording was loaded beside the open one (its views can be added).
     RecordingLoaded(PathBuf),
-    /// Show the Epochs view of session view `id` in Explore.
-    ShowEpochs(String),
     /// The visible time window moved (views redraw).
     WindowMoved,
     /// The playhead, play state, loop or speed changed (overlays and transport only).
@@ -181,7 +178,6 @@ pub enum NodeRun {
     Failed(String),
 }
 
-/// The open recording.
 /// A run in progress shown in Explore: whether the view follows its head, and where the window
 /// ended when the app last moved it (a different end: the user scrolled away).
 #[derive(Clone)]
@@ -220,6 +216,7 @@ const LIVE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 /// the UI thread.
 pub type LiveGrow = Arc<dyn Fn() -> Option<Dataset> + Send + Sync>;
 
+/// A loaded recording.
 pub struct Recording {
     pub sources: Arc<SourceSet>,
     pub name: String,
@@ -297,6 +294,9 @@ pub struct Store {
     /// The session document: views, their op chains, display and linked sortings.
     pub doc: SessionDoc,
     doc_path: Option<PathBuf>,
+    /// The recording whose unused chain caches were last cleared, and the chains kept then.
+    #[cfg(not(target_family = "wasm"))]
+    pruned: Option<(PathBuf, Vec<String>)>,
     /// The text last written to or read from `doc_path` (an edit from outside differs from it).
     doc_text: String,
     /// Watches `doc_path` for edits made outside the app.
@@ -320,8 +320,8 @@ pub struct Store {
     /// them): views with the same chain share one, a branch reads the chain it starts with, and
     /// whitenings are fitted once per chain.
     chains: Arc<ProcessedChains>,
-    /// Whitening fits running in the background (their keys).
-    whiten_fitting: std::collections::HashSet<String>,
+    /// Whitening fits running in the background, by key: the views built again when one is done.
+    whiten_fitting: HashMap<String, Vec<String>>,
     /// The channel the Processing panel is about, and the op selected in it.
     pub picked_channel: Option<usize>,
     pub picked_op: Option<String>,
@@ -342,13 +342,10 @@ pub struct Store {
     /// Earlier documents (undo) and undone ones (redo).
     history: Vec<SessionDoc>,
     future: Vec<SessionDoc>,
-    /// The gesture the last command belonged to ([`Self::execute_gesture`]): its commands make
-    /// one undo step.
-    gesture: Option<String>,
     /// The active view and channel subset last applied to the selection.
     applied_view: Option<(String, Option<Vec<usize>>)>,
     /// Event tables read so far, by path (read on first use; dropped when the set is set again).
-    event_tables: HashMap<PathBuf, Arc<Vec<crate::data::events::Event>>>,
+    event_tables: HashMap<PathBuf, EventTable>,
 }
 
 impl EventEmitter<AppEvent> for Store {}
@@ -382,6 +379,8 @@ impl Store {
             pyramid_ready: None,
             doc: SessionDoc::default(),
             doc_path: None,
+            #[cfg(not(target_family = "wasm"))]
+            pruned: None,
             doc_text: String::new(),
             _doc_watch: None,
             settings_path: None,
@@ -407,10 +406,23 @@ impl Store {
             floating: Vec::new(),
             history: Vec::new(),
             future: Vec::new(),
-            gesture: None,
             applied_view: None,
             event_tables: HashMap::new(),
         }
+    }
+}
+
+/// An event table as read, sorted by onset.
+struct EventTable {
+    events: Arc<Vec<crate::data::events::Event>>,
+    /// Its longest event (s): how far before a window one that ends in it may begin.
+    longest_s: f64,
+}
+
+impl EventTable {
+    fn new(events: Vec<crate::data::events::Event>) -> Self {
+        let longest_s = events.iter().filter_map(|e| Some(e.offset_s? - e.onset_s)).fold(0.0, f64::max);
+        Self { events: Arc::new(events), longest_s }
     }
 }
 
@@ -510,6 +522,33 @@ impl RecordingExtras {
 /// When `path` last changed (`None`: it is not there).
 fn modified(path: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Follows the file `path` ([`DOCUMENT_POLL`]): `changed` gets its new text each time it changes,
+/// until the store goes. Its time and its text are read off the UI thread.
+async fn watch_file(
+    this: gpui_kit::WeakEntity<Store>,
+    path: PathBuf,
+    cx: &mut gpui_kit::AsyncApp,
+    changed: impl Fn(&mut Store, String, &mut Context<Store>),
+) {
+    let mut seen = modified(&path);
+    loop {
+        cx.background_executor().timer(DOCUMENT_POLL).await;
+        let now = cx.background_spawn({
+            let path = path.clone();
+            async move { modified(&path) }
+        });
+        let now = now.await;
+        if now == seen {
+            continue;
+        }
+        seen = now;
+        let text = read_in_background(&path, cx).await.unwrap_or_default();
+        if this.update(cx, |s, cx| changed(s, text, cx)).is_err() {
+            break;
+        }
+    }
 }
 
 /// Reads `path` on a background thread.

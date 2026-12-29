@@ -40,7 +40,6 @@ serde_json.workspace = true
 toml_edit.workspace = true
 tracing.workspace = true
 image.workspace = true
-bytemuck.workspace = true
 sysinfo.workspace = true
 # GPUI's entities and contexts (no drawing here), the shared UI's models and the frame's commands
 gpui-kit.workspace = true

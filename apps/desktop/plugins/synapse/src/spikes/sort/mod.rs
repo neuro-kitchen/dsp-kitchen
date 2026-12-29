@@ -44,9 +44,9 @@ use crate::strip::{BottomStrip, view_signal};
 use crate::table::{self, TableEvent, TableView};
 use crate::templates::TemplateGrid;
 use crate::{ID, SynapseEvent, plots, plugin_data, runs_of, sorting_of, state};
-use dspk_app_api::ui::widgets::{PaneResize, PaneSide, RAIL_W, follow_pane_drag, pane_edge, rail, toggle_item};
 use dspk_app_api::ui::theme::palette::Palette;
 use dspk_app_api::ui::theme::{PANE_GAP, RADIUS_LG};
+use dspk_app_api::ui::widgets::{PaneResize, PaneSide, RAIL_W, follow_pane_drag, pane_edge, rail, toggle_item};
 
 mod compare;
 mod params;
@@ -141,6 +141,8 @@ pub struct SortingWorkspace {
     compare_with: Option<PathBuf>,
     matches: Option<(PathBuf, PathBuf, Vec<(usize, usize, f32)>)>,
     _compare: Option<Task<()>>,
+    /// How the settings of the two runs compared differ.
+    differences: Option<compare::Differences>,
     /// Installing the sorters program, and the task doing it.
     installing: bool,
     _work: Option<Task<()>>,
@@ -169,6 +171,7 @@ impl SortingWorkspace {
             AppEvent::Document(_) | AppEvent::RecordingChanged => {
                 this.refresh(cx);
                 this.sync_range(cx);
+                this.update_differences(false, cx);
             }
             AppEvent::WindowMoved => this.sync_range(cx),
             AppEvent::JobChanged => cx.notify(),
@@ -190,6 +193,11 @@ impl SortingWorkspace {
                 if matches!(e, SynapseEvent::SortingLoaded(_) | SynapseEvent::Curated(_)) {
                     this.refresh(cx);
                     this.update_compare(cx);
+                }
+                // A run's record may have been written since
+                if matches!(e, SynapseEvent::RunsChanged) {
+                    this.update_differences(true, cx);
+                    cx.notify();
                 }
                 if matches!(e, SynapseEvent::SortersChanged) {
                     this.sync_sorters(cx);
@@ -229,6 +237,7 @@ impl SortingWorkspace {
             compare_with: None,
             matches: None,
             _compare: None,
+            differences: None,
             installing: false,
             _work: None,
             _subs: subs,

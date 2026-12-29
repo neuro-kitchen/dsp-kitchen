@@ -112,8 +112,6 @@ impl Store {
         }
     }
 
-    /// Opens the recording at `path` on a server (a `dspk://` path: drawn from the server's
-    /// pyramid, read there, nothing copied whole), like any recording: a view, recent files.
     /// Asks "Which recording?" among `recordings` (a folder picked in a page: several, no
     /// project file); an empty list puts the question away.
     pub fn ask_which_recording(&mut self, recordings: Vec<String>, cx: &mut Context<Self>) {
@@ -122,6 +120,8 @@ impl Store {
         cx.notify();
     }
 
+    /// Opens the recording at `path` on a server (a `dspk://` path: drawn from the server's
+    /// pyramid, read there, nothing copied whole), like any recording: a view, recent files.
     pub fn open_remote(&mut self, profile: crate::data::remote::ServerProfile, path: String, cx: &mut Context<Self>) {
         crate::data::remote::set_profiles(&self.session.servers);
         self.open(crate::data::remote::uri(&profile.name, &path), cx);
@@ -246,24 +246,14 @@ impl Store {
         // Another recording: a run in progress shown before stops being followed
         self.live = None;
         self.live_task = None;
-        self.stop_clock();
-        self.timeline = TimelineState::new(recording.sources.extent_sec());
+        self.reset_recording_state(recording.sources.extent_sec());
         self.selection =
             recording.sources.entries().iter().map(|e| (e.id.clone(), (0..e.channels).collect())).collect();
-        self.pyramids.clear();
-        self.pyramid_clock.clear();
-        self.pyramid_ready = None;
-        self.previews.clear();
-        self.remote_previews.clear();
-        self.chains = Arc::new(ProcessedChains::new(""));
-        self.applied_view = None;
         // The offer is the open recording's (asked again once its session is read)
         if self.convert_offer.take().is_some() {
             self.convert_asking = false;
             cx.emit(AppEvent::ConvertOffer);
         }
-        self.picked_channel = None;
-        self.picked_op = None;
         self.status = format!("Opened {} ({})", recording.name, recording.summary());
         // The one it replaces stays loaded (files only: a synthetic one is gone once replaced)
         if let Some(old) = self.recording.take().filter(|r| r.path.is_some() && r.path != recording.path) {
@@ -284,6 +274,23 @@ impl Store {
         }
         cx.emit(AppEvent::RecordingChanged);
         cx.emit(AppEvent::Status);
+    }
+
+    /// Drops what belongs to the recording shown so far (its overviews, previews, chains,
+    /// selection and picks); the timeline starts over at `extent_sec` seconds.
+    fn reset_recording_state(&mut self, extent_sec: f64) {
+        self.stop_clock();
+        self.timeline = TimelineState::new(extent_sec);
+        self.selection.clear();
+        self.pyramids.clear();
+        self.pyramid_clock.clear();
+        self.pyramid_ready = None;
+        self.previews.clear();
+        self.remote_previews.clear();
+        self.chains = Arc::new(ProcessedChains::new(""));
+        self.applied_view = None;
+        self.picked_channel = None;
+        self.picked_op = None;
     }
 
     /// Shows `source` of the recording at `path` in the Inspector (`None`: back to the view).
@@ -314,18 +321,7 @@ impl Store {
         if let Some(next) = self.loaded.pop() {
             self.install(next, cx);
         } else {
-            self.stop_clock();
-            self.timeline = TimelineState::new(1.0);
-            self.selection.clear();
-            self.pyramids.clear();
-            self.pyramid_clock.clear();
-            self.pyramid_ready = None;
-            self.previews.clear();
-            self.remote_previews.clear();
-            self.chains = Arc::new(ProcessedChains::new(""));
-            self.applied_view = None;
-            self.picked_channel = None;
-            self.picked_op = None;
+            self.reset_recording_state(1.0);
             cx.emit(AppEvent::RecordingChanged);
         }
         self.set_status(format!("Closed {closed}"), cx);
@@ -356,7 +352,11 @@ impl Store {
             let (tx, mut rx) = crate::data::channel::unbounded::<Progress>();
             let id = source.to_string();
             cx.spawn(async move |this, cx| {
-                while let Ok(p) = rx.recv().await {
+                while let Ok(mut p) = rx.recv().await {
+                    // The newest of what came meanwhile: one redraw
+                    while let Some(newer) = rx.try_recv() {
+                        p = newer;
+                    }
                     let alive = this.update(cx, |s, cx| {
                         if let Some(entry) = s.pyramids.get_mut(&id) {
                             let was_building = entry.0 < entry.1;

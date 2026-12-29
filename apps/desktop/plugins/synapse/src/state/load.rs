@@ -135,6 +135,7 @@ impl SynapseState {
             }
             st.redraw(cx);
         });
+        self.refresh_runs(cx);
         cx.emit(SynapseEvent::SortingLoaded(path));
         cx.notify();
     }

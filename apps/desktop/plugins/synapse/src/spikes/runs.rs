@@ -2,11 +2,14 @@
 //! session's list) and the ones found next to the recording on disk (made earlier, by `dspk sort`
 //! or elsewhere), each with its curation state. Picking one shows it in Sort and Curate alike.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use dspk_app_api::data::store::{AppEvent, Store, file_label};
 use dspk_app_api::ui::widgets::MenuSelect;
 use dspk_session::command::SessionCommand;
+use dspk_session::session::ViewDoc;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -16,6 +19,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
+use crate::curation::Curation;
 use crate::{ID, plugin_data, runs_of, sorting_of, state};
 
 /// How far a run's curation is.
@@ -47,29 +51,94 @@ pub struct Run {
     /// The name read back: sorter, part, when.
     pub label: super::run_name::RunName,
     pub curated: Curated,
+    /// What its folder holds (`None`: not read yet).
+    pub file: Option<RunFile>,
+}
+
+/// What a run's folder holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunFile {
+    /// Its record (dspk-run.json), as text.
+    pub record: Option<Arc<str>>,
+    /// How many parameters the record says were changed.
+    pub changed: Option<usize>,
+    /// Whether a curation is saved with it.
+    pub curated: bool,
+}
+
+impl RunFile {
+    fn read(sorting: &Path) -> Self {
+        let record = crate::run_record::read(sorting);
+        Self {
+            changed: record.as_deref().and_then(crate::run_record::changed_in).map(|c| c.len()),
+            record: record.map(Arc::from),
+            curated: sorting.join(dspk_synapse::curation::CURATION_FILE).exists(),
+        }
+    }
+}
+
+/// The runs on disk as last read ([`crate::SynapseState::refresh_runs`]): drawing reads no files.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunFiles {
+    /// The recording the sortings were looked for beside.
+    recording: Option<PathBuf>,
+    found: Vec<PathBuf>,
+    files: HashMap<PathBuf, RunFile>,
+}
+
+impl RunFiles {
+    /// Looks for the sortings of `recording` and reads what they and `listed` hold (blocking:
+    /// call it off the UI thread).
+    pub fn read(recording: Option<PathBuf>, listed: Vec<PathBuf>) -> Self {
+        #[cfg(not(target_family = "wasm"))]
+        let found = recording.as_deref().map(on_disk).unwrap_or_default();
+        #[cfg(target_family = "wasm")]
+        let found: Vec<PathBuf> = Vec::new();
+        let files = listed.iter().chain(&found).map(|p| (p.clone(), RunFile::read(p))).collect();
+        Self { recording, found, files }
+    }
+}
+
+/// The runs named outside the disk's folders: the session's, and the sorting opened on its own.
+pub fn listed(view: Option<&ViewDoc>, standalone: Option<&PathBuf>) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(view) = view {
+        paths.extend(runs_of(view));
+        paths.extend(sorting_of(view));
+    }
+    paths.extend(standalone.cloned());
+    paths
 }
 
 /// The sortings of the open recording (the session's runs, then the ones on disk beside the
 /// recording), else the sorting opened on its own.
 pub fn runs(store: &Entity<Store>, cx: &App) -> Vec<Run> {
-    let s = store.read(cx);
-    let mut paths: Vec<PathBuf> = Vec::new();
-    if let Some(view) = s.active_view() {
-        paths.extend(runs_of(view));
-        paths.extend(sorting_of(view));
-        #[cfg(not(target_family = "wasm"))]
-        paths.extend(on_disk(&view.recording.path));
+    let Some(st) = state(cx) else { return Vec::new() };
+    let st = st.read(cx);
+    runs_from(store.read(cx).active_view(), st.standalone_sorting.as_ref(), st.run_files(), &st.curations)
+}
+
+fn runs_from(
+    view: Option<&ViewDoc>,
+    standalone: Option<&PathBuf>,
+    disk: &RunFiles,
+    logs: &HashMap<PathBuf, Curation>,
+) -> Vec<Run> {
+    let mut paths = listed(view, None);
+    if view.is_some_and(|v| Some(&v.recording.path) == disk.recording.as_ref()) {
+        paths.extend(disk.found.iter().cloned());
     }
-    let standalone = state(cx).and_then(|st| st.read(cx).standalone_sorting.clone());
-    paths.extend(standalone);
+    paths.extend(standalone.cloned());
     let mut seen = std::collections::HashSet::new();
     paths.retain(|p| seen.insert(p.clone()));
-    let stem = s.active_view().map(|v| stem_of(&v.recording.path)).unwrap_or_default();
+    let stem = view.map(|v| stem_of(&v.recording.path)).unwrap_or_default();
     let mut runs: Vec<Run> = paths
         .into_iter()
         .map(|path| {
             let name = name_of(&path, &stem);
-            Run { label: super::run_name::RunName::parse(&name), name, curated: curated(&path, cx), path }
+            let file = disk.files.get(&path).cloned();
+            let curated = curated(logs.get(&path), file.as_ref());
+            Run { label: super::run_name::RunName::parse(&name), name, curated, file, path }
         })
         .collect();
     // Newest first (unstamped, older runs last)
@@ -120,14 +189,12 @@ fn name_of(path: &Path, stem: &str) -> String {
 }
 
 /// From the loaded curation log when there is one, else from the file saved beside it.
-fn curated(path: &Path, cx: &App) -> Curated {
-    let log = state(cx).and_then(|st| st.read(cx).curations.get(path).map(|l| (l.ops.len(), l.saved)));
+fn curated(log: Option<&Curation>, file: Option<&RunFile>) -> Curated {
     match log {
-        Some((0, _)) => Curated::No,
-        Some((n, saved)) if saved < n => Curated::Unsaved,
+        Some(l) if l.ops.is_empty() => Curated::No,
+        Some(l) if l.saved < l.ops.len() => Curated::Unsaved,
         Some(_) => Curated::Saved,
-        #[cfg(not(target_family = "wasm"))]
-        None if path.join(dspk_synapse::curation::CURATION_FILE).exists() => Curated::Saved,
+        None if file.is_some_and(|f| f.curated) => Curated::Saved,
         None => Curated::No,
     }
 }
@@ -214,10 +281,11 @@ fn matches(run: &Run, query: &str) -> bool {
 /// `before run ids` for a run made before runs kept a record.
 fn subtitle(run: &Run) -> String {
     let when = run.label.when().unwrap_or_else(|| "earlier".into());
-    match crate::run_record::changed(&run.path) {
-        Some(c) if c.is_empty() => format!("{when} · defaults"),
-        Some(c) => format!("{when} · {} changed", c.len()),
-        None => format!("{when} · before run ids"),
+    match run.file.as_ref().map(|f| f.changed) {
+        Some(Some(0)) => format!("{when} · defaults"),
+        Some(Some(n)) => format!("{when} · {n} changed"),
+        Some(None) => format!("{when} · before run ids"),
+        None => when,
     }
 }
 
@@ -244,7 +312,7 @@ pub fn list(
         let on = shown.as_ref() == Some(&run.path);
         let (store, path) = (store.clone(), run.path.clone());
         let full = run.name.clone();
-        let has_record = crate::run_record::read(&run.path).is_some();
+        let has_record = run.file.as_ref().is_some_and(|f| f.record.is_some());
         let group: SharedString = format!("spikes-run-row-{i}").into();
         let actions = h_flex()
             .flex_none()
@@ -360,6 +428,7 @@ mod tests {
             name: name.to_string(),
             label: crate::spikes::run_name::RunName { unix, ..crate::spikes::run_name::RunName::parse(name) },
             curated,
+            file: None,
         };
         let mut runs = vec![
             run("kilosort4.0-60s", Some(20), Curated::No),
@@ -383,6 +452,103 @@ mod tests {
         let p = Path::new("/d/rec.imec0.kilosort4.0-60s.sorting.zarr");
         assert_eq!(name_of(p, "rec.imec0"), "kilosort4.0-60s");
         assert_eq!(name_of(Path::new("/d/other.sorting.zarr"), "rec"), "other");
+    }
+
+    #[test]
+    fn curation_comes_from_the_log_then_from_the_file() {
+        let file = RunFile { curated: true, ..Default::default() };
+        assert_eq!(curated(None, None), Curated::No);
+        assert_eq!(curated(None, Some(&file)), Curated::Saved);
+        assert_eq!(curated(Some(&Curation::default()), Some(&file)), Curated::No, "the loaded log says no edits");
+    }
+
+    /// The list follows the disk after a job ends and after a look for runs, and tells the app
+    /// (its views and Code's documents) only when something changed.
+    #[cfg(not(target_family = "wasm"))]
+    #[gpui_kit::test]
+    fn the_run_list_is_read_again_when_runs_change(cx: &mut gpui_kit::TestAppContext) {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        use dspk_app_api::data::preferences::Session;
+        use dspk_app_api::data::recording::{Dataset, SourceSet};
+        use dspk_app_api::data::store::Recording;
+        use gpui_kit::AppContext as _;
+
+        fn settle(cx: &mut gpui_kit::TestAppContext, mut done: impl FnMut(&mut gpui_kit::TestAppContext) -> bool) {
+            for _ in 0..500 {
+                cx.run_until_parked();
+                if done(cx) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("timed out");
+        }
+
+        cx.executor().allow_parking();
+        let dir = std::env::temp_dir().join(format!("spikes_run_list_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = dir.join("rec.kilosort4.sorting.zarr");
+        std::fs::create_dir_all(&first).unwrap();
+        let store = cx.update(|cx| {
+            gpui_kit::init(cx);
+            dspk_app_api::data::services::Services::install(cx);
+            let store = cx.new(|_| Store::new(Session::new(), None));
+            let state = cx.new(|cx| crate::SynapseState::new(store.clone(), cx));
+            crate::state::install(state, cx);
+            store
+        });
+        cx.update(|cx| {
+            let ds = Dataset::generate_synthetic(4, 1000.0, 2.0);
+            let recording = Recording::new(SourceSet::single(ds), Some(dir.join("rec.bin")));
+            store.update(cx, |s, cx| {
+                s.install(recording, cx);
+                let recording = dspk_session::session::RecordingRef {
+                    path: dir.join("rec.bin"),
+                    source: None,
+                    channels: None,
+                    start_sec: None,
+                    end_sec: None,
+                };
+                s.execute(SessionCommand::OpenView { recording, name: None }, cx).unwrap();
+            });
+        });
+        let names = |cx: &mut gpui_kit::TestAppContext| -> Vec<String> {
+            cx.update(|cx| runs(&store, cx)).into_iter().map(|r| r.name).collect()
+        };
+        settle(cx, |cx| names(cx) == ["kilosort4"]);
+
+        // A job of the app ends: what it wrote is listed
+        std::fs::create_dir_all(dir.join("rec.mountainsort5.sorting.zarr")).unwrap();
+        cx.update(|cx| store.update(cx, |_, cx| cx.emit(AppEvent::JobChanged)));
+        settle(cx, |cx| names(cx).len() == 2);
+
+        // A record written later, a run deleted: read again
+        std::fs::write(first.join(crate::run_record::FILE), r#"{"changed": {"nt": "31"}}"#).unwrap();
+        std::fs::remove_dir_all(dir.join("rec.mountainsort5.sorting.zarr")).unwrap();
+        let told = Rc::new(Cell::new(0));
+        let state = cx.update(|cx| state(cx).unwrap());
+        let _sub = cx.update(|cx| {
+            let told = told.clone();
+            cx.subscribe(&state, move |_, e: &crate::SynapseEvent, _| {
+                if matches!(e, crate::SynapseEvent::RunsChanged) {
+                    told.set(told.get() + 1);
+                }
+            })
+        });
+        cx.update(|cx| state.update(cx, |s, cx| s.refresh_runs(cx)));
+        settle(cx, |cx| names(cx) == ["kilosort4"]);
+        let run = cx.update(|cx| runs(&store, cx)).remove(0);
+        assert_eq!(run.file.unwrap().changed, Some(1));
+        assert_eq!(told.get(), 1);
+
+        // Nothing changed: nobody is told
+        cx.update(|cx| state.update(cx, |s, cx| s.refresh_runs(cx)));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        cx.run_until_parked();
+        assert_eq!(told.get(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(not(target_family = "wasm"))]

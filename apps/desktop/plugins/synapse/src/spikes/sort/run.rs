@@ -1,7 +1,34 @@
 //! Running the chosen sorter on the active view (the raw recording for a sorter that
 //! preprocesses itself), and showing a run.
 
+use std::path::Path;
+
+use dspk_session::session::ViewDoc;
+
 use super::*;
+
+/// The latest earlier run named as `base`: one the view lists, or a file beside it or beside the
+/// recording.
+fn earlier_run(view: &ViewDoc, base: &Path) -> Option<PathBuf> {
+    #[cfg_attr(target_family = "wasm", allow(unused_mut))]
+    let mut earlier: Vec<PathBuf> = runs_of(view).into_iter().filter(|r| sort::same_run(base, r)).collect();
+    #[cfg(not(target_family = "wasm"))]
+    for dir in [base.parent().map(PathBuf::from), view.recording.path.parent().map(PathBuf::from)]
+        .into_iter()
+        .flatten()
+        .filter(|d| d.is_dir())
+    {
+        let on_disk: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| sort::same_run(base, p) && !earlier.contains(p))
+            .collect();
+        earlier.extend(on_disk);
+    }
+    earlier.into_iter().max_by_key(|p| sort::run_time(base, p).is_some())
+}
 
 impl SortingWorkspace {
     /// Runs the chosen sorter on the active view over the part asked for; the result is linked
@@ -53,24 +80,7 @@ impl SortingWorkspace {
             None => sort::run_path(&view.recording.path, &sorter, start, duration),
         };
         if !std::mem::take(&mut self.rerun) {
-            #[cfg_attr(target_family = "wasm", allow(unused_mut))]
-            let mut earlier: Vec<PathBuf> = runs_of(&view).into_iter().filter(|r| sort::same_run(&base, r)).collect();
-            #[cfg(not(target_family = "wasm"))]
-            for dir in [base.parent().map(PathBuf::from), view.recording.path.parent().map(PathBuf::from)]
-                .into_iter()
-                .flatten()
-                .filter(|d| d.is_dir())
-            {
-                let on_disk: Vec<PathBuf> = std::fs::read_dir(&dir)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .map(|e| e.path())
-                    .filter(|p| sort::same_run(&base, p) && !earlier.contains(p))
-                    .collect();
-                earlier.extend(on_disk);
-            }
-            if let Some(last) = earlier.into_iter().max_by_key(|p| sort::run_time(&base, p).is_some()) {
+            if let Some(last) = earlier_run(&view, &base) {
                 let when = sort::run_time(&base, &last);
                 self.rerun_ask = Some((last, when));
                 cx.notify();
@@ -81,38 +91,7 @@ impl SortingWorkspace {
         let started = dspk_synapse::curation::unix_now();
         let id = view.id.clone();
         // What the run is asked to do, kept in its sorting when it is done (dspk-run.json)
-        let record = {
-            let d = self.described.as_ref().and_then(|d| d.as_ref().ok());
-            crate::run_record::RunRecord {
-                started_unix: started,
-                sorter: sorter.clone(),
-                programs_version: d.map(|d| d.version.clone()).unwrap_or_default(),
-                programs: d.map(|d| d.programs.clone()).unwrap_or_default(),
-                program: sort::locate(&sorter),
-                program_sha256: None,
-                recording_id: None,
-                recording: view.recording.path.clone(),
-                source: view.recording.source.clone(),
-                start_sec: start,
-                duration_sec: duration,
-                probe: PROBES[probe].1.to_string(),
-                raw_input: !processed,
-                device: self.store.read(cx).device.as_ref().map(|d| d.label.clone()).unwrap_or_default(),
-                params: self
-                    .inputs
-                    .iter()
-                    .map(|p| {
-                        let v = p.value(cx);
-                        crate::run_record::ParamValue {
-                            name: p.param.name.clone(),
-                            changed: v.is_some(),
-                            value: v.unwrap_or_else(|| p.param.default.clone()),
-                            default: p.param.default.clone(),
-                        }
-                    })
-                    .collect(),
-            }
-        };
+        let record = self.run_record(&view, &sorter, started, (start, duration), processed, cx);
         // The result: its part's start recorded, then linked to the view (Explore, Curation follow)
         let done = move |s: &mut Store, path: PathBuf, cx: &mut Context<Store>| {
             if let Some(t) = start {
@@ -121,7 +100,19 @@ impl SortingWorkspace {
                 }
             }
             #[cfg(not(target_family = "wasm"))]
-            record.write_in_background(path.clone());
+            {
+                let path = path.clone();
+                let written = cx.background_spawn(async move { record.write_identified(&path) });
+                cx.spawn(async move |_, cx| {
+                    written.await;
+                    cx.update(|cx| {
+                        if let Some(st) = state(cx) {
+                            st.update(cx, |s, cx| s.refresh_runs(cx));
+                        }
+                    });
+                })
+                .detach();
+            }
             #[cfg(target_family = "wasm")]
             let _ = &record;
             let Some(v) = s.doc.view(&id).cloned() else { return };
@@ -220,6 +211,49 @@ impl SortingWorkspace {
                 cx,
             )
         });
+    }
+
+    /// What a run of `sorter` on `view` is asked to do; `part`: its start and duration (s).
+    fn run_record(
+        &self,
+        view: &ViewDoc,
+        sorter: &str,
+        started_unix: u64,
+        part: (Option<f64>, Option<f64>),
+        processed: bool,
+        cx: &App,
+    ) -> crate::run_record::RunRecord {
+        let (start, duration) = part;
+        let d = self.described.as_ref().and_then(|d| d.as_ref().ok());
+        crate::run_record::RunRecord {
+            started_unix,
+            sorter: sorter.to_string(),
+            programs_version: d.map(|d| d.version.clone()).unwrap_or_default(),
+            programs: d.map(|d| d.programs.clone()).unwrap_or_default(),
+            program: sort::locate(sorter),
+            program_sha256: None,
+            recording_id: None,
+            recording: view.recording.path.clone(),
+            source: view.recording.source.clone(),
+            start_sec: start,
+            duration_sec: duration,
+            probe: PROBES[state(cx).map_or(0, |s| s.read(cx).probe)].1.to_string(),
+            raw_input: !processed,
+            device: self.store.read(cx).device.as_ref().map(|d| d.label.clone()).unwrap_or_default(),
+            params: self
+                .inputs
+                .iter()
+                .map(|p| {
+                    let v = p.value(cx);
+                    crate::run_record::ParamValue {
+                        name: p.param.name.clone(),
+                        changed: v.is_some(),
+                        value: v.unwrap_or_else(|| p.param.default.clone()),
+                        default: p.param.default.clone(),
+                    }
+                })
+                .collect(),
+        }
     }
 
     /// Shows run `path` (links it to the view; Explore, Curation and this follow).

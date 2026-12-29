@@ -47,8 +47,20 @@ impl SpikesWorkspace {
         })];
         if let Some(st) = state(cx) {
             subs.push(cx.subscribe(&st, |_, _, e: &SynapseEvent, cx| {
-                if matches!(e, SynapseEvent::ModeChanged | SynapseEvent::SortingLoaded(_) | SynapseEvent::Curated(_)) {
+                if matches!(
+                    e,
+                    SynapseEvent::ModeChanged
+                        | SynapseEvent::RunsChanged
+                        | SynapseEvent::SortingLoaded(_)
+                        | SynapseEvent::Curated(_)
+                ) {
                     cx.notify();
+                }
+            }));
+            // Back from another program (`dspk sort` in a terminal): the runs looked for again
+            subs.push(cx.observe_window_activation(window, move |_, window, cx| {
+                if window.is_window_active() {
+                    st.update(cx, |s, cx| s.refresh_runs(cx));
                 }
             }));
         }

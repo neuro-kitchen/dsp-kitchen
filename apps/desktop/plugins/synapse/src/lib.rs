@@ -7,7 +7,7 @@
 //! - the spike highlight over traces: the trace faint, each spike in its unit's colour over its
 //!   template's extent (samples and channels), unit toggles;
 //! - sorting from the app through the separate sorter programs — [`sort`];
-//! - the Sorting panel of Explore — [`explore_section`];
+//! - the sortings of Explore's Timeline panel, and opening one — [`explore_section`];
 //! - the Spike sorting workspace — [`spikes`]: **Sort** (the installed sorters, their settings,
 //!   runs on a part of the recording, the result as unit cards and clusters per channel) and
 //!   **Curate** (Phy style: unit table, waveforms, features, correlograms, similarity; labels and

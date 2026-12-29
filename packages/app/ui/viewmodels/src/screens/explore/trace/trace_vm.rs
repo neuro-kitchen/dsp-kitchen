@@ -396,12 +396,12 @@ impl TraceVm {
         }
     }
 
-    /// Whether it is the tab shown in its tab group.
     /// The frame shown is not whole yet (the chain's overview is still being computed).
     pub fn incomplete(&self) -> bool {
         self.incomplete
     }
 
+    /// Whether it is the tab shown in its tab group.
     pub fn is_active(&self) -> bool {
         self.active
     }
@@ -440,27 +440,6 @@ impl TraceVm {
     pub fn set_spikes(&mut self, spikes: bool, cx: &mut Context<Self>) {
         if self.view.spikes != spikes {
             self.view.spikes = spikes;
-            cx.emit(TraceEvent::Changed);
-            self.request_render(cx);
-        }
-    }
-
-    /// Events as ticks on (`events`), or off.
-    pub fn set_events(&mut self, events: bool, cx: &mut Context<Self>) {
-        if self.view.events != events {
-            self.view.events = events;
-            cx.emit(TraceEvent::Changed);
-            cx.notify();
-        }
-    }
-
-    /// The ticks alone (the signal hidden), or over the traces.
-    pub fn set_events_only(&mut self, only: bool, cx: &mut Context<Self>) {
-        if self.view.events_only != only {
-            self.view.events_only = only;
-            if only {
-                self.view.events = true;
-            }
             cx.emit(TraceEvent::Changed);
             self.request_render(cx);
         }
@@ -613,14 +592,18 @@ impl TraceVm {
             return;
         }
         self.view.pinned_selection = pinned;
-        if !pinned {
-            let s = self.store.read(cx);
-            let channels = s.selection(&self.view.source).to_vec();
-            let total = self.sources(cx).map_or(0, |ss| ss.entry(&self.view.source).channels);
-            self.view.set_selection(channels, total);
-        }
+        self.follow_shared_selection(cx);
         cx.emit(TraceEvent::Changed);
         self.request_render(cx);
+    }
+
+    /// Takes the source's shared selection, unless this view keeps its own.
+    fn follow_shared_selection(&mut self, cx: &App) {
+        if !self.view.pinned_selection {
+            let channels = self.store.read(cx).selection(&self.view.source).to_vec();
+            let total = self.total_channels(cx);
+            self.view.set_selection(channels, total);
+        }
     }
 
     fn total_channels(&self, cx: &App) -> usize {
@@ -667,13 +650,8 @@ impl TraceVm {
         if !self.view.unsolo() {
             self.view.solo(channel);
         }
-        if !self.view.pinned_selection {
-            // Back from solo on a view that follows the shared selection: catch up with it
-            let s = self.store.read(cx);
-            let channels = s.selection(&self.view.source).to_vec();
-            let total = self.sources(cx).map_or(0, |ss| ss.entry(&self.view.source).channels);
-            self.view.set_selection(channels, total);
-        }
+        // Back from solo on a view that follows the shared selection: catch up with it
+        self.follow_shared_selection(cx);
         cx.emit(TraceEvent::Changed);
         self.request_render(cx);
     }

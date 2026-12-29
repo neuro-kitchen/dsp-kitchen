@@ -1,7 +1,7 @@
 //! The Explore workspace, laid out as Zed / VS Code: the time views in the centre (a dock: tabs
 //! and splits the user rearranges by dragging tabs); an icon bar at each side edge that shows
-//! one panel at a time on that side (left: Channels or Timeline; right: the Inspector and the
-//! plugins' panels such as Sorting), clicking the shown panel's icon hides the side; the
+//! one panel at a time on that side (left: Channels or Timeline; right: the Inspector or
+//! Processing), clicking the shown panel's icon hides the side; the
 //! Timeline fixed at the bottom (minimised to its header, never shared).
 
 use std::collections::HashMap;
@@ -34,8 +34,11 @@ use super::components::processing::ProcessingPanel;
 use super::components::timeline_tab::TimelineTab;
 use super::trace::trace_panel::TracePanel;
 
+mod add_dialog;
 #[cfg(not(target_family = "wasm"))]
 mod videos;
+
+pub use add_dialog::Arrangement;
 
 /// Widths of the side panels and their icon bars, and the open timeline's height (logical px).
 const LEFT_W: f32 = 264.;
@@ -90,35 +93,10 @@ pub struct ExploreView {
     add_dialog: bool,
     dialog_focus: gpui_kit::FocusHandle,
     dialog_cursor: usize,
-    /// The Epochs views shown, by session view.
-    epochs: HashMap<String, Entity<super::components::epochs_panel::EpochsPanel>>,
     /// The open recording's videos, beside the views.
     #[cfg(not(target_family = "wasm"))]
     videos: videos::Videos,
     _subs: Vec<Subscription>,
-}
-
-/// How [`ExploreView::arrange`] lays out the views (the dialog's containers: the dock has no empty
-/// containers, so a container is a layout of the views there are).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Arrangement {
-    /// One tab group holding every view.
-    Tabs,
-    /// Side by side, left to right.
-    Horizontal,
-    /// Stacked, top to bottom.
-    Vertical,
-    /// Rows of up to ⌈√n⌉ views.
-    Grid,
-}
-
-/// A row of "Add view or container": arrange the views, or add a view.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DialogRow {
-    Arrange(Arrangement),
-    Add(TimeViewKind),
-    /// The recording's videos shown again, or a video added when it has none shown.
-    Video,
 }
 
 /// Opens / closes one side of `explore` (the panels' hide buttons).
@@ -170,16 +148,6 @@ impl ExploreView {
                 cx.notify();
             }
         });
-        // An Epochs view double-clicked in the Pipeline
-        let epochs = cx.subscribe_in(&store, window, |this, _, e: &AppEvent, window, cx| {
-            if let AppEvent::ShowEpochs(view) = e {
-                this.show_epochs(view.clone(), window, cx);
-            }
-            #[cfg(not(target_family = "wasm"))]
-            if matches!(e, AppEvent::VideosChanged) {
-                this.sync_videos(window, cx);
-            }
-        });
         // Picking a recording source opens Inspector; picking/adding an op keeps/opens Processing (never reverts to Inspector)
         let store_ev = store.clone();
         let picked = cx.subscribe(&store, move |this, _, e: &AppEvent, cx| {
@@ -197,6 +165,14 @@ impl ExploreView {
                 cx.notify();
             }
         });
+        #[cfg_attr(target_family = "wasm", allow(unused_mut))]
+        let mut subs = vec![sub, picked];
+        #[cfg(not(target_family = "wasm"))]
+        subs.push(cx.subscribe_in(&store, window, |this, _, e: &AppEvent, window, cx| {
+            if matches!(e, AppEvent::VideosChanged) {
+                this.sync_videos(window, cx);
+            }
+        }));
         let mut this = Self {
             vm,
             dock,
@@ -215,10 +191,9 @@ impl ExploreView {
             add_dialog: false,
             dialog_focus: cx.focus_handle(),
             dialog_cursor: 0,
-            epochs: HashMap::new(),
             #[cfg(not(target_family = "wasm"))]
             videos: Default::default(),
-            _subs: vec![sub, picked, epochs],
+            _subs: subs,
         };
         let views = this.vm.read(cx).views.clone();
         if !views.is_empty() {
@@ -280,136 +255,6 @@ impl ExploreView {
         self.dock.update(cx, |d, cx| d.set_center(layout, window, cx));
     }
 
-    /// Lays the views out as `how` (in the order they were added).
-    pub fn arrange(&mut self, how: Arrangement, window: &mut Window, cx: &mut Context<Self>) {
-        let order: Vec<ViewId> = self.vm.read(cx).views.iter().map(|v| v.read(cx).id()).collect();
-        let panels: Vec<Entity<TracePanel>> = order.iter().filter_map(|id| self.panels.get(id).cloned()).collect();
-        if panels.is_empty() {
-            return;
-        }
-        let group = |p: &Entity<TracePanel>, cx: &App| DockLayout::tabs().panel_view(panel_handle(p.clone()), cx);
-        let layout = match how {
-            Arrangement::Tabs => {
-                panels.iter().fold(DockLayout::tabs(), |l, p| l.panel_view(panel_handle(p.clone()), cx))
-            }
-            Arrangement::Horizontal => panels.iter().fold(DockLayout::h_split(), |l, p| l.child(group(p, cx), None)),
-            Arrangement::Vertical => panels.iter().fold(DockLayout::v_split(), |l, p| l.child(group(p, cx), None)),
-            Arrangement::Grid => {
-                let cols = (panels.len() as f64).sqrt().ceil().max(1.0) as usize;
-                panels.chunks(cols).fold(DockLayout::v_split(), |l, row| {
-                    l.child(row.iter().fold(DockLayout::h_split(), |r, p| r.child(group(p, cx), None)), None)
-                })
-            }
-        };
-        self.dock.update(cx, |d, cx| d.set_center(layout, window, cx));
-        cx.notify();
-    }
-
-    /// Opens or closes "Add view or container".
-    pub fn set_add_dialog(&mut self, open: bool, cx: &mut Context<Self>) {
-        if self.add_dialog != open {
-            self.add_dialog = open;
-            cx.notify();
-        }
-    }
-
-    /// Opens "Add view or container" with the keyboard on it (the first row it can run highlighted).
-    pub fn open_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dialog_cursor = self.dialog_rows(cx).iter().position(|(_, on)| *on).unwrap_or(0);
-        self.set_add_dialog(true, cx);
-        window.focus(&self.dialog_focus, cx);
-    }
-
-    /// The dialog's rows in order, and whether each can run (arranging needs views; a raster,
-    /// units on the focused view's source).
-    fn dialog_rows(&self, cx: &App) -> Vec<(DialogRow, bool)> {
-        let s = self.store.read(cx);
-        let units = s.active_view().is_some_and(|v| crate::plugin::layers(s, v, cx).units);
-        let has_views = !self.vm.read(cx).views.is_empty();
-        let mut rows: Vec<(DialogRow, bool)> =
-            [Arrangement::Tabs, Arrangement::Horizontal, Arrangement::Vertical, Arrangement::Grid]
-                .into_iter()
-                .map(|a| (DialogRow::Arrange(a), has_views))
-                .collect();
-        rows.extend([
-            (DialogRow::Add(TimeViewKind::Traces), true),
-            (DialogRow::Add(TimeViewKind::Heatmap), true),
-            (DialogRow::Add(TimeViewKind::Raster), units),
-            (DialogRow::Video, s.recording.is_some() && cfg!(not(target_family = "wasm"))),
-        ]);
-        rows
-    }
-
-    /// Runs a row of the dialog, which then closes (a new view opens the Inspector, to pick its
-    /// source).
-    fn activate(&mut self, row: DialogRow, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_add_dialog(false, cx);
-        match row {
-            DialogRow::Arrange(how) => self.arrange(how, window, cx),
-            DialogRow::Add(kind) => {
-                self.vm.update(cx, |vm, cx| {
-                    vm.add(kind, cx);
-                });
-                self.show_right(RightPanel::Inspector, cx);
-            }
-            DialogRow::Video => self.add_or_show_videos(window, cx),
-        }
-    }
-
-    /// Shows the Epochs view of session view `view` beside the focused view (again when its tab
-    /// was closed; nothing when it shows).
-    pub fn show_epochs(&mut self, view: String, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(p) = self.epochs.get(&view) {
-            let id = gpui_kit::base::dock::PanelId::from(p.entity_id());
-            if self.dock.read(cx).layout(DockPlacement::Center).and_then(|l| l.find_panel_node(id)).is_some() {
-                return;
-            }
-        }
-        let panel =
-            cx.new(|cx| super::components::epochs_panel::EpochsPanel::new(self.store.clone(), view.clone(), cx));
-        self.epochs.insert(view, panel.clone());
-        let focused =
-            self.vm.read(cx).focused.as_ref().and_then(|f| self.panels.get(&f.read(cx).id())).map(|p| p.entity_id());
-        let id = gpui_kit::base::dock::PanelId::from(panel.entity_id());
-        self.dock.update(cx, |d, cx| {
-            let target = focused
-                .and_then(|f| d.layout(DockPlacement::Center)?.find_panel_node(gpui_kit::base::dock::PanelId::from(f)));
-            d.add_panel_view(panel_handle(panel), DockPlacement::Center, None, window, cx);
-            if let Some(node) = target {
-                d.move_panel(id, InsertTarget::Split { node, placement: Placement::Right, size: None }, window, cx);
-            }
-        });
-        cx.notify();
-    }
-
-    /// The dialog's keys: Esc closes, ↑ / ↓ move between the rows it can run, Enter runs one.
-    fn dialog_key(&mut self, e: &gpui_kit::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let rows = self.dialog_rows(cx);
-        let enabled: Vec<usize> = rows.iter().enumerate().filter(|(_, (_, on))| *on).map(|(i, _)| i).collect();
-        let at = enabled.iter().position(|&i| i == self.dialog_cursor);
-        match e.keystroke.key.as_str() {
-            "escape" => self.set_add_dialog(false, cx),
-            "down" | "up" if !enabled.is_empty() => {
-                let n = enabled.len();
-                let next = match (at, e.keystroke.key.as_str()) {
-                    (Some(i), "down") => (i + 1) % n,
-                    (Some(i), _) => (i + n - 1) % n,
-                    (None, "down") => 0,
-                    (None, _) => n - 1,
-                };
-                self.dialog_cursor = enabled[next];
-                cx.notify();
-            }
-            "enter" => {
-                if let Some(&(row, true)) = rows.get(self.dialog_cursor) {
-                    self.activate(row, window, cx);
-                }
-            }
-            _ => return,
-        }
-        cx.stop_propagation();
-    }
-
     /// A new view in its own group beside the focused view's group (to its right, or under it).
     fn add(&mut self, vm: Entity<TraceVm>, below: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.panels.is_empty() {
@@ -462,230 +307,15 @@ impl ExploreView {
         cx.notify();
     }
 
-    fn right_view(&self, which: RightPanel) -> Option<AnyView> {
-        Some(match which {
+    fn right_view(&self, which: RightPanel) -> AnyView {
+        match which {
             RightPanel::Inspector => self.inspector.clone().into(),
             RightPanel::Processing => self.processing.clone().into(),
-        })
+        }
     }
 }
 
 impl ExploreView {
-    /// "Add view…": opens "Add view or container".
-    fn add_view_button(&self, id: &'static str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let me = cx.entity().downgrade();
-        Button::new(id)
-            .ghost()
-            .small()
-            .icon(IconName::Plus)
-            .label("Add view…")
-            .tooltip("Add a view, or arrange the views")
-            .on_click(move |_, window, cx| {
-                let _ = me.update(cx, |e, cx| e.open_add_dialog(window, cx));
-            })
-    }
-
-    /// "Add view or container" (as Rerun's): containers arrange the views; a view kind adds a
-    /// view beside the focused one, on its source (changed in the Inspector, which opens).
-    fn add_dialog(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        use gpui_kit::assets::IconName as Assets;
-        let t = cx.theme();
-        let (muted, border, hover, popover, fg) = (t.muted_foreground, t.border, t.accent, t.popover, t.foreground);
-        let me = cx.entity().downgrade();
-        // A row: icon, title, one line of description (the highlighted one: the keyboard's);
-        // disabled rows say why
-        let cursor = self.dialog_cursor;
-        let row =
-            |ix: usize, id: String, icon: Assets, title: &'static str, text: String, enabled: bool, what: DialogRow| {
-                let me = me.clone();
-                h_flex()
-                    .id(SharedString::from(id))
-                    .test_support()
-                    .min_h(px(48.))
-                    .px_2()
-                    .gap_3()
-                    .rounded_md()
-                    .when(enabled && ix == cursor, |d| d.bg(hover))
-                    .when(enabled, |d| {
-                        d.cursor_pointer().hover(move |d| d.bg(hover)).on_click(move |_, window, cx| {
-                            let _ = me.update(cx, |e, cx| e.activate(what, window, cx));
-                        })
-                    })
-                    .when(!enabled, |d| d.opacity(0.5))
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(32.))
-                            .rounded_md()
-                            .border_1()
-                            .border_color(border)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(Icon::new(icon).text_color(fg)),
-                    )
-                    .child(
-                        v_flex()
-                            .min_w_0()
-                            .child(div().text_sm().font_weight(gpui_kit::FontWeight::MEDIUM).child(title))
-                            .child(div().text_xs().text_color(muted).truncate().child(text)),
-                    )
-            };
-        let close = {
-            let me = me.clone();
-            move |_: &mut Window, cx: &mut App| {
-                let _ = me.update(cx, |e, cx| e.set_add_dialog(false, cx));
-            }
-        };
-        // The focused view's source, and whether it has units (a raster needs them)
-        let s = self.store.read(cx);
-        let source = self
-            .vm
-            .read(cx)
-            .focused
-            .as_ref()
-            .map(|f| f.read(cx).view.source.clone())
-            .or_else(|| s.sources().map(|ss| ss.default_entry().id.clone()));
-        let source_name =
-            source.as_ref().and_then(|id| s.sources().map(|ss| ss.entry(id).name.clone())).unwrap_or_default();
-        let enabled: Vec<bool> = self.dialog_rows(cx).into_iter().map(|(_, on)| on).collect();
-        let units = enabled[6];
-        let videos = s.videos().len();
-        let containers = [
-            (Arrangement::Tabs, Assets::AppWindow, "Tabs", "Every view as a tab of one group"),
-            (Arrangement::Horizontal, Assets::Columns2, "Horizontal", "Every view side by side"),
-            (Arrangement::Vertical, Assets::Rows2, "Vertical", "Every view stacked"),
-            (Arrangement::Grid, Assets::LayoutGrid, "Grid", "Every view in a grid"),
-        ];
-        let on =
-            |what: &str| if source_name.is_empty() { what.to_string() } else { format!("{what} of {source_name}") };
-        let views = [
-            (TimeViewKind::Traces, Assets::AudioWaveform, "Traces", on("The signals")),
-            (TimeViewKind::Heatmap, Assets::Flame, "Heatmap", on("Amplitude by channel and time")),
-            (
-                TimeViewKind::Raster,
-                Assets::ChartGantt,
-                "Raster",
-                if units { on("Spike times by unit") } else { "Needs a linked sorting (Sorting panel)".to_string() },
-            ),
-        ];
-        let heading = |text: &'static str, hint: &'static str| {
-            v_flex()
-                .px_2()
-                .pt_3()
-                .pb_1()
-                .child(div().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(text))
-                .child(div().text_xs().text_color(muted).child(hint))
-        };
-        let card = v_flex()
-            .id("add-view-dialog")
-            .test_support()
-            .occlude()
-            .w(px(440.))
-            .max_h(px(620.))
-            .overflow_y_scroll()
-            .p_2()
-            .rounded_lg()
-            .border_1()
-            .border_color(border)
-            .bg(popover)
-            .shadow_lg()
-            .track_focus(&self.dialog_focus)
-            .on_key_down(cx.listener(Self::dialog_key))
-            .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                h_flex()
-                    .px_2()
-                    .py_1()
-                    .justify_between()
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .items_baseline()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child("Add view or container"),
-                            )
-                            .child(div().text_xs().text_color(muted).child("↑ ↓ Enter · Esc")),
-                    )
-                    .child(
-                        Button::new("add-view-close").ghost().small().icon(IconName::Close).tooltip("Close").on_click(
-                            {
-                                let close = close.clone();
-                                move |_, w, cx| close(w, cx)
-                            },
-                        ),
-                    ),
-            )
-            .child(heading("Containers", "Arrange the views"))
-            .children(containers.into_iter().enumerate().map(|(ix, (how, icon, title, text))| {
-                let id = format!("add-container-{}", title.to_lowercase());
-                row(ix, id, icon, title, text.into(), enabled[ix], DialogRow::Arrange(how))
-            }))
-            .child(div().mx_2().my_2().h(px(1.)).bg(border))
-            .child(heading("Views", "Added beside the focused view; change its source in the Inspector"))
-            .children(views.into_iter().enumerate().map(|(i, (kind, icon, title, text))| {
-                let id = format!("add-view-kind-{}", title.to_lowercase());
-                row(4 + i, id, icon, title, text, enabled[4 + i], DialogRow::Add(kind))
-            }))
-            .child(row(
-                7,
-                "add-view-kind-video".into(),
-                Assets::Camera,
-                "Video",
-                if cfg!(target_family = "wasm") {
-                    "In the desktop app".into()
-                } else if videos == 0 {
-                    "Add a camera's video of the recording…".into()
-                } else {
-                    format!("The recording's video{} (or add one)", if videos == 1 { "" } else { "s" })
-                },
-                enabled[7],
-                DialogRow::Video,
-            ))
-            .child(div().mx_2().my_2().h(px(1.)).bg(border))
-            .child({
-                let (vm, store) = (self.vm.clone(), self.store.clone());
-                let (me2, me3) = (me.clone(), me.clone());
-                h_flex()
-                    .px_1()
-                    .gap_1()
-                    .child(Button::new("add-view-reset").ghost().small().label("Reset to suggested layout").on_click(
-                        move |_, _, cx| {
-                            vm.update(cx, |vm, cx| vm.reset_layout(cx));
-                            let _ = me2.update(cx, |e, cx| e.set_add_dialog(false, cx));
-                        },
-                    ))
-                    .child(
-                        Button::new("add-view-pipeline")
-                            .ghost()
-                            .small()
-                            .label("New stream: branch in Pipeline…")
-                            .on_click(move |_, _, cx| {
-                                store.update(cx, |s, cx| {
-                                    s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx)
-                                });
-                                let _ = me3.update(cx, |e, cx| e.set_add_dialog(false, cx));
-                            }),
-                    )
-            });
-        // The backdrop over the views closes it
-        div()
-            .id("add-view-backdrop")
-            .test_support()
-            .absolute()
-            .inset_0()
-            .bg(gpui_kit::black().opacity(0.35))
-            .flex()
-            .items_start()
-            .justify_center()
-            .pt(px(48.))
-            .on_mouse_down(gpui_kit::MouseButton::Left, move |_, w, cx| close(w, cx))
-            .child(card)
-    }
-
     /// Above the views: what the focused view shows, and "Add view…".
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let t = cx.theme();
@@ -818,7 +448,7 @@ impl Render for ExploreView {
                 let _ = me.update(cx, |e, cx| e.show_right(which, cx));
             })
         }));
-        let right_panel = self.right.and_then(|r| self.right_view(r));
+        let right_panel = self.right.map(|r| self.right_view(r));
         let (left_w, right_w) = {
             let s = self.store.read(cx);
             (s.panel_width("explore.left", LEFT_W), s.panel_width("explore.right", RIGHT_W))

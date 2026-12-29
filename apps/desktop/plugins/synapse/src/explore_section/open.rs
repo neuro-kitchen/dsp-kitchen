@@ -1,7 +1,13 @@
 //! Opening a sorting: attached to a view (a file dialog, a page's picked files, the page's
 //! server), or on its own for Curate.
 
-use super::*;
+use std::path::PathBuf;
+
+use dspk_app_api::data::store::Store;
+use gpui_kit::{App, Entity, PathPromptOptions, Window};
+
+use super::link;
+use crate::state;
 
 /// From inside the store: the Spike sorting workspace in Curate mode (the mode is set once the
 /// store's update ends: the plugin's state reads the store).
@@ -60,7 +66,7 @@ pub fn pick_and_attach(store: &Entity<Store>, view: String, cx: &mut App) {
 
 /// A browser page: picks a `.sorting.zarr` or Phy folder, reads its files into memory, loads the sorting
 /// from them (on a worker thread) and links it to `view` under the folder's name; Curation opens.
-pub(super) fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
+fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
     let Some(state) = state(cx) else { return };
     let store = store.clone();
     cx.spawn(async move |cx| {

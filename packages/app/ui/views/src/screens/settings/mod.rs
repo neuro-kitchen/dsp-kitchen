@@ -310,25 +310,167 @@ impl Render for SettingsScreen {
 }
 
 impl SettingsScreen {
-    /// The settings of `section`.
-    pub fn body(&mut self, section: Section, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn display(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let store = self.store.clone();
+        let (theme_choice, dark_plots) = (store.read(cx).session.dark, store.read(cx).session.dark_plots);
+        let theme_names: Vec<SharedString> = THEMES.iter().map(|(n, _)| SharedString::from(*n)).collect();
+        let theme_sel = THEMES.iter().position(|(_, v)| *v == theme_choice);
+        let s2 = store.clone();
+        let theme_menu = MenuSelect::new("settings-theme", theme_names, theme_sel, move |i, window, cx| {
+            let choice = THEMES[i].1;
+            s2.update(cx, |s, cx| s.set_theme_choice(choice, cx));
+            crate::app::DspApp::apply_theme(&s2, choice, window, cx);
+        });
+        let s3 = store.clone();
+        let plots = Checkbox::new("settings-dark-plots").checked(dark_plots).on_click(move |on: &bool, _, cx| {
+            let on = *on;
+            s3.update(cx, |s, cx| s.set_dark_plots(on, cx));
+        });
+
+        vec![
+            Self::setting(
+                "Theme",
+                "Dark or light, or as the system is set (follows it while running). Appearance has the accent and the text size.",
+                "Follow the system",
+                theme_menu,
+                cx,
+            ),
+            Self::setting(
+                "Dark plots",
+                "Traces, heatmaps and charts on a dark background, whatever the theme.",
+                "Off",
+                plots,
+                cx,
+            ),
+        ]
+    }
+
+    fn compute(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let store = self.store.clone();
+        let runtime = store.read(cx).session.runtime.clone();
+        let runtime_names: Vec<SharedString> = RUNTIMES.iter().map(|(n, _)| SharedString::from(*n)).collect();
+        let runtime_sel = RUNTIMES.iter().position(|(_, v)| v.map(str::to_string) == runtime);
+        let s1 = store.clone();
+        let runtime_menu = MenuSelect::new("settings-runtime", runtime_names, runtime_sel, move |i, _, cx| {
+            let choice = RUNTIMES[i].1.map(str::to_string);
+            s1.update(cx, |s, cx| s.set_runtime(choice, cx));
+        });
+        let now = std::env::var("DSPK_RUNTIME").unwrap_or_else(|_| "automatic".into());
+        // RAM: automatic, or a size up to the computer's RAM
+        let memory = self.store.read(cx).session.memory;
+        let total = crate::data::settings::total_memory();
+        let auto = crate::data::settings::automatic_memory();
+        let sizes: Vec<Option<u64>> = std::iter::once(None)
+            .chain(
+                [1u64, 2, 4, 8, 16, 32, 64]
+                    .into_iter()
+                    .map(|g| g << 30)
+                    .filter(|&b| total == 0 || b <= total)
+                    .map(Some),
+            )
+            .collect();
+        let memory_names: Vec<SharedString> = sizes
+            .iter()
+            .map(|b| match b {
+                None => SharedString::from(format!("Automatic ({})", dspk_ops::base::memory::format_bytes(auto))),
+                Some(b) => SharedString::from(dspk_ops::base::memory::format_bytes(*b)),
+            })
+            .collect();
+        let memory_sel = sizes.iter().position(|b| *b == memory);
+        let sm = store.clone();
+        let memory_menu = MenuSelect::new("settings-memory", memory_names, memory_sel, move |i, _, cx| {
+            let choice = sizes[i];
+            sm.update(cx, |s, cx| s.set_memory(choice, cx));
+        });
+        let cache = dspk_ops::base::memory::host_cache();
+        let memory_now = format!(
+            "RAM the app keeps to be fast, for every recording open: decoded recording chunks, processed views frozen once they stop changing, spike windows. Past it, the least recently used go (they are read or computed again). Now {} of {}{}.",
+            dspk_ops::base::memory::format_bytes(cache.used()),
+            dspk_ops::base::memory::format_bytes(cache.limit()),
+            if total > 0 {
+                format!("; this computer has {}", dspk_ops::base::memory::format_bytes(total))
+            } else {
+                String::new()
+            }
+        );
+        vec![
+            Self::setting(
+                "Device",
+                &match &self.store.read(cx).device {
+                    Some(d) if !d.adapters.is_empty() => {
+                        format!("Processing runs on {}. Adapters wgpu found: {}.", d.label, d.adapters.join("; "))
+                    }
+                    Some(d) => format!("Processing runs on {}.", d.label),
+                    None => "Looking for the GPU…".to_string(),
+                },
+                "",
+                div(),
+                cx,
+            ),
+            Self::setting("Memory", &memory_now, "Automatic (a quarter of the RAM)", memory_menu, cx),
+            Self::setting(
+                "Runtime",
+                &format!(
+                    "Where processing and sorting run. Takes effect at the next start (now: {now}); DSPK_RUNTIME in the environment overrides it."
+                ),
+                "Automatic (first compiled in)",
+                runtime_menu,
+                cx,
+            ),
+            Self::setting(
+                "Tune this device",
+                "Measures the fastest kernel settings once and keeps them, so first runs and previews are fast: File → Tune this device.",
+                "",
+                div(),
+                cx,
+            ),
+        ]
+    }
+
+    /// What opens at the start, and the recent lists.
+    fn start(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let store = self.store.clone();
+        let (reopen_last, recent) = {
+            let s = &store.read(cx).session;
+            (s.reopen_last, s.recent.len() + s.recent_sortings.len())
+        };
+        let s4 = store.clone();
+        let reopen = Checkbox::new("settings-reopen-last").checked(reopen_last).on_click(move |on: &bool, _, cx| {
+            let on = *on;
+            s4.update(cx, |s, cx| s.set_reopen_last(on, cx));
+        });
+        let s5 = store.clone();
+        let clear = Button::new("settings-clear-recent")
+            .outline()
+            .small()
+            .label(if recent == 0 { "Nothing to clear".to_string() } else { format!("Clear recent ({recent})") })
+            .disabled(recent == 0)
+            .on_click(move |_, _, cx| s5.update(cx, |s, cx| s.forget_recent(None, cx)));
+
+        vec![
+            Self::setting(
+                "Open the last recording",
+                "Start on the recording open when the app closed, instead of the start screen.",
+                "Off",
+                reopen,
+                cx,
+            ),
+            Self::setting(
+                "Recent recordings and sortings",
+                "Clearing forgets the lists only; the files stay.",
+                "",
+                clear,
+                cx,
+            ),
+        ]
+    }
+
+    /// One row per server, then the form.
+    fn servers(&self, cx: &Context<Self>) -> Vec<AnyElement> {
         let t = cx.theme();
         let (muted, danger, ok, border) = (t.muted_foreground, t.danger, t.success, t.border);
         let me = cx.entity().downgrade();
-        let (servers, results_dir, runtime, theme_choice, dark_plots, reopen_last, recent) = {
-            let s = &self.store.read(cx).session;
-            (
-                s.servers.clone(),
-                s.results_dir(),
-                s.runtime.clone(),
-                s.dark,
-                s.dark_plots,
-                s.reopen_last,
-                s.recent.len() + s.recent_sortings.len(),
-            )
-        };
-
-        // Servers: one row each, then the form
+        let servers = self.store.read(cx).session.servers.clone();
         let mut list = v_flex().gap_1();
         if servers.is_empty() {
             list = list.child(div().text_xs().text_color(muted).child(
@@ -439,7 +581,19 @@ impl SettingsScreen {
             })
         });
 
-        // Results
+        let mut v = vec![div().text_xs().text_color(muted).pb_2().child("Servers run sorting and serve recordings over QUIC + TLS. Add one with the identity file its administrator gave you (`dspk clients enroll`).").into_any_element(), list.into_any_element()];
+        v.extend(form.map(|f| f.into_any_element()));
+        v.extend(add.map(|a| div().pt_2().child(a).into_any_element()));
+        v.extend(self.message.clone().map(|(good, text)| {
+            div().pt_1().text_xs().text_color(if good { ok } else { danger }).child(text).into_any_element()
+        }));
+        v
+    }
+
+    /// Where fetched results go.
+    fn results(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let me = cx.entity().downgrade();
+        let results_dir = self.store.read(cx).session.results_dir();
         let (m_rb, m_rs) = (me.clone(), me.clone());
         let results_input = self.results.clone();
         let results = h_flex()
@@ -454,201 +608,65 @@ impl SettingsScreen {
             .child(Button::new("results-save").outline().small().label("Save").on_click(move |_, _, cx| {
                 let _ = m_rs.update(cx, |s, cx| s.save_results(cx));
             }));
-
-        // Compute and appearance
-        let store = self.store.clone();
-        let runtime_names: Vec<SharedString> = RUNTIMES.iter().map(|(n, _)| SharedString::from(*n)).collect();
-        let runtime_sel = RUNTIMES.iter().position(|(_, v)| v.map(str::to_string) == runtime);
-        let s1 = store.clone();
-        let runtime_menu = MenuSelect::new("settings-runtime", runtime_names, runtime_sel, move |i, _, cx| {
-            let choice = RUNTIMES[i].1.map(str::to_string);
-            s1.update(cx, |s, cx| s.set_runtime(choice, cx));
-        });
-        let now = std::env::var("DSPK_RUNTIME").unwrap_or_else(|_| "automatic".into());
-        // RAM: automatic, or a size up to the computer's RAM
-        let memory = self.store.read(cx).session.memory;
-        let total = crate::data::settings::total_memory();
-        let auto = crate::data::settings::automatic_memory();
-        let sizes: Vec<Option<u64>> = std::iter::once(None)
-            .chain(
-                [1u64, 2, 4, 8, 16, 32, 64]
-                    .into_iter()
-                    .map(|g| g << 30)
-                    .filter(|&b| total == 0 || b <= total)
-                    .map(Some),
-            )
-            .collect();
-        let memory_names: Vec<SharedString> = sizes
-            .iter()
-            .map(|b| match b {
-                None => SharedString::from(format!("Automatic ({})", dspk_ops::base::memory::format_bytes(auto))),
-                Some(b) => SharedString::from(dspk_ops::base::memory::format_bytes(*b)),
-            })
-            .collect();
-        let memory_sel = sizes.iter().position(|b| *b == memory);
-        let sm = store.clone();
-        let memory_menu = MenuSelect::new("settings-memory", memory_names, memory_sel, move |i, _, cx| {
-            let choice = sizes[i];
-            sm.update(cx, |s, cx| s.set_memory(choice, cx));
-        });
-        let cache = dspk_ops::base::memory::host_cache();
-        let memory_now = format!(
-            "RAM the app keeps to be fast, for every recording open: decoded recording chunks, processed views frozen once they stop changing, spike windows. Past it, the least recently used go (they are read or computed again). Now {} of {}{}.",
-            dspk_ops::base::memory::format_bytes(cache.used()),
-            dspk_ops::base::memory::format_bytes(cache.limit()),
-            if total > 0 {
-                format!("; this computer has {}", dspk_ops::base::memory::format_bytes(total))
-            } else {
-                String::new()
-            }
-        );
-        let theme_names: Vec<SharedString> = THEMES.iter().map(|(n, _)| SharedString::from(*n)).collect();
-        let theme_sel = THEMES.iter().position(|(_, v)| *v == theme_choice);
-        let s2 = store.clone();
-        let theme_menu = MenuSelect::new("settings-theme", theme_names, theme_sel, move |i, window, cx| {
-            let choice = THEMES[i].1;
-            s2.update(cx, |s, cx| s.set_theme_choice(choice, cx));
-            crate::app::DspApp::apply_theme(&s2, choice, window, cx);
-        });
-        let s3 = store.clone();
-        let plots = Checkbox::new("settings-dark-plots").checked(dark_plots).on_click(move |on: &bool, _, cx| {
-            let on = *on;
-            s3.update(cx, |s, cx| s.set_dark_plots(on, cx));
-        });
-
-        // Start: what opens, and the recent lists
-        let s4 = store.clone();
-        let reopen = Checkbox::new("settings-reopen-last").checked(reopen_last).on_click(move |on: &bool, _, cx| {
-            let on = *on;
-            s4.update(cx, |s, cx| s.set_reopen_last(on, cx));
-        });
-        let s5 = store.clone();
-        let clear = Button::new("settings-clear-recent")
-            .outline()
-            .small()
-            .label(if recent == 0 { "Nothing to clear".to_string() } else { format!("Clear recent ({recent})") })
-            .disabled(recent == 0)
-            .on_click(move |_, _, cx| s5.update(cx, |s, cx| s.forget_recent(None, cx)));
-
         let now_results = format!(
             "Now {}; each server's results in a folder of its own.",
             dspk_session::paths::short_path(&results_dir)
         );
-        let body: Vec<AnyElement> = match section {
-            Section::Display => vec![
-                Self::setting(
-                    "Theme",
-                    "Dark or light, or as the system is set (follows it while running). Appearance has the accent and the text size.",
-                    "Follow the system",
-                    theme_menu,
-                    cx,
-                ),
-                Self::setting(
-                    "Dark plots",
-                    "Traces, heatmaps and charts on a dark background, whatever the theme.",
-                    "Off",
-                    plots,
-                    cx,
-                ),
-            ],
-            Section::Compute => vec![
-                Self::setting(
-                    "Device",
-                    &match &self.store.read(cx).device {
-                        Some(d) if !d.adapters.is_empty() => {
-                            format!("Processing runs on {}. Adapters wgpu found: {}.", d.label, d.adapters.join("; "))
-                        }
-                        Some(d) => format!("Processing runs on {}.", d.label),
-                        None => "Looking for the GPU…".to_string(),
-                    },
-                    "",
-                    div(),
-                    cx,
-                ),
-                Self::setting("Memory", &memory_now, "Automatic (a quarter of the RAM)", memory_menu, cx),
-                Self::setting(
-                    "Runtime",
-                    &format!(
-                        "Where processing and sorting run. Takes effect at the next start (now: {now}); DSPK_RUNTIME in the environment overrides it."
-                    ),
-                    "Automatic (first compiled in)",
-                    runtime_menu,
-                    cx,
-                ),
-                Self::setting(
-                    "Tune this device",
-                    "Measures the fastest kernel settings once and keeps them, so first runs and previews are fast: File → Tune this device.",
-                    "",
-                    div(),
-                    cx,
-                ),
-            ],
-            Section::Start => vec![
-                Self::setting(
-                    "Open the last recording",
-                    "Start on the recording open when the app closed, instead of the start screen.",
-                    "Off",
-                    reopen,
-                    cx,
-                ),
-                Self::setting(
-                    "Recent recordings and sortings",
-                    "Clearing forgets the lists only; the files stay.",
-                    "",
-                    clear,
-                    cx,
-                ),
-            ],
-            Section::Servers => {
-                let mut v = vec![div().text_xs().text_color(muted).pb_2().child("Servers run sorting and serve recordings over QUIC + TLS. Add one with the identity file its administrator gave you (`dspk clients enroll`).").into_any_element(), list.into_any_element()];
-                v.extend(form.map(|f| f.into_any_element()));
-                v.extend(add.map(|a| div().pt_2().child(a).into_any_element()));
-                v.extend(self.message.clone().map(|(good, text)| {
-                    div().pt_1().text_xs().text_color(if good { ok } else { danger }).child(text).into_any_element()
-                }));
-                v
-            }
-            Section::Results => vec![Self::setting(
-                "Fetched results",
-                &now_results,
-                &dspk_session::paths::short_path(&Session::default_results_dir()),
-                div().w(px(300.)).child(results),
+        vec![Self::setting(
+            "Fetched results",
+            &now_results,
+            &dspk_session::paths::short_path(&Session::default_results_dir()),
+            div().w(px(300.)).child(results),
+            cx,
+        )]
+    }
+
+    fn about(cx: &Context<Self>) -> Vec<AnyElement> {
+        vec![
+            Self::setting(
+                "dspk-app",
+                "Multichannel signal processing on any GPU: explore, process, sort and analyse recordings.",
+                env!("CARGO_PKG_VERSION"),
+                div(),
                 cx,
-            )],
-            Section::About => vec![
-                Self::setting(
-                    "dspk-app",
-                    "Multichannel signal processing on any GPU: explore, process, sort and analyse recordings.",
-                    env!("CARGO_PKG_VERSION"),
-                    div(),
-                    cx,
-                ),
-                Self::setting(
-                    "Settings file",
-                    &crate::data::preferences::Session::settings_path()
-                        .map(|p| dspk_session::paths::short_path(&p))
-                        .map(|p| format!("{p} (edits made by hand apply while the app runs)"))
-                        .unwrap_or_else(|| "not saved (no config folder)".into()),
-                    "per user",
-                    div(),
-                    cx,
-                ),
-                Self::setting(
-                    "Key bindings file",
-                    &crate::data::preferences::Session::keybindings_path()
-                        .map(|p| dspk_session::paths::short_path(&p))
-                        .map(|p| format!("{p} (read when the app starts)"))
-                        .unwrap_or_else(|| "not saved (no config folder)".into()),
-                    "per user",
-                    div(),
-                    cx,
-                ),
-            ],
+            ),
+            Self::setting(
+                "Settings file",
+                &crate::data::preferences::Session::settings_path()
+                    .map(|p| dspk_session::paths::short_path(&p))
+                    .map(|p| format!("{p} (edits made by hand apply while the app runs)"))
+                    .unwrap_or_else(|| "not saved (no config folder)".into()),
+                "per user",
+                div(),
+                cx,
+            ),
+            Self::setting(
+                "Key bindings file",
+                &crate::data::preferences::Session::keybindings_path()
+                    .map(|p| dspk_session::paths::short_path(&p))
+                    .map(|p| format!("{p} (read when the app starts)"))
+                    .unwrap_or_else(|| "not saved (no config folder)".into()),
+                "per user",
+                div(),
+                cx,
+            ),
+        ]
+    }
+
+    /// The settings of `section`.
+    pub fn body(&mut self, section: Section, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let settings = match section {
+            Section::Display => self.display(cx),
+            Section::Compute => self.compute(cx),
+            Section::Start => self.start(cx),
+            Section::Servers => self.servers(cx),
+            Section::Results => self.results(cx),
+            Section::About => Self::about(cx),
         };
         v_flex()
             .id(SharedString::from(format!("settings-{}", section.title().to_lowercase())))
             .w_full()
-            .children(body)
+            .children(settings)
             .into_any_element()
     }
 }

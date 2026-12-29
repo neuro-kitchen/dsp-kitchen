@@ -30,6 +30,5 @@
   "serve_probe": "./dspk-serve.json",
   "scripts": [],
   "app": { "module": "./mt/dspk_app_web.js", "wasm": "./mt/dspk_app_web_bg.wasm" },
-  "engine_label": "engine in this tab",
   "help": { "threads": "Open it from <code>dspk serve --web</code>, or in a recent Chrome, Edge or Firefox." }
 }

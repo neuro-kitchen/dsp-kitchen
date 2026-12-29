@@ -112,9 +112,8 @@ impl Store {
         }
     }
 
-    /// Keeps the preferences in `path` (`settings.toml`): written now when the file is missing
-    /// (with what an older `workbench.json` held), written at every change made in the app, and
-    /// applied when the file is edited outside.
+    /// Keeps the preferences in `path` (`settings.toml`): written now when the file is missing,
+    /// written at every change made in the app, and applied when the file is edited outside.
     pub fn attach_settings(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.settings_path = Some(path.clone());
         self._settings_watch = Some(cx.spawn(async move |this, cx| {
@@ -128,23 +127,7 @@ impl Store {
             {
                 return;
             }
-            let mut seen = modified(&path);
-            loop {
-                cx.background_executor().timer(DOCUMENT_POLL).await;
-                let now = cx.background_spawn({
-                    let path = path.clone();
-                    async move { modified(&path) }
-                });
-                let now = now.await;
-                if now == seen {
-                    continue;
-                }
-                seen = now;
-                let text = read_in_background(&path, cx).await.unwrap_or_default();
-                if this.update(cx, |s, cx| s.settings_file_changed(text, cx)).is_err() {
-                    break;
-                }
-            }
+            watch_file(this, path, cx, Self::settings_file_changed).await;
         }));
     }
 
@@ -211,7 +194,6 @@ impl Store {
         }
     }
 
-    /// The panel shown on the right side bar (saved).
     /// A resizable panel's size (`default` until the user drags it).
     pub fn panel_width(&self, key: &str, default: f32) -> f32 {
         self.session.panel_widths.get(key).copied().unwrap_or(default)
@@ -249,6 +231,7 @@ impl Store {
         }
     }
 
+    /// The panel shown on the right side bar (saved).
     pub fn set_explore_right(&mut self, key: &str) {
         if self.session.explore.right_panel != key {
             self.session.explore.right_panel = key.to_string();
@@ -266,20 +249,6 @@ impl Store {
         if self.session.explore.views != views {
             self.session.explore.views = views;
             self.save_session();
-        }
-    }
-
-    #[allow(dead_code)] // Curation (parked) opens sortings
-    pub fn push_recent_sorting(&mut self, path: &Path) {
-        self.session.push_recent_sorting(path);
-        self.save_session();
-    }
-
-    #[allow(dead_code)] // set by spike extraction, which this branch does not run yet
-    pub fn set_events(&mut self, events: Arc<SpikeEventStore>, cx: &mut Context<Self>) {
-        if let Some(rec) = &mut self.recording {
-            rec.events = events;
-            cx.emit(AppEvent::WindowMoved);
         }
     }
 

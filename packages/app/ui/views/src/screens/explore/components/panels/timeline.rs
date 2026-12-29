@@ -88,6 +88,7 @@ impl TimelinePanel {
                     | AppEvent::PyramidProgress(_)
                     | AppEvent::PaletteChanged
             ) {
+                this.refresh_activity(cx);
                 cx.notify();
             }
         });
@@ -267,12 +268,55 @@ impl TimelinePanel {
         )
     }
 
-    fn body(&mut self, _: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let s = self.store.read(cx);
-        let tl = s.timeline.clone();
-        let open = s.recording.is_some();
-        let t = cx.theme();
-        let (muted, border, accent, fg) = (t.muted_foreground, t.border, t.primary, t.foreground);
+    /// Columns of activity across the track (~2 px each).
+    fn columns(&self) -> usize {
+        (self.track.get().size.width.as_f32() / 2.0).round().max(1.0) as usize
+    }
+
+    /// Computes the activity bars again when the track's width or the raw overview changed: once a
+    /// second at most while the raw pyramid builds, so its ticks never thrash the background
+    /// thread; the bars shown stay until the new ones are there.
+    fn refresh_activity(&mut self, cx: &mut Context<Self>) {
+        let columns = self.columns();
+        // Not laid out yet (a folded panel)
+        if columns <= 1 || self.activity_in_flight {
+            return;
+        }
+        let complete = self.store.read(cx).pyramid_status().is_none();
+        let due = self.last_activity_at.is_none_or(|t| t.elapsed().as_secs_f64() >= 1.0 || complete);
+        if self.activity.as_ref().is_some_and(|(w, _)| *w == columns) && !(self.activity_dirty && due) {
+            return;
+        }
+        self.activity_dirty = false;
+        self.last_activity_at = Some(web_time::Instant::now());
+        let kept = self.activity.take().map(|(_, v)| v).unwrap_or_default();
+        self.activity = Some((columns, kept));
+        let Some(ds) = s_sources_default(&self.store, cx) else { return };
+        self.activity_in_flight = true;
+        let done_before = ds.signal().progress().done;
+        cx.spawn(async move |this, cx| {
+            let values =
+                cx.background_spawn(async move { crate::data::recording::dataset::activity(&ds, columns) }).await;
+            let _ = this.update(cx, |panel, cx| {
+                panel.activity_in_flight = false;
+                // Another recording since: those bars are not its own
+                if panel.activity.as_ref().is_some_and(|(w, _)| *w == columns) {
+                    panel.activity = Some((columns, Rc::new(values)));
+                    panel.activity_raw_done = done_before;
+                    if s_sources_default(&panel.store, cx).is_some_and(|d| d.signal().progress().done != done_before) {
+                        panel.activity_dirty = true;
+                    }
+                }
+                // The width, the recording or the overview may have changed meanwhile
+                panel.refresh_activity(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Play, step, jump, loop, speed; the live source's bar; Mark.
+    fn transport(&self, tl: &dspk_session::timeline::TimelineState, cx: &Context<Self>) -> gpui_kit::Div {
         let store = self.store.clone();
         let act = move |f: fn(&mut Store, &mut Context<Store>)| {
             let store = store.clone();
@@ -289,7 +333,7 @@ impl TimelinePanel {
                 move |i, _, cx| store.update(cx, |s, cx| s.set_speed(SPEEDS[i], cx)),
             )
         };
-        let transport = h_flex()
+        h_flex()
             .gap_0p5()
             .child(
                 icon_button("jump-start", Lucide::SkipBack, "Start of the recording (Home)")
@@ -322,7 +366,7 @@ impl TimelinePanel {
                 .on_click(act(Store::toggle_loop)),
             )
             .child(speed)
-            .children(s.live.as_ref().map(|live| {
+            .children(self.store.read(cx).live.as_ref().map(|live| {
                 // The live source's bar: its state, Preview / Record / Stop / Mark, Live
                 let (state, may_control) = live
                     .control
@@ -351,7 +395,74 @@ impl TimelinePanel {
                         this.marking = !this.marking;
                         cx.notify();
                     }))
-            });
+            })
+    }
+
+    /// The track's right-click menu, by what was under the pointer ([`Self::on_right`]).
+    fn track_menu(
+        &self,
+        cx: &Context<Self>,
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static + use<> {
+        let (hit, store, me) = (self.hit.clone(), self.store.clone(), cx.entity().downgrade());
+        move |m: PopupMenu, _, _| match hit.borrow().clone() {
+            TrackHit::Marked(a, b) => {
+                let (store, me, me2) = (store.clone(), me.clone(), me.clone());
+                m.item(PopupMenuItem::new("Save as epoch…").on_click(move |_, _, cx| {
+                    store.update(cx, |s, cx| {
+                        if let Some(path) = s.recording.as_ref().and_then(|r| r.path.clone()) {
+                            let epoch = dspk_session::epoch::EpochDoc {
+                                id: String::new(),
+                                recording: path,
+                                name: String::new(),
+                                kind: "stimulus".into(),
+                                start_sec: a,
+                                end_sec: b,
+                                notes: String::new(),
+                            };
+                            s.open_floating(crate::data::store::Floating::Epoch(epoch), cx);
+                        }
+                    });
+                    let _ = me.update(cx, |p, cx| {
+                        p.marked = None;
+                        cx.notify();
+                    });
+                }))
+                .item(PopupMenuItem::new("Clear the mark").on_click(move |_, _, cx| {
+                    let _ = me2.update(cx, |p, cx| {
+                        p.marked = None;
+                        cx.notify();
+                    });
+                }))
+            }
+            TrackHit::Epoch(e) => {
+                let (store, store2, e2) = (store.clone(), store.clone(), e.clone());
+                m.label(e.name.clone())
+                    .item(PopupMenuItem::new("Edit…").on_click(move |_, _, cx| {
+                        store.update(cx, |s, cx| s.open_floating(crate::data::store::Floating::Epoch(e.clone()), cx))
+                    }))
+                    .item(PopupMenuItem::new("Delete").on_click(move |_, _, cx| {
+                        let _ = store2.update(cx, |s, cx| {
+                            s.execute(dspk_session::command::SessionCommand::RemoveEpoch { id: e2.id.clone() }, cx)
+                        });
+                    }))
+            }
+            TrackHit::Nothing => {
+                let store = store.clone();
+                m.item(
+                    PopupMenuItem::new("New epoch from the visible window…")
+                        .on_click(move |_, _, cx| timeline_tab::new_epoch(&store, cx)),
+                )
+            }
+        }
+    }
+
+    fn body(&mut self, _: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let s = self.store.read(cx);
+        let tl = s.timeline.clone();
+        let open = s.recording.is_some();
+        let t = cx.theme();
+        let (muted, border, accent, fg) = (t.muted_foreground, t.border, t.primary, t.foreground);
+        let transport = self.transport(&tl, cx);
         // Epochs of the open recording, and the marked area (fractions of the track)
         let open_path = s.recording.as_ref().and_then(|r| r.path.clone());
         let epoch_bands: Vec<(f32, f32, gpui_kit::Hsla, String)> = s
@@ -371,48 +482,10 @@ impl TimelinePanel {
         let marked = self.marked.map(|(a, b)| {
             (((a / tl.total_duration_sec.max(1e-9)) as f32), (((b - a) / tl.total_duration_sec.max(1e-9)) as f32))
         });
-        // Activity of the whole recording behind the window box (columns of ~2 px), throttled while
-        // the raw pyramid builds so derived pyramid ticks never thrash the background thread or
-        // flicker existing bars.
-        let columns = (self.track.get().size.width.as_f32() / 2.0).round().max(1.0) as usize;
-        let raw_pyramid_complete = self.store.read(cx).pyramid_status().is_none();
-        let need_refresh = self.activity.as_ref().is_none_or(|(w, _)| *w != columns)
-            || (self.activity_dirty
-                && self.last_activity_at.is_none_or(|t| t.elapsed().as_secs_f64() >= 1.0 || raw_pyramid_complete));
-        if need_refresh && !self.activity_in_flight {
-            self.activity_in_flight = true;
-            self.activity_dirty = false;
-            self.last_activity_at = Some(web_time::Instant::now());
-            let kept = self.activity.take().map(|(_, v)| v).unwrap_or_default();
-            self.activity = Some((columns, kept));
-            if let Some(ds) = s_sources_default(&self.store, cx) {
-                let done_before = ds.signal().progress().done;
-                cx.spawn(async move |this, cx| {
-                    let values = cx
-                        .background_spawn(async move { crate::data::recording::dataset::activity(&ds, columns) })
-                        .await;
-                    let _ = this.update(cx, |panel, cx| {
-                        panel.activity_in_flight = false;
-                        if panel.activity.as_ref().is_some_and(|(w, _)| *w == columns) {
-                            panel.activity = Some((columns, Rc::new(values)));
-                            panel.activity_raw_done = done_before;
-                            if s_sources_default(&panel.store, cx)
-                                .is_some_and(|d| d.signal().progress().done != done_before)
-                            {
-                                panel.activity_dirty = true;
-                            }
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
-            } else {
-                self.activity_in_flight = false;
-            }
-        }
+        // Activity of the whole recording behind the window box
         let activity = self.activity.as_ref().map(|(_, v)| v.clone()).unwrap_or_default();
         // While the overview builds: which parts are built, as a band along the track's foot
-        let built = self.store.read(cx).pyramid_built((columns / 2).max(1));
+        let built = self.store.read(cx).pyramid_built((self.columns() / 2).max(1));
         let palette = self.store.read(cx).palette();
         let bar = color(palette.text).opacity(0.55);
 
@@ -420,7 +493,7 @@ impl TimelinePanel {
         let (a, b) =
             ((tl.window_start_sec / total) as f32, ((tl.window_start_sec + tl.visible_window_sec) / total) as f32);
         let p = (tl.current_time_sec / total) as f32;
-        let cell = self.track.clone();
+        let (cell, me) = (self.track.clone(), cx.weak_entity());
         let track = div()
             .id("overview")
             .h(px(30.))
@@ -437,7 +510,14 @@ impl TimelinePanel {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_up))
             .child(
                 canvas(
-                    move |bounds, _, _| cell.set(bounds),
+                    move |bounds, _, cx| {
+                        let before = cell.replace(bounds);
+                        if before.size.width != bounds.size.width {
+                            cx.defer(move |cx| {
+                                let _ = me.update(cx, |p, cx| p.refresh_activity(cx));
+                            });
+                        }
+                    },
                     move |bounds, _, window, _| {
                         let n = activity.len();
                         if n == 0 {
@@ -538,66 +618,7 @@ impl TimelinePanel {
                     .bg(color(self.store.read(cx).palette().playhead)),
             )
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right))
-            .context_menu({
-                let (hit, store, me) = (self.hit.clone(), self.store.clone(), cx.entity().downgrade());
-                move |m: PopupMenu, _, _| match hit.borrow().clone() {
-                    TrackHit::Marked(a, b) => {
-                        let (store, me, me2) = (store.clone(), me.clone(), me.clone());
-                        m.item(PopupMenuItem::new("Save as epoch…").on_click(move |_, _, cx| {
-                            store.update(cx, |s, cx| {
-                                if let Some(path) = s.recording.as_ref().and_then(|r| r.path.clone()) {
-                                    let epoch = dspk_session::epoch::EpochDoc {
-                                        id: String::new(),
-                                        recording: path,
-                                        name: String::new(),
-                                        kind: "stimulus".into(),
-                                        start_sec: a,
-                                        end_sec: b,
-                                        notes: String::new(),
-                                    };
-                                    s.open_floating(crate::data::store::Floating::Epoch(epoch), cx);
-                                }
-                            });
-                            let _ = me.update(cx, |p, cx| {
-                                p.marked = None;
-                                cx.notify();
-                            });
-                        }))
-                        .item(PopupMenuItem::new("Clear the mark").on_click(
-                            move |_, _, cx| {
-                                let _ = me2.update(cx, |p, cx| {
-                                    p.marked = None;
-                                    cx.notify();
-                                });
-                            },
-                        ))
-                    }
-                    TrackHit::Epoch(e) => {
-                        let (store, store2, e2) = (store.clone(), store.clone(), e.clone());
-                        m.label(e.name.clone())
-                            .item(PopupMenuItem::new("Edit…").on_click(move |_, _, cx| {
-                                store.update(cx, |s, cx| {
-                                    s.open_floating(crate::data::store::Floating::Epoch(e.clone()), cx)
-                                })
-                            }))
-                            .item(PopupMenuItem::new("Delete").on_click(move |_, _, cx| {
-                                let _ = store2.update(cx, |s, cx| {
-                                    s.execute(
-                                        dspk_session::command::SessionCommand::RemoveEpoch { id: e2.id.clone() },
-                                        cx,
-                                    )
-                                });
-                            }))
-                    }
-                    TrackHit::Nothing => {
-                        let store = store.clone();
-                        m.item(
-                            PopupMenuItem::new("New epoch from the visible window…")
-                                .on_click(move |_, _, cx| timeline_tab::new_epoch(&store, cx)),
-                        )
-                    }
-                }
-            });
+            .context_menu(self.track_menu(cx));
         let ruler =
             h_flex().justify_between().children((0..=4).map(|q| {
                 div().text_xs().text_color(muted).child(crate::data::store::duration(total * q as f64 / 4.0))

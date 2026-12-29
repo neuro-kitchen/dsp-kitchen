@@ -1,12 +1,13 @@
 use super::*;
 
+/// Outputs to write, one job after the other; those of a batch in one read of their recording.
+type WriteBatches = std::collections::VecDeque<Vec<ViewDoc>>;
+
 impl Store {
     // ------------------------------------------------------------------------
     // Jobs (one at a time)
     // ------------------------------------------------------------------------
 
-    /// Starts a job: `start` gets the sender of its messages and returns its cancel handle;
-    /// `done` runs on the UI thread with the file it wrote.
     /// Starts a job ([`Self::start_job`]) that works on graph nodes `nodes`: they show running on
     /// the Pipeline canvas until it ends, then done or failed. `false` (nothing marked) when
     /// another job is running.
@@ -54,6 +55,8 @@ impl Store {
         ids
     }
 
+    /// Starts a job: `start` gets the sender of its messages and returns its cancel handle;
+    /// `done` runs on the UI thread with the file it wrote. `false` when another job is running.
     pub fn start_job(
         &mut self,
         label: impl Into<String>,
@@ -156,14 +159,10 @@ impl Store {
         }
     }
 
-    /// Writes the chain of graph node `id` (a write or view node) to the project's
-    /// `results/<recording>.<id>.processed.zarr`, listed in `project.dspk.json`.
-    pub fn write_node(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some((recording, ops)) = self.doc.graph.chain(id, &self.doc.recipes) else {
-            self.set_status(format!("{id} is not connected to a recording"), cx);
-            return;
-        };
-        let v = ViewDoc {
+    /// The chain of graph node `id` (a write node) as a view; `None`: not joined to a recording.
+    fn written_view(&self, id: &str) -> Option<ViewDoc> {
+        let (recording, ops) = self.doc.graph.chain(id, &self.doc.recipes)?;
+        Some(ViewDoc {
             id: id.to_string(),
             drv_id: None,
             name: id.to_string(),
@@ -171,123 +170,87 @@ impl Store {
             ops,
             display: Default::default(),
             plugins: Default::default(),
-        };
-        self.write_view(v, cx);
+        })
     }
 
-    /// The write nodes fed by source node `id` (with their chains).
-    pub fn writes_of(&self, id: &str) -> Vec<String> {
-        let g = &self.doc.graph;
-        g.descendants(id)
-            .into_iter()
-            .filter(|d| matches!(g.node(d).map(|n| &n.kind), Some(dspk_session::graph::NodeKind::Write {})))
-            .collect()
-    }
-
-    /// Writes every output of source node `id` in one read of its recording.
-    pub fn write_source(&mut self, id: &str, cx: &mut Context<Self>) {
-        let writes = self.writes_of(id);
-        if writes.len() < 2 {
-            if let Some(w) = writes.first().cloned() {
-                self.write_node(&w, cx);
-            }
-            return;
+    /// Writes the outputs `ids` (write nodes) to the project's
+    /// `results/<recording>.<id>.processed.zarr`, listed in `project.dspk.json`. Outputs of one
+    /// recording go in one read of it when they can; the others follow, one job after the other
+    /// (a job that fails stops them). Returns the outputs being written; the status says why the
+    /// others are not.
+    pub fn write_outputs(&mut self, ids: &[String], cx: &mut Context<Self>) -> Vec<String> {
+        if self.job.is_some() {
+            self.set_status("Another job is running: wait for it or cancel it", cx);
+            return Vec::new();
         }
-        let mut chains = Vec::new();
-        let mut outputs = Vec::new();
-        // (recording, output): listed in project.dspk.json once written
-        let mut listed = Vec::new();
-        for w in &writes {
-            let Some((recording, ops)) = self.doc.graph.chain(w, &self.doc.recipes) else { continue };
-            let v = ViewDoc {
-                id: w.clone(),
-                drv_id: None,
-                name: w.clone(),
-                recording: recording.clone(),
-                ops: ops.clone(),
-                display: Default::default(),
-                plugins: Default::default(),
+        let (mut batches, mut writing, mut left_out) = (WriteBatches::new(), Vec::new(), Vec::new());
+        for id in ids {
+            let Some(v) = self.written_view(id) else {
+                left_out.push(format!("{id} is not connected to a recording"));
+                continue;
             };
-            if jobs::gives_events(&v) {
-                // Events are found on their own (a branched run writes signals)
-                self.set_status(format!("{w} gives events: run it on its own (double-click it)"), cx);
+            if !v.ops.iter().any(|o| o.enabled) {
+                left_out.push(format!("{id}: no enabled ops to write"));
                 continue;
             }
-            outputs.push(jobs::processed_path(&recording.path, w));
-            listed.push((recording.path.clone(), outputs[outputs.len() - 1].clone()));
-            chains.push(ViewDoc {
-                id: w.clone(),
-                drv_id: None,
-                name: w.clone(),
-                recording,
-                ops,
-                display: Default::default(),
-                plugins: Default::default(),
-            });
+            writing.push(id.clone());
+            match batches.iter_mut().find(|b| jobs::branches_together(&b[0], &v)) {
+                Some(batch) => batch.push(v),
+                None => batches.push_back(vec![v]),
+            }
         }
-        let n = chains.len();
-        let nodes: std::collections::BTreeSet<String> = writes.iter().flat_map(|w| self.chain_nodes(w)).collect();
+        if !left_out.is_empty() {
+            self.set_status(left_out.join("; "), cx);
+        }
+        self.write_batches(batches, cx);
+        writing
+    }
+
+    /// Writes the first of `batches`, then the rest.
+    fn write_batches(&mut self, mut batches: WriteBatches, cx: &mut Context<Self>) {
+        let Some(mut batch) = batches.pop_front() else { return };
+        if batch.len() == 1 {
+            return self.write_view(batch.remove(0), batches, cx);
+        }
+        let names = batch.iter().map(|v| v.id.as_str()).collect::<Vec<_>>().join(", ");
+        // (recording, output): listed in project.dspk.json once written
+        let listed: Vec<(PathBuf, PathBuf)> =
+            batch.iter().map(|v| (v.recording.path.clone(), jobs::processed_path(&v.recording.path, &v.id))).collect();
+        let outputs = listed.iter().map(|(_, output)| output.clone()).collect();
+        let nodes: std::collections::BTreeSet<String> = batch.iter().flat_map(|v| self.chain_nodes(&v.id)).collect();
         self.start_job_on(
             nodes,
-            format!("Write {n} outputs"),
-            move |send| jobs::write_branches(chains, outputs, move |m| send(m)),
+            format!("Write {names}"),
+            move |send| jobs::write_branches(batch, outputs, send),
             move |s, _, cx| {
                 #[cfg(not(target_family = "wasm"))]
                 for (recording, output) in &listed {
                     jobs::record_result(recording, output, "processed");
                 }
                 #[cfg(target_family = "wasm")]
-                let _ = &listed;
-                s.set_status(format!("Written: {n} outputs in one read"), cx)
+                let _ = listed;
+                s.set_status(format!("Written: {names} (one read)"), cx);
+                s.write_batches(batches, cx);
             },
             cx,
         );
-    }
-
-    /// Shows view `id` in Explore, opening its recording when another one is open.
-    pub fn show_view(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(v) = self.doc.view(id).cloned() else {
-            self.set_status(format!("{id} is not connected to a recording yet"), cx);
-            return;
-        };
-        let _ = self.execute(SessionCommand::SelectView { view: id.to_string() }, cx);
-        let open = self.recording.as_ref().and_then(|r| r.path.clone());
-        if open.as_deref() != Some(v.recording.path.as_path()) {
-            self.open(v.recording.path.clone(), cx);
-        }
-        self.set_workspace(Workspace::Explore, cx);
-        if v.display.layout == dspk_session::session::ViewLayout::Epochs {
-            cx.emit(AppEvent::ShowEpochs(id.to_string()));
-        }
-    }
-
-    /// The event set a Write of `view`'s chain saved (the same recording and ops), if any.
-    pub fn saved_events_of(&self, view: &ViewDoc) -> Option<&dspk_session::epoch::EventSetDoc> {
-        let g = &self.doc.graph;
-        g.nodes.iter().filter(|n| matches!(n.kind, dspk_session::graph::NodeKind::Write {})).find_map(|w| {
-            let (recording, ops) = g.chain(&w.id, &self.doc.recipes)?;
-            if recording.path != view.recording.path || ops != view.ops {
-                return None;
-            }
-            let table = crate::data::derived::events_group(&recording.path, &w.id);
-            self.doc.event_sets.iter().find(|s| s.table == table)
-        })
     }
 
     /// Writes the active view (its recording through its enabled ops) to the project's
     /// `results/<recording>.<view>.processed.zarr`, listed in `project.dspk.json`.
     pub fn write_active_view(&mut self, cx: &mut Context<Self>) {
         let Some(v) = self.doc.active().cloned() else { return };
-        self.write_view(v, cx);
+        self.write_view(v, WriteBatches::new(), cx);
     }
 
-    pub(super) fn write_view(&mut self, v: ViewDoc, cx: &mut Context<Self>) {
+    /// Writes `v`, then the batches of `rest`.
+    fn write_view(&mut self, v: ViewDoc, rest: WriteBatches, cx: &mut Context<Self>) {
         if !v.ops.iter().any(|o| o.enabled) {
             self.set_status(format!("{}: no enabled ops to write", v.name), cx);
             return;
         }
         if jobs::gives_events(&v) {
-            return self.write_events(v, cx);
+            return self.write_events(v, rest, cx);
         }
         let output = jobs::processed_path(&v.recording.path, &v.id);
         let recording = v.recording.path.clone();
@@ -299,15 +262,17 @@ impl Store {
             move |s, path, cx| {
                 #[cfg(not(target_family = "wasm"))]
                 jobs::record_result(&recording, &path, "processed");
-                s.set_status(format!("Written: {}", dspk_session::paths::short_path(&path)), cx)
+                s.set_status(format!("Written: {}", dspk_session::paths::short_path(&path)), cx);
+                s.write_batches(rest, cx);
             },
             cx,
         );
     }
 
     /// Finds the events of `v` (a chain ending with Crossings) into the recording's derived store,
-    /// `events/<write id>`, and adds them to the session as an event set (ticks on its traces).
-    pub(super) fn write_events(&mut self, v: ViewDoc, cx: &mut Context<Self>) {
+    /// `events/<write id>`, and adds them to the session as an event set (ticks on its traces); then
+    /// writes the batches of `rest`.
+    fn write_events(&mut self, v: ViewDoc, rest: WriteBatches, cx: &mut Context<Self>) {
         let recording = v.recording.path.clone();
         if let Err(e) = crate::data::derived::ensure(&recording, &["/events"]) {
             self.set_status(format!("Events of {}: {e}", dspk_session::paths::short_path(&recording)), cx);
@@ -335,6 +300,7 @@ impl Store {
                     .and_then(|e| s.events_of(e))
                     .map_or(0, |e| e.len());
                 s.set_status(format!("{n} events: {}", dspk_session::paths::short_path(&path)), cx);
+                s.write_batches(rest, cx);
             },
             cx,
         );

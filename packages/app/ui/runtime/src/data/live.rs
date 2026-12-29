@@ -1,6 +1,6 @@
 //! Live events: the Crossings op a view's chain ends with, run on the signal the view shows
-//! (its preview: the chain before Crossings) over a stretch of time, on the host, so ticks and
-//! the Epochs view follow the level while it is tuned, before any Write. The same tracker as the
+//! (its preview: the chain before Crossings) over a stretch of time, on the host, so the ticks
+//! follow the level while it is tuned, before any Write. The same tracker as the
 //! pipeline (`dspk_ops::crossings::CrossingTracker`), started a margin before the stretch so the
 //! hysteresis and refractory state are right at its start.
 

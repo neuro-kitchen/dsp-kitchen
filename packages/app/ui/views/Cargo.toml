@@ -49,11 +49,10 @@ kitchen-ui.workspace = true
 kitchen-shell.workspace = true
 # The wgpu adapters, named in the status bar and Settings › Compute (the same wgpu CubeCL runs on)
 wgpu = { workspace = true, optional = true }
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # kitchen's Code workspace: scripts as files on a computer, in the browser's storage on a page
 # (run on a computer or a server)
 kitchen-editor.workspace = true
-# kitchen's Pipeline workspace, beside dsp-kitchen's own while the two are compared (plan 56)
+# kitchen's Pipeline workspace
 kitchen-pipeline.workspace = true
 kitchen-contract.workspace = true
 
@@ -62,8 +61,10 @@ kitchen-contract.workspace = true
 # Videos: a recording's (ffmpeg reads them), live video in Devices (feature device: H.264 in process)
 kitchen-views.workspace = true
 dspk = { workspace = true, features = ["zarr"] }
-tokio.workspace = true
 
+# A browser tab: what is dropped on the page arrives as a stream (`commands::open_dropped`)
+[target.'cfg(target_family = "wasm")'.dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # In-memory recordings for the tests

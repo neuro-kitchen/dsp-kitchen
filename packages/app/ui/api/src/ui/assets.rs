@@ -19,10 +19,7 @@ mod tests {
     /// nothing and logs an error.
     #[test]
     fn every_icon_used_is_bundled() {
-        let roots = [
-            concat!(env!("CARGO_MANIFEST_DIR"), "/src"),
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../views/src"),
-        ];
+        let roots = [concat!(env!("CARGO_MANIFEST_DIR"), "/src"), concat!(env!("CARGO_MANIFEST_DIR"), "/../views/src")];
         let used = kitchen_ui::icons::icon_names_used(&roots);
         assert!(used.len() > 20, "icons found in the sources: {used:?}");
         kitchen_ui::icons::assert_icons_bundled(&app_assets(), &roots);

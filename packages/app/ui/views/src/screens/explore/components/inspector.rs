@@ -17,8 +17,9 @@ use gpui_kit::{
     Subscription, Window, div,
 };
 
-use kitchen_views::VideoView;
-use kitchen_views::video_view::display_settings;
+// Videos are read on a computer only (ffmpeg): a page has no video panel to click
+#[cfg(not(target_family = "wasm"))]
+use kitchen_views::{VideoView, video_view::display_settings};
 
 use crate::data::store::{AppEvent, Floating, Store, file_label};
 use crate::screens::explore::ExploreVm;
@@ -32,6 +33,7 @@ pub struct InspectorPanel {
     focus: FocusHandle,
     settings: Entity<SettingsPanel>,
     /// The video inspected (its panel clicked), until a view or a source is picked.
+    #[cfg(not(target_family = "wasm"))]
     video: Option<(PathBuf, Entity<VideoView>)>,
     _subs: Vec<Subscription>,
 }
@@ -44,9 +46,10 @@ impl InspectorPanel {
         let settings = cx.new(|cx| SettingsPanel::new(explore.clone(), dock.clone(), cx));
         let subs = vec![
             cx.observe(&settings, |_, _, cx| cx.notify()),
-            cx.subscribe(&store, |this, _, e: &AppEvent, cx| {
+            cx.subscribe(&store, |_this, _, e: &AppEvent, cx| {
+                #[cfg(not(target_family = "wasm"))]
                 if matches!(e, AppEvent::Picked | AppEvent::RecordingChanged) {
-                    this.video = None;
+                    _this.video = None;
                 }
                 if matches!(e, AppEvent::Picked | AppEvent::Status | AppEvent::RecordingChanged | AppEvent::Document(_))
                 {
@@ -54,10 +57,19 @@ impl InspectorPanel {
                 }
             }),
         ];
-        Self { store, dock, focus: cx.focus_handle(), settings, video: None, _subs: subs }
+        Self {
+            store,
+            dock,
+            focus: cx.focus_handle(),
+            settings,
+            #[cfg(not(target_family = "wasm"))]
+            video: None,
+            _subs: subs,
+        }
     }
 
     /// Shows how `video`'s picture is shown (its panel was clicked); `None`: the focused view.
+    #[cfg(not(target_family = "wasm"))]
     pub fn inspect_video(&mut self, video: Option<(PathBuf, Entity<VideoView>)>, cx: &mut Context<Self>) {
         if let Some((_, v)) = &video {
             self._subs.push(cx.observe(v, |_, _, cx| cx.notify()));
@@ -67,6 +79,7 @@ impl InspectorPanel {
     }
 
     /// A video: its file, and how its picture is shown.
+    #[cfg(not(target_family = "wasm"))]
     fn video_sections(&self, path: &PathBuf, view: &Entity<VideoView>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let muted = cx.theme().muted_foreground;
         let me = cx.entity().downgrade();
@@ -90,12 +103,19 @@ impl InspectorPanel {
         out
     }
 
+    /// The file of the video inspected.
+    fn inspected_video(&self) -> Option<&PathBuf> {
+        #[cfg(not(target_family = "wasm"))]
+        return self.video.as_ref().map(|(path, _)| path);
+        #[cfg(target_family = "wasm")]
+        None
+    }
+
     fn header_extra(&self, cx: &App) -> Option<AnyElement> {
         let s = self.store.read(cx);
-        let label = match &s.inspected {
-            _ if self.video.is_some() => file_label(&self.video.as_ref()?.0),
-            Some((path, _)) => file_label(path),
-            None => s.active_view()?.name.clone(),
+        let label = match (self.inspected_video(), &s.inspected) {
+            (Some(path), _) | (None, Some((path, _))) => file_label(path),
+            (None, None) => s.active_view()?.name.clone(),
         };
         Some(div().text_xs().text_color(cx.theme().muted_foreground).truncate().child(label).into_any_element())
     }
@@ -137,8 +157,12 @@ impl InspectorPanel {
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let sections = match (self.video.clone(), self.store.read(cx).inspected.clone()) {
-            (Some((path, view)), _) => self.video_sections(&path, &view, cx),
+        #[cfg(not(target_family = "wasm"))]
+        let video = self.video.clone().map(|(path, view)| self.video_sections(&path, &view, cx));
+        #[cfg(target_family = "wasm")]
+        let video = None;
+        let sections = match (video, self.store.read(cx).inspected.clone()) {
+            (Some(sections), _) => sections,
             (None, Some((path, source))) => self.source_sections(&path, &source, cx),
             (None, None) => self.settings.update(cx, |p, cx| p.sections(window, cx)),
         };

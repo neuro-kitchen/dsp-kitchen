@@ -65,8 +65,15 @@ impl Store {
     // Timeline (one for the whole app)
     // ------------------------------------------------------------------------
 
-    pub(super) fn window_moved(&mut self, cx: &mut Context<Self>) {
-        cx.emit(AppEvent::WindowMoved);
+    /// Moves the playhead with `change`: [`AppEvent::PlaybackChanged`], and
+    /// [`AppEvent::WindowMoved`] only when the window followed it (it stays put near either end).
+    fn move_playhead(&mut self, change: impl FnOnce(&mut TimelineState), cx: &mut Context<Self>) {
+        let window = |t: &TimelineState| (t.window_start_sec, t.visible_window_sec);
+        let before = window(&self.timeline);
+        change(&mut self.timeline);
+        if window(&self.timeline) != before {
+            cx.emit(AppEvent::WindowMoved);
+        }
         cx.emit(AppEvent::PlaybackChanged);
     }
 
@@ -98,8 +105,7 @@ impl Store {
 
     /// Puts the playhead at `t` seconds (the window follows it).
     pub fn scrub_to(&mut self, t: f64, cx: &mut Context<Self>) {
-        self.timeline.scrub_to(t);
-        self.window_moved(cx);
+        self.move_playhead(|timeline| timeline.scrub_to(t), cx);
     }
 
     pub fn jump_to_start(&mut self, cx: &mut Context<Self>) {
@@ -113,12 +119,16 @@ impl Store {
     /// Steps the playhead by a tenth of the window.
     pub fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let step = self.timeline.visible_window_sec * 0.1;
-        if forward {
-            self.timeline.step_forward(step);
-        } else {
-            self.timeline.step_backward(step);
-        }
-        self.window_moved(cx);
+        self.move_playhead(
+            |timeline| {
+                if forward {
+                    timeline.step_forward(step);
+                } else {
+                    timeline.step_backward(step);
+                }
+            },
+            cx,
+        );
     }
 
     pub fn toggle_loop(&mut self, cx: &mut Context<Self>) {
@@ -159,8 +169,7 @@ impl Store {
                 let dt = now.duration_since(last).as_secs_f64();
                 last = now;
                 let playing = this.update(cx, |store, cx| {
-                    store.timeline.advance(dt);
-                    store.window_moved(cx);
+                    store.move_playhead(|timeline| timeline.advance(dt), cx);
                     store.timeline.is_playing
                 });
                 if !matches!(playing, Ok(true)) {

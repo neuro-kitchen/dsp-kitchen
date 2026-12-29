@@ -24,12 +24,11 @@ use crate::ui::widgets::{EmptyState, pane};
 use aligned::{AlignTo, ChannelAverage, aligned_average};
 
 /// Windows offered, (before, after) the event in milliseconds.
-pub const WINDOWS_MS: [(f64, f64); 5] =
-    [(50.0, 150.0), (100.0, 300.0), (200.0, 800.0), (500.0, 1500.0), (1000.0, 3000.0)];
+const WINDOWS_MS: [(f64, f64); 5] = [(50.0, 150.0), (100.0, 300.0), (200.0, 800.0), (500.0, 1500.0), (1000.0, 3000.0)];
 /// Default: −200 … +800 ms (a contraction and its relaxation).
 const DEFAULT_WINDOW: usize = 2;
 /// Most channels averaged at once (aligning every channel of a 384-channel probe is a later step).
-pub const MAX_CHANNELS: usize = 32;
+const MAX_CHANNELS: usize = 32;
 /// Card plot size (logical pixels).
 const CARD_W: f32 = 260.;
 const CARD_H: f32 = 110.;
@@ -164,7 +163,6 @@ impl AnalyticsWorkspace {
                 align,
                 pre_ms * 1e-3,
                 post_ms * 1e-3,
-                0,
             )
             .map_err(|e| e.to_string())?;
             let rgb = crate::screens::explore::components::timeline_tab::tick_color(hue, 1.0).to_rgb();

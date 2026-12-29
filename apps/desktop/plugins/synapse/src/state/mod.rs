@@ -1,38 +1,39 @@
 //! The plugin's state, one per app: the sortings loaded (as the sorter wrote them) and their
-//! curation (the log and the curated result the views show), the units hidden or followed, the
-//! Sort choices, and the Spike sorting workspace's mode.
+//! curation (the log and the curated result the views show), the units followed, the Sort
+//! choices, and the Spike sorting workspace's mode.
 //!
+//! - [`runs`]: the open recording's runs on disk, read off the UI thread
 //! - [`load`]: reading a sorting (from disk, a page's files, or the page's server)
 //! - [`curation`]: the edit log: curate, undo, redo, save
-//! - [`visibility`]: units hidden on the traces, units a mode follows
+//! - [`visibility`]: the units a mode follows, marked on the traces
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use dspk_app_api::data::store::{AppEvent, Store};
-use gpui_kit::{App, Context, Entity, EventEmitter, Global, Subscription};
+use gpui_kit::{App, Context, Entity, EventEmitter, Global, Subscription, Task};
 
 use crate::curation::Curation;
 use crate::sorting::SortingData;
 use crate::sorting_of;
 use crate::spikes::Mode;
+use crate::spikes::runs::RunFiles;
 
 mod curation;
 mod load;
+mod runs;
 mod sorters;
 mod visibility;
 
 /// The plugin's state: loaded sortings (as the sorter wrote them) and their curation (the log
-/// and the curated result the views show), hidden units, the Sort choices.
+/// and the curated result the views show), the Sort choices.
 pub struct SynapseState {
     pub store: Entity<Store>,
     pub sortings: HashMap<PathBuf, Arc<SortingData>>,
     pub curations: HashMap<PathBuf, Curation>,
     curated: HashMap<PathBuf, Arc<SortingData>>,
     loading: HashSet<PathBuf>,
-    /// Units (by index) not highlighted, per sorting.
-    pub hidden: HashMap<PathBuf, HashSet<usize>>,
     /// Units a mode is focused on (Sort, Curate): its strip marks only those.
     pub focus: HashMap<Mode, Vec<usize>>,
     /// The Spike sorting workspace's mode, and the one last used per recording.
@@ -47,12 +48,15 @@ pub struct SynapseState {
     /// Each sorter program's check against its release (none in the map: not checked; `None`:
     /// checking).
     pub checks: std::collections::HashMap<&'static str, Option<Result<bool, String>>>,
-    /// Index into [`sort::SORTERS`] and [`sort::PROBES`].
-    pub sorter: usize,
+    /// Index into [`crate::sort::PROBES`].
     pub probe: usize,
     /// Sortings on the server a page is served by (paths under its data root): the server
     /// computes their signal views and saves their curation.
     pub served: HashSet<PathBuf>,
+    /// The runs on disk as last read, what was looked for then, and the read under way.
+    run_files: RunFiles,
+    runs_asked: runs::Asked,
+    _runs: Option<Task<()>>,
     /// Sorting opened directly in Curation without an open recording / active view.
     pub standalone_sorting: Option<PathBuf>,
     _store: Subscription,
@@ -63,7 +67,8 @@ pub enum SynapseEvent {
     SortingLoaded(PathBuf),
     /// What the sorter programs run changed (asked again, installing, installed).
     SortersChanged,
-    UnitsChanged,
+    /// The runs on disk changed (made, deleted, a record or a curation saved).
+    RunsChanged,
     /// The Spike sorting workspace's mode changed.
     ModeChanged,
     /// The curation of a sorting changed (labels, merges, undo).
@@ -97,6 +102,7 @@ impl SynapseState {
             if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
                 this.show_waiting_sorting(cx);
             }
+            this.follow_runs(e, cx);
         });
         let mut this = Self {
             store,
@@ -104,7 +110,6 @@ impl SynapseState {
             curations: HashMap::new(),
             curated: HashMap::new(),
             loading: HashSet::new(),
-            hidden: HashMap::new(),
             focus: HashMap::new(),
             mode: Mode::Sort,
             modes: HashMap::new(),
@@ -112,13 +117,16 @@ impl SynapseState {
             installing: false,
             opening_with: None,
             checks: Default::default(),
-            sorter: 0,
             probe: 0,
             served: HashSet::new(),
+            run_files: RunFiles::default(),
+            runs_asked: Default::default(),
+            _runs: None,
             standalone_sorting: None,
             _store: sub,
         };
         this.load_active(cx);
+        this.refresh_runs(cx);
         this.describe_sorters(cx);
         this
     }
@@ -134,7 +142,6 @@ impl SynapseState {
         self.sorting(&path)
     }
 
-    /// Opens a sorting standalone (when no recording is open yet).
     /// Shows the sorting opened before its recording, once that recording is the open one.
     fn show_waiting_sorting(&mut self, cx: &mut Context<Self>) {
         let Some((rec, _)) = &self.opening_with else { return };
@@ -150,9 +157,11 @@ impl SynapseState {
         });
     }
 
+    /// Opens a sorting on its own (no recording is open yet).
     pub fn set_standalone_sorting(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.standalone_sorting = Some(path.clone());
         self.load(path, cx);
+        self.refresh_runs(cx);
         cx.notify();
     }
 

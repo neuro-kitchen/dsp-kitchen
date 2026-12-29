@@ -12,9 +12,6 @@ pub use kitchen_ui::theme::{
     XS, XXL, contrast, is_dark, rgb_hsla, sp, system_dark,
 };
 
-/// Height of the status bar (px).
-pub const STATUS_BAR_H: f32 = 30.;
-
 /// dsp-kitchen's accent: lime (the user can pick another in Settings).
 pub const ACCENT: kitchen_ui::Palette = kitchen_ui::Palette::LIME;
 

@@ -20,12 +20,9 @@ cuda = ["dspk-app-api/cuda", "dspk-synapse/cuda"]
 hip = ["dspk-app-api/hip", "dspk-synapse/hip"]
 
 [dependencies]
-# Elapsed time of a run (also in the browser)
-web-time.workspace = true
 dspk-app-api.workspace = true
 dspk-ops.workspace = true
 dspk = { workspace = true, features = ["zarr", "view"] }
-dspk-pipeline.workspace = true
 # Formats with probes, synthetic recordings, sortings (MIT OR Apache-2.0; never the GPL sorters)
 dspk-synapse.workspace = true
 neuro-io.workspace = true
@@ -40,13 +37,11 @@ kitchen-plot = { workspace = true, features = ["gpui"] }
 kitchen-table.workspace = true
 kitchen-dataframe.workspace = true
 kitchen-ui.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 image.workspace = true
 gpui-kit.workspace = true
-async-channel = "2.5.0"
 
 # Installing and finding the sorters program (downloads: not in a browser)
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

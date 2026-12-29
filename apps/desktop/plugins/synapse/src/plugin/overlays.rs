@@ -55,7 +55,7 @@ pub(super) fn trace_overlay(store: &Store, view: &ViewDoc, window_sec: Range<f64
         .in_range(s0, s1)
         .filter_map(|k| {
             let u = sorting.unit_of[k]? as usize;
-            if !state.shown_in(ws, &path, u) {
+            if !state.shown_in(ws, u) {
                 return None;
             }
             let e = &sorting.units[u].extent;
@@ -70,14 +70,15 @@ pub(super) fn trace_overlay(store: &Store, view: &ViewDoc, window_sec: Range<f64
     Some(TraceOverlay { dim: true, units, marks })
 }
 
-/// The active view's sorting as raster rows: units by primary channel (depth along the
-/// probe), hidden units left out, spikes in the window.
+/// What Explore can draw for `view`.
 pub(super) fn layers(_store: &Store, view: &ViewDoc, _cx: &App) -> Layers {
     // A linked sorting gives both: spike times on the traces, units in a raster
     let linked = sorting_of(view).is_some();
     Layers { spikes: linked, units: linked }
 }
 
+/// The active view's sorting as raster rows: units by primary channel (depth along the
+/// probe), units not followed left out, spikes in the window.
 pub(super) fn raster(store: &Store, view: &ViewDoc, window_sec: Range<f64>, cx: &App) -> Option<Raster> {
     let source = store.view_source(view);
     let source = source.as_str();
@@ -89,7 +90,7 @@ pub(super) fn raster(store: &Store, view: &ViewDoc, window_sec: Range<f64>, cx: 
     let rate = sorting.sample_rate;
     let palette = store.palette();
     let ws = store.workspace;
-    let mut order: Vec<usize> = sorting.alive().filter(|&u| state.shown_in(ws, &path, u)).collect();
+    let mut order: Vec<usize> = sorting.alive().filter(|&u| state.shown_in(ws, u)).collect();
     order.sort_by_key(|&u| (sorting.units[u].info.primary_channel, u));
     let row_of: std::collections::HashMap<usize, usize> = order.iter().enumerate().map(|(r, &u)| (u, r)).collect();
     let mut rows: Vec<RasterRow> = order

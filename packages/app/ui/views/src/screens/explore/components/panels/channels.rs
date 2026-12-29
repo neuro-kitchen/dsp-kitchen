@@ -41,6 +41,27 @@ fn is_range(text: &str) -> bool {
     text.contains('-') || text.contains(',')
 }
 
+/// The channels in groups, each with its name: the layout's (shanks) when it has several, else
+/// blocks of [`CHANNEL_BLOCK`].
+fn channel_groups(layout: Option<&crate::sources::ChannelLayout>, total: usize) -> Vec<(String, Vec<usize>)> {
+    match layout {
+        Some(l) if l.groups.len() > 1 => l
+            .groups
+            .iter()
+            .map(|g| {
+                (format!("{} {}", l.group_kind, g.name), g.channels.iter().copied().filter(|&c| c < total).collect())
+            })
+            .collect(),
+        _ => (0..total)
+            .step_by(CHANNEL_BLOCK)
+            .map(|a| {
+                let b = (a + CHANNEL_BLOCK).min(total);
+                (format!("{a}–{}", b - 1), (a..b).collect())
+            })
+            .collect(),
+    }
+}
+
 impl ChannelsPanel {
     pub fn new(explore: Entity<ExploreVm>, dock: DockToggle, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Find, or show 0-31, 40 ⏎"));
@@ -164,6 +185,69 @@ impl ChannelsPanel {
         }
     }
 
+    /// Shows or hides `channels` (one group) of `source`.
+    fn show_group(&self, source: &str, channels: &[usize], show: bool, cx: &mut App) {
+        let mut next: Vec<usize> = self.shown(source, cx).into_iter().filter(|c| !channels.contains(c)).collect();
+        if show {
+            next.extend(channels.iter().copied());
+            next.sort_unstable();
+        }
+        self.set_shown(source, next, cx);
+    }
+
+    /// Shows channel `ch` of `source` when hidden, hides it when shown.
+    fn toggle_channel(&self, source: &str, ch: usize, cx: &mut App) {
+        let mut next = self.shown(source, cx);
+        match next.iter().position(|&c| c == ch) {
+            Some(i) => {
+                next.remove(i);
+            }
+            None => {
+                let at = next.partition_point(|&c| c < ch);
+                next.insert(at, ch);
+            }
+        }
+        self.set_shown(source, next, cx);
+    }
+
+    /// Every selection action in one menu (few visible choices).
+    fn selection_menu(
+        &self,
+        pinned: bool,
+        focused: Option<Entity<crate::screens::explore::TraceVm>>,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let this = cx.entity().downgrade();
+        Button::new("channels-menu")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Ellipsis)
+            .tooltip("Show all, none, invert; pin to the view")
+            .dropdown_menu(move |menu: gpui_kit::component::menu::PopupMenu, _, _| {
+                let item = |label: &'static str, f: fn(&ChannelsPanel, &mut Context<ChannelsPanel>)| {
+                    let this = this.clone();
+                    gpui_kit::component::menu::PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |p, cx| f(p, cx));
+                    })
+                };
+                let mut menu = menu
+                    .item(item("Show all", |p, cx| p.select_all(cx)))
+                    .item(item("Show none", |p, cx| p.select_none(cx)))
+                    .item(item("Invert", |p, cx| p.select_invert(cx)));
+                if let Some(vm) = focused.clone() {
+                    menu = menu.separator().item(
+                        gpui_kit::component::menu::PopupMenuItem::new(if pinned {
+                            "Unpin from this view"
+                        } else {
+                            "Pin to this view"
+                        })
+                        .on_click(move |_, _, cx| vm.update(cx, |vm, cx| vm.set_pinned_selection(!pinned, cx))),
+                    );
+                }
+                menu
+            })
+    }
+
     fn body(&mut self, _: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let store = self.store(cx);
         let muted = cx.theme().muted_foreground;
@@ -203,26 +287,7 @@ impl ChannelsPanel {
                 || c.to_string().contains(&text)
                 || labels[c].as_ref().is_some_and(|s| s.to_lowercase().contains(&text))
         };
-        // Groups: the layout's (shanks) when it has several, else blocks of 32 channels
-        let groups: Vec<(String, Vec<usize>)> = match &layout {
-            Some(l) if l.groups.len() > 1 => l
-                .groups
-                .iter()
-                .map(|g| {
-                    (
-                        format!("{} {}", l.group_kind, g.name),
-                        g.channels.iter().copied().filter(|&c| c < total).collect(),
-                    )
-                })
-                .collect(),
-            _ => (0..total)
-                .step_by(CHANNEL_BLOCK)
-                .map(|a| {
-                    let b = (a + CHANNEL_BLOCK).min(total);
-                    (format!("{a}–{}", b - 1), (a..b).collect())
-                })
-                .collect(),
-        };
+        let groups = channel_groups(layout.as_ref(), total);
         let mut rows: Vec<TreeRow> = Vec::new();
         for (g, (_, chans)) in groups.iter().enumerate() {
             let visible: Vec<usize> = chans.iter().copied().filter(|&c| matches(c)).collect();
@@ -284,15 +349,7 @@ impl ChannelsPanel {
                                     )
                                     .xsmall()
                                     .on_click(move |_, _, cx| {
-                                        let _ = t2.update(cx, |p, cx| {
-                                            let mut next: Vec<usize> =
-                                                p.shown(&s2, cx).into_iter().filter(|c| !chans.contains(c)).collect();
-                                            if !all {
-                                                next.extend(chans.iter().copied());
-                                                next.sort_unstable();
-                                            }
-                                            p.set_shown(&s2, next, cx);
-                                        });
+                                        let _ = t2.update(cx, |p, cx| p.show_group(&s2, &chans, !all, cx));
                                     }),
                                 )
                                 .on_click(move |_, _, cx| {
@@ -335,19 +392,7 @@ impl ChannelsPanel {
                                     )
                                     .xsmall()
                                     .on_click(move |_, _, cx| {
-                                        let _ = t2.update(cx, |p, cx| {
-                                            let mut next = p.shown(&src, cx);
-                                            match next.iter().position(|&c| c == ch) {
-                                                Some(i) => {
-                                                    next.remove(i);
-                                                }
-                                                None => {
-                                                    let at = next.partition_point(|&c| c < ch);
-                                                    next.insert(at, ch);
-                                                }
-                                            }
-                                            p.set_shown(&src, next, cx);
-                                        });
+                                        let _ = t2.update(cx, |p, cx| p.toggle_channel(&src, ch, cx));
                                     }),
                                 )
                                 .on_click(move |_, _, cx| {
@@ -364,39 +409,7 @@ impl ChannelsPanel {
         .flex_1()
         .min_h_0();
 
-        // Every selection action in one menu (few visible choices)
-        let menu = {
-            let this = cx.entity().downgrade();
-            let pin_vm = focused_vm.clone();
-            Button::new("channels-menu")
-                .ghost()
-                .xsmall()
-                .icon(IconName::Ellipsis)
-                .tooltip("Show all, none, invert; pin to the view")
-                .dropdown_menu(move |menu: gpui_kit::component::menu::PopupMenu, _, _| {
-                    let item = |label: &'static str, f: fn(&ChannelsPanel, &mut Context<ChannelsPanel>)| {
-                        let this = this.clone();
-                        gpui_kit::component::menu::PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                            let _ = this.update(cx, |p, cx| f(p, cx));
-                        })
-                    };
-                    let mut menu = menu
-                        .item(item("Show all", |p, cx| p.select_all(cx)))
-                        .item(item("Show none", |p, cx| p.select_none(cx)))
-                        .item(item("Invert", |p, cx| p.select_invert(cx)));
-                    if let Some(vm) = pin_vm.clone() {
-                        menu = menu.separator().item(
-                            gpui_kit::component::menu::PopupMenuItem::new(if pinned {
-                                "Unpin from this view"
-                            } else {
-                                "Pin to this view"
-                            })
-                            .on_click(move |_, _, cx| vm.update(cx, |vm, cx| vm.set_pinned_selection(!pinned, cx))),
-                        );
-                    }
-                    menu
-                })
-        };
+        let menu = self.selection_menu(pinned, focused_vm, cx);
 
         v_flex()
             .id("channels-panel")
