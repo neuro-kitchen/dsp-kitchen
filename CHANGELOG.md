@@ -4,6 +4,26 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## Unreleased
+
+### Added
+
+- **Closing the app asks about curation not saved yet** (close button, the system's request, Ctrl+Q):
+  Cancel, Close without saving, or Save and close; a save that fails keeps the app open.
+- **Reference numbers for every pipeline op** (`dspk-pipeline`, `tests/references`), and one view
+  compared bit for bit between the desktop, QUIC and a page (`dspk-stream`, `view_three_ways`).
+  GitHub runs both, with curation, metrics and the headless app, on every pull request that touches Rust.
+- Each pipeline op has a version (`Node::version`), raised when its numbers change.
+
+### Fixed
+
+- **After a merge, split or unmerge a unit kept the old unit's numbers.** Rate, ISI violations,
+  presence and amplitude cutoff are computed again from its spikes; SNR and score, which need the
+  recording's noise, show "–".
+- Overviews and tiles kept on disk are matched by the ops' versions too, so a changed filter never
+  shows old numbers.
+- A run says "unsaved" when edits already saved were undone.
+
 ## 0.0.17 — 2026-12-28
 
 ### Added
