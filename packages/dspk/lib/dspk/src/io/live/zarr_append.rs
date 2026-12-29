@@ -177,8 +177,14 @@ impl LiveZarrWriter {
         self.append(&block.data, block.samples)
     }
 
+    /// Adds a row of `/blocks` ([`BLOCK_COLUMNS`]) for samples given to [`Self::append`]; stored with
+    /// the next chunk.
+    pub(super) fn push_row(&mut self, row: [u64; 4]) {
+        self.rows.push(row);
+    }
+
     /// Appends `samples` columns of channel-major stored bytes.
-    fn append(&mut self, data: &[u8], samples: usize) -> DspResult<()> {
+    pub(super) fn append(&mut self, data: &[u8], samples: usize) -> DspResult<()> {
         let (channels, bytes) = (self.layout.channel_count(), self.layout.format.bytes());
         let chunk_row = self.chunk as usize * bytes;
         let mut col = 0usize;
@@ -234,7 +240,7 @@ impl LiveZarrWriter {
         self.pending.clear();
         self.filled = 0;
         self.store_rows()?;
-        self.update_root()
+        self.update_root(true)
     }
 
     fn store_rows(&mut self) -> DspResult<()> {
@@ -255,10 +261,11 @@ impl LiveZarrWriter {
         Ok(())
     }
 
-    fn update_root(&self) -> DspResult<()> {
+    fn update_root(&self, live: bool) -> DspResult<()> {
         let mut root =
             Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
         root.attributes_mut().insert("samples".into(), json!(self.stored));
+        root.attributes_mut().insert("live".into(), json!(live));
         root.store_metadata().map_err(|e| zerr(&self.path, "root metadata")(e.to_string()))
     }
 
@@ -266,11 +273,7 @@ impl LiveZarrWriter {
     pub fn finish(mut self) -> DspResult<u64> {
         self.store_pending(self.filled)?;
         self.store_rows()?;
-        let mut root =
-            Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
-        root.attributes_mut().insert("samples".into(), json!(self.stored));
-        root.attributes_mut().insert("live".into(), json!(false));
-        root.store_metadata().map_err(|e| zerr(&self.path, "root metadata")(e.to_string()))?;
+        self.update_root(false)?;
         Ok(self.stored)
     }
 }

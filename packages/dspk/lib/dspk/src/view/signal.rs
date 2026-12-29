@@ -131,13 +131,7 @@ impl LocalSignal {
         if source.info().data_bytes() < FILE_PYRAMID_MIN_BYTES {
             return Pyramid::in_memory(source, MEMORY_BASE);
         }
-        match Pyramid::create_file(&file, &identity, FILE_BASE) {
-            Ok(pyramid) => Ok(pyramid),
-            Err(e) => {
-                tracing::warn!("cannot write {}: {e}; keeping the min/max pyramid in memory", file.display());
-                Pyramid::in_memory(source, MEMORY_BASE)
-            }
-        }
+        Pyramid::create_file_or(&file, &identity, FILE_BASE, || Pyramid::in_memory(source, MEMORY_BASE))
     }
 
     /// The recording.

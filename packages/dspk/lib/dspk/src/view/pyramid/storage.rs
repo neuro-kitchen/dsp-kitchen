@@ -120,16 +120,15 @@ pub fn prune_drv(path: &Path, keep: &[String]) -> u64 {
     freed
 }
 
-/// Page-aligned byte size of the persisted ready-page bitmap for `pages` pages.
-pub(crate) fn bitmap_bytes(pages: u64) -> usize {
-    let words = pages.div_ceil(64) as usize;
+/// Page-aligned byte size of the persisted ready-page bitmap of `words` words (one bit per page).
+fn bitmap_bytes(words: usize) -> usize {
     let raw = words * std::mem::size_of::<u64>();
     raw.div_ceil(HEADER_BYTES) * HEADER_BYTES
 }
 
 /// Byte offset where level-0 data begins in a file with `pages` pages.
 pub(crate) fn data_offset(pages: u64) -> usize {
-    HEADER_BYTES + bitmap_bytes(pages)
+    HEADER_BYTES + bitmap_bytes(pages.div_ceil(64) as usize)
 }
 
 /// What a pyramid file was built from; a mismatch means the recording (or derived chain) changed
@@ -246,7 +245,6 @@ impl Storage {
         {
             return Ok(None);
         }
-        let bm_bytes = (bitmap_words * std::mem::size_of::<u64>()).div_ceil(HEADER_BYTES) * HEADER_BYTES;
         let mut ready_words = vec![0u64; bitmap_words];
         if !complete && bitmap_words > 0 {
             // SAFETY: `HEADER_BYTES + bitmap_words * 8 <= bytes`.
@@ -260,7 +258,7 @@ impl Storage {
                 map: Some(ManuallyDrop::new(map)),
                 heap: None,
                 path: Some(path.to_path_buf()),
-                bitmap_bytes: bm_bytes,
+                bitmap_bytes: bitmap_bytes(bitmap_words),
             },
             ready_words,
             complete,
@@ -299,12 +297,11 @@ impl Storage {
         let header = identity.header(base);
         // SAFETY: the mapping is `bytes ≥ HEADER_BYTES` long and nothing else uses it yet.
         unsafe { std::ptr::copy_nonoverlapping(header.as_ptr(), map.as_mut_ptr(), HEADER_BYTES) };
-        let bm_bytes = (bitmap_words * std::mem::size_of::<u64>()).div_ceil(HEADER_BYTES) * HEADER_BYTES;
         Ok(Self {
             map: Some(ManuallyDrop::new(map)),
             heap: None,
             path: Some(path.to_path_buf()),
-            bitmap_bytes: bm_bytes,
+            bitmap_bytes: bitmap_bytes(bitmap_words),
         })
     }
 

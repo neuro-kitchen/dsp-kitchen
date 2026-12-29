@@ -193,6 +193,7 @@ impl SensorSource {
         let got = accepted.is_some();
         if let Some(c) = accepted {
             self.connection = Some(c);
+            self.reader.new_connection();
         }
         Ok(got)
     }
@@ -300,6 +301,27 @@ mod tests {
             }
         }
         assert_eq!(firsts, vec![0, 4, 8, 12]);
+    }
+
+    /// A new connection's first packet follows the last sample, whatever its sequence number.
+    #[test]
+    fn tcp_sensor_restarts() {
+        let listener = SensorListener::bind(&SensorTransport::Tcp("127.0.0.1:0".parse().unwrap()), false).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut source = SensorSource::new(listener, layout());
+        let mut blocks = Vec::new();
+        for sequence in [40, 7, 900] {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(&packet(sequence)).unwrap();
+            loop {
+                if let LiveEvent::Block(b) = source.next(Duration::from_millis(500)).unwrap() {
+                    blocks.push((b.first_sample, b.lost_before));
+                    break;
+                }
+            }
+        }
+        assert_eq!(blocks, vec![(0, 0), (4, 0), (8, 0)]);
+        assert_eq!(source.counters().lost_samples, 0);
     }
 
     #[test]

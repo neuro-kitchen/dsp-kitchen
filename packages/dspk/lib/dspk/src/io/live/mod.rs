@@ -12,7 +12,6 @@
 //! What a run leaves behind besides its data is written by [`SessionLog`] (`session-live.jsonl`).
 
 mod bin_writer;
-pub mod codec_bench;
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 mod finalize;
 mod generator;
@@ -31,7 +30,6 @@ use dspk_ops::base::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate}
 use serde::{Deserialize, Serialize};
 
 pub use bin_writer::{RAW_BIN, RawBinMeta, RawBinWriter, bin_blocks_path, bin_meta_path};
-pub use codec_bench::{CodecBenchResult, LosslessCodec};
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 pub use finalize::{FinalizedReport, dir_size_bytes, finalize_bin_to_zarr};
 pub use generator::{Generator, GeneratorParams};
@@ -60,11 +58,6 @@ impl LiveLayout {
     /// Bytes of one sample of every channel.
     pub fn frame_bytes(&self) -> usize {
         self.channels.len() * self.format.bytes()
-    }
-
-    /// Bytes per second of signal.
-    pub fn bytes_per_second(&self) -> f64 {
-        self.frame_bytes() as f64 * self.sample_rate.rate_hz()
     }
 }
 

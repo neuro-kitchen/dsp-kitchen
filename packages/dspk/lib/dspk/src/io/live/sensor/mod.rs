@@ -38,6 +38,9 @@ pub const HEADER_BYTES: usize = 24;
 pub const CRC_BYTES: usize = 4;
 /// Flag: the packet carries the sensor's clock.
 pub const FLAG_SOURCE_TIME: u16 = 1;
+/// Packets that may arrive out of order: one at most this far behind the last is late, further behind
+/// is a restarted device.
+const LATE_PACKETS: u32 = 64;
 /// Largest packet accepted (bytes): a bound before allocating for a corrupt header.
 pub const MAX_PACKET_BYTES: usize = 1 << 20;
 
@@ -154,6 +157,36 @@ pub fn crc32(bytes: &[u8]) -> u32 {
     crc ^ 0xffff_ffff
 }
 
+/// What a packet's sequence number says, given the last one appended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sequence {
+    /// The next packet, after `lost` missing ones.
+    Next { lost: u32 },
+    /// The last packet again.
+    Duplicate,
+    /// Behind the last one: its samples were already filled as lost.
+    Late,
+    /// The device started counting again.
+    Restart,
+}
+
+fn classify(last: Option<u32>, sequence: u32) -> Sequence {
+    let Some(last) = last else { return Sequence::Next { lost: 0 } };
+    let ahead = sequence.wrapping_sub(last);
+    if ahead == 0 {
+        Sequence::Duplicate
+    } else if sequence == 0 && ahead > LATE_PACKETS {
+        // 0 comes after u32::MAX (a few packets may be lost there) or from a restart
+        Sequence::Restart
+    } else if ahead <= u32::MAX / 2 {
+        Sequence::Next { lost: ahead - 1 }
+    } else if last.wrapping_sub(sequence) <= LATE_PACKETS {
+        Sequence::Late
+    } else {
+        Sequence::Restart
+    }
+}
+
 /// Finds and checks packets in a byte stream and turns them into blocks of `layout`.
 pub struct PacketReader {
     layout: LiveLayout,
@@ -166,6 +199,9 @@ pub struct PacketReader {
     last_time_us: Option<u64>,
     time_wraps: u64,
     first_time_us: Option<u64>,
+    /// The time given to the last packet, and where a restarted clock continues from (µs).
+    time_us: u64,
+    time_base_us: u64,
 }
 
 impl PacketReader {
@@ -179,7 +215,14 @@ impl PacketReader {
             last_time_us: None,
             time_wraps: 0,
             first_time_us: None,
+            time_us: 0,
+            time_base_us: 0,
         }
+    }
+
+    /// A new connection: its first packet follows the last sample, whatever its sequence number.
+    pub(super) fn new_connection(&mut self) {
+        self.last_sequence = None;
     }
 
     pub fn layout(&self) -> &LiveLayout {
@@ -197,7 +240,7 @@ impl PacketReader {
 
     /// The next whole, valid packet as a block; `None` until one is complete. Garbage before a
     /// magic, packets with a wrong checksum or a layout other than the configured one are counted
-    /// and skipped.
+    /// and skipped; repeated and late packets are skipped.
     pub fn next_block(&mut self) -> Option<LiveBlock> {
         loop {
             // Resynchronise on the magic
@@ -249,7 +292,9 @@ impl PacketReader {
             }
             let block = self.to_block(&header, &self.buffer[HEADER_BYTES..total - CRC_BYTES].to_vec());
             self.buffer.drain(..total);
-            return Some(block);
+            if block.is_some() {
+                return block;
+            }
         }
     }
 
@@ -258,12 +303,24 @@ impl PacketReader {
         self.buffer.drain(..1);
     }
 
-    fn to_block(&mut self, header: &PacketHeader, time_major: &[u8]) -> LiveBlock {
-        // Packets lost: the sequence jumped
-        let lost_packets = match self.last_sequence {
-            Some(last) => header.sequence.wrapping_sub(last).saturating_sub(1) as u64,
-            None => 0,
+    /// The packet as the next block; `None` for one to drop (repeated or late).
+    fn to_block(&mut self, header: &PacketHeader, time_major: &[u8]) -> Option<LiveBlock> {
+        let lost_packets = match classify(self.last_sequence, header.sequence) {
+            Sequence::Next { lost } => lost as u64,
+            dropped @ (Sequence::Duplicate | Sequence::Late) => {
+                tracing::debug!("sensor packet {} after {:?}: {dropped:?}", header.sequence, self.last_sequence);
+                return None;
+            }
+            Sequence::Restart => {
+                tracing::warn!("sensor restarted: packet {} after {:?}", header.sequence, self.last_sequence);
+                self.restart_clock();
+                0
+            }
         };
+        // A new connection of a restarted device: its clock starts again too
+        if self.last_sequence.is_none() && self.last_time_us.is_some_and(|last| header.source_time_us < last) {
+            self.restart_clock();
+        }
         self.last_sequence = Some(header.sequence);
         let samples = header.samples as usize;
         let lost = lost_packets * samples as u64;
@@ -288,21 +345,29 @@ impl PacketReader {
         } else {
             super::sample_time_ns(first, self.layout.sample_rate)
         };
-        LiveBlock {
+        Some(LiveBlock {
             first_sample: first,
             samples,
             source_time_ns,
             received_unix_ns: unix_now_ns(),
             lost_before: lost,
             data,
-        }
+        })
+    }
+
+    /// The sensor's clock starts again: its next time continues from the last one given.
+    fn restart_clock(&mut self) {
+        self.time_base_us = self.time_us;
+        self.first_time_us = None;
+        self.last_time_us = None;
+        self.time_wraps = 0;
     }
 
     /// A sensor clock that wraps at 2³² µs (32-bit `micros()`), made continuous, from its first
     /// packet.
     fn unwrap_time(&mut self, us: u64) -> u64 {
         const WRAP: u64 = 1 << 32;
-        if us < WRAP {
+        let since_first = if us < WRAP {
             if let Some(last) = self.last_time_us {
                 // Gone backwards by more than half the range: it wrapped
                 if us + WRAP / 2 < last {
@@ -314,7 +379,9 @@ impl PacketReader {
             t - *self.first_time_us.get_or_insert(t)
         } else {
             us - *self.first_time_us.get_or_insert(us)
-        }
+        };
+        self.time_us = self.time_base_us + since_first;
+        self.time_us
     }
 }
 
@@ -392,6 +459,50 @@ mod tests {
         assert_eq!((b.first_sample, b.lost_before), (30, 20));
         assert_eq!(r.counters().checksum_errors, 1);
         assert_eq!(r.counters().lost_samples, 20);
+    }
+
+    /// First samples and gaps of the blocks made of packets with these sequence numbers (10
+    /// samples each).
+    fn firsts_and_gaps(sequences: &[u32]) -> (Vec<(u64, u64)>, u64) {
+        let mut r = PacketReader::new(layout());
+        for &s in sequences {
+            r.feed(&packet(s, 0, 10, None));
+        }
+        let blocks = std::iter::from_fn(|| r.next_block()).map(|b| (b.first_sample, b.lost_before)).collect();
+        (blocks, r.counters().lost_samples)
+    }
+
+    #[test]
+    fn a_restarted_sensor_continues_without_a_gap() {
+        assert_eq!(firsts_and_gaps(&[500, 501, 0, 1]), (vec![(0, 0), (10, 0), (20, 0), (30, 0)], 0));
+        // Soon after its start, past half the range, and with its first packets lost
+        assert_eq!(firsts_and_gaps(&[4, 5, 0, 1]).0.len(), 4);
+        assert_eq!(firsts_and_gaps(&[u32::MAX - 1000, 0]), (vec![(0, 0), (10, 0)], 0));
+        assert_eq!(firsts_and_gaps(&[500, 3]), (vec![(0, 0), (10, 0)], 0));
+    }
+
+    #[test]
+    fn repeated_and_late_packets_are_dropped() {
+        assert_eq!(firsts_and_gaps(&[0, 1, 1, 2]), (vec![(0, 0), (10, 0), (20, 0)], 0));
+        // 2 arrives after 3: its gap is already filled, and 4 still follows 3
+        assert_eq!(firsts_and_gaps(&[0, 1, 3, 2, 4]), (vec![(0, 0), (10, 0), (30, 10), (40, 0)], 10));
+    }
+
+    #[test]
+    fn the_sequence_wraps_continuously() {
+        assert_eq!(firsts_and_gaps(&[u32::MAX - 1, u32::MAX, 0, 1]).1, 0);
+        // u32::MAX and 0 lost
+        assert_eq!(firsts_and_gaps(&[u32::MAX - 1, 1]), (vec![(0, 0), (30, 20)], 20));
+    }
+
+    #[test]
+    fn a_restarted_clock_continues_from_the_last_time() {
+        let mut r = PacketReader::new(layout());
+        for (seq, us) in [(500u32, 9_000_000u64), (501, 9_025_000), (0, 10), (1, 25_010)] {
+            r.feed(&packet(seq, 0, 10, Some(us)));
+        }
+        let times: Vec<u64> = std::iter::from_fn(|| r.next_block()).map(|b| b.source_time_ns).collect();
+        assert_eq!(times, vec![0, 25_000_000, 25_000_000, 50_000_000]);
     }
 
     #[test]

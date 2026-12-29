@@ -8,8 +8,8 @@
 //! - `raw.bin.json` (sidecar): [`RawBinMeta`] (source name, channels, sample rate, format, stored
 //!   sample count, `live` flag) used by mid-run readers, post-session `.bin → .zarr` finalization,
 //!   and crash recovery.
-//! - `raw.blocks.jsonl` (sidecar): one `[first_sample, source_time_ns, received_unix_ns, lost_before]`
-//!   JSON array per block so block-level clock metadata survives into the finalized Zarr store.
+//! - `raw.bin.blocks.jsonl` (sidecar): one `[first_sample, source_time_ns, received_unix_ns,
+//!   lost_before]` JSON array per block; finalization writes the rows to the Zarr store's `/blocks`.
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
@@ -166,11 +166,6 @@ impl RawBinWriter {
     /// Samples appended so far.
     pub fn stored_samples(&self) -> u64 {
         self.samples
-    }
-
-    /// Total raw bytes written so far (`samples * frame_bytes`).
-    pub fn bytes_written(&self) -> u64 {
-        self.samples * self.layout.frame_bytes() as u64
     }
 
     /// Appends a channel-major [`LiveBlock`] as sample-major frames (`[samples, channels]`).

@@ -25,13 +25,6 @@ pub struct RingStats {
     pub head: u64,
 }
 
-impl RingStats {
-    /// 0 – 1.
-    pub fn use_fraction(&self) -> f32 {
-        if self.capacity == 0 { 0.0 } else { (self.samples as f64 / self.capacity as f64) as f32 }
-    }
-}
-
 pub struct LiveRing {
     layout: LiveLayout,
     capacity: u64,

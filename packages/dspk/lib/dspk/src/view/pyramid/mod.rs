@@ -83,8 +83,12 @@ pub struct Pyramid {
 unsafe impl Send for Pyramid {}
 unsafe impl Sync for Pyramid {}
 
-fn bits(n: u64) -> Vec<AtomicU64> {
-    (0..n.div_ceil(64)).map(|_| AtomicU64::new(0)).collect()
+/// The bits of word `word` that `n` bits use (the last word may be partly used).
+fn word_mask(n: u64, word: usize) -> u64 {
+    match n - 64 * word as u64 {
+        valid if valid >= 64 => u64::MAX,
+        valid => (1 << valid) - 1,
+    }
 }
 
 impl Pyramid {
@@ -97,25 +101,13 @@ impl Pyramid {
 
     fn with_storage(storage: Storage, layout: Layout, ready_words: Option<&[u64]>, complete: bool) -> Self {
         let make_bits = |n: u64| -> Vec<AtomicU64> {
-            let words = n.div_ceil(64) as usize;
-            if complete {
-                return (0..words)
-                    .map(|w| {
-                        let valid = (n - 64 * w as u64).min(64);
-                        AtomicU64::new(if valid == 64 { u64::MAX } else { (1 << valid) - 1 })
-                    })
-                    .collect();
-            }
-            if let Some(saved) = ready_words {
-                return (0..words)
-                    .map(|w| {
-                        let valid = (n - 64 * w as u64).min(64);
-                        let mask = if valid == 64 { u64::MAX } else { (1 << valid) - 1 };
-                        AtomicU64::new(saved.get(w).copied().unwrap_or(0) & mask)
-                    })
-                    .collect();
-            }
-            bits(n)
+            let saved = |w: usize| ready_words.and_then(|words| words.get(w)).copied().unwrap_or(0);
+            (0..n.div_ceil(64) as usize)
+                .map(|w| {
+                    let word = if complete { u64::MAX } else { saved(w) };
+                    AtomicU64::new(word & word_mask(n, w))
+                })
+                .collect()
         };
         let upper = (layout.page_level + 1..layout.levels.len())
             .map(|k| {
@@ -159,9 +151,7 @@ impl Pyramid {
                     }
                 }
             }
-            if p.is_complete() && !p.marked_complete.swap(true, Ordering::AcqRel) {
-                let _ = p.storage.mark_complete();
-            }
+            let _ = p.mark_if_complete();
         }
         p
     }
@@ -225,13 +215,22 @@ impl Pyramid {
         if let Some(pyramid) = Self::open_file(&file, identity, base)? {
             return Ok(pyramid);
         }
-        match Self::create_file(&file, identity, base) {
-            Ok(pyramid) => Ok(pyramid),
-            Err(e) => {
-                tracing::warn!("cannot write {}: {e}; keeping the derived min/max pyramid in memory", file.display());
-                Self::in_memory_shape(identity.channels, identity.samples, identity.sample_rate_hz, base)
-            }
-        }
+        Self::create_file_or(&file, identity, base, || {
+            Self::in_memory_shape(identity.channels, identity.samples, identity.sample_rate_hz, base)
+        })
+    }
+
+    /// [`Self::create_file`], or what `in_memory` gives when the file cannot be written.
+    pub(in crate::view) fn create_file_or(
+        path: &Path,
+        identity: &PyramidIdentity,
+        base: u64,
+        in_memory: impl FnOnce() -> DspResult<Self>,
+    ) -> DspResult<Self> {
+        Self::create_file(path, identity, base).or_else(|e| {
+            tracing::warn!("cannot write {}: {e}; keeping the min/max pyramid in memory", path.display());
+            in_memory()
+        })
     }
 
     /// The pyramid of source `source_id` of the recording at `path`, base [`FILE_BASE`]: the
@@ -246,13 +245,8 @@ impl Pyramid {
             let complete = pyramid.is_complete();
             return Ok((pyramid, complete));
         }
-        match Self::create_file(&file, &identity, FILE_BASE) {
-            Ok(pyramid) => Ok((pyramid, false)),
-            Err(e) => {
-                tracing::warn!("cannot write {}: {e}; keeping the min/max pyramid in memory", file.display());
-                Ok((Self::in_memory(source, MEMORY_BASE)?, false))
-            }
-        }
+        let pyramid = Self::create_file_or(&file, &identity, FILE_BASE, || Self::in_memory(source, MEMORY_BASE))?;
+        Ok((pyramid, false))
     }
 
     /// The file behind this pyramid, if any.
@@ -275,6 +269,24 @@ impl Pyramid {
 
     fn page_ready(&self, page: u64) -> bool {
         self.ready[(page / 64) as usize].load(Ordering::Acquire) & (1 << (page % 64)) != 0
+    }
+
+    fn is_claimed(&self, page: u64) -> bool {
+        self.claimed[(page / 64) as usize].load(Ordering::Acquire) & (1 << (page % 64)) != 0
+    }
+
+    /// Takes page `page` to build it; `false` when it was taken already.
+    fn claim(&self, page: u64) -> bool {
+        let bit = 1u64 << (page % 64);
+        self.claimed[(page / 64) as usize].fetch_or(bit, Ordering::AcqRel) & bit == 0
+    }
+
+    /// Marks the storage complete, once, when every bucket is built.
+    fn mark_if_complete(&self) -> DspResult<()> {
+        if self.is_complete() && !self.marked_complete.swap(true, Ordering::AcqRel) {
+            self.storage.mark_complete()?;
+        }
+        Ok(())
     }
 
     fn bucket_ready(&self, level: usize, bucket: u64) -> bool {
@@ -327,8 +339,7 @@ impl Pyramid {
 
     /// Builds page `page` from `block` (which holds its samples), unless another thread took it.
     fn build_page(&self, block: &Block, page: u64, scratch: &mut Vec<[f32; 2]>) {
-        let (word, bit) = ((page / 64) as usize, 1u64 << (page % 64));
-        if self.claimed[word].fetch_or(bit, Ordering::AcqRel) & bit != 0 {
+        if !self.claim(page) {
             return;
         }
         let l = &self.layout;
@@ -405,16 +416,15 @@ impl Pyramid {
         }
         let page_values = self.layout.channels * self.layout.page_samples as usize;
         let per_read = (block_values / page_values).max(1) as u64;
-        let taken = |p: u64| self.claimed[(p / 64) as usize].load(Ordering::Acquire) & (1 << (p % 64)) != 0;
         let mut ranges = Vec::new();
         let mut p = pages.start;
         while p < pages.end {
-            if taken(p) {
+            if self.is_claimed(p) {
                 p += 1;
                 continue;
             }
             let mut q = p + 1;
-            while q < pages.end && q - p < per_read && !taken(q) {
+            while q < pages.end && q - p < per_read && !self.is_claimed(q) {
                 q += 1;
             }
             ranges.push(self.layout.page_range(p).start..self.layout.page_range(q - 1).end);
@@ -427,9 +437,7 @@ impl Pyramid {
                 self.build_page(block, page, &mut scratch);
             }
         })?;
-        if self.is_complete() && !self.marked_complete.swap(true, Ordering::AcqRel) {
-            self.storage.mark_complete()?;
-        }
+        self.mark_if_complete()?;
         Ok(done)
     }
 
@@ -507,16 +515,6 @@ impl Pyramid {
         Ok(true)
     }
 
-    /// Sample range column `x` of a `width`-column envelope of `start..end` covers (the
-    /// bucket-aligned edges [`envelope`](Self::envelope) uses), or `None` for raw windows.
-    pub fn column_samples(&self, start: u64, end: u64, width: usize, x: usize) -> Option<(u64, u64)> {
-        let n = end.checked_sub(start)?;
-        let bucket = self.layout.levels[self.layout.view_level(n, width)?].bucket;
-        let edge = |x: usize| (start + x as u64 * n / width as u64) / bucket;
-        let j1 = if x + 1 == width { end.div_ceil(bucket) } else { edge(x + 1) };
-        Some((edge(x) * bucket, (j1 * bucket).min(self.layout.samples)))
-    }
-
     /// Pages in all (the unit of filling, [`Self::page_samples`] each, the last one shorter).
     pub fn pages(&self) -> u64 {
         self.layout.pages
@@ -566,14 +564,11 @@ impl Pyramid {
                 actual: vec![rows.len()],
             });
         }
-        let (word, bit) = ((page / 64) as usize, 1u64 << (page % 64));
-        if self.claimed[word].fetch_or(bit, Ordering::AcqRel) & bit != 0 {
+        if !self.claim(page) {
             return Ok(false);
         }
         self.publish_page(page, rows, count);
-        if self.is_complete() && !self.marked_complete.swap(true, Ordering::AcqRel) {
-            self.storage.mark_complete()?;
-        }
+        self.mark_if_complete()?;
         Ok(true)
     }
 
@@ -603,10 +598,7 @@ impl Pyramid {
     /// same recording and base, and marks it complete. Returns `false`, changing nothing, when
     /// the length does not match or a page was taken already.
     pub fn restore(&self, bytes: &[u8]) -> bool {
-        if bytes.len() != self.layout.bytes
-            || (0..self.layout.pages)
-                .any(|p| self.claimed[(p / 64) as usize].load(Ordering::Acquire) & (1 << (p % 64)) != 0)
-        {
+        if bytes.len() != self.layout.bytes || (0..self.layout.pages).any(|p| self.is_claimed(p)) {
             return false;
         }
         for w in &self.claimed {
@@ -617,8 +609,7 @@ impl Pyramid {
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.storage.ptr(), bytes.len()) };
         let n = self.layout.pages;
         for (w, word) in self.ready.iter().enumerate() {
-            let valid = (n - 64 * w as u64).min(64);
-            word.store(if valid == 64 { u64::MAX } else { (1 << valid) - 1 }, Ordering::Release);
+            word.store(word_mask(n, w), Ordering::Release);
         }
         for level in &self.upper {
             for state in level {
@@ -666,6 +657,16 @@ mod tests {
         MemoryRecording::new("rec", data, channels, 1000.0).unwrap()
     }
 
+    /// Sample range column `x` of a `width`-column envelope of `start..end` covers (the
+    /// bucket-aligned edges [`Pyramid::envelope`] uses), or `None` for raw windows.
+    fn column_samples(p: &Pyramid, start: u64, end: u64, width: usize, x: usize) -> Option<(u64, u64)> {
+        let n = end.checked_sub(start)?;
+        let bucket = p.layout.levels[p.layout.view_level(n, width)?].bucket;
+        let edge = |x: usize| (start + x as u64 * n / width as u64) / bucket;
+        let j1 = if x + 1 == width { end.div_ceil(bucket) } else { edge(x + 1) };
+        Some((edge(x) * bucket, (j1 * bucket).min(p.layout.samples)))
+    }
+
     /// Brute-force min/max over each column's bucket-aligned sample range.
     fn expected(
         rec: &MemoryRecording,
@@ -677,7 +678,7 @@ mod tests {
     ) -> Vec<[f32; 2]> {
         let mut out = vec![[0.0; 2]; channels.len() * width];
         for x in 0..width {
-            let (c0, c1) = p.column_samples(start, end, width, x).unwrap();
+            let (c0, c1) = column_samples(p, start, end, width, x).unwrap();
             let mut buf = vec![0.0f32; channels.len() * (c1 - c0) as usize];
             rec.read(channels, c0..c1, &mut buf).unwrap();
             for (r, row) in buf.chunks_exact((c1 - c0) as usize).enumerate() {
