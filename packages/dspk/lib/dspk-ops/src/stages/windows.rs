@@ -33,6 +33,41 @@ impl WindowAligner for AlignerChain<'_> {
     }
 }
 
+/// Preprocessed windows kept on the device for later passes, up to [`MAX_CACHE_BYTES`].
+#[derive(Default)]
+struct WindowCache {
+    windows: HashMap<(usize, u64, u64), Handle>,
+    bytes: usize,
+}
+
+impl WindowCache {
+    fn key(window: &HaloWindow) -> (usize, u64, u64) {
+        (window.index, window.read_global.start, window.read_global.end)
+    }
+
+    fn get(&self, window: &HaloWindow) -> Option<&Handle> {
+        self.windows.get(&Self::key(window))
+    }
+
+    /// Copies `handle` (the prepared `window`), when it is not kept yet and there is room.
+    fn keep(&mut self, client: &cubecl::prelude::Client, channels: usize, window: &HaloWindow, handle: &Handle) {
+        let elems = channels * window.read_len();
+        let bytes = elems * size_of::<f32>();
+        if self.get(window).is_some() || self.bytes + bytes > MAX_CACHE_BYTES {
+            return;
+        }
+        let copy = buffer::empty::<f32>(client, elems);
+        buffer::copy::<f32>(client, handle, &copy, elems);
+        self.windows.insert(Self::key(window), copy);
+        self.bytes += bytes;
+    }
+
+    fn clear(&mut self) {
+        self.windows.clear();
+        self.bytes = 0;
+    }
+}
+
 /// Windows of a recording on their way to the device: read on a background thread into a buffer
 /// the upload then takes over (no copy on the calling thread), uploaded as the source's **stored**
 /// values when it can provide them (integers: `int16` moves half the bytes of `f32`, and the gain /
@@ -44,8 +79,7 @@ pub struct DeviceWindows<'a> {
     stored: Option<SampleFormat>,
     workspace: ChainWorkspace<f32>,
     aligner: Option<Box<dyn WindowAligner + 'a>>,
-    cache: HashMap<(usize, u64, u64), Handle>,
-    cached_bytes: usize,
+    cache: WindowCache,
 }
 
 impl<'a> DeviceWindows<'a> {
@@ -64,14 +98,13 @@ impl<'a> DeviceWindows<'a> {
             let (gains, offsets): (Vec<f32>, Vec<f32>) = info.channels.iter().map(|c| (c.gain, c.offset)).unzip();
             workspace.set_stored_scaling(&gains, &offsets);
         }
-        Self { loader: WindowLoader::new(source), stored, workspace, aligner, cache: HashMap::new(), cached_bytes: 0 }
+        Self { loader: WindowLoader::new(source), stored, workspace, aligner, cache: WindowCache::default() }
     }
 
     /// Adds `step` after the current per-window steps, for the passes still to come (a correction
     /// estimated from an earlier pass: drift).
     pub fn push_aligner(&mut self, step: Box<dyn WindowAligner + 'a>) {
         self.cache.clear();
-        self.cached_bytes = 0;
         self.aligner = Some(match self.aligner.take() {
             Some(first) => Box::new(AlignerChain(vec![first, step])),
             None => step,
@@ -86,12 +119,11 @@ impl<'a> DeviceWindows<'a> {
         windows: &[HaloWindow],
         mut f: impl FnMut(&HaloWindow, &Handle) -> DspResult<bool>,
     ) -> DspResult<()> {
-        let Self { loader, stored, workspace, aligner, cache, cached_bytes } = self;
-        let key_of = |w: &HaloWindow| (w.index, w.read_global.start, w.read_global.end);
+        let Self { loader, stored, workspace, aligner, cache } = self;
         let mut idx = 0usize;
         while idx < windows.len() {
             while idx < windows.len() {
-                if let Some(hit) = cache.get(&key_of(&windows[idx])) {
+                if let Some(hit) = cache.get(&windows[idx]) {
                     if !f(&windows[idx], hit)? {
                         return Ok(());
                     }
@@ -104,40 +136,30 @@ impl<'a> DeviceWindows<'a> {
                 break;
             }
             let start = idx;
-            while idx < windows.len() && !cache.contains_key(&key_of(&windows[idx])) {
+            while idx < windows.len() && cache.get(&windows[idx]).is_none() {
                 idx += 1;
             }
             let slice = &windows[start..idx];
             let mut keep = true;
+            let mut finish = |window: &HaloWindow, handle: Handle, workspace: &ChainWorkspace<f32>| {
+                let handle = match aligner.as_mut() {
+                    Some(aligner) => aligner.align(&handle, window, window.read_len()),
+                    None => handle,
+                };
+                cache.keep(workspace.client(), workspace.channels(), window, &handle);
+                f(window, &handle)
+            };
             // Owned windows: the reading thread allocates and fills each one, and it moves into the
             // upload without a copy here, so this thread's time goes to queueing device work
             match *stored {
                 Some(format) => loader.stream_stored_owned_while(slice, |window, bytes| {
                     let handle = workspace.process_owned_stored_chunk_in_vram(bytes, format, window.read_len())?;
-                    keep = finish_window(
-                        window,
-                        handle,
-                        workspace.client(),
-                        workspace.channels(),
-                        aligner,
-                        cache,
-                        cached_bytes,
-                        &mut f,
-                    )?;
+                    keep = finish(window, handle, workspace)?;
                     Ok(keep)
                 })?,
                 None => loader.stream_owned_while(slice, |window, raw| {
                     let handle = workspace.process_owned_chunk_in_vram(raw, window.read_len());
-                    keep = finish_window(
-                        window,
-                        handle,
-                        workspace.client(),
-                        workspace.channels(),
-                        aligner,
-                        cache,
-                        cached_bytes,
-                        &mut f,
-                    )?;
+                    keep = finish(window, handle, workspace)?;
                     Ok(keep)
                 })?,
             }
@@ -147,35 +169,6 @@ impl<'a> DeviceWindows<'a> {
         }
         Ok(())
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn finish_window(
-    window: &HaloWindow,
-    handle: Handle,
-    client: &cubecl::prelude::Client,
-    channels: usize,
-    aligner: &mut Option<Box<dyn WindowAligner + '_>>,
-    cache: &mut HashMap<(usize, u64, u64), Handle>,
-    cached_bytes: &mut usize,
-    f: &mut impl FnMut(&HaloWindow, &Handle) -> DspResult<bool>,
-) -> DspResult<bool> {
-    let handle = match aligner.as_mut() {
-        Some(aligner) => aligner.align(&handle, window, window.read_len()),
-        None => handle,
-    };
-    let k = (window.index, window.read_global.start, window.read_global.end);
-    if !cache.contains_key(&k) {
-        let elems = channels * window.read_len();
-        let bytes = elems * size_of::<f32>();
-        if *cached_bytes + bytes <= MAX_CACHE_BYTES {
-            let copy = buffer::empty::<f32>(client, elems);
-            buffer::copy::<f32>(client, &handle, &copy, elems);
-            cache.insert(k, copy);
-            *cached_bytes += bytes;
-        }
-    }
-    f(window, &handle)
 }
 
 /// Windows spread evenly over a recording ([`super::walk::spread_windows`]).

@@ -63,10 +63,6 @@ impl SignalChunk {
         &self.data
     }
 
-    pub fn as_mut_slice(&mut self) -> &mut [f32] {
-        &mut self.data
-    }
-
     fn check(&self, channel: usize, sample: usize) -> DspResult<()> {
         if channel >= self.layout.channels {
             return Err(DspError::InvalidChannel { channel, total: self.layout.channels });

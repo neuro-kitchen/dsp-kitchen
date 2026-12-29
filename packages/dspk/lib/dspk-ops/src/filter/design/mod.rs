@@ -136,17 +136,6 @@ impl FilterSpec {
         Self { design: FilterDesign::Sos(sos), mode: FilterMode::default(), start: FilterStart::default() }
     }
 
-    /// Returns the same filter with `order` (Butterworth / Chebyshev; ignored for notch / explicit SOS).
-    pub fn with_order(mut self, new_order: usize) -> Self {
-        if let FilterDesign::Butterworth { order, .. }
-        | FilterDesign::Chebyshev1 { order, .. }
-        | FilterDesign::Bessel { order, .. } = &mut self.design
-        {
-            *order = new_order;
-        }
-        self
-    }
-
     pub fn with_mode(mut self, mode: FilterMode) -> Self {
         self.mode = mode;
         self

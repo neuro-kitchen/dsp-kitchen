@@ -1,5 +1,5 @@
-use crate::base::compute::LaunchGeometry;
 use crate::base::compute::tune::{size_class, tune_id};
+use crate::base::compute::{LaunchGeometry, vector_width, vector_widths};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
@@ -95,9 +95,7 @@ impl MedianInputs {
         let client = &self.client;
         let total = self.channels * self.samples;
         let vector = match kernel {
-            MedianKernel::Vectorized { width } => {
-                client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= width).max()
-            }
+            MedianKernel::Vectorized { width } => vector_width::<F>(client, width),
             MedianKernel::Direct => None,
         };
         // SAFETY: both buffers hold `channels · samples` values of `F`
@@ -164,7 +162,7 @@ fn tuned<F: DspFloat>(inputs: MedianInputs) {
     static TUNER: LocalTuner<String, String> = local_tuner!("median-filter-v2");
     let client = inputs.client.clone();
     let id = tune_id(&client);
-    let widths: Vec<usize> = client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1).collect();
+    let widths = vector_widths::<F>(&client);
     let set = TUNER.init(&id, move || {
         // `a`: the power of two dividing the row (up to 16): which widths run aligned
         let key = |p: &MedianInputs| {

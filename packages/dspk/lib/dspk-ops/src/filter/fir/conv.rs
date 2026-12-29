@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crate::base::compute::LaunchGeometry;
 use crate::base::compute::tune::{size_class, tune_id};
+use crate::base::compute::{LaunchGeometry, vector_width, vector_widths};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
@@ -18,6 +18,7 @@ use super::kernels::{
     fir_centered_vector_unaligned_kernel, fir_filter_kernel, fir_tiled_kernel, fir_vector_kernel,
     fir_vector_table_kernel, fir_vector_unaligned_kernel,
 };
+pub use super::prepared::PreparedFir;
 use crate::core::{DspFloat, EdgeMode, buffer};
 
 /// Edge handling of [`execute_fir`] matching `scipy.signal.lfilter` (zero history).
@@ -43,7 +44,7 @@ pub enum FirKernel {
 
 /// Taps reaching back only (`y[t] = Σ taps[k] · x[t − k]`) or centred on the output sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Shape {
+pub(super) enum Shape {
     Causal { num_taps: usize },
     Centered { radius: usize },
 }
@@ -62,61 +63,9 @@ impl Shape {
     }
 }
 
-/// Precomputed FIR artifacts reused across chunks in a streaming workspace:
-/// optional complex tap spectrum for FFT overlap-save and cached shifted-tap tables per vector width.
-#[derive(Clone)]
-pub struct PreparedFir {
-    taps: Handle,
-    shape: Shape,
-    edge: EdgeMode,
-    spectrum: Option<(Handle, Handle)>,
-    tables: Arc<Mutex<HashMap<usize, Handle>>>,
-}
-
-impl PreparedFir {
-    /// Precomputes cached FIR artifacts for a causal filter of `num_taps` taps.
-    pub fn causal<F: DspFloat>(client: &Client, taps: Handle, num_taps: usize, edge: EdgeMode) -> Self {
-        let num_taps = num_taps.max(1);
-        let spectrum = super::overlap_save::prepare_spectrum::<F>(client, &taps, num_taps, false);
-        Self { taps, shape: Shape::Causal { num_taps }, edge, spectrum, tables: Arc::default() }
-    }
-
-    /// Precomputes cached FIR artifacts for a centered filter of `2 * radius + 1` taps.
-    pub fn centered<F: DspFloat>(client: &Client, taps: Handle, radius: usize, edge: EdgeMode) -> Self {
-        let num_taps = 2 * radius + 1;
-        let spectrum = super::overlap_save::prepare_spectrum::<F>(client, &taps, num_taps, true);
-        Self { taps, shape: Shape::Centered { radius }, edge, spectrum, tables: Arc::default() }
-    }
-
-    /// Executes the prepared FIR filter over `[channels, samples]` without recomputing tap spectra or
-    /// rebuilding previously seen vector tap tables.
-    pub fn execute<F: DspFloat>(
-        &self,
-        client: &Client,
-        input: &Handle,
-        output: &Handle,
-        channels: usize,
-        samples: usize,
-    ) {
-        let inputs = FirInputs {
-            client: client.clone(),
-            input: input.clone(),
-            output: output.clone(),
-            taps: self.taps.clone(),
-            channels,
-            samples,
-            shape: self.shape,
-            edge: self.edge,
-            spectrum: self.spectrum.clone(),
-            tables: Some(self.tables.clone()),
-        };
-        dispatch::<F>(inputs, None);
-    }
-}
-
 /// One FIR call (cloned per autotune candidate).
 #[derive(Clone)]
-struct FirInputs {
+pub(super) struct FirInputs {
     client: Client,
     input: Handle,
     output: Handle,
@@ -125,11 +74,37 @@ struct FirInputs {
     samples: usize,
     shape: Shape,
     edge: EdgeMode,
-    spectrum: Option<(Handle, Handle)>,
-    tables: Option<Arc<Mutex<HashMap<usize, Handle>>>>,
+    /// The taps' spectrum and vector tables of a [`PreparedFir`] (else made per call).
+    pub(super) spectrum: Option<(Handle, Handle)>,
+    pub(super) tables: Option<Arc<Mutex<HashMap<usize, Handle>>>>,
 }
 
 impl FirInputs {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn new(
+        client: &Client,
+        input: &Handle,
+        output: &Handle,
+        taps: &Handle,
+        channels: usize,
+        samples: usize,
+        shape: Shape,
+        edge: EdgeMode,
+    ) -> Self {
+        Self {
+            client: client.clone(),
+            input: input.clone(),
+            output: output.clone(),
+            taps: taps.clone(),
+            channels,
+            samples,
+            shape,
+            edge,
+            spectrum: None,
+            tables: None,
+        }
+    }
+
     fn run<F: DspFloat>(&self, kernel: FirKernel) {
         let num_taps = self.shape.num_taps();
         if kernel == FirKernel::Fft
@@ -345,18 +320,13 @@ impl FirInputs {
     }
 }
 
-/// The widest vector width up to `at_most` (above 1) that `client` offers for `F`.
-fn vector_width<F: DspFloat>(client: &Client, at_most: usize) -> Option<usize> {
-    client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= at_most).max()
-}
-
 /// [`FirInputs::run`] with the kernel CubeCL's autotuner found fastest for this device, element type,
 /// filter shape and problem size. Benchmarks write to a scratch output.
 fn tuned<F: DspFloat>(inputs: FirInputs) {
     static TUNER: LocalTuner<String, String> = local_tuner!("fir-kernel-v4");
     let client = inputs.client.clone();
     let id = tune_id(&client);
-    let widths: Vec<usize> = client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1).collect();
+    let widths = vector_widths::<F>(&client);
     // CubeCL's CPU runtime emulates shared memory: Tiled takes seconds there, even just to time it
     let cpu = client.name() == "cpu";
     let set = TUNER.init(&id, move || {
@@ -391,7 +361,7 @@ fn tuned<F: DspFloat>(inputs: FirInputs) {
     TUNER.execute(&id, &client, set, inputs)
 }
 
-fn dispatch<F: DspFloat>(inputs: FirInputs, kernel: Option<FirKernel>) {
+pub(super) fn dispatch<F: DspFloat>(inputs: FirInputs, kernel: Option<FirKernel>) {
     if inputs.channels == 0 || inputs.samples == 0 {
         return;
     }
@@ -446,18 +416,8 @@ pub fn execute_fir_with<F: DspFloat>(
     edge: EdgeMode,
     kernel: Option<FirKernel>,
 ) {
-    let inputs = FirInputs {
-        client: client.clone(),
-        input: input.clone(),
-        output: output.clone(),
-        taps: taps.clone(),
-        channels,
-        samples,
-        shape: Shape::Causal { num_taps: num_taps.max(1) },
-        edge,
-        spectrum: None,
-        tables: None,
-    };
+    let shape = Shape::Causal { num_taps: num_taps.max(1) };
+    let inputs = FirInputs::new(client, input, output, taps, channels, samples, shape, edge);
     dispatch::<F>(inputs, kernel);
 }
 
@@ -489,18 +449,8 @@ pub fn execute_fir_centered_with<F: DspFloat>(
     edge: EdgeMode,
     kernel: Option<FirKernel>,
 ) {
-    let inputs = FirInputs {
-        client: client.clone(),
-        input: input.clone(),
-        output: output.clone(),
-        taps: taps.clone(),
-        channels,
-        samples,
-        shape: Shape::Centered { radius },
-        edge,
-        spectrum: None,
-        tables: None,
-    };
+    let shape = Shape::Centered { radius };
+    let inputs = FirInputs::new(client, input, output, taps, channels, samples, shape, edge);
     dispatch::<F>(inputs, kernel);
 }
 

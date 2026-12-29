@@ -6,12 +6,13 @@
 //!
 //! ```text
 //! cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_kernels::
-//! DSPK_TEST_RUNTIMES=cuda cargo test ...   # one runtime
+//! DSPK_TEST_BACKENDS=cuda cargo test ...   # one runtime
 //! ```
 //!
 //! Timings are medians of fresh launches after a warm-up (autotune happens in the warm-up); run it
 //! in a fresh process, not right after another benchmark.
 
+use crate::data;
 use cubecl::prelude::Client;
 use cubecl::server::Handle;
 use dspk_benchmarks::Report;
@@ -33,10 +34,6 @@ const CHANNELS: usize = 384;
 /// 2 s at 30 kHz.
 const SAMPLES: usize = 60_000;
 const SAMPLE_RATE: f64 = 30_000.0;
-
-fn data(len: usize) -> Vec<f32> {
-    (0..len).map(|i| ((i.wrapping_mul(7919)) % 1013) as f32 * 0.01 - 5.0).collect()
-}
 
 /// Recording-like samples for the peak search: noise of σ ≈ 1 (sum of four uniforms) plus a
 /// negative spike of 8σ every `SPIKE_EVERY` samples on each channel, at a channel-dependent phase.

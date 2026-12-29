@@ -2,7 +2,7 @@
 
 /// Defines a `#[test]` that runs `$body(&client)` on every CubeCL runtime of
 /// [`ComputeTarget::for_tests`](crate::base::compute::ComputeTarget::for_tests) (compiled in, limited by
-/// `DSPK_TEST_RUNTIMES`)
+/// `DSPK_TEST_BACKENDS`)
 /// (through [`crate::base::compute::ComputeTask`]), so tests never name a runtime.
 macro_rules! runtime_test {
     ($name:ident, $body:ident) => {
@@ -16,7 +16,7 @@ macro_rules! runtime_test {
                 }
             }
             let targets = crate::base::compute::ComputeTarget::for_tests();
-            assert!(!targets.is_empty(), "no CubeCL runtime to test (compiled in and allowed by DSPK_TEST_RUNTIMES)");
+            assert!(!targets.is_empty(), "no CubeCL runtime to test (compiled in and allowed by DSPK_TEST_BACKENDS)");
             for target in targets {
                 target.run(Task).expect("compiled-in runtime");
             }

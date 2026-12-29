@@ -1,7 +1,7 @@
 //! Operators that mix channels: each output channel is a weighted sum of input channels.
 //!
-//! - [`car`]: common average and common median reference (subtract the mean or the median over
-//!   channels at every sample).
+//! - [`car`], [`common_median`]: common average and common median reference (subtract the mean or
+//!   the median over channels at every sample).
 //! - [`SpatialWhitening`]: ZCA whitening, global or over each channel's nearest contacts.
 //! - [`SurfaceLaplacian`]: each channel minus the (distance-weighted) mean of its neighbours (HD-EMG,
 //!   ECoG grids).
@@ -9,6 +9,7 @@
 //!   or as sparse rows (CAR has its own single-pass kernel).
 
 pub mod car;
+pub mod common_median;
 pub mod kernels;
 pub mod kriging;
 pub mod laplacian;

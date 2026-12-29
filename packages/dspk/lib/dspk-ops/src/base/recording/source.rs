@@ -75,10 +75,6 @@ pub trait RecordingSource: Send + Sync {
         false
     }
 
-    fn read_channel(&self, channel: usize, samples: Range<u64>, out: &mut [f32]) -> DspResult<()> {
-        self.read(&[channel], samples, out)
-    }
-
     /// Reads into a newly allocated channel-major [`SignalChunk`].
     fn read_chunk(&self, channels: &[usize], samples: Range<u64>) -> DspResult<SignalChunk> {
         let n = (samples.end.saturating_sub(samples.start)) as usize;

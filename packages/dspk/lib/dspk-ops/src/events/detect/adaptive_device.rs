@@ -5,6 +5,7 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use super::adaptive::{AdaptiveThresholdDetector, MIN_BLOCK_SAMPLES, MIN_SIGMA, MIN_SMOOTHING_ALPHA};
+use super::event::{push_events, sort_events};
 use super::flat_peaks::settle_flat_peaks;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
@@ -61,14 +62,9 @@ pub fn execute_detect_spikes_adaptive(
     let spacing = SpikeSpacing::from_ms(settings.refractory_ms, sample_rate_hz, settings.distance_rule);
     let mut events = Vec::new();
     for (ch, list) in candidates.into_iter().enumerate() {
-        events.extend(spacing.select(list).into_iter().map(|(t, _, v)| SpikeEvent {
-            channel_id: ch,
-            sample_index: t as u64,
-            peak_amplitude_uv: v,
-        }));
+        push_events(&mut events, ch, 0, spacing.select(list).into_iter().map(|(t, _, v)| (t, v)));
     }
-    events.sort_by_key(|s| (s.sample_index, s.channel_id));
-    events
+    sort_events(events)
 }
 
 #[cfg(test)]

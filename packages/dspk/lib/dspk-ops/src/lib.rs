@@ -19,7 +19,7 @@
 //!
 //! Data is a `[channels, samples]` buffer, channel-major. Functions take a cubecl `Client`, from
 //! [`crate::base::compute::ComputeTarget`]: `ComputeTarget::from_env()?.client()?` picks the runtime
-//! named by `DSPK_RUNTIME`, otherwise the first compiled in. See [`StageChain`] for a complete
+//! named by `DSPK_BACKEND`, otherwise the first compiled in. See [`StageChain`] for a complete
 //! example.
 
 #[cfg(test)]

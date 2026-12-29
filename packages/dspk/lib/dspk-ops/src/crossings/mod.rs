@@ -306,10 +306,7 @@ impl CrossingTracker {
                 }
             }
         }
-        self.events.sort_by(|a, b| {
-            (a.onset, a.channel).cmp(&(b.onset, b.channel)).then(a.peak_value.total_cmp(&b.peak_value))
-        });
-        self.events
+        self.take_events()
     }
 }
 

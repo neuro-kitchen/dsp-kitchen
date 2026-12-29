@@ -54,12 +54,6 @@ impl SlicedRecording {
         Ok(Self { parent, sample_range, channel_map, info })
     }
 
-    /// Global sample offset (`sample_range.start`) relative to the parent recording.
-    #[inline]
-    pub fn sample_offset(&self) -> u64 {
-        self.sample_range.start
-    }
-
     /// Underlying channel mapping relative to the parent recording.
     #[inline]
     pub fn channel_map(&self) -> &[usize] {

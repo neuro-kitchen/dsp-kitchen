@@ -6,6 +6,7 @@
 use crate::peaks::{DistanceRule, Polarity, local_extrema};
 
 use super::SpikeDetector;
+use super::event::{push_events, sort_events};
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
@@ -93,15 +94,10 @@ pub fn detect_spikes_matched_filter(
             .filter(|&(t, _)| corr[t] >= thresh && sig[t] < 0.0)
             .map(|(t, _)| (t, corr[t], ()))
             .collect();
-        events.extend(spacing.select(candidates).into_iter().map(|(t, _, ())| SpikeEvent {
-            channel_id: ch,
-            sample_index: t as u64,
-            peak_amplitude_uv: sig[t],
-        }));
+        push_events(&mut events, ch, 0, spacing.select(candidates).into_iter().map(|(t, _, ())| (t, sig[t])));
     }
 
-    events.sort_by_key(|e| (e.sample_index, e.channel_id));
-    events
+    sort_events(events)
 }
 
 /// Polymorphic matched-filter detector implementing [`SpikeDetector`].

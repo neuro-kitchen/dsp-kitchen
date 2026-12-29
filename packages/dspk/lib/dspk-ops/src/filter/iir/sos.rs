@@ -5,14 +5,15 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::{Arc, Mutex};
 
-use crate::base::compute::LaunchGeometry;
 use crate::base::compute::tune::{size_class, tune_id};
+use crate::base::compute::{LaunchGeometry, vector_width, vector_widths};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
 
-use super::kernels::sos::{SVF_COEFFS, coeffs_len, sos_block_kernel, sos_block_scan_kernel, sos_block_vector_kernel};
-use crate::core::{DspFloat, Scratch, buffer, cast, cast_all, layout, to_f64};
+use super::kernels::sos::{coeffs_len, sos_block_kernel, sos_block_scan_kernel, sos_block_vector_kernel};
+use super::transition::{kernel_coeffs, transition_power};
+use crate::core::{DspFloat, Scratch, buffer, cast, cast_all, layout};
 use crate::filter::design::{FilterMode, FilterSpec, FilterStart, OpsError, Sos};
 
 /// Numbers of time blocks the autotuner tries per pass. One block is a single sequential walk per
@@ -324,118 +325,6 @@ impl<F: DspFloat> DeviceFilter<F> {
     }
 }
 
-/// Kernel coefficients of `sos` (layout of [`coeffs_len`]) rounded to `F`: the SVF coefficients and
-/// DC gain, then the at-rest states computed from those rounded coefficients, so the device starts
-/// exactly where its own arithmetic settles.
-fn kernel_coeffs<F: DspFloat>(sos: &Sos) -> Vec<f64> {
-    let round = |v: f64| to_f64(cast::<F>(v));
-    let n = sos.len();
-    let mut c: Vec<f64> = sos.sections.iter().flat_map(|s| s.svf()).map(round).collect();
-    c.push(round(sos.dc_gain()));
-    let rest = unit_step_states(&c, n);
-    c.extend(rest.into_iter().map(round));
-    debug_assert_eq!(c.len(), coeffs_len(n));
-    c
-}
-
-/// One step of the SVF cascade the kernel runs (`coeffs` as laid out by [`kernel_coeffs`]): updates
-/// the `2n` states `z` with input `x` and returns the output.
-fn svf_step(coeffs: &[f64], n_sections: usize, z: &mut [f64], x: f64) -> f64 {
-    let mut v = x;
-    for s in 0..n_sections {
-        let c = &coeffs[s * SVF_COEFFS..(s + 1) * SVF_COEFFS];
-        let (ic1, ic2) = (z[2 * s], z[2 * s + 1]);
-        let v3 = v - ic2;
-        let v1 = c[0] * ic1 + c[1] * v3;
-        let v2 = ic2 + c[1] * ic1 + c[2] * v3;
-        z[2 * s] = 2.0 * v1 - ic1;
-        z[2 * s + 1] = 2.0 * v2 - ic2;
-        v = c[3] * v + c[4] * v1 + c[5] * v2;
-    }
-    v
-}
-
-/// Row-major zero-input state transition `A` (`[2n][2n]`) of one [`svf_step`].
-fn transition_matrix(coeffs: &[f64], n_sections: usize) -> Vec<f64> {
-    let dim = 2 * n_sections;
-    let mut a = vec![0.0f64; dim * dim];
-    for k in 0..dim {
-        let mut z = vec![0.0f64; dim];
-        z[k] = 1.0;
-        svf_step(coeffs, n_sections, &mut z, 0.0);
-        for r in 0..dim {
-            a[r * dim + k] = z[r];
-        }
-    }
-    a
-}
-
-/// States the cascade settles to under a constant unit input: the solution of `z = A·z + b`, where
-/// `b` is the state one step from zero with input 1. `I − A` is invertible for a stable cascade.
-fn unit_step_states(coeffs: &[f64], n_sections: usize) -> Vec<f64> {
-    let dim = 2 * n_sections;
-    let a = transition_matrix(coeffs, n_sections);
-    let mut b = vec![0.0f64; dim];
-    svf_step(coeffs, n_sections, &mut b, 1.0);
-    let i_minus_a: Vec<f64> = (0..dim * dim).map(|i| if i % (dim + 1) == 0 { 1.0 } else { 0.0 } - a[i]).collect();
-    solve(i_minus_a, b, dim)
-}
-
-/// Solves `m · x = rhs` (`m` row-major `[dim][dim]`) by Gaussian elimination with partial pivoting.
-fn solve(mut m: Vec<f64>, mut rhs: Vec<f64>, dim: usize) -> Vec<f64> {
-    for col in 0..dim {
-        let pivot =
-            (col..dim).max_by(|&a, &b| m[a * dim + col].abs().total_cmp(&m[b * dim + col].abs())).unwrap_or(col);
-        if pivot != col {
-            for k in 0..dim {
-                m.swap(col * dim + k, pivot * dim + k);
-            }
-            rhs.swap(col, pivot);
-        }
-        let p = m[col * dim + col];
-        for row in col + 1..dim {
-            let f = m[row * dim + col] / p;
-            for k in col..dim {
-                m[row * dim + k] -= f * m[col * dim + k];
-            }
-            rhs[row] -= f * rhs[col];
-        }
-    }
-    let mut x = vec![0.0f64; dim];
-    for row in (0..dim).rev() {
-        let s: f64 = (row + 1..dim).map(|k| m[row * dim + k] * x[k]).sum();
-        x[row] = (rhs[row] - s) / m[row * dim + row];
-    }
-    x
-}
-
-/// Row-major `Aᴸ − I` (`[2n][2n]`) of the zero-input state update, composed in f64.
-fn transition_power(coeffs: &[f64], n_sections: usize, power: usize) -> Vec<f64> {
-    let dim = 2 * n_sections;
-    let mul = |x: &[f64], y: &[f64]| {
-        let mut out = vec![0.0f64; dim * dim];
-        for r in 0..dim {
-            for c in 0..dim {
-                out[r * dim + c] = (0..dim).map(|k| x[r * dim + k] * y[k * dim + c]).sum();
-            }
-        }
-        out
-    };
-    let mut result: Vec<f64> = (0..dim * dim).map(|i| if i % (dim + 1) == 0 { 1.0 } else { 0.0 }).collect();
-    let (mut base, mut e) = (transition_matrix(coeffs, n_sections), power);
-    while e > 0 {
-        if e & 1 == 1 {
-            result = mul(&result, &base);
-        }
-        base = mul(&base, &base);
-        e >>= 1;
-    }
-    for d in 0..dim {
-        result[d * dim + d] -= 1.0;
-    }
-    result
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PassRole {
     Single,
@@ -468,6 +357,30 @@ struct PassInputs<F: DspFloat> {
     pass: Pass,
 }
 
+/// How a pass is divided: its memory order, channel lanes and time blocks.
+struct PassSplit {
+    time_major: bool,
+    /// Channels per unit of the vectorized kernel.
+    vector: Option<usize>,
+    /// Channel lanes of the buffers the kernel sees: the channel count, rounded up to the vector
+    /// width (zero channels pad the last group; only the real channels are copied back).
+    lanes: usize,
+    block_len: usize,
+    blocks: usize,
+}
+
+/// What the kernels of a pass read and write.
+struct PassBuffers {
+    input: Handle,
+    output: Handle,
+    state: Handle,
+    /// Block start states.
+    slots: Handle,
+    /// (channel, time) strides of the input and the output.
+    in_strides: (usize, usize),
+    out_strides: (usize, usize),
+}
+
 impl<F: DspFloat> PassInputs<F> {
     fn steps(&self) -> usize {
         self.pass.in_len + 2 * self.pass.pad
@@ -475,26 +388,41 @@ impl<F: DspFloat> PassInputs<F> {
 
     /// Runs the pass with time blocks of `block_len` steps in `layout`.
     fn run(&self, block_len: usize, layout: PassLayout) {
-        let (client, f, p) = (&self.client, &self.filter, &self.pass);
-        let n = f.n_sections();
+        let split = self.split(block_len, layout);
+        let mut workspaces = self.filter.workspace.lock().expect("filter workspace");
+        let ws = workspaces.entry(std::thread::current().id()).or_default();
+        let buffers = self.prepare(ws, &split);
+        if split.blocks > 1 {
+            self.launch_phase(&buffers, &split, 0, split.blocks - 1);
+            self.launch_scan(&buffers, &split);
+        }
+        self.launch_phase(&buffers, &split, 1, split.blocks);
+        self.write_back(ws, &buffers, &split);
+    }
+
+    fn split(&self, block_len: usize, layout: PassLayout) -> PassSplit {
+        let channels = self.pass.channels;
         let vector = match layout {
-            PassLayout::TimeMajorVectorized { width } => {
-                client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= width).max()
-            }
+            PassLayout::TimeMajorVectorized { width } => vector_width::<F>(&self.client, width),
             _ => None,
         };
-        let time_major = layout != PassLayout::ChannelMajor;
         let steps = self.steps();
         let block_len = block_len.clamp(1, steps.max(1));
-        let blocks = steps.div_ceil(block_len).max(1);
-        let mut workspaces = f.workspace.lock().expect("filter workspace");
-        let ws = workspaces.entry(std::thread::current().id()).or_default();
-        // Channel lanes of the buffers the kernel sees: the channel count, rounded up to the vector
-        // width (zero channels pad the last group; only the real channels are copied back)
-        let lanes = vector.map_or(p.channels, |w| p.channels.next_multiple_of(w));
-        let padded = lanes > p.channels;
-        let state_len = f.state_len();
-        let slots = ws.slots.get::<F>(client, lanes * blocks * state_len);
+        PassSplit {
+            time_major: layout != PassLayout::ChannelMajor,
+            vector,
+            lanes: vector.map_or(channels, |w| channels.next_multiple_of(w)),
+            block_len,
+            blocks: steps.div_ceil(block_len).max(1),
+        }
+    }
+
+    /// The buffers the kernel reads and writes: the pass's own, or time-major (and padded) copies.
+    fn prepare(&self, ws: &mut PassWorkspace, split: &PassSplit) -> PassBuffers {
+        let (client, p) = (&self.client, &self.pass);
+        let (lanes, padded) = (split.lanes, split.lanes > p.channels);
+        let state_len = self.filter.state_len();
+        let slots = ws.slots.get::<F>(client, lanes * split.blocks * state_len);
         let prev_forward_lanes = match p.role {
             PassRole::BackwardOfZeroPhase => ws.forward_t_lanes.take(),
             PassRole::ForwardOfZeroPhase => {
@@ -504,13 +432,13 @@ impl<F: DspFloat> PassInputs<F> {
             PassRole::Single => None,
         };
         let reuse_forward_t =
-            time_major && p.role == PassRole::BackwardOfZeroPhase && prev_forward_lanes == Some(lanes);
+            split.time_major && p.role == PassRole::BackwardOfZeroPhase && prev_forward_lanes == Some(lanes);
         if let (false, Some(prev_lanes)) = (reuse_forward_t, prev_forward_lanes) {
             let forward_t = ws.forward_t.get::<F>(client, prev_lanes * p.in_len);
             layout::transpose_strided::<F>(client, &forward_t, &p.input, p.in_len, p.channels, prev_lanes, p.in_len);
         }
         // Buffers the kernel reads and writes, and their (channel, time) strides
-        let (input, output, in_strides, out_strides) = match time_major {
+        let (input, output, in_strides, out_strides) = match split.time_major {
             false => (p.input.clone(), p.output.clone(), (p.in_len, 1), (p.out_len, 1)),
             true => {
                 let input_t = if reuse_forward_t {
@@ -540,90 +468,115 @@ impl<F: DspFloat> PassInputs<F> {
                 state
             }
         };
-        let launch = |phase: u32, active: usize| unsafe {
-            // `phase` is a compile-time kernel parameter: each phase is its own specialised kernel
-            if let Some(width) = vector {
-                let groups = lanes / width;
-                let geom = LaunchGeometry::elementwise(client, groups * active);
-                return sos_block_vector_kernel::launch::<F>(
-                    client,
-                    geom.cube_count,
-                    geom.cube_dim,
-                    width,
-                    BufferArg::from_raw_parts(input.clone(), lanes * p.in_len),
-                    BufferArg::from_raw_parts(output.clone(), lanes * p.out_len),
-                    BufferArg::from_raw_parts(f.coeffs.clone(), coeffs_len(n)),
-                    BufferArg::from_raw_parts(state.clone(), lanes * state_len),
-                    BufferArg::from_raw_parts(slots.clone(), (lanes * blocks * state_len).max(1)),
-                    groups as u32,
-                    p.in_len as u32,
-                    p.pad as u32,
-                    p.out_start as u32,
-                    p.out_len as u32,
-                    p.reverse as u32,
-                    p.carry as u32,
-                    p.rest as u32,
-                    block_len as u32,
-                    blocks as u32,
-                    phase,
-                    n,
-                );
-            }
-            let geom = LaunchGeometry::elementwise(client, p.channels * active);
-            sos_block_kernel::launch::<F>(
+        PassBuffers { input, output, state, slots, in_strides, out_strides }
+    }
+
+    /// Runs `phase` of the block kernel over the first `active` blocks. The phase is a compile-time
+    /// kernel parameter: each is its own specialised kernel.
+    fn launch_phase(&self, b: &PassBuffers, split: &PassSplit, phase: u32, active: usize) {
+        let (client, f, p) = (&self.client, &self.filter, &self.pass);
+        let (n, lanes) = (f.n_sections(), split.lanes);
+        let (state_len, slots_len) = (lanes * f.state_len(), (lanes * split.blocks * f.state_len()).max(1));
+        // SAFETY: input and output hold `lanes` rows of `in_len` and `out_len` values, the state
+        // and the slots `state_len` and `slots_len`
+        let (input, output, coeffs, state, slots) = unsafe {
+            (
+                BufferArg::from_raw_parts(b.input.clone(), lanes * p.in_len),
+                BufferArg::from_raw_parts(b.output.clone(), lanes * p.out_len),
+                BufferArg::from_raw_parts(f.coeffs.clone(), coeffs_len(n)),
+                BufferArg::from_raw_parts(b.state.clone(), state_len),
+                BufferArg::from_raw_parts(b.slots.clone(), slots_len),
+            )
+        };
+        if let Some(width) = split.vector {
+            let groups = lanes / width;
+            let geom = LaunchGeometry::elementwise(client, groups * active);
+            return sos_block_vector_kernel::launch::<F>(
                 client,
                 geom.cube_count,
                 geom.cube_dim,
-                BufferArg::from_raw_parts(input.clone(), p.channels * p.in_len),
-                BufferArg::from_raw_parts(output.clone(), p.channels * p.out_len),
-                BufferArg::from_raw_parts(f.coeffs.clone(), coeffs_len(n)),
-                BufferArg::from_raw_parts(p.state.clone(), p.channels * f.state_len()),
-                BufferArg::from_raw_parts(slots.clone(), (p.channels * blocks * f.state_len()).max(1)),
-                p.channels as u32,
+                width,
+                input,
+                output,
+                coeffs,
+                state,
+                slots,
+                groups as u32,
                 p.in_len as u32,
                 p.pad as u32,
                 p.out_start as u32,
                 p.out_len as u32,
-                in_strides.0 as u32,
-                in_strides.1 as u32,
-                out_strides.0 as u32,
-                out_strides.1 as u32,
                 p.reverse as u32,
                 p.carry as u32,
                 p.rest as u32,
-                block_len as u32,
-                blocks as u32,
+                split.block_len as u32,
+                split.blocks as u32,
                 phase,
                 n,
             );
-        };
-        if blocks > 1 {
-            launch(0, blocks - 1);
-            let transition = f.transition(client, block_len);
-            let geom = LaunchGeometry::per_channel(client, lanes);
-            unsafe {
-                sos_block_scan_kernel::launch::<F>(
-                    client,
-                    geom.cube_count,
-                    geom.cube_dim,
-                    BufferArg::from_raw_parts(slots.clone(), lanes * blocks * state_len),
-                    BufferArg::from_raw_parts(transition, (2 * n) * (2 * n)),
-                    lanes as u32,
-                    blocks as u32,
-                    n,
-                );
-            }
         }
-        launch(1, blocks);
-        if time_major {
+        let geom = LaunchGeometry::elementwise(client, lanes * active);
+        sos_block_kernel::launch::<F>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            input,
+            output,
+            coeffs,
+            state,
+            slots,
+            lanes as u32,
+            p.in_len as u32,
+            p.pad as u32,
+            p.out_start as u32,
+            p.out_len as u32,
+            b.in_strides.0 as u32,
+            b.in_strides.1 as u32,
+            b.out_strides.0 as u32,
+            b.out_strides.1 as u32,
+            p.reverse as u32,
+            p.carry as u32,
+            p.rest as u32,
+            split.block_len as u32,
+            split.blocks as u32,
+            phase,
+            n,
+        );
+    }
+
+    /// Chains the blocks' end states into each block's start state.
+    fn launch_scan(&self, b: &PassBuffers, split: &PassSplit) {
+        let (client, f, n) = (&self.client, &self.filter, self.filter.n_sections());
+        let transition = f.transition(client, split.block_len);
+        let geom = LaunchGeometry::per_channel(client, split.lanes);
+        // SAFETY: the slots hold every lane's and block's state, `transition` `[2n][2n]` values
+        unsafe {
+            sos_block_scan_kernel::launch::<F>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                BufferArg::from_raw_parts(b.slots.clone(), split.lanes * split.blocks * f.state_len()),
+                BufferArg::from_raw_parts(transition, (2 * n) * (2 * n)),
+                split.lanes as u32,
+                split.blocks as u32,
+                n,
+            );
+        }
+    }
+
+    /// Copies the results out of the time-major and padded buffers (a zero-phase forward pass
+    /// leaves its output there for the backward one).
+    fn write_back(&self, ws: &mut PassWorkspace, b: &PassBuffers, split: &PassSplit) {
+        let (client, p, lanes) = (&self.client, &self.pass, split.lanes);
+        if split.time_major {
             if p.role == PassRole::ForwardOfZeroPhase {
                 ws.forward_t_lanes = Some(lanes);
             } else {
-                layout::transpose_strided::<F>(client, &output, &p.output, p.out_len, p.channels, lanes, p.out_len);
+                layout::transpose_strided::<F>(client, &b.output, &p.output, p.out_len, p.channels, lanes, p.out_len);
             }
         }
-        if padded {
-            buffer::copy::<F>(client, &state, &p.state, p.channels * state_len);
+        if lanes > p.channels {
+            buffer::copy::<F>(client, &b.state, &p.state, p.channels * self.filter.state_len());
         }
     }
 }
@@ -635,7 +588,7 @@ fn tuned_pass<F: DspFloat>(inputs: PassInputs<F>) {
     static TUNER: LocalTuner<String, String> = local_tuner!("sos-blocks-v3");
     let client = inputs.client.clone();
     let id = tune_id(&client);
-    let widths: Vec<usize> = client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1).collect();
+    let widths = vector_widths::<F>(&client);
     let set = TUNER.init(&id, move || {
         // `a`: the power of two dividing the channel count (up to 16): which widths need padded lanes
         let key = |p: &PassInputs<F>| {

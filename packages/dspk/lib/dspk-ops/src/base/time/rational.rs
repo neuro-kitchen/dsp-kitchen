@@ -71,14 +71,6 @@ impl RationalTime {
     pub fn as_duration(&self) -> Duration {
         Duration::from_secs_f64(self.as_seconds_f64())
     }
-
-    /// Index of the sample at or before this time at `rate` (exact).
-    pub fn to_sample_index(&self, rate: SampleRate) -> u64 {
-        let r = rate.as_ratio();
-        let n = *self.seconds.numer() as u128 * *r.numer() as u128;
-        let d = *self.seconds.denom() as u128 * *r.denom() as u128;
-        (n / d) as u64
-    }
 }
 
 impl fmt::Display for RationalTime {
@@ -98,7 +90,7 @@ mod tests {
             let one_hour = (hz * 3600.0).round() as u64;
             for s in [0, 1, 12_345, one_hour - 1, one_hour, 10 * one_hour + 7] {
                 let t = RationalTime::from_samples(s, rate).unwrap();
-                assert_eq!(t.to_sample_index(rate), s, "{hz} Hz sample {s}");
+                assert_eq!(t.as_ratio() * rate.as_ratio(), Ratio::from_integer(s), "{hz} Hz sample {s}");
             }
         }
         // 1 h at the TDT rate is exactly 3600 s (the old integer rate drifted ~9 ms).

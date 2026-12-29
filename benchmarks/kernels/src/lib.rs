@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_kernels::
-//! DSPK_TEST_RUNTIMES=cuda cargo test -p dspk-benchmarks ...   # one runtime
+//! DSPK_TEST_BACKENDS=cuda cargo test -p dspk-benchmarks ...   # one runtime
 //! ```
 
 use std::path::{Path, PathBuf};

@@ -15,6 +15,7 @@ pub use super::SpikeEvent;
 use crate::peaks::{DistanceRule, Interval, PeakOptions, find_peaks};
 use serde::{Deserialize, Serialize};
 
+use super::event::{push_events, sort_events};
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 
@@ -77,14 +78,9 @@ pub fn detect_spikes_threshold_with_sigma(
             ..Default::default()
         };
         let peaks = find_peaks(row, polarity.into(), &options);
-        all_spikes.extend(peaks.indices.into_iter().map(|t| SpikeEvent {
-            channel_id: ch,
-            sample_index: t as u64,
-            peak_amplitude_uv: row[t],
-        }));
+        push_events(&mut all_spikes, ch, 0, peaks.indices.into_iter().map(|t| (t, row[t])));
     }
-    all_spikes.sort_by_key(|s| (s.sample_index, s.channel_id));
-    all_spikes
+    sort_events(all_spikes)
 }
 
 /// Polymorphic MAD threshold detector implementing [`super::SpikeDetector`].

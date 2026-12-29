@@ -173,16 +173,7 @@ impl LocalSvd {
             opts.n_components
         );
 
-        // Columns of `vectors` are eigenvectors, largest eigenvalue first
-        let mut components = vec![0.0f32; opts.n_components * width];
-        for c in 0..opts.n_components {
-            let col: Vec<f64> = (0..width).map(|t| eig.vectors[t * width + c]).collect();
-            let big = col.iter().copied().fold(0.0f64, |m, v| if v.abs() > m.abs() { v } else { m });
-            let sign = if big < 0.0 { -1.0 } else { 1.0 };
-            for t in 0..width {
-                components[c * width + t] = (sign * col[t]) as f32;
-            }
-        }
+        let components = signed_components(&eig.vectors, width, opts.n_components);
         Self { components, n_components: opts.n_components, n_before, width, n_fit }
     }
 
@@ -218,15 +209,7 @@ impl LocalSvd {
             }
         }
         let eig = crate::linalg::symmetric_eigen_cpu(&g, width);
-        let mut components = vec![0.0f32; n_components * width];
-        for c in 0..n_components {
-            let col: Vec<f64> = (0..width).map(|t| eig.vectors[t * width + c]).collect();
-            let big = col.iter().copied().fold(0.0f64, |m, v| if v.abs() > m.abs() { v } else { m });
-            let sign = if big < 0.0 { -1.0 } else { 1.0 };
-            for t in 0..width {
-                components[c * width + t] = (sign * col[t]) as f32;
-            }
-        }
+        let components = signed_components(&eig.vectors, width, n_components);
         Self { components, n_components, n_before, width, n_fit }
     }
 
@@ -359,6 +342,21 @@ impl LocalSvd {
         matmul::<f32>(client, &lhs, &rhs, &features, n * k * m);
         features
     }
+}
+
+/// The first `n` eigenvectors (columns of `vectors`, `[width, width]`, largest eigenvalue first) as
+/// rows `[n, width]`, each with its largest value positive.
+fn signed_components(vectors: &[f64], width: usize, n: usize) -> Vec<f32> {
+    let mut components = vec![0.0f32; n * width];
+    for c in 0..n {
+        let col: Vec<f64> = (0..width).map(|t| vectors[t * width + c]).collect();
+        let big = col.iter().copied().fold(0.0f64, |m, v| if v.abs() > m.abs() { v } else { m });
+        let sign = if big < 0.0 { -1.0 } else { 1.0 };
+        for t in 0..width {
+            components[c * width + t] = (sign * col[t]) as f32;
+        }
+    }
+    components
 }
 
 /// How [`LocalSvd::transform_with`] projects.

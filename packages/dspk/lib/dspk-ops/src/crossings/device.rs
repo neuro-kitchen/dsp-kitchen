@@ -7,7 +7,7 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use super::kernels::{column_kernel, count_crossings_kernel, stretch_extrema_kernel, write_crossings_kernel};
-use super::{CrossingEvent, CrossingOptions, CrossingTracker};
+use super::{CrossingEvent, CrossingOptions, CrossingTracker, Side};
 use crate::core::{DspFloat, buffer, cast, cast_f32, to_f64};
 use crate::error::OpsResult;
 use crate::peaks::kernels::scan_candidate_counts_kernel;
@@ -67,28 +67,109 @@ impl CrossingTracker {
         origin: u64,
     ) {
         let channels = self.channels();
-        let sign: F = cast(self.sides[side].sign as f64);
-        let levels = buffer::upload(client, &cast_f32::<F>(&self.sides[side].levels));
-        let releases = buffer::upload(client, &cast_f32::<F>(&self.sides[side].releases));
-        let prev = buffer::upload(client, &cast_f32::<F>(&self.prev));
-        let len = scan.len();
-        let blocks = len.div_ceil(BLOCK);
-        let tiles = LaunchGeometry::channels_samples(client, channels, blocks);
-        let per_channel = LaunchGeometry::per_channel(client, channels);
-        let offsets = buffer::empty::<u32>(client, channels * blocks);
-        let totals = buffer::empty::<u32>(client, channels);
-        // SAFETY: `trace` holds `channels · samples` values of `F`; `prev`, `levels` and `releases`
-        // `channels`; the offsets and totals were just sized for `channels · blocks` and `channels`
+        let found = locate_crossings::<F>(client, trace, samples, scan.clone(), &self.sides[side], &self.prev);
+        let sign = self.sides[side].sign;
+        let stretches = stretch_extrema::<F>(client, trace, channels, samples, scan, sign, &found);
+
+        let mut crossings = Vec::new();
+        for ch in 0..channels {
+            let r = found.bases[ch]..found.bases[ch + 1];
+            crossings.clear();
+            crossings.extend(r.map(|i| (found.indices[i], found.kinds[i])));
+            // Channel `ch`'s stretches start at `found.bases[ch] + ch`
+            let s = found.bases[ch] + ch..found.bases[ch + 1] + ch + 1;
+            self.take(side, ch, origin, &crossings, &stretches[s]);
+        }
+    }
+}
+
+/// The crossings of every channel in a window, channel after channel.
+struct FoundCrossings {
+    /// Local sample of each crossing, and its kind.
+    indices: Vec<u32>,
+    kinds: Vec<u32>,
+    /// Where each channel's crossings start (`channels + 1`).
+    bases: Vec<usize>,
+}
+
+/// `side`'s crossings in `scan`; `prev_values` is each channel's last value before the window.
+fn locate_crossings<F: DspFloat>(
+    client: &Client,
+    trace: &Handle,
+    samples: usize,
+    scan: Range<usize>,
+    side: &Side,
+    prev_values: &[f32],
+) -> FoundCrossings {
+    let channels = prev_values.len();
+    let sign: F = cast(side.sign as f64);
+    let levels = buffer::upload(client, &cast_f32::<F>(&side.levels));
+    let releases = buffer::upload(client, &cast_f32::<F>(&side.releases));
+    let prev = buffer::upload(client, &cast_f32::<F>(prev_values));
+    let len = scan.len();
+    let blocks = len.div_ceil(BLOCK);
+    let tiles = LaunchGeometry::channels_samples(client, channels, blocks);
+    let per_channel = LaunchGeometry::per_channel(client, channels);
+    let offsets = buffer::empty::<u32>(client, channels * blocks);
+    let totals = buffer::empty::<u32>(client, channels);
+    // SAFETY: `trace` holds `channels · samples` values of `F`; `prev`, `levels` and `releases`
+    // `channels`; the offsets and totals were just sized for `channels · blocks` and `channels`
+    unsafe {
+        count_crossings_kernel::launch::<F>(
+            client,
+            tiles.cube_count.clone(),
+            tiles.cube_dim,
+            BufferArg::from_raw_parts(trace.clone(), channels * samples),
+            BufferArg::from_raw_parts(prev.clone(), channels),
+            BufferArg::from_raw_parts(levels.clone(), channels),
+            BufferArg::from_raw_parts(releases.clone(), channels),
+            BufferArg::from_raw_parts(offsets.clone(), channels * blocks),
+            channels as u32,
+            samples as u32,
+            scan.start as u32,
+            scan.end as u32,
+            blocks as u32,
+            BLOCK as u32,
+            sign,
+        );
+        scan_candidate_counts_kernel::launch(
+            client,
+            per_channel.cube_count.clone(),
+            per_channel.cube_dim,
+            BufferArg::from_raw_parts(offsets.clone(), channels * blocks),
+            BufferArg::from_raw_parts(totals.clone(), channels),
+            channels as u32,
+            blocks as u32,
+        );
+    }
+    let counts = buffer::download_prefix::<u32>(client, totals, channels);
+    let mut bases = Vec::with_capacity(channels + 1);
+    bases.push(0usize);
+    for &n in &counts {
+        bases.push(bases.last().copied().unwrap_or(0) + n as usize);
+    }
+    let total = bases[channels];
+    let (indices, kinds) = if total == 0 {
+        (Vec::new(), Vec::new())
+    } else {
+        let bases_u32: Vec<u32> = bases.iter().map(|&b| b as u32).collect();
+        let bases_handle = buffer::upload(client, &bases_u32);
+        let indices = buffer::empty::<u32>(client, total);
+        let kinds = buffer::empty::<u32>(client, total);
+        // SAFETY: as above; `bases_handle` holds `channels + 1` and the outputs `total` `u32`
         unsafe {
-            count_crossings_kernel::launch::<F>(
+            write_crossings_kernel::launch::<F>(
                 client,
-                tiles.cube_count.clone(),
+                tiles.cube_count,
                 tiles.cube_dim,
                 BufferArg::from_raw_parts(trace.clone(), channels * samples),
-                BufferArg::from_raw_parts(prev.clone(), channels),
-                BufferArg::from_raw_parts(levels.clone(), channels),
-                BufferArg::from_raw_parts(releases.clone(), channels),
-                BufferArg::from_raw_parts(offsets.clone(), channels * blocks),
+                BufferArg::from_raw_parts(prev, channels),
+                BufferArg::from_raw_parts(levels, channels),
+                BufferArg::from_raw_parts(releases, channels),
+                BufferArg::from_raw_parts(offsets, channels * blocks),
+                BufferArg::from_raw_parts(bases_handle, channels + 1),
+                BufferArg::from_raw_parts(indices.clone(), total),
+                BufferArg::from_raw_parts(kinds.clone(), total),
                 channels as u32,
                 samples as u32,
                 scan.start as u32,
@@ -97,112 +178,62 @@ impl CrossingTracker {
                 BLOCK as u32,
                 sign,
             );
-            scan_candidate_counts_kernel::launch(
-                client,
-                per_channel.cube_count.clone(),
-                per_channel.cube_dim,
-                BufferArg::from_raw_parts(offsets.clone(), channels * blocks),
-                BufferArg::from_raw_parts(totals.clone(), channels),
-                channels as u32,
-                blocks as u32,
-            );
         }
-        let counts = buffer::download_prefix::<u32>(client, totals, channels);
-        let mut bases = Vec::with_capacity(channels + 1);
-        bases.push(0usize);
-        for &n in &counts {
-            bases.push(bases.last().copied().unwrap_or(0) + n as usize);
-        }
-        let total = bases[channels];
-        let (indices, kinds) = if total == 0 {
-            (Vec::new(), Vec::new())
-        } else {
-            let bases_u32: Vec<u32> = bases.iter().map(|&b| b as u32).collect();
-            let bases_handle = buffer::upload(client, &bases_u32);
-            let indices = buffer::empty::<u32>(client, total);
-            let kinds = buffer::empty::<u32>(client, total);
-            // SAFETY: as above; `bases_handle` holds `channels + 1` and the outputs `total` `u32`
-            unsafe {
-                write_crossings_kernel::launch::<F>(
-                    client,
-                    tiles.cube_count,
-                    tiles.cube_dim,
-                    BufferArg::from_raw_parts(trace.clone(), channels * samples),
-                    BufferArg::from_raw_parts(prev, channels),
-                    BufferArg::from_raw_parts(levels, channels),
-                    BufferArg::from_raw_parts(releases, channels),
-                    BufferArg::from_raw_parts(offsets, channels * blocks),
-                    BufferArg::from_raw_parts(bases_handle, channels + 1),
-                    BufferArg::from_raw_parts(indices.clone(), total),
-                    BufferArg::from_raw_parts(kinds.clone(), total),
-                    channels as u32,
-                    samples as u32,
-                    scan.start as u32,
-                    scan.end as u32,
-                    blocks as u32,
-                    BLOCK as u32,
-                    sign,
-                );
-            }
-            (
-                buffer::download_prefix::<u32>(client, indices, total),
-                buffer::download_prefix::<u32>(client, kinds, total),
-            )
-        };
+        (buffer::download_prefix::<u32>(client, indices, total), buffer::download_prefix::<u32>(client, kinds, total))
+    };
+    FoundCrossings { indices, kinds, bases }
+}
 
-        // The stretches: before each channel's first crossing, then after each crossing
-        let stretches = total + channels;
-        let (mut s_ch, mut s_start, mut s_end) =
-            (Vec::with_capacity(stretches), Vec::with_capacity(stretches), Vec::with_capacity(stretches));
-        for ch in 0..channels {
-            let mut start = scan.start as u32;
-            for &t in &indices[bases[ch]..bases[ch + 1]] {
-                s_ch.push(ch as u32);
-                s_start.push(start);
-                s_end.push(t);
-                start = t;
-            }
+/// The signed extremum and its local sample of every stretch: each channel's before its first
+/// crossing, then after each crossing.
+fn stretch_extrema<F: DspFloat>(
+    client: &Client,
+    trace: &Handle,
+    channels: usize,
+    samples: usize,
+    scan: Range<usize>,
+    sign: f32,
+    found: &FoundCrossings,
+) -> Vec<(f32, u32)> {
+    let sign: F = cast(sign as f64);
+    let stretches = found.indices.len() + channels;
+    let (mut s_ch, mut s_start, mut s_end) =
+        (Vec::with_capacity(stretches), Vec::with_capacity(stretches), Vec::with_capacity(stretches));
+    for ch in 0..channels {
+        let mut start = scan.start as u32;
+        for &t in &found.indices[found.bases[ch]..found.bases[ch + 1]] {
             s_ch.push(ch as u32);
             s_start.push(start);
-            s_end.push(scan.end as u32);
+            s_end.push(t);
+            start = t;
         }
-        let values = buffer::empty::<F>(client, stretches);
-        let at = buffer::empty::<u32>(client, stretches);
-        let per_stretch = LaunchGeometry::per_channel(client, stretches);
-        // SAFETY: the stretch arrays and outputs hold `stretches` elements
-        unsafe {
-            stretch_extrema_kernel::launch::<F>(
-                client,
-                per_stretch.cube_count,
-                per_stretch.cube_dim,
-                BufferArg::from_raw_parts(trace.clone(), channels * samples),
-                BufferArg::from_raw_parts(buffer::upload(client, &s_ch), stretches),
-                BufferArg::from_raw_parts(buffer::upload(client, &s_start), stretches),
-                BufferArg::from_raw_parts(buffer::upload(client, &s_end), stretches),
-                BufferArg::from_raw_parts(values.clone(), stretches),
-                BufferArg::from_raw_parts(at.clone(), stretches),
-                stretches as u32,
-                samples as u32,
-                sign,
-            );
-        }
-        let values: Vec<f32> =
-            buffer::download_prefix::<F>(client, values, stretches).into_iter().map(|v| to_f64(v) as f32).collect();
-        let at = buffer::download_prefix::<u32>(client, at, stretches);
-
-        let mut crossings = Vec::new();
-        let mut extrema = Vec::new();
-        for ch in 0..channels {
-            let r = bases[ch]..bases[ch + 1];
-            crossings.clear();
-            crossings.extend(r.clone().map(|i| (indices[i], kinds[i])));
-            // Channel `ch`'s stretches start at `bases[ch] + ch`
-            let s = bases[ch] + ch..bases[ch + 1] + ch + 1;
-            extrema.clear();
-            extrema.extend(s.map(|i| (values[i], at[i])));
-            self.take(side, ch, origin, &crossings, &extrema);
-        }
+        s_ch.push(ch as u32);
+        s_start.push(start);
+        s_end.push(scan.end as u32);
     }
+    let values = buffer::empty::<F>(client, stretches);
+    let at = buffer::empty::<u32>(client, stretches);
+    let per_stretch = LaunchGeometry::per_channel(client, stretches);
+    // SAFETY: the stretch arrays and outputs hold `stretches` elements
+    unsafe {
+        stretch_extrema_kernel::launch::<F>(
+            client,
+            per_stretch.cube_count,
+            per_stretch.cube_dim,
+            BufferArg::from_raw_parts(trace.clone(), channels * samples),
+            BufferArg::from_raw_parts(buffer::upload(client, &s_ch), stretches),
+            BufferArg::from_raw_parts(buffer::upload(client, &s_start), stretches),
+            BufferArg::from_raw_parts(buffer::upload(client, &s_end), stretches),
+            BufferArg::from_raw_parts(values.clone(), stretches),
+            BufferArg::from_raw_parts(at.clone(), stretches),
+            stretches as u32,
+            samples as u32,
+            sign,
+        );
+    }
+    let values = buffer::download_prefix::<F>(client, values, stretches);
+    let at = buffer::download_prefix::<u32>(client, at, stretches);
+    values.into_iter().map(|v| to_f64(v) as f32).zip(at).collect()
 }
 
 /// Threshold-crossing events of every channel of the `[channels, samples]` device buffer `trace` (see the module docs).

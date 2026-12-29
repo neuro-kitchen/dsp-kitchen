@@ -9,6 +9,7 @@
 //! The first call of each case is the warm-up (kernel compilation and autotuning); the reported
 //! time is the median over [`ITERATIONS`] device-synchronised runs.
 
+use crate::data;
 use cubecl::Device;
 use cubecl::device::{CpuDevice, WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
@@ -31,10 +32,6 @@ const CLIP: usize = 61;
 const COMPONENTS: usize = 6;
 /// Clips projected at once.
 const CLIPS: usize = 100_000;
-
-fn data(len: usize) -> Vec<f32> {
-    (0..len).map(|i| ((i * 7919) % 1013) as f32 * 0.01 - 5.0).collect()
-}
 
 fn report(record: &mut Report, device: &str, case: &str, time: std::time::Duration) {
     println!("{device:>10} | {case:<34} | {:>10.3} ms", time.as_secs_f64() * 1e3);

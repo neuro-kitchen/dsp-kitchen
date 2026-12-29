@@ -8,6 +8,7 @@ use crate::peaks::find_peak_candidates;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
+use super::event::{push_events, sort_events};
 use super::spacing::SpikeSpacing;
 use super::threshold::{SpikeEvent, SpikePolarity};
 
@@ -43,10 +44,8 @@ pub fn execute_detect_spikes_in_vram(
         let (indices, values) = candidates.channel(ch);
         let scored: Vec<(usize, f32, f32)> =
             indices.iter().zip(values).map(|(&t, &v)| (t as usize, v.abs(), v)).collect();
-        events.extend(spacing.select(scored).into_iter().filter(|(t, _, _)| emit.contains(t)).map(|(t, _, v)| {
-            SpikeEvent { channel_id: ch, sample_index: global_offset + t as u64, peak_amplitude_uv: v }
-        }));
+        let kept = spacing.select(scored).into_iter().filter(|(t, _, _)| emit.contains(t));
+        push_events(&mut events, ch, global_offset, kept.map(|(t, _, v)| (t, v)));
     }
-    events.sort_by_key(|s| (s.sample_index, s.channel_id));
-    events
+    sort_events(events)
 }

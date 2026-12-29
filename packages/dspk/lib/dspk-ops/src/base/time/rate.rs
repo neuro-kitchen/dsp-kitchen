@@ -1,7 +1,6 @@
 use crate::base::error::{DspError, DspResult};
 use num_rational::Ratio;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
 /// `value` as the exact fraction of its shortest decimal form (`30000.12` → `750003/25`); a
 /// continued-fraction approximation when that does not fit in `u64`. `value` must be finite and
@@ -54,17 +53,5 @@ impl SampleRate {
 
     pub fn nyquist_hz(&self) -> f64 {
         self.rate_hz() / 2.0
-    }
-
-    pub fn sample_period_seconds(&self) -> f64 {
-        1.0 / self.rate_hz()
-    }
-
-    pub fn duration_for_samples(&self, num_samples: usize) -> Duration {
-        Duration::from_secs_f64(num_samples as f64 / self.rate_hz())
-    }
-
-    pub fn samples_for_duration(&self, duration: Duration) -> usize {
-        (duration.as_secs_f64() * self.rate_hz()).round() as usize
     }
 }

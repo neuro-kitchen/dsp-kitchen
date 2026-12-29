@@ -1,12 +1,13 @@
 //! Timings of per-channel reductions (median-|x| noise estimate) and of a channel-major ↔
 //! time-major transpose (ours against cubecl-std's strided copy) at sorter sizes, on the discrete
 //! and the integrated GPU (wgpu); per-row mean and std, tree against plane shuffles (cuda and wgpu,
-//! `DSPK_TEST_RUNTIMES`). Ignored by default:
+//! `DSPK_TEST_BACKENDS`). Ignored by default:
 //!
 //! ```text
 //! cargo test -p dspk-benchmarks --release --test bench -- --ignored --nocapture bench_reduce::
 //! ```
 
+use crate::data;
 use cubecl::device::{WgpuDevice, WgpuDeviceKind};
 use cubecl::prelude::*;
 use cubecl::zspace::{Shape, Strides};
@@ -21,10 +22,6 @@ const ITERATIONS: usize = 5;
 const WINDOW: usize = 60_000;
 /// Channel counts: Neuropixels, HD-EMG grid, a tetrode-sized probe.
 const CHANNELS: [usize; 3] = [384, 64, 4];
-
-fn data(len: usize) -> Vec<f32> {
-    (0..len).map(|i| ((i * 7919) % 1013) as f32 * 0.01 - 5.0).collect()
-}
 
 fn bench(device: &str, client: &Client, report: &mut Report) {
     for c in CHANNELS {

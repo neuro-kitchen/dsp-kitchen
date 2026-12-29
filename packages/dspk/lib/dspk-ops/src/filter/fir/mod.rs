@@ -3,6 +3,7 @@ pub mod correlate;
 pub mod gaussian;
 pub mod kernels;
 pub mod overlap_save;
+pub mod prepared;
 
 pub use conv::{
     FIR_DEFAULT_EDGE, FirKernel, PreparedFir, execute_fir, execute_fir_centered, execute_fir_centered_with,

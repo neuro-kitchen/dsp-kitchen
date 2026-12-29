@@ -1,5 +1,5 @@
 //! The SOS kernel gives the same result on every CubeCL runtime (one launch geometry, no
-//! device-specific paths): every runtime compiled in, limited by `DSPK_TEST_RUNTIMES`.
+//! device-specific paths): every runtime compiled in, limited by `DSPK_TEST_BACKENDS`.
 
 use crate::common;
 
@@ -42,7 +42,7 @@ fn check(client: &Client) {
     }
 }
 
-/// Every runtime the tests run on (`DSPK_TEST_RUNTIMES`), each opened through dspk.
+/// Every runtime the tests run on (`DSPK_TEST_BACKENDS`), each opened through dspk.
 #[test]
 fn every_runtime() {
     for client in test_clients() {
