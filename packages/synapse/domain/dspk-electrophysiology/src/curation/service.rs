@@ -5,6 +5,8 @@
 //! - `files` [`FilesCall`] → [`SortingFiles`]: a `.sorting.zarr`'s files and their sizes;
 //! - `read` [`ReadCall`] → bytes: a piece of one of them (a page reads the sorting in pieces, under
 //!   its connection's message size, and computes the spike-train views itself);
+//! - `units` [`UnitsCall`] → [`Units`]: the unit table as curated, sorted and filtered: what a client
+//!   that draws its own list asks for (it needs no part of our app);
 //! - `views` [`ViewsCall`] → [`Views`]: the views read from the recording (waveforms, features),
 //!   computed here on the server's own recording rather than sending its windows to the page;
 //! - `channel` [`ChannelCall`] → [`super::channel::ChannelUnits`]: a channel's units as the Sorting
@@ -27,6 +29,7 @@ use dspk_ops::base::{DspError, DspResult, RecordingSource};
 use serde::{Deserialize, Serialize};
 
 use super::channel::{ChannelCall, channel_units};
+use super::table::UnitTable;
 use super::views::{ViewsRequest, from_signal};
 use dspk_synapse::curation::sorting::SortingData;
 use dspk_synapse::curation::waveforms::Windows;
@@ -56,6 +59,55 @@ pub struct ReadCall {
     pub file: String,
     pub offset: u64,
     pub len: u64,
+}
+
+/// The unit table's rows, in the order asked for.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitsCall {
+    pub path: String,
+    /// The client's curation edits, saved or not. `None`: the edits saved with the sorting.
+    #[serde(default)]
+    pub ops: Option<Vec<CurationOp>>,
+    /// The column to sort by, as [`super::table`] names them.
+    #[serde(default = "by_unit")]
+    pub column: String,
+    #[serde(default)]
+    pub descending: bool,
+    /// Only the units labelled so.
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+fn by_unit() -> String {
+    "unit".into()
+}
+
+/// The answer to [`UnitsCall`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Units {
+    /// Every label in the sorting (the filter's choices).
+    pub labels: Vec<String>,
+    /// Units in the sorting as curated, before the label filter.
+    pub total: usize,
+    pub units: Vec<UnitRow>,
+    /// The edits the rows were computed with: the start of a client's own list.
+    pub ops: Vec<CurationOp>,
+    /// The first unit id free for a merge or a split.
+    pub next_id: usize,
+}
+
+/// One unit. A metric the sorting does not have is `null` in JSON.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnitRow {
+    pub unit: usize,
+    pub label: String,
+    pub spikes: usize,
+    pub rate: Option<f64>,
+    pub snr: Option<f64>,
+    pub isi: Option<f64>,
+    pub presence: Option<f64>,
+    pub amp_cut: Option<f64>,
+    pub score: Option<f64>,
 }
 
 /// A lasso to split the lead unit by: on the amplitude view (time s, amplitude) or on the
@@ -174,6 +226,16 @@ impl Service {
                 let call: ReadCall = serde_json::from_slice(body).map_err(bad)?;
                 read_piece(&resolve(&call.path)?, &call.file, call.offset, call.len)
             }
+            "units" => {
+                let call: UnitsCall = serde_json::from_slice(body).map_err(bad)?;
+                let path = resolve(&call.path)?;
+                let ops = match call.ops {
+                    Some(ops) => ops,
+                    None => Curation::load(&path)?.ops,
+                };
+                let sorting = apply(self.sorting(&path)?.as_ref(), &ops);
+                json(&units_of(&sorting, ops, &call.column, call.descending, call.label.as_deref())?)
+            }
             "views" => {
                 let call: ViewsCall = serde_json::from_slice(body).map_err(bad)?;
                 let path = resolve(&call.path)?;
@@ -275,6 +337,39 @@ impl Service {
         *cache = Some(CachedWindows { recording: Arc::downgrade(recording), span, windows: windows.clone() });
         windows
     }
+}
+
+/// The rows of `sorting`, which `ops` were applied to.
+fn units_of(
+    sorting: &SortingData,
+    ops: Vec<CurationOp>,
+    column: &str,
+    descending: bool,
+    label: Option<&str>,
+) -> DspResult<Units> {
+    let table = UnitTable::new(sorting).map_err(bad)?;
+    let order = table.order(column, descending, label).map_err(bad)?;
+    let known = |v: f64| v.is_finite().then_some(v);
+    let units = order
+        .into_iter()
+        .map(|i| {
+            let x = &sorting.units[i].info;
+            UnitRow {
+                unit: x.unit_id,
+                label: x.quality_label.clone(),
+                spikes: x.num_spikes,
+                rate: known(x.firing_rate_hz),
+                snr: known(x.snr as f64),
+                isi: known(x.isi_violation_ratio),
+                presence: known(x.presence_ratio),
+                amp_cut: known(x.amplitude_cutoff),
+                score: known(x.composite_score),
+            }
+        })
+        .collect();
+    // Merged units keep their ids: free is past every unit, alive or not
+    let next_id = sorting.units.iter().map(|u| u.info.unit_id + 1).max().unwrap_or(0);
+    Ok(Units { labels: table.labels, total: sorting.alive().count(), units, ops, next_id })
 }
 
 /// Calls `f` with every file under `dir` and its metadata (`None`: unreadable).
@@ -413,6 +508,43 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         write(&dir, vec![100, 900, 1500, 2100]);
         assert_eq!(service.sorting(&dir).unwrap().times.len(), 4, "the new sorting");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `units` answers the table as curated: the edits sent, or else the saved ones; filtered,
+    /// sorted, and with the id a merge may take.
+    #[test]
+    fn units_follow_the_edits() {
+        let dir = std::env::temp_dir().join(format!("dspk_curation_units_{}.sorting.zarr", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let unit = |id: usize, times: Vec<u64>| {
+            let n = times.len();
+            SortedUnit::from_spikes(id, 0, times, vec![50.0; n], vec![[0.0; 3]; n], None, 30_000.0, 30_000, 1.0)
+        };
+        let units = vec![unit(0, vec![100, 900]), unit(1, vec![200, 5_000, 9_000]), unit(2, vec![400])];
+        save_sorting_zarr(&SortingOutput::new("test", 30_000.0, 30_000, None, units, None), &dir).unwrap();
+        let service = Service::default();
+        let ask = |body: &str| -> Units {
+            let resolve = |_: &str| -> DspResult<PathBuf> { Ok(dir.clone()) };
+            let caller = Caller { name: "test", may_write: false };
+            serde_json::from_slice(&service.call("units", body.as_bytes(), &resolve, None, caller).unwrap()).unwrap()
+        };
+        let ids = |u: &Units| u.units.iter().map(|r| r.unit).collect::<Vec<_>>();
+        let all = ask(r#"{"path": "", "column": "spikes", "descending": true}"#);
+        assert_eq!((ids(&all), all.total, all.next_id), (vec![1, 0, 2], 3, 3));
+
+        let edits = r#"[{"op": "merge", "units": [0, 1], "into": 3}, {"op": "label", "units": [3], "label": "good"}]"#;
+        let merged = ask(&format!(r#"{{"path": "", "ops": {edits}}}"#));
+        assert_eq!((ids(&merged), merged.next_id), (vec![2, 3], 4));
+        assert_eq!(merged.units[1].spikes, 5);
+        let good = ask(&format!(r#"{{"path": "", "ops": {edits}, "label": "good"}}"#));
+        assert_eq!((ids(&good), good.total), (vec![3], 2));
+
+        let mut log = Curation::default();
+        log.push(CurationOp::Label { units: vec![2], label: "noise".into() });
+        log.save(&dir).unwrap();
+        assert_eq!(ask(r#"{"path": "", "label": "noise"}"#).ops, log.ops, "the saved edits");
+        assert_eq!(ids(&ask(r#"{"path": "", "ops": [], "label": "noise"}"#)), Vec::<usize>::new(), "none sent");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
