@@ -1,5 +1,5 @@
 use crate::probe::{SensorLayout, find_k_nearest_neighbors};
-use crate::types::{DeduplicatedSpike, SnippetBatch, SpikeEvent, WaveformSnippet};
+use crate::types::{DeduplicatedSpike, SnippetBatch, WaveformSnippet};
 use dspk_ops::base::RecordingSource;
 use dspk_ops::events::snippets::{cut_row, trough_offset, window_fits};
 
@@ -38,14 +38,6 @@ impl Default for SnippetOptions {
             sinc_shift: true,
             subtract_mean: false,
         }
-    }
-}
-
-impl SnippetOptions {
-    /// A window of `pre_ms` / `post_ms` at `sample_rate_hz`.
-    pub fn at_rate(sample_rate_hz: f64, pre_ms: f64, post_ms: f64, k_neighbors: usize, sinc_shift: bool) -> Self {
-        let n = |ms: f64| (ms * 1e-3 * sample_rate_hz).round() as usize;
-        Self { k_neighbors, pre_samples: n(pre_ms), post_samples: n(post_ms), sinc_shift, subtract_mean: false }
     }
 }
 
@@ -129,46 +121,6 @@ pub fn extract_snippets(
     options: &SnippetOptions,
 ) -> Vec<WaveformSnippet> {
     extract_snippet_batch(data, channels, samples, spikes, layout, options).to_snippets()
-}
-
-/// Single-channel snippet extraction from raw `SpikeEvent`s.
-/// (`options.k_neighbors` and `sinc_shift` do not apply: each spike's own channel, as recorded.)
-pub fn extract_snippets_single_channel(
-    data: &[f32],
-    channels: usize,
-    samples: usize,
-    spikes: &[SpikeEvent],
-    options: &SnippetOptions,
-) -> Vec<WaveformSnippet> {
-    assert_eq!(data.len(), channels * samples, "data is [channels, samples]");
-    let (pre_samples, post_samples) = (options.pre_samples, options.post_samples);
-    let no_shift = SnippetOptions { sinc_shift: false, ..*options };
-    let snippet_len = pre_samples + post_samples;
-    let mut snippets = Vec::with_capacity(spikes.len());
-
-    for spike in spikes {
-        let center = spike.sample_index as usize;
-        let ch = spike.channel_id;
-
-        if !snippet_fits(center, samples, &no_shift) {
-            continue;
-        }
-
-        let row = &data[ch * samples..(ch + 1) * samples];
-        let slice = &row[center - pre_samples..center - pre_samples + snippet_len];
-        let sub_offset = trough_offset(row, center);
-
-        snippets.push(WaveformSnippet {
-            primary_channel: ch,
-            center_sample: spike.sample_index,
-            subsample_offset: sub_offset,
-            channel_ids: vec![ch],
-            num_samples: snippet_len,
-            waveform: slice.to_vec(),
-        });
-    }
-
-    snippets
 }
 
 /// Reads the window `[center − pre, center + post)` on `channels` around each of `centers` from a

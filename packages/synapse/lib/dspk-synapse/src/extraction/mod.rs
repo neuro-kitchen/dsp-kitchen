@@ -11,6 +11,6 @@ pub use device::{VramSnippets, execute_extract_sinc_in_vram};
 pub use dspk_ops::events::snippets::{SINC_KERNEL_RADIUS, extraction_margin};
 pub use extractor::{
     DEFAULT_SNIPPET_K_NEIGHBORS, DEFAULT_SNIPPET_POST_SAMPLES, DEFAULT_SNIPPET_PRE_SAMPLES, SnippetOptions,
-    extract_snippet_batch, extract_snippets, extract_snippets_single_channel, read_snippets, snippet_fits,
+    extract_snippet_batch, extract_snippets, read_snippets, snippet_fits,
 };
 pub use prototype::prototype;

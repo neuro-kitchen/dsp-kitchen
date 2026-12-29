@@ -25,10 +25,6 @@ pub use waveforms::{Snippets, Windows};
 
 /// The log's file inside the store.
 pub const CURATION_FILE: &str = "dspk-curation.json";
-/// The log's name before v0.0.11. Phy and SpikeInterface keep merge proposals in a file of that
-/// name, in another format, so the log moved: one found there is still read when it is ours (it
-/// has the `dspk_curation` key) and renamed at the next save; anyone else's is left alone.
-pub const LEGACY_CURATION_FILE: &str = "curation.json";
 /// Format version of the log.
 pub const CURATION_VERSION: u32 = 1;
 /// Phy's labels, in menu order.
@@ -74,8 +70,7 @@ pub fn merged_parts(ops: &[CurationOp], unit: usize) -> Option<Vec<usize>> {
     parts
 }
 
-/// When, where and by whom an edit was made: each optional (a log written before they were kept
-/// has none, and reads as before).
+/// When, where and by whom an edit was made: each optional.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EditMeta {
     /// UTC, RFC 3339 (`2026-11-17T10:52:03Z`).
@@ -113,8 +108,8 @@ pub struct LoggedEdit {
     pub meta: EditMeta,
 }
 
-/// The log as written (`dspk-curation.json`). A log written before the edits' [`EditMeta`], the
-/// save time and the undone edits were kept reads the same (they are optional).
+/// The log as written (`dspk-curation.json`); the edits' [`EditMeta`], the save time and the undone
+/// edits are optional.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CurationFile {
     pub dspk_curation: u32,
@@ -145,14 +140,10 @@ impl Curation {
     /// The log saved in `store` (none: an empty one).
     pub fn load(store: &Path) -> DspResult<Self> {
         let path = store.join(CURATION_FILE);
-        let text = if path.is_file() {
-            std::fs::read_to_string(&path).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?
-        } else {
-            match legacy_log(store) {
-                Some(text) => text,
-                None => return Ok(Self::default()),
-            }
-        };
+        if !path.is_file() {
+            return Ok(Self::default());
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
         let file: CurationFile =
             serde_json::from_str(&text).map_err(|e| DspError::UnsupportedFormat(format!("{}: {e}", path.display())))?;
         if file.dspk_curation != CURATION_VERSION {
@@ -190,21 +181,15 @@ impl Curation {
         (0..self.ops.len()).map(|i| self.meta.get(i).unwrap_or(&NONE))
     }
 
-    /// Writes the log into `store` (through a temporary file). A log under the earlier name
-    /// ([`LEGACY_CURATION_FILE`]) is removed once the new file is in place, so a store holds one.
+    /// Writes the log into `store` (through a temporary file).
     pub fn save(&mut self, store: &Path) -> DspResult<PathBuf> {
         let path = store.join(CURATION_FILE);
         let file = self.file();
         let tmp = store.join(format!("{CURATION_FILE}.tmp"));
         let io = |p: &Path, e: std::io::Error| DspError::Io(format!("{}: {e}", p.display()));
         let text = serde_json::to_string_pretty(&file).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
-        let ours_before = legacy_log(store).is_some();
         std::fs::write(&tmp, text).map_err(|e| io(&tmp, e))?;
         std::fs::rename(&tmp, &path).map_err(|e| io(&path, e))?;
-        if ours_before {
-            let old = store.join(LEGACY_CURATION_FILE);
-            std::fs::remove_file(&old).map_err(|e| io(&old, e))?;
-        }
         self.saved = self.ops.len();
         Ok(path)
     }
@@ -253,14 +238,6 @@ impl Curation {
             None => false,
         }
     }
-}
-
-/// The text of `store`'s [`LEGACY_CURATION_FILE`] when that file is a dspk log (a JSON object with
-/// the `dspk_curation` key); `None` when it is absent, unreadable or someone else's.
-fn legacy_log(store: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(store.join(LEGACY_CURATION_FILE)).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    value.get("dspk_curation").is_some().then_some(text)
 }
 
 /// A unit id no unit of `sorting` has.
@@ -343,10 +320,11 @@ pub fn apply(base: &SortingData, ops: &[CurationOp]) -> SortingData {
             }
             CurationOp::Unmerge { unit } => {
                 let Some(&m) = s.by_id.get(&(*unit as i32)) else { continue };
-                let Some((parts, before)) = merges.remove(&m) else { continue };
+                // Merged into another unit since: it comes back when that one is taken apart
                 if s.units[m].merged_into.is_some() {
                     continue;
                 }
+                let Some((parts, before)) = merges.remove(&m) else { continue };
                 // The spikes still in the merged unit go back to the unit each came from
                 for (k, u) in before {
                     if s.unit_of[k] == Some(m as u32) {
@@ -418,48 +396,18 @@ mod tests {
     }
 
     #[test]
-    fn test_a_log_under_the_earlier_name_is_read_and_renamed_at_the_next_save() {
-        let dir = store("legacy");
-        let ops = vec![CurationOp::Label { units: vec![3], label: "mua".into() }];
-        let old = serde_json::json!({"dspk_curation": CURATION_VERSION, "ops": ops}).to_string();
-        std::fs::write(dir.join(LEGACY_CURATION_FILE), old).unwrap();
-        let mut log = Curation::load(&dir).unwrap();
-        assert_eq!(log.ops, ops);
-        assert!(dir.join(LEGACY_CURATION_FILE).is_file(), "reading changes nothing");
-        log.push(CurationOp::Label { units: vec![4], label: "good".into() });
-        log.save(&dir).unwrap();
-        assert!(
-            dir.join(CURATION_FILE).is_file() && !dir.join(LEGACY_CURATION_FILE).exists(),
-            "one log, under the new name"
-        );
-        assert_eq!(Curation::load(&dir).unwrap().ops.len(), 2);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn test_another_programs_curation_json_is_left_alone() {
         let dir = store("foreign");
+        let foreign = dir.join("curation.json");
         // The shape of a SpikeInterface / phy proposals file: not ours (no `dspk_curation`)
         let theirs = r#"{"format_version": "2", "unit_ids": [1, 2], "merges": [{"unit_ids": [1, 2]}]}"#;
-        std::fs::write(dir.join(LEGACY_CURATION_FILE), theirs).unwrap();
+        std::fs::write(&foreign, theirs).unwrap();
         let mut log = Curation::load(&dir).unwrap();
         assert!(log.ops.is_empty(), "nothing of ours to read");
         log.push(CurationOp::Label { units: vec![1], label: "good".into() });
         log.save(&dir).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join(LEGACY_CURATION_FILE)).unwrap(), theirs, "untouched");
+        assert_eq!(std::fs::read_to_string(&foreign).unwrap(), theirs, "untouched");
         assert_eq!(Curation::load(&dir).unwrap().ops.len(), 1, "ours is read from its own file");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_the_new_name_wins_over_a_log_under_the_earlier_one() {
-        let dir = store("both");
-        let file = |label: &str| {
-            serde_json::json!({"dspk_curation": CURATION_VERSION, "ops": [CurationOp::Label { units: vec![1], label: label.into() }]}).to_string()
-        };
-        std::fs::write(dir.join(LEGACY_CURATION_FILE), file("noise")).unwrap();
-        std::fs::write(dir.join(CURATION_FILE), file("good")).unwrap();
-        assert_eq!(Curation::load(&dir).unwrap().ops, vec![CurationOp::Label { units: vec![1], label: "good".into() }]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -528,5 +476,24 @@ mod tests {
         assert!(back.units[back.by_id[&5]].merged_into.is_none() && back.units[back.by_id[&6]].merged_into.is_none());
         let json = serde_json::to_string(&CurationOp::Unmerge { unit: 3 }).unwrap();
         assert_eq!(json, r#"{"op":"unmerge","unit":3}"#);
+    }
+
+    /// An unmerge of a unit itself merged away does nothing, and does not spoil a later one.
+    #[test]
+    fn test_an_ignored_unmerge_leaves_the_merge_to_a_later_one() {
+        let base = sorting_of_units(&[(5, 0, 4), (6, 100, 3), (7, 200, 2)]);
+        let nested = [
+            CurationOp::Merge { units: vec![5, 6], into: 8 },
+            CurationOp::Merge { units: vec![8, 7], into: 9 },
+            CurationOp::Unmerge { unit: 8 },
+        ];
+        let s = apply(&base, &nested);
+        assert_eq!(s.units[s.by_id[&9]].info.num_spikes, 9, "8 is inside 9: nothing to take apart");
+        let mut ops = nested.to_vec();
+        ops.extend([CurationOp::Unmerge { unit: 9 }, CurationOp::Unmerge { unit: 8 }]);
+        let s = apply(&base, &ops);
+        let spikes = |id: i32| s.units[s.by_id[&id]].info.num_spikes;
+        assert_eq!((spikes(5), spikes(6), spikes(7)), (4, 3, 2));
+        assert!(!s.by_id.contains_key(&8) && !s.by_id.contains_key(&9));
     }
 }

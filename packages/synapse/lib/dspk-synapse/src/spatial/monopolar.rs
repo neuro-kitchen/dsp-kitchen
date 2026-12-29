@@ -5,48 +5,11 @@
 //! using damped Gauss-Newton (Levenberg-Marquardt) iterations initialized at the Center-of-Mass.
 
 use super::center_of_mass::localize_spike_center_of_mass;
+use super::solve::solve;
 use crate::extraction::SnippetBatch;
 use crate::probe::SensorLayout;
 use crate::types::PeakLocalizer;
 use dspk_ops::math::peak_to_peak;
-
-/// Solves a $4 \times 4$ linear system $A \mathbf{x} = \mathbf{b}$ via Gaussian elimination with partial pivoting.
-fn solve_4x4(mut a: [[f64; 4]; 4], mut b: [f64; 4]) -> Option<[f64; 4]> {
-    for col in 0..4 {
-        let mut pivot_row = col;
-        let mut max_val = a[col][col].abs();
-        for row in (col + 1)..4 {
-            let v = a[row][col].abs();
-            if v > max_val {
-                max_val = v;
-                pivot_row = row;
-            }
-        }
-        if max_val < 1e-12 {
-            return None;
-        }
-        if pivot_row != col {
-            a.swap(col, pivot_row);
-            b.swap(col, pivot_row);
-        }
-        let diag = a[col][col];
-        for c in col..4 {
-            a[col][c] /= diag;
-        }
-        b[col] /= diag;
-
-        for row in 0..4 {
-            if row != col {
-                let factor = a[row][col];
-                for c in col..4 {
-                    a[row][c] -= factor * a[col][c];
-                }
-                b[row] -= factor * b[col];
-            }
-        }
-    }
-    Some(b)
-}
 
 /// Estimates 3D source position `[x_um, y_um, z_um]` and monopole current magnitude `alpha`
 /// for a single spike via Levenberg-Marquardt optimization.
@@ -140,7 +103,7 @@ pub fn localize_spike_monopolar(
             jtj[d][d] += lambda * (jtj[d][d].max(1e-6));
         }
 
-        let Some(step) = solve_4x4(jtj, jtr) else {
+        let Some(step) = solve(jtj, jtr) else {
             break;
         };
 

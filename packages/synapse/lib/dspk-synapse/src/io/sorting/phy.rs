@@ -201,6 +201,9 @@ pub fn to_sorting_output(folder: &PhyFolder) -> SortingOutput {
                 if let Some(ac) = row.get("amplitude_cutoff").and_then(|v| v.parse::<f64>().ok()) {
                     unit.amplitude_cutoff = ac;
                 }
+                if let Some(score) = row.get("composite_score").and_then(|v| v.parse::<f64>().ok()) {
+                    unit.composite_score = score;
+                }
             }
 
             if let Some(g) = folder
@@ -328,7 +331,8 @@ mod tests {
         let amps = vec![120.0f32, 135.0, 110.0, 140.0];
         let locs = vec![[10.0f32, 20.0, 15.0]; 4];
         let template = WaveformTemplate::with_count(vec![0, 1], 30, 4, vec![0.0; 60], vec![1.0; 60]);
-        let unit = SortedUnit::from_spikes(0, 0, times, amps, locs, Some(template), 30_000.0, 10_000, 8.0);
+        let mut unit = SortedUnit::from_spikes(0, 0, times, amps, locs, Some(template), 30_000.0, 10_000, 8.0);
+        unit.composite_score = 0.625;
         let contacts = vec![
             SensorSite::new(0, Position3D::new(0.0, 0.0, 0.0), 0),
             SensorSite::new(1, Position3D::new(0.0, 20.0, 0.0), 0),
@@ -357,6 +361,7 @@ mod tests {
         assert_eq!(loaded.units.len(), 1);
         assert_eq!(loaded.units[0].spike_samples, orig.units[0].spike_samples);
         assert_eq!(loaded.units[0].amplitudes_uv, orig.units[0].amplitudes_uv);
+        assert_eq!(loaded.units[0].composite_score, 0.625, "kept in cluster_info.tsv");
         assert_eq!(loaded.sample_rate_hz, 30_000.0);
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use crate::invalid;
 use dspk_ops::base::{ChannelMap, ChannelMapFile};
 use dspk_py_core::error::to_py;
 use dspk_synapse::SortingOutput;
@@ -11,14 +12,9 @@ use dspk_synapse::probe::Rewire as _;
 use dspk_synapse::probe::{self, Position3D, SensorLayout, SensorSite};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
-
-fn invalid(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 fn map_json(map: &ChannelMap) -> String {
     serde_json::to_string(map).expect("a channel map serialises")

@@ -32,7 +32,7 @@ use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
 use dspk_ops::spatial::{SparseRows, execute_sparse_rows_project};
 
 /// `0.6744897501960817`: the MAD of a standard normal.
-const MAD_TO_SIGMA: f64 = 0.674_489_750_196_081_7;
+pub const MAD_TO_SIGMA: f64 = 0.674_489_750_196_081_7;
 
 /// Settings of [`MatchedFilter`] (upstream defaults in [`Default`]).
 #[derive(Debug, Clone, PartialEq)]

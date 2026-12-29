@@ -38,8 +38,7 @@ pub use ks4::{Kilosort4, kilosort4_provenance};
 pub use learned::{LearnedTemplates, TemplateMergeOptions, learned_templates};
 pub use matching::{MAX_PEELS, TemplateMatcher};
 pub use runner::{
-    ChannelDelays, FitSettings, FittedPreprocessing, Kilosort4Result, RunPlan, fit_kilosort4_preprocessing,
-    fit_preprocessing, run_plan,
+    ChannelDelays, FitSettings, FittedPreprocessing, Kilosort4Result, RunPlan, fit_preprocessing, run_plan,
 };
 pub use templates::{
     ClipOptions, ClipScaling, LearnOptions, TemplateClustering, UniversalTemplates, extract_clips,
@@ -66,9 +65,6 @@ pub const LINE_NOISE_HZ: f64 = 60.0;
 
 /// Default quality factor of the line-noise notch (−3 dB bandwidth `f / 30`: 2 Hz at 60 Hz).
 pub const NOTCH_Q: f64 = 30.0;
-
-/// `dspk-hub` catalog id of Kilosort4's predefined `wTEMP.npz` (`dspk_synapse::catalog`).
-pub const KILOSORT4_WTEMP_ID: &str = "kilosort4/wtemp-v1";
 
 /// Kilosort4 settings this crate uses, with upstream defaults (`kilosort/parameters.py`).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

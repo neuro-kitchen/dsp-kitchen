@@ -184,7 +184,7 @@ impl FineFilter {
             .map(|mut r| {
                 let med = median_f32(&mut r);
                 let mut dev: Vec<f32> = r.iter().map(|v| (v - med as f32).abs()).collect();
-                median_f32(&mut dev) / 0.674_489_750_196_081_7
+                median_f32(&mut dev) / crate::detection::MAD_TO_SIGMA
             })
             .collect();
         Self { thresholds: mad.iter().map(|v| v * detect_threshold).collect(), ..unfitted }

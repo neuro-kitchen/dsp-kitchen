@@ -12,6 +12,8 @@ use dspk_ops::base::{DspError, DspResult};
 use neuro_io::phy::PhyFolder;
 use neuro_io::zarr::sorting_zarr::{SortingZarr, SortingZarrUnit};
 
+use crate::io::sorting::sorting_zarr::check_template_rows;
+
 /// A channel is in a unit's extent when its template's peak-to-peak is at least this fraction of
 /// the unit's largest.
 pub const EXTENT_CHANNEL_FRACTION: f32 = 0.25;
@@ -95,6 +97,7 @@ pub struct SortingData {
 impl SortingData {
     pub fn load(path: &Path) -> DspResult<Self> {
         let store = SortingZarr::read(path)?;
+        check_template_rows(&store, path)?;
         let mut data = Self::from_store(path, store);
         // A sorting of a part of the recording: its times count from the part's start
         let offset = start_sec(path).map_or(0, |s| (s * data.sample_rate).round().max(0.0) as u64);
@@ -107,7 +110,9 @@ impl SortingData {
     /// The sorting `name` read from `store` (a browser page's picked files, in memory): as
     /// [`Self::load`], without its notes beside it on disk (a sorting of the whole recording).
     pub fn load_store(store: &Arc<dyn zarrs::storage::ReadableStorageTraits>, name: &str) -> DspResult<Self> {
-        Ok(Self::from_store(Path::new(name), SortingZarr::read_store(store, name)?))
+        let store = SortingZarr::read_store(store, name)?;
+        check_template_rows(&store, Path::new(name))?;
+        Ok(Self::from_store(Path::new(name), store))
     }
 
     /// The sorting `name` from its files, read whole into memory (`files`: path inside the
@@ -234,7 +239,6 @@ impl SortingData {
         self.by_unit = by;
     }
 
-    /// Indices of the spikes with times in `samples`.
     /// The samples the sorting's spikes span (its first spike to its last, one second more on each
     /// side for their waveforms); `None` without spikes.
     pub fn span(&self) -> Option<std::ops::Range<u64>> {
@@ -243,6 +247,7 @@ impl SortingData {
         Some(first.saturating_sub(pad)..last + pad)
     }
 
+    /// Indices of the spikes with times in `start..end`.
     pub fn in_range(&self, start: u64, end: u64) -> std::ops::Range<usize> {
         let lo = self.times.partition_point(|&t| t < start);
         let hi = self.times.partition_point(|&t| t < end);

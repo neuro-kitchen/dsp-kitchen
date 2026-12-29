@@ -96,10 +96,7 @@ pub use dspk_ops::events::average::{BatchTemplateStats, execute_reduce_templates
 pub use emg::{
     ConductionVelocityEstimate, ConvolutiveBssDecomposer, MotorUnitPulseTrain, estimate_hdemg_conduction_velocity,
 };
-pub use extraction::{
-    execute_extract_sinc_in_vram, extract_snippet_batch, extract_snippets, extract_snippets_single_channel,
-    read_snippets,
-};
+pub use extraction::{execute_extract_sinc_in_vram, extract_snippet_batch, extract_snippets, read_snippets};
 pub use features::{
     PcaFeatureEmbedder, PpcaFeatureEmbedder, SpikeMorphology, WaveletFeatureEmbedder, compute_haar_dwt,
     compute_morphology, extract_waveform_pca,

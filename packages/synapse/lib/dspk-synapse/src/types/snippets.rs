@@ -104,16 +104,6 @@ impl SnippetBatch {
         [self.num_spikes, self.num_channels, self.num_samples]
     }
 
-    /// Zero-copy slice of the entire `[N, K, T]` contiguous data buffer.
-    pub fn as_flat_slice(&self) -> &[f32] {
-        &self.data
-    }
-
-    /// Zero-copy mutable slice of the entire `[N, K, T]` contiguous data buffer.
-    pub fn as_flat_slice_mut(&mut self) -> &mut [f32] {
-        &mut self.data
-    }
-
     /// Zero-copy `[K, T]` slice for spike `spike_idx`.
     pub fn snippet_slice(&self, spike_idx: usize) -> &[f32] {
         let stride = self.num_channels * self.num_samples;

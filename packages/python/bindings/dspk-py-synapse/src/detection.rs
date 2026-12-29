@@ -1,6 +1,7 @@
 //! `dspk.synapse.detection`: spike detectors on in-memory data (threshold, NEO, matched filter),
 //! spatial de-duplication, and the streaming detector over a whole recording.
 
+use crate::invalid;
 use dspk_ops::peaks::DistanceRule;
 use dspk_ops::{Stage, StageChain};
 use dspk_py_core::error::to_py;
@@ -8,7 +9,6 @@ use dspk_py_core::io::Recording;
 use dspk_synapse::detection::SpikePolarity;
 use dspk_synapse::{self as syn, SpikeEvent, StreamingDetectionConfig, StreamingDetector};
 use numpy::{IntoPyArray, PyReadonlyArray1, PyReadonlyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
@@ -16,10 +16,6 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use crate::io::{Probe, Sorting};
 
 type Dict<'py> = Bound<'py, PyDict>;
-
-fn invalid(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 pub(crate) fn polarity(p: &str) -> PyResult<SpikePolarity> {
     match p {

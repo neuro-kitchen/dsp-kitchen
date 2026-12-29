@@ -20,7 +20,8 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::SystemTime;
 
 use dspk_ops::base::{DspError, DspResult, RecordingSource};
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,7 @@ use super::channel::{ChannelCall, channel_units};
 use super::views::{ViewsRequest, from_signal};
 use dspk_synapse::curation::sorting::SortingData;
 use dspk_synapse::curation::waveforms::Windows;
-use dspk_synapse::curation::{Curation, CurationOp, apply};
+use dspk_synapse::curation::{CURATION_FILE, Curation, CurationOp, apply};
 
 /// The plugin's id, as clients name it.
 pub const PLUGIN: &str = "synapse";
@@ -108,12 +109,44 @@ pub struct Caller<'a> {
     pub may_write: bool,
 }
 
-/// The server's side: sortings read once, and the open recording's windows read once.
+/// The server's side: sortings read once (again when their files change), and the open
+/// recording's windows read once.
 #[derive(Default)]
 pub struct Service {
-    sortings: Mutex<HashMap<PathBuf, Arc<SortingData>>>,
-    /// The windows of the last recording asked about, by its address.
-    windows: Mutex<Option<((usize, Option<std::ops::Range<u64>>), Arc<Windows>)>>,
+    sortings: Mutex<HashMap<PathBuf, (StoreStamp, Arc<SortingData>)>>,
+    windows: Mutex<Option<CachedWindows>>,
+}
+
+/// The windows of the last recording asked about. The recording is held weakly: its address is not
+/// given to another one meanwhile, and its files are not kept open.
+struct CachedWindows {
+    recording: Weak<dyn RecordingSource>,
+    span: Option<std::ops::Range<u64>>,
+    windows: Arc<Windows>,
+}
+
+/// The state of a store's files: how many, their bytes, and the last time one was written. The
+/// curation log is not counted: a save does not change the sorting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct StoreStamp {
+    files: usize,
+    bytes: u64,
+    modified: Option<SystemTime>,
+}
+
+impl StoreStamp {
+    fn of(dir: &Path) -> DspResult<Self> {
+        let mut stamp = Self { files: 0, bytes: 0, modified: None };
+        for_each_file(dir, |path, meta| {
+            if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(CURATION_FILE)) {
+                return;
+            }
+            stamp.files += 1;
+            stamp.bytes += meta.map_or(0, |m| m.len());
+            stamp.modified = stamp.modified.max(meta.and_then(|m| m.modified().ok()));
+        })?;
+        Ok(stamp)
+    }
 }
 
 fn bad(e: impl std::fmt::Display) -> DspError {
@@ -213,37 +246,39 @@ impl Service {
         }
     }
 
-    /// The sorting at `path`, read once.
+    /// The sorting at `path`, read once and again when its files have changed.
     fn sorting(&self, path: &Path) -> DspResult<Arc<SortingData>> {
-        if let Some(s) = self.sortings.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
-            return Ok(s.clone());
+        // Before reading: a sorting written meanwhile is read again at the next call
+        let stamp = StoreStamp::of(path)?;
+        if let Some((at, s)) = self.sortings.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
+            if *at == stamp {
+                return Ok(s.clone());
+            }
         }
         let s = Arc::new(SortingData::load(path)?);
-        self.sortings.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), s.clone());
+        self.sortings.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), (stamp, s.clone()));
         Ok(s)
     }
 
     /// The windows of `recording` over `span` (the sorting's), read once (until another recording
     /// or sorting is asked about).
     fn windows(&self, recording: &Arc<dyn RecordingSource>, span: Option<std::ops::Range<u64>>) -> Arc<Windows> {
-        let key = (Arc::as_ptr(recording) as *const () as usize, span.clone());
         let mut cache = self.windows.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((k, w)) = cache.as_ref() {
-            if *k == key {
-                return w.clone();
+        if let Some(c) = cache.as_ref() {
+            if std::ptr::addr_eq(c.recording.as_ptr(), Arc::as_ptr(recording)) && c.span == span {
+                return c.windows.clone();
             }
         }
-        let w = Arc::new(Windows::read_with(recording.info(), span, |channels, samples, out| {
+        let windows = Arc::new(Windows::read_with(recording.info(), span.clone(), |channels, samples, out| {
             recording.read(channels, samples, out)
         }));
-        *cache = Some((key, w.clone()));
-        w
+        *cache = Some(CachedWindows { recording: Arc::downgrade(recording), span, windows: windows.clone() });
+        windows
     }
 }
 
-/// Every file of the store at `dir`, by its path inside it (with `/`), and its size.
-pub fn files_of(dir: &Path) -> DspResult<SortingFiles> {
-    let mut files = Vec::new();
+/// Calls `f` with every file under `dir` and its metadata (`None`: unreadable).
+fn for_each_file(dir: &Path, mut f: impl FnMut(&Path, Option<&std::fs::Metadata>)) -> DspResult<()> {
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         for entry in std::fs::read_dir(&d).map_err(|e| DspError::Io(format!("{}: {e}", d.display())))? {
@@ -251,12 +286,23 @@ pub fn files_of(dir: &Path) -> DspResult<SortingFiles> {
             let path = entry.path();
             if path.is_dir() {
                 stack.push(path);
-            } else if let Ok(rel) = path.strip_prefix(dir) {
-                let key = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
-                files.push((key, entry.metadata().map(|m| m.len()).unwrap_or(0)));
+            } else {
+                f(&path, entry.metadata().ok().as_ref());
             }
         }
     }
+    Ok(())
+}
+
+/// Every file of the store at `dir`, by its path inside it (with `/`), and its size.
+pub fn files_of(dir: &Path) -> DspResult<SortingFiles> {
+    let mut files = Vec::new();
+    for_each_file(dir, |path, meta| {
+        if let Ok(rel) = path.strip_prefix(dir) {
+            let key = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+            files.push((key, meta.map_or(0, |m| m.len())));
+        }
+    })?;
     files.sort();
     Ok(SortingFiles { files })
 }
@@ -292,6 +338,9 @@ mod erased {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
+    use dspk_synapse::io::sorting::save_sorting_zarr;
+    use dspk_synapse::types::{SortedUnit, SortingOutput};
 
     /// A sorting's files are listed, and read back in pieces as they are on disk; a path out of
     /// the store is refused.
@@ -341,5 +390,45 @@ mod tests {
         let saved = dspk_synapse::curation::Curation::load(&dir).unwrap();
         assert_eq!((saved.meta[0].by.as_deref(), saved.meta[0].via.as_deref()), (Some("lab"), Some("page")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn write(dir: &Path, times: Vec<u64>) {
+        let n = times.len();
+        let unit = SortedUnit::from_spikes(0, 0, times, vec![50.0; n], vec![[0.0; 3]; n], None, 30_000.0, 30_000, 1.0);
+        save_sorting_zarr(&SortingOutput::new("test", 30_000.0, 30_000, None, vec![unit], None), dir).unwrap();
+    }
+
+    /// A sorting written again at the same path is read again; one that did not change, or whose
+    /// curation was saved, is not.
+    #[test]
+    fn a_rewritten_sorting_is_read_again() {
+        let dir = std::env::temp_dir().join(format!("dspk_curation_service_{}.sorting.zarr", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let service = Service::default();
+        write(&dir, vec![100, 900]);
+        let first = service.sorting(&dir).unwrap();
+        assert_eq!(first.times.len(), 2);
+        Curation::default().save(&dir).unwrap();
+        assert!(Arc::ptr_eq(&first, &service.sorting(&dir).unwrap()), "read once");
+        std::fs::remove_dir_all(&dir).unwrap();
+        write(&dir, vec![100, 900, 1500, 2100]);
+        assert_eq!(service.sorting(&dir).unwrap().times.len(), 4, "the new sorting");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Windows are kept for the recording they were read from, never given for another one, also
+    /// when the first was closed.
+    #[test]
+    fn windows_belong_to_one_recording() {
+        let recording = || -> Arc<dyn RecordingSource> {
+            let params = SyntheticParams { channels: 2, duration_sec: 0.5, ..Default::default() };
+            Arc::new(SyntheticRecording::new(params).unwrap())
+        };
+        let service = Service::default();
+        let a = recording();
+        let of_a = service.windows(&a, None);
+        assert!(Arc::ptr_eq(&of_a, &service.windows(&a, None)), "read once");
+        drop(a);
+        assert!(!Arc::ptr_eq(&of_a, &service.windows(&recording(), None)), "another recording");
     }
 }

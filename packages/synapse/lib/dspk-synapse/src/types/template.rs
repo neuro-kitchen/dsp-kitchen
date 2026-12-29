@@ -22,13 +22,7 @@ pub enum UnitQualityLabel {
     Unsorted,
 }
 
-#[allow(non_upper_case_globals)]
 impl UnitQualityLabel {
-    /// Alias matching Phy's `"good"` group.
-    pub const Good: Self = Self::SingleUnit;
-    /// Alias matching Phy's `"mua"` group.
-    pub const Mua: Self = Self::MultiUnit;
-
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SingleUnit => "good",
@@ -198,33 +192,17 @@ pub fn unpack_template(
         TemplateAxisOrder::ChannelsSamples => buf[(slot * channels + c) * samples + s],
     };
     let n = channels * samples;
-    let mut mean = Vec::with_capacity(n);
-    for c in 0..channels {
-        for s in 0..samples {
-            mean.push(at(mean_buf, c, s));
-        }
-    }
+    let gather = |buf: &[f32]| -> Vec<f32> {
+        (0..channels).flat_map(|c| (0..samples).map(move |s| (c, s))).map(|(c, s)| at(buf, c, s)).collect()
+    };
+    let mean = gather(mean_buf);
     let std = match std_buf {
-        Some(sd) if sd.len() == mean_buf.len() => {
-            let mut v = Vec::with_capacity(n);
-            for c in 0..channels {
-                for s in 0..samples {
-                    v.push(at(sd, c, s));
-                }
-            }
-            v
-        }
+        Some(sd) if sd.len() == mean_buf.len() => gather(sd),
         _ => vec![1.0; n],
     };
     let mut w = WaveformTemplate::with_count((0..channels).collect(), samples, spike_count.max(1), mean, std);
     if let Some(se) = se_buf.filter(|s| s.len() == mean_buf.len()) {
-        let mut v = Vec::with_capacity(n);
-        for c in 0..channels {
-            for s in 0..samples {
-                v.push(at(se, c, s));
-            }
-        }
-        w.se = v;
+        w.se = gather(se);
     }
     Some(w)
 }

@@ -3,6 +3,7 @@
 //! density peaks, KDE valley merging, peak subsampling), templates (similarity, merge
 //! suggestions, matching pursuit) and space (spike localisation, probe drift).
 
+use crate::invalid;
 use dspk_synapse::clustering::{
     self as srt, Assign, DensityPeaksOptions, GmmClusterer, GmmCovarianceKind, GmmEStep, HdbscanOptions, KMeansOptions,
     KdeMergeOptions, SubsampleOptions,
@@ -13,7 +14,7 @@ use dspk_synapse::templates;
 use dspk_synapse::{self as syn, GridConvolutionLocalizer, WaveformTemplate};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3};
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
@@ -21,10 +22,6 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use crate::io::Probe;
 
 type Dict<'py> = Bound<'py, PyDict>;
-
-fn invalid(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 fn client(runtime: Option<&str>) -> PyResult<cubecl::prelude::Client> {
     dspk_py_core::runtime::open_client(dspk_py_core::runtime::target(runtime)?).map_err(PyRuntimeError::new_err)
