@@ -14,6 +14,7 @@ use super::jobs::Jobs;
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{PROTOCOL_VERSION, frame_from_envelope, header_from_info, read_message, wire, write_message};
 use kitchen_network::auth::{Authority, Peer, Permission};
+use kitchen_threads::lock;
 
 /// Seconds of signal per frame by default.
 pub const DEFAULT_FRAME_SEC: f64 = 0.02;
@@ -271,7 +272,7 @@ impl Opened {
 pub(crate) type Current = Arc<Mutex<Opened>>;
 
 fn current_recording(current: &Current) -> Option<Arc<OpenRecording>> {
-    current.lock().unwrap_or_else(|e| e.into_inner()).last.clone()
+    lock(current).last.clone()
 }
 
 /// Serves `source` to one client (the protocol's single-recording form: no files, anonymous).
@@ -394,7 +395,7 @@ pub(crate) async fn answer(
     use wire::response::Kind as Resp;
     match request.kind.ok_or_else(|| StreamError::protocol("empty request"))? {
         Req::View(view) => {
-            let recording = current.lock().unwrap_or_else(|e| e.into_inner()).get(&view.path, &view.source)?;
+            let recording = lock(current).get(&view.path, &view.source)?;
             // A view the server does not answer is refused as a request; a read that fails is
             // the envelope's error
             crate::engine::checked_view(&view, recording.info())?;
@@ -462,7 +463,7 @@ pub(crate) async fn answer(
             .await
             .map_err(StreamError::protocol)??;
             let header = header_from_info(recording.info());
-            current.lock().unwrap_or_else(|e| e.into_inner()).put(key.0, key.1, Arc::new(recording));
+            lock(&current).put(key.0, key.1, Arc::new(recording));
             Ok(Resp::Header(header))
         }
         Req::Configure(configure) => {

@@ -6,7 +6,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -22,18 +22,23 @@ use dspk_pipeline::live::{
     LiveChain, LiveRunner, LiveTapKind, Refusal, TapOutput, chain_of_ops, check_live, with_parameter,
 };
 use kitchen_network::auth::{Authority, Permission};
+use kitchen_threads::lock;
 use serde_json::json;
 use tokio::sync::broadcast;
 
 use crate::device::config::{DeviceConfig, SourceConfig, StorageMode, VideoReplayConfig};
 use crate::device::revisions::{PipelineRevision, RevisionLog};
-use crate::device::session_db::TimelineBinRow;
+use crate::device::session_db::{TimelineBinRow, coalesce_bins};
 use crate::device::sources::open_source;
 use crate::device::taps::{TapData, TapHub, ViewProcessor};
 use crate::device::video_source::{Mp4AnnexBSource, VideoStreamMeta};
 
+mod chain_state;
+mod recorder;
 mod run_loop;
 mod trait_impl;
+mod video_loop;
+
 /// Log entries a device keeps in memory.
 const LOG_KEPT: usize = 2_000;
 /// Device events queued per client.
@@ -103,7 +108,7 @@ struct RunShared {
     /// The chain running now (`None`: raw taps only, or a video-only device).
     chain: Mutex<Option<LiveChain>>,
     /// Stores to finish after the run (raw.bin → raw.zarr), done once Stop has answered.
-    finalize: Mutex<Vec<run_loop::Finalize>>,
+    finalize: Mutex<Vec<recorder::Finalize>>,
     /// The session's settings when the run started.
     session: wire::SessionSettings,
     /// Min / max columns of the chain's signal taps, by tap, for views zoomed out over the run.
@@ -162,10 +167,6 @@ pub struct LiveDevice {
     store: Option<crate::device::session_store::SessionStore>,
     /// What closed loops drive (`log` always).
     actuators: Mutex<crate::device::actuator::Actuators>,
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn header_of(layout: &LiveLayout) -> session::Header {
@@ -540,7 +541,7 @@ impl LiveDevice {
     /// After a run: its stores still to finish (raw.bin → raw.zarr) are done on a thread of their
     /// own, the device FINISHING meanwhile, so Stop answers at once.
     fn finish_files(&self, shared: Arc<RunShared>) {
-        let jobs: Vec<run_loop::Finalize> = std::mem::take(&mut *lock(&shared.finalize));
+        let jobs: Vec<recorder::Finalize> = std::mem::take(&mut *lock(&shared.finalize));
         if jobs.is_empty() {
             return;
         }
@@ -611,28 +612,35 @@ impl LiveDevice {
         std::fs::write(self.config.data.join(SESSION_FILE), serde_json::to_vec_pretty(&v).unwrap_or_default())
     }
 
-    /// Ends a run whose thread ended by itself (a source ended, the chain failed).
+    /// Ends a run whose thread ended by itself (a source ended, the chain failed). The run's
+    /// threads are waited for without the device's lock: they take it to report their status.
     fn reap(&self) {
-        let reason = lock(&self.ended).take();
-        if let Some(reason) = reason {
+        let Some(reason) = lock(&self.ended).take() else { return };
+        let run = {
             let mut inner = lock(&self.inner);
-            let mut ended = None;
-            if let Some(run) = inner.run.take() {
-                run.stop.store(true, Ordering::Relaxed);
-                for t in run.threads {
-                    let _ = t.join();
-                }
+            let run = inner.run.take();
+            if let Some(run) = &run {
                 inner.last = Some(run.shared.clone());
+            }
+            run
+        };
+        let ended = run.map(|run| {
+            run.stop.store(true, Ordering::Relaxed);
+            for t in run.threads {
+                let _ = t.join();
+            }
+            // Not when a client stopped it meanwhile and started another
+            let mut inner = lock(&self.inner);
+            if inner.run.is_none() {
                 let _ = inner.lifecycle.stop(reason.clone());
-                ended = Some(run.shared);
             }
-            drop(inner);
-            self.log(wire::LogLevel::Warn, "device", format!("the run ended: {reason}"));
-            if let Some(shared) = ended {
-                self.finish_files(shared);
-            }
-            self.push_status();
+            run.shared
+        });
+        self.log(wire::LogLevel::Warn, "device", format!("the run ended: {reason}"));
+        if let Some(shared) = ended {
+            self.finish_files(shared);
         }
+        self.push_status();
     }
 
     fn require_director(inner: &mut Inner, caller: &Caller) -> LiveResult<()> {
@@ -737,7 +745,7 @@ impl LiveDevice {
                 let _ = t.join();
             }
             // The process is ending: the files are finished before it does
-            let jobs: Vec<run_loop::Finalize> = std::mem::take(&mut *lock(&run.shared.finalize));
+            let jobs: Vec<recorder::Finalize> = std::mem::take(&mut *lock(&run.shared.finalize));
             for job in jobs {
                 if let Err(e) = job.run(&run.shared.log) {
                     self.log(wire::LogLevel::Error, "recorder", format!("finishing the recording: {e}"));
@@ -817,4 +825,51 @@ fn columns(values: &[f32], rows: usize, n: usize, width: usize) -> session::Colu
         }
     }
     session::Columns { min_max, complete: true }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dspk::io::live::GeneratorParams;
+
+    /// A run's threads take the device's lock (its status) until they end: reaping must not hold
+    /// it while it waits for them.
+    #[test]
+    fn a_run_that_ended_by_itself_is_reaped_while_its_threads_report_status() {
+        let data = std::env::temp_dir().join(format!("dspk-reap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let params = GeneratorParams { channels: 2, sample_rate_hz: 1000.0, ..Default::default() };
+        let config = DeviceConfig::generator(data.clone(), "127.0.0.1:0".parse().unwrap(), params);
+        let device = LiveDevice::open(config).unwrap();
+        let director = Caller { name: "test".into(), may_control: true };
+        device.connected(&director);
+        device.request_control(&director).unwrap();
+        device.start(&director, wire::Start::default()).unwrap();
+        // A thread of the run that wants the device's status after it was told to stop
+        {
+            let mut inner = lock(&device.inner);
+            let run = inner.run.as_mut().expect("a run");
+            let (stop, reporting) = (run.stop.clone(), device.clone());
+            run.threads.push(std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+                reporting.push_status();
+            }));
+        }
+        *lock(&device.ended) = Some("the source ended".into());
+        let (done, reaped) = std::sync::mpsc::channel();
+        let reaping = device.clone();
+        std::thread::spawn(move || {
+            reaping.reap();
+            let _ = done.send(());
+        });
+        reaped.recv_timeout(Duration::from_secs(20)).expect("the run's threads end while it is reaped");
+        let status = device.status();
+        assert_eq!(status.state, wire::DeviceState::Stopped as i32);
+        assert!(status.run.is_some(), "the ended run is kept for reads");
+        drop(device);
+        let _ = std::fs::remove_dir_all(&data);
+    }
 }

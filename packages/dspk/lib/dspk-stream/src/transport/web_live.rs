@@ -29,6 +29,7 @@ use super::web::{HELLO_TIMEOUT, State, identify, web_error};
 use crate::error::{StreamError, StreamResult};
 use crate::live::{Caller, Followup, PROTOCOL_VERSION, Pushed, dispatch, wire};
 use kitchen_network::pair::Permission;
+use kitchen_threads::lock;
 
 pub const KIND_RESPONSE: u8 = 0;
 pub const KIND_EVENT: u8 = 1;
@@ -133,7 +134,7 @@ where
             match followup {
                 Followup::None => {}
                 Followup::Unsubscribe { taps, plot_keys } => {
-                    let mut pumps = pumps.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut pumps = lock(&pumps);
                     for key in
                         taps.iter().map(|t| format!("tap:{t}")).chain(plot_keys.iter().map(|k| format!("plot:{k}")))
                     {
@@ -167,8 +168,7 @@ where
                             }
                         }
                     });
-                    if let Some(old) = pumps.lock().unwrap_or_else(|e| e.into_inner()).insert(key, pump.abort_handle())
-                    {
+                    if let Some(old) = lock(&pumps).insert(key, pump.abort_handle()) {
                         old.abort();
                     }
                 }
@@ -177,7 +177,7 @@ where
         });
     };
     events.abort();
-    for (_, p) in pumps.lock().unwrap_or_else(|e| e.into_inner()).drain() {
+    for (_, p) in lock(&pumps).drain() {
         p.abort();
     }
     drop(out);

@@ -83,14 +83,6 @@ pub fn sources_over(link: &dyn Link, path: &str) -> StreamResult<Vec<wire::Sourc
     }
 }
 
-/// The entries of directory `dir` under the server's data root ("" = the root), blocking.
-pub fn list_over(link: &dyn Link, dir: &str) -> StreamResult<wire::FileList> {
-    match link.request(wire::request::Kind::ListFiles(wire::ListFiles { dir: dir.into() }))? {
-        wire::response::Kind::Files(list) => Ok(list),
-        _ => Err(StreamError::protocol("unexpected answer to a listing")),
-    }
-}
-
 /// Calls `method` of the server's plugin `plugin` with `body` (blocking); its reply's bytes.
 pub fn plugin_call(link: &dyn Link, plugin: &str, method: &str, body: Vec<u8>) -> StreamResult<Vec<u8>> {
     let call = wire::PluginCall { plugin: plugin.into(), method: method.into(), body };

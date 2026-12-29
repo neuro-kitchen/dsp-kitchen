@@ -117,8 +117,17 @@ async fn a_recording_from_configure_to_disk() {
     assert_eq!(back.data, expected.data);
 
     let status = director.stop().await.unwrap();
-    assert_eq!(status.state, wire::DeviceState::Stopped as i32);
+    // Stop answers before the files are finished: FINISHING until they are, then STOPPED
+    let (finishing, stopped) = (wire::DeviceState::Finishing as i32, wire::DeviceState::Stopped as i32);
+    assert!([finishing, stopped].contains(&status.state), "{status:?}");
     let run = status.run.unwrap();
+    tokio::time::timeout(WAIT, async {
+        while director.status().await.unwrap().state != stopped {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the files are finished");
     assert!(run.head_sample >= 300, "{run:?}");
 
     // On disk: the raw data, the session log, cleanly ended
@@ -131,7 +140,7 @@ async fn a_recording_from_configure_to_disk() {
     assert!(!cut);
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(kinds.first(), Some(&"start"));
-    assert_eq!(kinds.last(), Some(&"stop"));
+    assert!(kinds.ends_with(&["stop", "finalized"]), "stopped, then raw.bin became raw.zarr: {kinds:?}");
     assert!(kinds.contains(&"mark"));
 
     // The director leaves and comes back: still the director

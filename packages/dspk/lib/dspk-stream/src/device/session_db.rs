@@ -26,6 +26,29 @@ pub struct TimelineBinRow {
     pub dropped: u64,
 }
 
+/// `bins` (in order) merged into at most `max_bins` (0: as they are), so what is sent of a run of
+/// many hours stays small.
+pub(crate) fn coalesce_bins(bins: Vec<TimelineBinRow>, max_bins: usize) -> Vec<TimelineBinRow> {
+    if max_bins == 0 || bins.len() <= max_bins {
+        return bins;
+    }
+    bins.chunks(bins.len().div_ceil(max_bins))
+        .map(|chunk| {
+            let (first, last) = (&chunk[0], &chunk[chunk.len() - 1]);
+            TimelineBinRow {
+                device: first.device.clone(),
+                bin_idx: first.bin_idx,
+                start_sample: first.start_sample,
+                end_sample: last.end_sample,
+                min_val: chunk.iter().map(|b| b.min_val).fold(f32::INFINITY, f32::min),
+                max_val: chunk.iter().map(|b| b.max_val).fold(f32::NEG_INFINITY, f32::max),
+                rms: (chunk.iter().map(|b| b.rms * b.rms).sum::<f32>() / chunk.len() as f32).sqrt(),
+                dropped: chunk.iter().map(|b| b.dropped).sum(),
+            }
+        })
+        .collect()
+}
+
 impl From<TimelineBinRow> for wire::TimelineBin {
     fn from(r: TimelineBinRow) -> Self {
         Self {
@@ -380,31 +403,7 @@ impl TursoSessionDb {
             });
         }
 
-        if max_bins == 0 || all.len() <= max_bins {
-            return Ok(all);
-        }
-        // Coalesce adjacent bins to keep payload bounded for multi-hour recordings.
-        let group = all.len().div_ceil(max_bins);
-        let mut reduced = Vec::with_capacity(max_bins);
-        for chunk in all.chunks(group) {
-            let first = &chunk[0];
-            let last = &chunk[chunk.len() - 1];
-            let min_val = chunk.iter().map(|b| b.min_val).fold(f32::INFINITY, f32::min);
-            let max_val = chunk.iter().map(|b| b.max_val).fold(f32::NEG_INFINITY, f32::max);
-            let rms = (chunk.iter().map(|b| b.rms * b.rms).sum::<f32>() / chunk.len() as f32).sqrt();
-            let dropped = chunk.iter().map(|b| b.dropped).sum();
-            reduced.push(TimelineBinRow {
-                device: first.device.clone(),
-                bin_idx: first.bin_idx,
-                start_sample: first.start_sample,
-                end_sample: last.end_sample,
-                min_val,
-                max_val,
-                rms,
-                dropped,
-            });
-        }
-        Ok(reduced)
+        Ok(coalesce_bins(all, max_bins))
     }
 
     /// Queries the nearest keyframe at or before `pts_ns` for O(1) video seek.

@@ -12,6 +12,7 @@ use crate::error::{StreamError, StreamResult};
 use crate::protocol::{read_message, write_message};
 use crate::transport::DEFAULT_MAX_REQUEST_BYTES;
 use kitchen_network::auth::{Peer, Permission};
+use kitchen_threads::lock;
 
 /// Frames waiting for kitchen-stream's sender of one subscription; past this the newest are
 /// dropped (a slow network never slows the device; the client sees the gap in `sequence`).
@@ -91,7 +92,7 @@ pub async fn serve_device(connection: quinn::Connection, peer: Peer, device: Arc
         });
     };
     event_pump.abort();
-    for (_, pump) in pumps.lock().unwrap_or_else(|e| e.into_inner()).drain() {
+    for (_, pump) in lock(&pumps).drain() {
         pump.abort();
     }
     // Kept open until here: dropping it earlier would stop the control stream
@@ -121,7 +122,7 @@ async fn answer(
     match followup {
         Followup::None => {}
         Followup::Unsubscribe { taps, plot_keys } => {
-            let mut pumps = pumps.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pumps = lock(&pumps);
             for key in taps.iter().map(|t| format!("tap:{t}")).chain(plot_keys.iter().map(|k| format!("plot:{k}"))) {
                 if let Some(pump) = pumps.remove(&key) {
                     pump.abort();
@@ -186,7 +187,7 @@ async fn answer(
                     })
                 }
             };
-            if let Some(old) = pumps.lock().unwrap_or_else(|e| e.into_inner()).insert(key, pump.abort_handle()) {
+            if let Some(old) = lock(&pumps).insert(key, pump.abort_handle()) {
                 old.abort();
             }
         }

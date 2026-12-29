@@ -45,7 +45,7 @@ rustls.workspace = true
 rustls-pki-types = { workspace = true, features = ["std"] }
 getrandom.workspace = true
 hyper = { version = "1.13.1", features = ["http1", "server"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 http-body-util = "0.1.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
@@ -95,4 +95,4 @@ required-features = ["live"]
 
 [target.'cfg(unix)'.dependencies]
 # Free disk space for the device's health
-rustix = { version = "1.1.6", features = ["fs"] }
+rustix = { version = "1.1.7", features = ["fs"] }

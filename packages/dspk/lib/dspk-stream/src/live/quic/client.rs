@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kitchen_stream::quic::{FrameReceiver, Incoming};
+use kitchen_threads::lock;
 
 use super::super::{ClockEstimate, ClockSample, LiveError, PROTOCOL_VERSION, unix_now_ns, wire};
 use super::frames::from_frame;
@@ -45,7 +46,7 @@ async fn exchange(
     max: usize,
 ) -> StreamResult<ClockSample> {
     let (best, fit) = {
-        let e = estimate.lock().unwrap_or_else(|e| e.into_inner());
+        let e = lock(estimate);
         (e.best(), e.fit())
     };
     let now = unix_now_ns();
@@ -70,7 +71,7 @@ async fn exchange(
     };
     let sample =
         ClockSample::from_exchange(p.client_sent_ns, p.device_received_unix_ns, p.device_sent_unix_ns, unix_now_ns());
-    estimate.lock().unwrap_or_else(|e| e.into_inner()).add(sample);
+    lock(estimate).add(sample);
     Ok(sample)
 }
 
@@ -302,15 +303,10 @@ impl DeviceClient {
         exchange(&self.connection, &self.clock, self.max_message_bytes).await
     }
 
-    /// The best clock estimate so far (`None` before the first exchange, a second after connecting).
-    pub fn clock_estimate(&self) -> Option<ClockSample> {
-        self.clock.lock().unwrap_or_else(|e| e.into_inner()).best()
-    }
-
     /// The device's clock against this computer's, fitted over the last exchanges: offset and
     /// rate (`None` before the first exchange).
     pub fn clock_fit(&self) -> Option<kitchen_stream::ClockFit> {
-        self.clock.lock().unwrap_or_else(|e| e.into_inner()).fit()
+        lock(&self.clock).fit()
     }
 
     /// A one-time pairing code for another computer (director only); `control`: it may direct.

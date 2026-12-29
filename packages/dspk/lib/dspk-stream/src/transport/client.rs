@@ -58,12 +58,6 @@ impl Session {
         })
     }
 
-    /// Accepts messages up to `bytes` long (default [`DEFAULT_MAX_MESSAGE_BYTES`]).
-    pub fn with_max_message_bytes(mut self, bytes: usize) -> Self {
-        self.max_message_bytes = bytes;
-        self
-    }
-
     /// Who the server is, who this client is to it, and what it may do.
     pub fn server(&self) -> &wire::ServerInfo {
         &self.server

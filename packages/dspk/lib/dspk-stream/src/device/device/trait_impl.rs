@@ -633,34 +633,13 @@ impl Device for LiveDevice {
     }
 
     fn timeline_summary(&self, request: wire::GetTimelineSummary) -> wire::TimelineSummary {
-        let bins = lock(&self.timeline_bins);
-        let filtered: Vec<&TimelineBinRow> =
-            bins.iter().filter(|b| request.device.is_empty() || b.device == request.device).collect();
-        let max_bins = request.max_bins as usize;
-        if max_bins == 0 || filtered.len() <= max_bins {
-            return wire::TimelineSummary { bins: filtered.into_iter().cloned().map(Into::into).collect() };
-        }
-        let group = filtered.len().div_ceil(max_bins);
-        let mut reduced = Vec::with_capacity(max_bins);
-        for chunk in filtered.chunks(group) {
-            let first = chunk[0];
-            let last = chunk[chunk.len() - 1];
-            let min_val = chunk.iter().map(|b| b.min_val).fold(f32::INFINITY, f32::min);
-            let max_val = chunk.iter().map(|b| b.max_val).fold(f32::NEG_INFINITY, f32::max);
-            let rms = (chunk.iter().map(|b| b.rms * b.rms).sum::<f32>() / chunk.len() as f32).sqrt();
-            let dropped = chunk.iter().map(|b| b.dropped).sum();
-            reduced.push(wire::TimelineBin {
-                device: first.device.clone(),
-                bin_idx: first.bin_idx,
-                start_sample: first.start_sample,
-                end_sample: last.end_sample,
-                min_val,
-                max_val,
-                rms,
-                dropped,
-            });
-        }
-        wire::TimelineSummary { bins: reduced }
+        let bins: Vec<TimelineBinRow> = lock(&self.timeline_bins)
+            .iter()
+            .filter(|b| request.device.is_empty() || b.device == request.device)
+            .cloned()
+            .collect();
+        let bins = coalesce_bins(bins, request.max_bins as usize);
+        wire::TimelineSummary { bins: bins.into_iter().map(Into::into).collect() }
     }
 
     fn clock_reported(&self, caller: &Caller, offset_ns: i64, round_trip_ns: u64, rate_ppm: f64) {

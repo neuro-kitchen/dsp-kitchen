@@ -164,9 +164,7 @@ pub trait Device: Send + Sync + 'static {
 }
 
 /// The device's clock (Unix ns).
-pub fn unix_now_ns() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0)
-}
+pub use dspk::io::live::unix_now_ns;
 
 /// What a request asks a transport to do besides answering.
 pub enum Followup {
