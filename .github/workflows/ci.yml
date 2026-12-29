@@ -8,11 +8,14 @@
 # build. When the changes cannot be listed (a new branch, a force push), everything runs.
 #
 # How much runs depends on where the pull request goes, so one change is not built over and over:
-# - into a versions/* branch (day-to-day work): the light run, `cargo check` of the workspace and
-#   the docs build; no tests, no Python build;
+# - into a versions/* branch (day-to-day work): the light run, `cargo check` of the workspace, the
+#   docs build and the `tests` job; no Python build;
 # - into main (the release pull request), or started by hand (Actions > ci > Run workflow): the
 #   full run;
 # - draft pull requests: nothing, until they are marked ready.
+# The `tests` job is what must hold on every pull request that touches Rust: each op's reference
+# numbers, one view the same locally, over QUIC and for a page, curation and metrics, and the app
+# without a window. Its parts run at the same time, each with its own cache.
 # A push to main runs nothing here: the release pull request already ran the full checks, and the
 # v* tag runs them once more inside release.yml before anything is published.
 name: ci
@@ -135,6 +138,64 @@ jobs:
       - name: Pipeline engine (specs; stream and window runs against the whole recording)
         if: needs.changes.outputs.full == 'true'
         run: cargo test -p dspk-pipeline --test run
+
+  tests:
+    name: Tests (${{ matrix.name }}, CPU)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # One cargo command per part: another set of crates or features would build again
+        include:
+          # Numbers and views (tests/references, tests/view_three_ways.rs), and the crates' own tests
+          - name: signal
+            args: >-
+              -p dspk-pipeline -p dspk-session -p dspk-stream --features dspk-stream/pipeline
+              --lib --test references --test view_three_ways
+          # The names narrow dspk-synapse (its io tests are in the full run, its sorters' run on a
+          # GPU machine); every test of dspk-electrophysiology is under curation::
+          - name: synapse
+            args: "-p dspk-synapse -p dspk-electrophysiology --lib -- curation:: metrics::"
+          # Views and plugin on GPUI's test platform: no window, no GPU. Two at a time: they wait
+          # for background work against the clock
+          - name: app
+            args: >-
+              -p dspk-app-runtime -p dspk-app-viewmodels -p dspk-app-api -p dspk-app-views
+              -p dspk-app-synapse --lib -- --test-threads=2
+    env:
+      # What the app and the servers compute on (the tests' own runtimes: DSPK_TEST_RUNTIMES above)
+      DSPK_BACKEND: cpu
+      # No debug info: the three compute runtimes and GPUI otherwise fill the runner's disk
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
+          cache-directories: ~/.local/share/tracel
+      - name: System libraries for dspk-app
+        if: matrix.name == 'app'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
+      - name: Tests
+        run: cargo test ${{ matrix.args }}
+      - name: Disk left
+        if: always()
+        run: df -h /
 
   python:
     name: Python (build, tests vs scipy, stubs)
