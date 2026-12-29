@@ -257,7 +257,8 @@ pub enum Node {
 impl Node {
     /// The version of the op's numbers. Raise an op's number when the same input and parameters
     /// give other numbers (its stage in `dspk-ops` included): the overviews, tiles and results
-    /// kept from before then no longer match. A script's own code is not in it.
+    /// kept from before then no longer match. The content of a file the node names (a script, a
+    /// channel map) is not in it: [`crate::chain::step_key`] adds it.
     pub fn version(&self) -> u32 {
         match self {
             Node::Read { .. } => 1,

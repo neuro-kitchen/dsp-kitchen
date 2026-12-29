@@ -297,10 +297,7 @@ pub(crate) fn prepare(
     let range = select_range(*start, *stop, total)?;
     let unit = info.channels[channels[0]].unit.clone();
     let crossings = planned.crossings.as_ref().map(|(_, params)| params.options(sample_rate));
-    let script = planned.script.as_ref().map(|(_, node)| match node {
-        Node::Script { path, params } => (base_dir.join(path), params.clone()),
-        _ => unreachable!("the plan's script is a script node"),
-    });
+    let script = planned.script.as_ref().map(|s| (base_dir.join(&s.path), s.params.clone()));
     pipeline.validate(sample_rate).map_err(|e| PipelineError::Invalid(e.to_string()))?;
 
     // Windows settle to one count of the stored data (a batch run is exact to the data's

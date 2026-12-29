@@ -18,6 +18,9 @@ use dspk_ops::base::{DspResult, RecordingInfo, RecordingSource, SampleFormat};
 pub struct ProcessedSignal {
     raw: Arc<dyn SignalBackend>,
     preview: Arc<Preview>,
+    /// Its files on disk, in use as long as it lives (a server's chains).
+    #[cfg(not(target_family = "wasm"))]
+    files: std::sync::OnceLock<super::drv_cache::DrvInUse>,
 }
 
 /// `preview` shared, entered in its device budget.
@@ -29,7 +32,12 @@ fn shared(preview: Preview) -> Arc<Preview> {
 
 impl ProcessedSignal {
     fn from_parts(raw: Arc<dyn SignalBackend>, preview: Arc<Preview>) -> Self {
-        Self { raw, preview }
+        Self {
+            raw,
+            preview,
+            #[cfg(not(target_family = "wasm"))]
+            files: Default::default(),
+        }
     }
 
     /// The preview of `stages` over `group` (the view's channels) of `source`; `raw` answers what
@@ -70,6 +78,12 @@ impl ProcessedSignal {
     /// cover need no device work.
     pub fn attach_tiles(&self, tiles: Arc<super::preview::TileStore>) {
         self.preview.attach_tiles(tiles);
+    }
+
+    /// Keeps `files` (its overview's and its tiles') in use as long as this signal lives.
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) fn hold_files(&self, files: super::drv_cache::DrvInUse) {
+        let _ = self.files.set(files);
     }
 
     /// Whether this chain's processed pyramid is built completely.

@@ -62,6 +62,8 @@ dspk serve [OPTIONS] [RECORDING]
   Plain HTTP on --web-bind even when it is not loopback: for a container whose port is published only to this computer (`-p 127.0.0.1:50052:50052`), or behind a proxy that holds the certificate. Anyone who reaches the port sees the pairing code and the page's token
 - **`--max-clients <MAX_CLIENTS>`**: default `32`  
   Clients connected at once; more are refused until one leaves
+- **`--view-cache-gib <VIEW_CACHE_GIB>`**: default `10`, env `DSPK_SERVE_VIEW_CACHE_GIB`  
+  Disk space (GiB) for the processed views this server keeps (.dspk/cache beside the recordings), over all the recordings opened since it started. Past it, the ones used longest ago are deleted, never one a client has open; they are made again when asked for
 - **`--name <NAMES>`**  
   Host names or addresses clients reach the server by, for the self-signed certificate (besides localhost and the --bind address); repeat for several
 - **`-h, --help`**  

@@ -5,14 +5,14 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use clap::Args;
 use dspk::view::{MEMORY_BASE, Pyramid, PyramidBuilder};
 use dspk_ops::base::recording::synthetic::{SyntheticParams, SyntheticRecording};
 use dspk_ops::base::{ProgressEvent, ProgressSink, RecordingSource};
-use dspk_pipeline::view::ProcessedChains;
+use dspk_pipeline::view::{DRV_CACHE_BYTES, DrvCache, ProcessedChains};
 use dspk_stream::files::DataRoot;
 use dspk_stream::{
     Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, StreamError, StreamResult, serve_session,
@@ -33,6 +33,8 @@ const SYNTHETIC_SAMPLE_RATE_HZ: f64 = 30_000.0;
 const SYNTHETIC_DURATION_SEC: f64 = 3_600.0;
 /// The audit log of control requests, in the authority folder (JSON lines, mode 0600).
 const AUDIT_FILE: &str = "audit.jsonl";
+/// Bytes of a GiB (--view-cache-gib).
+const GIB: u64 = 1 << 30;
 /// Progress label of the pyramid build.
 const PYRAMID_STAGE: &str = "Building pyramid";
 
@@ -112,6 +114,11 @@ pub struct ServeArgs {
     /// Clients connected at once; more are refused until one leaves
     #[arg(long, default_value_t = dspk_stream::DEFAULT_MAX_CONNECTIONS)]
     max_clients: usize,
+    /// Disk space (GiB) for the processed views this server keeps (.dspk/cache beside the
+    /// recordings), over all the recordings opened since it started. Past it, the ones used
+    /// longest ago are deleted, never one a client has open; they are made again when asked for
+    #[arg(long, default_value_t = DRV_CACHE_BYTES / GIB, env = "DSPK_SERVE_VIEW_CACHE_GIB")]
+    view_cache_gib: u64,
     /// Host names or addresses clients reach the server by, for the self-signed certificate
     /// (besides localhost and the --bind address); repeat for several
     #[arg(long = "name", conflicts_with = "certificate")]
@@ -287,13 +294,17 @@ fn open_with_pyramid(path: &Path, source: Option<&str>) -> anyhow::Result<(Arc<d
 
 /// Opens the recordings clients ask for (through dspk-synapse's formats), building a missing
 /// pyramid in the background without a progress bar.
-struct FileOpener;
+struct FileOpener {
+    /// Keeps the processed views' files within --view-cache-gib.
+    drv_cache: Arc<DrvCache>,
+}
 
 impl RecordingOpener for FileOpener {
     fn open(&self, path: &Path, source: Option<&str>) -> StreamResult<OpenRecording> {
         let (source, pyramid) = open_with_pyramid(path, source).map_err(|e| StreamError::Protocol(format!("{e:#}")))?;
         let pyramid = Arc::new(pyramid);
-        let recording = OpenRecording::new(source.clone(), Some(pyramid.clone())).with_processor(processor_of(path));
+        let recording = OpenRecording::new(source.clone(), Some(pyramid.clone()))
+            .with_processor(processor_of(path, &self.drv_cache));
         if pyramid.is_complete() {
             return Ok(recording);
         }
@@ -327,9 +338,11 @@ impl RecordingOpener for FileOpener {
 
 /// The chains a recording's views are processed with, for clients that cannot compute (pages):
 /// dspk-pipeline's, as the desktop app's (`dspk_stream` answers views with them). Files the ops
-/// name (a remap's channel map) are read from the recording's folder.
-fn processor_of(recording: &Path) -> Arc<ProcessedChains> {
-    let chains = Arc::new(ProcessedChains::for_recording(recording));
+/// name (a remap's channel map) are read from the recording's folder. The files the chains make are
+/// kept within `drv_cache`, checked now.
+fn processor_of(recording: &Path, drv_cache: &Arc<DrvCache>) -> Arc<ProcessedChains> {
+    drv_cache.opened(recording);
+    let chains = Arc::new(ProcessedChains::for_recording(recording).with_drv_cache(drv_cache.clone()));
     // A sort takes the GPU: the chains kept for views go (the next view makes its own)
     let weak = Arc::downgrade(&chains);
     dspk_ops::base::lease::on_release(move || {
@@ -342,7 +355,13 @@ fn processor_of(recording: &Path) -> Arc<ProcessedChains> {
 
 /// The recording every client starts with: says what it is and builds its pyramid in the
 /// background (with a progress bar) when the file next to it is missing or incomplete.
-fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyramid) -> OpenRecording {
+fn start_recording(
+    path: &Path,
+    source: Arc<dyn RecordingSource>,
+    pyramid: Pyramid,
+    drv_cache: &Arc<DrvCache>,
+) -> OpenRecording {
+    let processor = processor_of(path, drv_cache);
     let pyramid = Arc::new(pyramid);
     let info = source.info();
     println!(
@@ -370,28 +389,44 @@ fn start_recording(path: &Path, source: Arc<dyn RecordingSource>, pyramid: Pyram
                 });
             });
             let refocus = build_pyramid(source.clone(), pyramid.clone(), on_progress);
-            return OpenRecording::new(source, Some(pyramid)).with_processor(processor_of(path)).with_refocus(refocus);
+            return OpenRecording::new(source, Some(pyramid)).with_processor(processor).with_refocus(refocus);
         }
     }
 
-    OpenRecording::new(source, Some(pyramid)).with_processor(processor_of(path))
+    OpenRecording::new(source, Some(pyramid)).with_processor(processor)
+}
+
+/// Sets its flag when it is dropped.
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Starts building `pyramid` in the background from the start, and returns what moves its work
-/// to a sample clients look at (nearest it first, then outward).
+/// to a sample clients look at (nearest it first, then outward). The recording opened owns it
+/// ([`OpenRecording::with_refocus`]): when no session has the recording any more it is dropped, and
+/// the build stops (a file keeps what is built, and the next one goes on from there).
 fn build_pyramid(
     source: Arc<dyn RecordingSource>,
     pyramid: Arc<Pyramid>,
     on_progress: dspk::view::OnProgress,
 ) -> Arc<dyn Fn(u64) + Send + Sync> {
     let builder = Arc::new(PyramidBuilder::default());
-    let cancel = Arc::new(AtomicBool::new(false));
-    builder.run(source.clone(), pyramid.clone(), 0, cancel.clone(), on_progress.clone());
+    let cancel = CancelOnDrop(Arc::new(AtomicBool::new(false)));
+    builder.run(source.clone(), pyramid.clone(), 0, cancel.0.clone(), on_progress.clone());
     // `run` starts once; later calls only move the focus
-    Arc::new(move |sample| builder.run(source.clone(), pyramid.clone(), sample, cancel.clone(), on_progress.clone()))
+    Arc::new(move |sample| {
+        // All of it moves in here, not its flag alone: dropped with this closure
+        let cancel = &cancel;
+        builder.run(source.clone(), pyramid.clone(), sample, cancel.0.clone(), on_progress.clone())
+    })
 }
 
 pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
+    let drv_cache = DrvCache::new(args.view_cache_gib.saturating_mul(GIB));
     let initial: Option<(Arc<dyn RecordingSource>, Pyramid)> = match (&args.recording, &args.data) {
         (Some(path), _) => Some(open_with_pyramid(path, None)?),
         (None, Some(_)) => None,
@@ -411,13 +446,14 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         Some(dir) => {
             let root = DataRoot::new(dir)?;
             println!("Files: recordings under {} (clients list and open them)", root.path().display());
-            Some((root, Arc::new(FileOpener) as Arc<dyn RecordingOpener>))
+            Some((root, Arc::new(FileOpener { drv_cache: drv_cache.clone() }) as Arc<dyn RecordingOpener>))
         }
         None => None,
     };
     let recording = match initial {
         Some((source, pyramid)) => {
-            Some(Arc::new(start_recording(args.recording.as_deref().unwrap_or(Path::new("")), source, pyramid)))
+            let path = args.recording.as_deref().unwrap_or(Path::new(""));
+            Some(Arc::new(start_recording(path, source, pyramid, &drv_cache)))
         }
         None => None,
     };
@@ -679,5 +715,57 @@ impl dspk_stream::ServerPlugin for ScriptsPlugin {
             "errors": errors,
         }))
         .map_err(|e| server(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    /// A recording slow to read, so its overview takes seconds.
+    struct Slow(dspk_ops::base::MemoryRecording);
+
+    impl RecordingSource for Slow {
+        fn info(&self) -> &dspk_ops::base::RecordingInfo {
+            self.0.info()
+        }
+
+        fn read(
+            &self,
+            channels: &[usize],
+            samples: std::ops::Range<u64>,
+            out: &mut [f32],
+        ) -> dspk_ops::base::DspResult<()> {
+            std::thread::sleep(Duration::from_millis(50));
+            self.0.read(channels, samples, out)
+        }
+    }
+
+    #[test]
+    fn a_build_stops_when_nobody_has_the_recording_open() {
+        // 400 s in chunks of 2 s: at least 10 s of reads
+        let data = vec![0.0f32; 400 * 1000];
+        let source: Arc<dyn RecordingSource> =
+            Arc::new(Slow(dspk_ops::base::MemoryRecording::new("slow", data, 1, 1000.0).unwrap()));
+        let pyramid = Arc::new(Pyramid::in_memory(source.as_ref(), MEMORY_BASE).unwrap());
+        let refocus = build_pyramid(source.clone(), pyramid.clone(), Arc::new(|_| {}));
+        let open = Arc::new(OpenRecording::new(source, Some(pyramid.clone())).with_refocus(refocus));
+        let session = open.clone();
+        let wait = |until: &dyn Fn() -> bool| {
+            let started = Instant::now();
+            while !until() && started.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            until()
+        };
+        drop(open);
+        let done = pyramid.done_samples();
+        assert!(wait(&|| pyramid.done_samples() > done), "a session still has it: the build goes on");
+        drop(session);
+        // The builder's thread lets the pyramid go when it stops
+        assert!(wait(&|| Arc::strong_count(&pyramid) == 1), "stopped");
+        assert!(!pyramid.is_complete());
     }
 }

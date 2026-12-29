@@ -7,6 +7,7 @@
 //! - [`ProcessedSignal`]: a chain as a viewer's signal (`dspk::view::SignalBackend`): windows
 //!   processed on the device (with the chain's halo), zoomed-out views reduced there and wide
 //!   windows processed in tiles ([`Preview`]), only the columns or the samples read coming back.
+//! - [`DrvCache`]: the files a server keeps of the chains it made, within a total size.
 //!
 //! **How much one block processes** ([`PREVIEW_MAX_VALUES`]) is the device's limit, here and
 //! nowhere else: a computer's GPU holds more than a browser's WebGPU will bind. It is lowered to
@@ -17,6 +18,8 @@
 pub mod budget;
 pub mod cached;
 mod chains;
+#[cfg(not(target_family = "wasm"))]
+mod drv_cache;
 mod plan;
 pub mod preview;
 pub mod processed;
@@ -24,6 +27,8 @@ pub mod processed;
 pub use budget::{DeviceBudget, device_limit, size_class};
 pub use cached::{CacheWay, CachedSource};
 pub use chains::{FitJob, Made, ProcessedChains};
+#[cfg(not(target_family = "wasm"))]
+pub use drv_cache::{DRV_CACHE_BYTES, DrvCache, DrvFile, files_to_prune};
 pub use plan::{ViewPlan, view_plan};
 pub use preview::{BlockOutput, InputCache, Preview, PreviewInput, PreviewTimings, SUMMARY_BUCKET};
 pub use processed::{PreviewSource, ProcessedSignal};

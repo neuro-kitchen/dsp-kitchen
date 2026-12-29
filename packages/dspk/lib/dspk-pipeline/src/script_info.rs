@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use kitchen_contract::ParamSpec;
+use kitchen_contract::{Language, ParamSpec};
 use kitchen_scripts::{Options, Script};
 use serde_json::{Value, json};
 
@@ -19,6 +19,10 @@ pub fn options() -> Options {
 pub struct ScriptInfo {
     /// Its file.
     pub path: PathBuf,
+    /// Its language.
+    pub language: Language,
+    /// `sha256:<hex>` of its content when it was read: an edited script is another op.
+    pub hash: String,
     /// Its name for people (the decorator's `name`, else the function's).
     pub title: String,
     /// One line.
@@ -61,6 +65,8 @@ pub fn describe(path: &Path, text: &str) -> Option<ScriptInfo> {
     }
     Some(ScriptInfo {
         path: path.to_path_buf(),
+        language: script.language,
+        hash: script.hash,
         title: interface.title,
         summary: interface.summary,
         params: interface.params,
@@ -109,6 +115,11 @@ mod tests {
         assert_eq!(info.title, "Soft clip");
         assert_eq!(info.defaults().get("limit"), Some(&json!(50.0)));
         assert_eq!(info.node()["op"], "script");
+        // Known by its content, which the node saved does not hold
+        assert_eq!((info.language, info.hash.clone()), (Language::Python, kitchen_scripts::hash(text.as_bytes())));
+        assert!(info.node().get("hash").is_none());
+        let edited = describe(Path::new("/s/soft_clip.py"), &text.replace("50.0", "60.0")).unwrap();
+        assert_ne!(edited.hash, info.hash);
         // Events out: listed, with why it is not a step
         let events =
             "import dspk\n\n@dspk.op()\n@dspk.output(\"events\", \"events\")\ndef detect(signal):\n    return {}\n";

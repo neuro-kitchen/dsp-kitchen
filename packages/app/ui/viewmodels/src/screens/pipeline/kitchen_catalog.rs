@@ -12,7 +12,7 @@ use dspk_pipeline::script_info::ScriptInfo;
 use dspk_pipeline::{Band, Design, Direction, Edge as EdgeMode, Mode, Node, Start};
 use dspk_session::kitchen::{RECIPE_PREFIX, SCRIPT_PREFIX, SIGNAL, op_params, recipe_param, script_path, with_params};
 use dspk_session::recipe::RecipeDoc;
-use kitchen_contract::{Catalog, OpSpec, ParamKind, ParamSpec, ParamValue, PortSpec, Type};
+use kitchen_contract::{Catalog, OpSource, OpSpec, ParamKind, ParamSpec, ParamValue, PortSpec, Type};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 
@@ -54,6 +54,8 @@ pub fn kitchen_catalog(scripts: &[ScriptInfo], recipes: &[RecipeDoc]) -> Catalog
             .summary(s.summary.clone())
             .input(PortSpec::new(SIGNAL, SIGNAL))
             .output(PortSpec::new(SIGNAL, SIGNAL));
+        // Versioned by its content: an edited script is another op
+        spec.source = OpSource::Script { path: s.path.clone(), language: s.language, hash: s.hash.clone() };
         for p in &s.params {
             spec = spec.param(p.clone());
         }
@@ -228,6 +230,8 @@ mod tests {
     fn every_op_is_in_kitchens_catalog_with_its_parameters() {
         let script = ScriptInfo {
             path: PathBuf::from("/scripts/clip.py"),
+            language: kitchen_contract::Language::Python,
+            hash: "sha256:ab".into(),
             title: "Clip".into(),
             summary: "Limits the values".into(),
             params: vec![ParamSpec::number("limit", 3.0)],
@@ -252,6 +256,8 @@ mod tests {
         assert!(c.get("remap").is_some() && c.get("car").is_some() && c.get("crossings").is_some());
         let s = c.get("script:/scripts/clip.py").expect("the script");
         assert_eq!((s.family.as_str(), s.params[0].name.as_str()), (SCRIPTS_FAMILY, "limit"));
+        assert!(matches!(&s.source, OpSource::Script { path, .. } if *path == script.path));
+        assert_eq!(s.version_key(), script.hash, "an edited script is another op");
 
         let t = template("script:/scripts/clip.py", &[script]).unwrap();
         assert_eq!(serde_json::to_value(t).unwrap()["params"]["limit"], 3.0);

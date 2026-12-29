@@ -19,7 +19,8 @@
 //!
 //! Refusals name the node and why ([`Refusal`]); every refusal of a chain is reported at once.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use dspk_ops::Stage;
 use dspk_ops::base::ChannelMap;
@@ -61,13 +62,24 @@ pub fn op_name(node: &Node) -> String {
         .unwrap_or_default()
 }
 
-/// What identifies `node` as a step: its op's version ([`Node::version`]) and the node as JSON,
-/// defaults written out. Chains, whitening fits, and the overviews and tiles on disk are kept by it.
-pub fn step_key(node: &Node) -> String {
-    step_key_at(node, node.version())
+/// What identifies `node` as a step: its op's version ([`Node::version`]), the node as JSON
+/// (defaults written out) and, when it names a file (a script, a remap's channel map), the hash of
+/// that file's content, read from `base_dir` as a run reads it. Chains, whitening fits, and the
+/// overviews and tiles on disk are kept by it. A file that cannot be read adds nothing: whoever
+/// uses the file says why.
+pub fn step_key(node: &Node, base_dir: Option<&Path>) -> String {
+    let key = step_key_at(node, node.version());
+    let file = match node {
+        Node::Script { path, .. } | Node::Remap { path: Some(path), .. } => path,
+        _ => return key,
+    };
+    match base_dir.and_then(|dir| std::fs::read(dir.join(file)).ok()) {
+        Some(content) => format!("{key} {}", kitchen_scripts::hash(&content)),
+        None => key,
+    }
 }
 
-/// [`step_key`] with the op at `version`.
+/// [`step_key`] with the op at `version`, without the content of the file it names.
 pub(crate) fn step_key_at(node: &Node, version: u32) -> String {
     format!("v{version} {}", serde_json::to_string(node).unwrap_or_default())
 }
@@ -206,6 +218,18 @@ pub struct PlannedStep {
     pub delay: u64,
 }
 
+/// The script node ending a planned chain.
+#[derive(Debug, Clone)]
+pub struct PlannedScript {
+    /// The node's id in the chain.
+    pub id: String,
+    /// The script's file, as the node gives it.
+    pub path: PathBuf,
+    pub params: BTreeMap<String, Value>,
+    /// Identifies the step ([`step_key`]): another once the script is edited.
+    pub key: String,
+}
+
 /// A chain as every use runs it.
 #[derive(Debug, Clone, Default)]
 pub struct ChainPlan {
@@ -218,8 +242,8 @@ pub struct ChainPlan {
     pub resample: Option<(String, Node)>,
     /// The crossings node ending the processing (a batch run, a live chain), by id.
     pub crossings: Option<(String, CrossingParams)>,
-    /// The script node ending the processing (a batch run), by id.
-    pub script: Option<(String, Node)>,
+    /// The script node ending the processing (a batch run).
+    pub script: Option<PlannedScript>,
     /// The remaps after the last processing step (they may drop), by node id.
     pub tail: Vec<(String, ChannelMap)>,
     /// The rows of the last processing step kept, in order, through `tail` (`None`: all).
@@ -264,7 +288,8 @@ impl ChainPlan {
 
 /// Plans the chain of `nodes` (ids and nodes after the read, in order; no write nodes) over the
 /// input channels `input`, for `purpose`. `base_dir` is where a remap's channel-map file is read
-/// (`None`: files are not read, as on a device). The rules are in the module's documentation.
+/// (`None`: files are not read, as on a device); the content of a file a step names is in its key.
+/// The rules are in the module's documentation.
 pub fn plan_chain(
     nodes: &[(String, Node)],
     input: &[usize],
@@ -294,7 +319,8 @@ pub(crate) fn plan_chain_all(
     for (i, (id, node)) in nodes.iter().enumerate() {
         let op = op_name(node);
         let refuse = |reason: String| Refusal { node: id.clone(), op: op.clone(), reason };
-        let key = step_key(node);
+        // Only for the steps kept: it reads the file a node names
+        let key = || step_key(node, base_dir);
         if purpose == Purpose::Live {
             let (t, why) = timing(node);
             // Ops with a bounded history or look-ahead run with the samples carried between
@@ -362,7 +388,7 @@ pub(crate) fn plan_chain_all(
                 plan.steps.push(PlannedStep {
                     id: id.clone(),
                     op,
-                    key,
+                    key: key(),
                     step: Step::Reorder { map, order },
                     channels: current,
                     delay: plan.delay,
@@ -396,7 +422,7 @@ pub(crate) fn plan_chain_all(
                 }
                 // Checked last above (a batch run); a view previews nothing of it
             }
-            Node::Script { .. } => {
+            Node::Script { path, params } => {
                 if plan.resample.is_some() || plan.crossings.is_some() {
                     refusals
                         .push(refuse("a script after resample or crossings: run it on the signal before them".into()));
@@ -410,7 +436,8 @@ pub(crate) fn plan_chain_all(
                 }
                 // A view shows the signal the script reads: nothing to preview
                 if purpose == Purpose::Batch {
-                    plan.script = Some((id.clone(), node.clone()));
+                    plan.script =
+                        Some(PlannedScript { id: id.clone(), path: path.clone(), params: params.clone(), key: key() });
                 }
             }
             Node::Crossings { level, release, direction, min_duration_ms, refractory_ms } => {
@@ -458,7 +485,7 @@ pub(crate) fn plan_chain_all(
                     plan.steps.push(PlannedStep {
                         id: id.clone(),
                         op,
-                        key,
+                        key: key(),
                         step: Step::Whiten(fit),
                         channels: current,
                         delay: plan.delay,
@@ -485,7 +512,7 @@ pub(crate) fn plan_chain_all(
                         plan.steps.push(PlannedStep {
                             id: id.clone(),
                             op,
-                            key,
+                            key: key(),
                             step: Step::Stage(stage),
                             channels: current,
                             delay: plan.delay,
@@ -560,7 +587,52 @@ mod tests {
         let scale = node(written);
         assert_eq!(a.steps[0].key, step_key_at(&scale, scale.version()));
         assert_ne!(a.steps[0].key, step_key_at(&scale, scale.version() + 1));
-        assert_ne!(a.steps[0].key, step_key(&node(r#"{"op": "scale", "alpha": 3.0}"#)));
+        assert_ne!(a.steps[0].key, step_key(&node(r#"{"op": "scale", "alpha": 3.0}"#), None));
+    }
+
+    /// A folder of its own for a test's files.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("dspk-chain-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn an_edited_script_is_another_step() {
+        let dir = scratch("script");
+        let nodes = chain(&[CAR, r#"{"op": "script", "path": "clip.py"}"#]);
+        let script = || plan_chain(&nodes, &[0, 1], Purpose::Batch, Some(&dir)).unwrap().script.unwrap();
+        // Missing: planned as before (the run says it is missing), on the node alone
+        assert_eq!(script().key, step_key(&nodes[1].1, None));
+        std::fs::write(dir.join("clip.py"), "limit = 1\n").unwrap();
+        let first = script();
+        assert_eq!((first.id.as_str(), first.path.as_path()), ("n1", Path::new("clip.py")));
+        assert_ne!(first.key, step_key(&nodes[1].1, None));
+        assert_eq!(script().key, first.key, "untouched");
+        std::fs::write(dir.join("clip.py"), "limit = 2\n").unwrap();
+        assert_ne!(script().key, first.key, "edited");
+        std::fs::write(dir.join("clip.py"), "limit = 1\n").unwrap();
+        assert_eq!(script().key, first.key, "put back");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_edited_map_file_is_another_step() {
+        let dir = scratch("map");
+        let map = |a: usize, b: usize| {
+            let text = format!("[remap]\nbase = 0\npairs = [{{ from = {a}, to = 0 }}, {{ from = {b}, to = 1 }}]\n");
+            std::fs::write(dir.join("map.toml"), text).unwrap();
+        };
+        let nodes = chain(&[CAR, r#"{"op": "remap", "path": "map.toml"}"#, CAR]);
+        let plan = || plan_chain(&nodes, &[0, 1], Purpose::View, Some(&dir));
+        assert!(plan().unwrap_err()[0].reason.contains("map.toml"), "a missing map is refused");
+        map(1, 0);
+        let first = plan().unwrap().steps[1].key.clone();
+        assert_eq!(plan().unwrap().steps[1].key, first, "untouched");
+        map(0, 1);
+        assert_ne!(plan().unwrap().steps[1].key, first, "edited");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

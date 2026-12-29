@@ -31,6 +31,8 @@ use sha2::{Digest, Sha256};
 
 use super::budget::{DeviceBudget, next_id};
 use super::cached::CachedSource;
+#[cfg(not(target_family = "wasm"))]
+use super::drv_cache::DrvCache;
 use super::plan::{ViewPlan, view_plan};
 #[cfg(not(target_family = "wasm"))]
 use super::preview::tiles::TILE_DISK_BYTES;
@@ -81,6 +83,9 @@ pub struct ProcessedChains {
     /// Recording path on disk when this chain table serves a specific recording (`dspk serve`):
     /// enables disk-backed mmapped pyramids under `.dspk/cache/<rec>/drv/` instead of in-memory RAM.
     recording_path: Option<PathBuf>,
+    /// What keeps the files of these chains within a size (`dspk serve`).
+    #[cfg(not(target_family = "wasm"))]
+    drv_cache: Option<Arc<DrvCache>>,
     /// Named derived chains: strictly one flat `ProcessedSignal` slot per `drv_id`.
     by_drv: Mutex<HashMap<String, (Vec<String>, Arc<ProcessedSignal>)>>,
     made: Mutex<Vec<(Vec<String>, Arc<ProcessedSignal>)>>,
@@ -120,6 +125,13 @@ impl ProcessedChains {
         chains
     }
 
+    /// The same, the files its chains make counted in `cache` and in use as long as they live.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn with_drv_cache(mut self, cache: Arc<DrvCache>) -> Self {
+        self.drv_cache = Some(cache);
+        self
+    }
+
     /// [`Self::new`] charging the chains' device memory to `budget` (tests; the process's budget is
     /// sized from the device).
     pub fn with_budget(base_dir: impl Into<PathBuf>, budget: Arc<DeviceBudget>) -> Self {
@@ -127,6 +139,8 @@ impl ProcessedChains {
         Self {
             base_dir: base_dir.into(),
             recording_path: None,
+            #[cfg(not(target_family = "wasm"))]
+            drv_cache: None,
             by_drv: Mutex::default(),
             made: Default::default(),
             asked: Default::default(),
@@ -340,6 +354,11 @@ impl ProcessedChains {
         let info = source.info();
         let rows = built.out_channels().len();
         let sig = chain_signature(key);
+        // In use before they are opened: another recording opened now does not delete them
+        #[cfg(not(target_family = "wasm"))]
+        let files = drv_file.zip(self.drv_cache.as_ref()).map(|((rec_path, drv_id), cache)| {
+            (cache, cache.using(&dspk::view::drv_pyramid_path(rec_path, source_key, drv_id)))
+        });
         #[cfg(not(target_family = "wasm"))]
         let pyramid = match drv_file {
             Some((rec_path, drv_id)) => {
@@ -383,6 +402,14 @@ impl ProcessedChains {
         };
         let tiles = tiles.unwrap_or_else(|| TileStore::in_memory(rows, info.samples, TILE_MEMORY_BYTES));
         built.attach_tiles(Arc::new(tiles));
+        #[cfg(not(target_family = "wasm"))]
+        if let Some((cache, files)) = files {
+            let made = files.opened();
+            built.hold_files(files);
+            if made {
+                cache.prune();
+            }
+        }
     }
 
     /// `source` read through the RAM cache: one wrapper per source, kept (the same object for every
@@ -426,13 +453,8 @@ impl ProcessedChains {
             let n = source.info().name.as_str();
             if n.is_empty() { "main" } else { n }
         };
-        let drv_id = self.recording_path.as_ref().map(|_| {
-            let sig = chain_signature(&chain_key(source_key, &plan));
-            format!(
-                "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-                sig[0], sig[1], sig[2], sig[3], sig[4], sig[5], sig[6], sig[7]
-            )
-        });
+        let drv_id =
+            self.recording_path.as_ref().map(|_| signature_id(&chain_signature(&chain_key(source_key, &plan))));
         let signal = loop {
             let made = match (&self.recording_path, &drv_id) {
                 (Some(rec), Some(id)) => {
@@ -510,6 +532,14 @@ fn chain_signature(key: &[String]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
+/// Bytes of a signature in a [`signature_id`].
+pub(super) const SIGNATURE_ID_BYTES: usize = 8;
+
+/// The id of a chain known only by its signature (one a page asks for), as its files are named.
+pub(super) fn signature_id(signature: &[u8; 32]) -> String {
+    signature[..SIGNATURE_ID_BYTES].iter().map(|b| format!("{b:02x}")).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,6 +556,35 @@ mod tests {
     fn key(nodes: &[Node]) -> Vec<String> {
         let plan = view_plan(&nodes.iter().collect::<Vec<_>>(), vec![0, 1], Path::new("")).unwrap();
         chain_key("main", &plan)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_servers_chain_keeps_its_files_while_it_lives() {
+        let dir = std::env::temp_dir().join(format!("dspk-served-drv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let rec = dir.join("r.bin");
+        std::fs::write(&rec, b"stored").unwrap();
+        let data: Vec<f32> = (0..2 * 6000).map(|i| (i % 97) as f32).collect();
+        let source: Arc<dyn RecordingSource> =
+            Arc::new(dspk_ops::base::MemoryRecording::new("r", data, 2, 1000.0).unwrap());
+        let raw: Arc<dyn SignalBackend> = Arc::new(dspk::view::LocalSignal::open(source.clone(), None).unwrap());
+        // No room at all: only what is in use stays
+        let cache = DrvCache::new(0);
+        let chains = ProcessedChains::for_recording(&rec).with_drv_cache(cache.clone());
+        let signal = chains.make(raw, source, &[], &[r#"{"op": "scale", "alpha": 2.0}"#.to_string()]).unwrap();
+        let drv = dspk::view::cache_dir(&rec).join("drv");
+        let files = || std::fs::read_dir(&drv).unwrap().count();
+        assert_eq!(files(), 2, "an overview and tiles");
+        cache.prune();
+        drop(chains);
+        cache.prune();
+        assert_eq!(files(), 2, "a view still has the signal");
+        drop(signal);
+        assert!(cache.prune() > 0);
+        assert_eq!(files(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
