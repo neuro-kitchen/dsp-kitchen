@@ -7274,7 +7274,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kitchen-client"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "jiff 1.1.1",
  "kitchen-contract",
@@ -7302,7 +7302,7 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "schemars",
  "serde",
@@ -7314,7 +7314,7 @@ dependencies = [
 [[package]]
 name = "kitchen-dataframe"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "arrow",
  "bytes",
@@ -7328,7 +7328,7 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "flate2",
  "rustls",
@@ -7342,7 +7342,7 @@ dependencies = [
 [[package]]
 name = "kitchen-editor"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -7363,7 +7363,7 @@ dependencies = [
 [[package]]
 name = "kitchen-engine"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7393,7 +7393,7 @@ dependencies = [
 [[package]]
 name = "kitchen-network"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "getrandom 0.2.17",
  "getrandom 0.4.4",
@@ -7415,7 +7415,7 @@ dependencies = [
 [[package]]
 name = "kitchen-pipeline"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "gpui-kit",
  "kitchen-contract",
@@ -7430,7 +7430,7 @@ dependencies = [
 [[package]]
 name = "kitchen-plot"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "bytemuck",
  "gpui-kit",
@@ -7448,7 +7448,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scene"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "getrandom 0.4.4",
  "kitchen-contract",
@@ -7462,7 +7462,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scene-store"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "getrandom 0.4.4",
  "half",
@@ -7481,7 +7481,7 @@ dependencies = [
 [[package]]
 name = "kitchen-scripts"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "kitchen-contract",
  "kitchen-dataframe",
@@ -7497,7 +7497,7 @@ dependencies = [
 [[package]]
 name = "kitchen-server"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",
@@ -7523,7 +7523,7 @@ dependencies = [
 [[package]]
 name = "kitchen-services"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "serde",
  "serde_json",
@@ -7533,7 +7533,7 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
@@ -7552,7 +7552,7 @@ dependencies = [
 [[package]]
 name = "kitchen-store"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7565,7 +7565,7 @@ dependencies = [
 [[package]]
 name = "kitchen-stream"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "anyhow",
  "ash",
@@ -7582,7 +7582,7 @@ dependencies = [
 [[package]]
 name = "kitchen-table"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7597,7 +7597,7 @@ dependencies = [
 [[package]]
 name = "kitchen-threads"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -7609,7 +7609,7 @@ dependencies = [
 [[package]]
 name = "kitchen-time"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "schemars",
  "serde",
@@ -7619,7 +7619,7 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7630,7 +7630,7 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
@@ -7642,7 +7642,7 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "futures-channel",
  "gpui-kit",
@@ -7662,7 +7662,7 @@ dependencies = [
 [[package]]
 name = "kitchen-web"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -7681,7 +7681,7 @@ dependencies = [
 [[package]]
 name = "kitchen-wire"
 version = "0.0.18"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "kitchen-client",
  "kitchen-contract",
@@ -7697,7 +7697,7 @@ dependencies = [
 [[package]]
 name = "kitchen-xtask"
 version = "0.0.0"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.18#ec3c0d6a83c5f079b33684c137569b2a2c700ebb"
+source = "git+https://github.com/neuro-kitchen/kitchen?rev=e56463f7682d9255792ef7a2f14878a134b0e4e7#e56463f7682d9255792ef7a2f14878a134b0e4e7"
 dependencies = [
  "serde",
  "serde_json",
