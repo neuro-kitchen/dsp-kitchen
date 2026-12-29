@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::describe::Described;
+use super::request::{Parameter, SortInput, SortRequest};
+
 /// The file in a `.sorting.zarr` folder.
 pub const FILE: &str = "dspk-run.json";
 
@@ -42,6 +45,47 @@ pub struct RunRecord {
 }
 
 impl RunRecord {
+    /// The record of `request`, started at `started_unix`: every parameter of its sorter as
+    /// `described`, with the values the request changes. `device`: the one the interface computes
+    /// on, as it names it.
+    pub fn of(request: &SortRequest, described: &Described, started_unix: u64, device: String) -> Self {
+        let params = described
+            .sorters
+            .iter()
+            .find(|s| s.name == request.sorter)
+            .map(|s| s.params.as_slice())
+            .unwrap_or_default();
+        Self {
+            started_unix,
+            sorter: request.sorter.clone(),
+            programs_version: described.version.clone(),
+            programs: described.programs.clone(),
+            program: super::programs::locate(&request.sorter),
+            program_sha256: None,
+            recording: request.recording.clone(),
+            recording_id: None,
+            source: request.source.clone(),
+            start_sec: request.start_sec,
+            duration_sec: request.duration_sec,
+            probe: request.probe_label().to_string(),
+            raw_input: request.input == SortInput::Raw,
+            device,
+            params: params
+                .iter()
+                .map(|p| {
+                    let flag = Parameter::new(&p.flag, "").flag;
+                    let changed = request.parameters.iter().find(|c| c.flag == flag).map(|c| c.value.clone());
+                    ParamValue {
+                        name: p.name.clone(),
+                        changed: changed.is_some(),
+                        value: changed.unwrap_or_else(|| p.default.clone()),
+                        default: p.default.clone(),
+                    }
+                })
+                .collect(),
+        }
+    }
+
     /// The record as JSON.
     pub fn to_json(&self) -> Value {
         let when = dspk_ops::base::time::wall::rfc3339_utc(self.started_unix);
@@ -185,6 +229,31 @@ pub fn differences(a: &Path, b: &Path) -> Option<Vec<(String, String, String)>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_record_is_made_from_its_request() {
+        let described = serde_json::json!({"interface": 1, "version": "0.0.17", "sorters": [{"name": "kilosort4",
+            "parameters": [{"name": "th_learned", "flag": "--th-learned", "default": 9},
+                           {"name": "nt", "flag": "--nt", "default": 61}]}]});
+        let described = crate::sorting::describe::parse_describe(PathBuf::from("/p/sorter"), &described).unwrap();
+        let request = SortRequest {
+            sorter: "kilosort4".into(),
+            recording: "/d/rec.bin".into(),
+            source: None,
+            input: SortInput::Processed("/d/results/rec.v1.processed.zarr".into()),
+            start_sec: Some(10.0),
+            duration_sec: Some(60.0),
+            probe: None,
+            parameters: vec![Parameter::new("--th-learned", "8")],
+            output: "/d/results/out.sorting.zarr".into(),
+        };
+        let v = RunRecord::of(&request, &described, 0, "CPU".into()).to_json();
+        assert_eq!(v["recording"]["path"], "/d/rec.bin", "the recording, not its processed copy");
+        assert_eq!((&v["input"], &v["probe"]), (&json!("processed"), &json!("From the recording")));
+        assert_eq!(v["part"], json!({"start_sec": 10.0, "end_sec": 70.0}));
+        assert_eq!(v["changed"], json!({"th_learned": "8"}));
+        assert_eq!(v["parameters"][1], json!({"name": "nt", "value": "61", "default": "61", "changed": false}));
+    }
 
     #[test]
     fn a_record_keeps_every_parameter_and_the_changed_ones() {

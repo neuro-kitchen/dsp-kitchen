@@ -4,11 +4,11 @@
 //! programs; a source build finds them next to `dspk`.
 
 use std::ffi::OsString;
-use std::process::Command;
 
 use crate::sorters_program as sorters;
 use anyhow::{Context, bail};
 use clap::Args;
+use dspk_electrophysiology::sorting::Launcher;
 
 #[derive(Args, Debug)]
 pub struct SortArgs {
@@ -34,14 +34,12 @@ pub fn run(runtime: Option<&str>, verbose: bool, args: &SortArgs) -> anyhow::Res
             entry.release.bin_env
         );
     };
-    let mut command = Command::new(&program);
-    if let Some(runtime) = runtime {
-        command.arg("--runtime").arg(runtime);
-    }
-    if verbose {
-        command.arg("--verbose");
-    }
-    let status = command.args(&args.args).status().with_context(|| format!("failed to run {}", program.display()))?;
+    let launcher = Launcher { runtime: runtime.map(str::to_string), verbose, ..Launcher::new(&program) };
+    // On this terminal: the program draws its own progress, and Ctrl+C reaches it
+    let status = launcher
+        .command_as_typed(&args.args)
+        .status()
+        .with_context(|| format!("failed to run {}", program.display()))?;
     if !status.success() {
         // The sorter has reported its own error; keep its exit code
         std::process::exit(status.code().unwrap_or(1));

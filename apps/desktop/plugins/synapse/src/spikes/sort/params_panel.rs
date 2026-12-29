@@ -3,7 +3,7 @@
 //! a search, Changed only, and Reset.
 
 use super::*;
-use crate::sort::ParamKind;
+use dspk_electrophysiology::sorting::describe::ParamKind;
 
 /// A stage's entries: a parameter, and the ones it turns on (indices into the inputs).
 type Entry = (usize, Vec<usize>);

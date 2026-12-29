@@ -156,9 +156,9 @@ jobs:
               -p dspk-pipeline -p dspk-session -p dspk-stream --features dspk-stream/pipeline
               --lib --test references --test view_three_ways
           # The names narrow dspk-synapse (its io tests are in the full run, its sorters' run on a
-          # GPU machine); every test of dspk-electrophysiology is under curation::
+          # GPU machine); every test of dspk-electrophysiology is under curation:: or sorting::
           - name: synapse
-            args: "-p dspk-synapse -p dspk-electrophysiology --lib -- curation:: metrics::"
+            args: "-p dspk-synapse -p dspk-electrophysiology --lib -- curation:: metrics:: sorting::"
           # Views and plugin on GPUI's test platform: no window, no GPU. Two at a time: they wait
           # for background work against the clock
           - name: app

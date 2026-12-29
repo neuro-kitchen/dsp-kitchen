@@ -3,32 +3,11 @@
 
 use std::path::Path;
 
+use dspk_electrophysiology::sorting::record::RunRecord;
+use dspk_electrophysiology::sorting::{Parameter, SortInput, SortRequest, names};
 use dspk_session::session::ViewDoc;
 
 use super::*;
-
-/// The latest earlier run named as `base`: one the view lists, or a file beside it or beside the
-/// recording.
-fn earlier_run(view: &ViewDoc, base: &Path) -> Option<PathBuf> {
-    #[cfg_attr(target_family = "wasm", allow(unused_mut))]
-    let mut earlier: Vec<PathBuf> = runs_of(view).into_iter().filter(|r| sort::same_run(base, r)).collect();
-    #[cfg(not(target_family = "wasm"))]
-    for dir in [base.parent().map(PathBuf::from), view.recording.path.parent().map(PathBuf::from)]
-        .into_iter()
-        .flatten()
-        .filter(|d| d.is_dir())
-    {
-        let on_disk: Vec<PathBuf> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| sort::same_run(base, p) && !earlier.contains(p))
-            .collect();
-        earlier.extend(on_disk);
-    }
-    earlier.into_iter().max_by_key(|p| sort::run_time(base, p).is_some())
-}
 
 impl SortingWorkspace {
     /// Runs the chosen sorter on the active view over the part asked for; the result is linked
@@ -46,23 +25,12 @@ impl SortingWorkspace {
             return;
         };
         let Some(view) = self.store.read(cx).active_view().cloned() else { return };
-        let (start, duration) = match self.part(cx) {
-            Ok(p) => p,
+        let started = dspk_synapse::curation::unix_now();
+        let request = match self.request(&view, &sorter, raw_input, started, cx) {
+            Ok(r) => r,
             Err(e) => return status(self, e, cx),
         };
-        let params: Vec<(String, String)> = match self
-            .inputs
-            .iter()
-            .map(|p| p.checked(cx).map(|v| v.map(|v| (p.param.flag.clone(), v))))
-            .collect::<Result<Vec<_>, _>>()
-        {
-            Ok(v) => v.into_iter().flatten().collect(),
-            Err(e) => return status(self, e, cx),
-        };
-        // A sorter that preprocesses itself reads the recording as stored, never the view's output
-        // (filtering twice); the others read what the view's processing writes
-        let processed = !raw_input && view.ops.iter().any(|o| o.enabled);
-        let probe = state(cx).map_or(0, |s| s.read(cx).probe);
+        let (start, duration) = (request.start_sec, request.duration_sec);
         let part = match (start, duration) {
             (None, None) => "the whole recording".to_string(),
             (s, d) => format!(
@@ -74,24 +42,24 @@ impl SortingWorkspace {
         // The same sorter over the same part already: ask before running it again (the new run is
         // kept beside it, named with the time it starts)
         let base = match remote::parse_uri(&view.recording.path) {
-            Some((_, remote_path)) => {
-                sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration)
-            }
-            None => sort::run_path(&view.recording.path, &sorter, start, duration),
+            Some((_, remote_path)) => names::remote_run_path(Path::new(&remote_path), &sorter, start, duration),
+            // Named after what it reads: the recording, or its processed copy
+            None => names::run_path(request.reads().0, &sorter, start, duration),
         };
         if !std::mem::take(&mut self.rerun) {
-            if let Some(last) = earlier_run(&view, &base) {
-                let when = sort::run_time(&base, &last);
+            if let Some(last) = names::earlier_run(runs_of(&view), &view.recording.path, &base) {
+                let when = names::run_time(&base, &last);
                 self.rerun_ask = Some((last, when));
                 cx.notify();
                 return;
             }
         }
         self.rerun_ask = None;
-        let started = dspk_synapse::curation::unix_now();
         let id = view.id.clone();
         // What the run is asked to do, kept in its sorting when it is done (dspk-run.json)
-        let record = self.run_record(&view, &sorter, started, (start, duration), processed, cx);
+        let device = self.store.read(cx).device.as_ref().map(|d| d.label.clone()).unwrap_or_default();
+        let Some(Ok(described)) = &self.described else { return };
+        let record = RunRecord::of(&request, described, started, device);
         // The result: its part's start recorded, then linked to the view (Explore, Curation follow)
         let done = move |s: &mut Store, path: PathBuf, cx: &mut Context<Store>| {
             if let Some(t) = start {
@@ -125,7 +93,7 @@ impl SortingWorkspace {
 
         // A recording on a server (dspk://): sorted there, the sorting fetched here
         if let Some((server, remote_path)) = remote::parse_uri(&view.recording.path) {
-            if processed {
+            if request.input != SortInput::Raw {
                 return status(
                     self,
                     format!(
@@ -138,20 +106,13 @@ impl SortingWorkspace {
             let Some(profile) = remote::profile_named(&server) else {
                 return status(self, format!("No server named {server:?} in Settings"), cx);
             };
-            // Named after the part, as local runs are, so runs of different parts do not collide
-            let output = sort::stamped(
-                &sort::remote_run_path(std::path::Path::new(&remote_path), &sorter, start, duration),
-                started,
-            )
-            .to_string_lossy()
-            .into_owned();
             let job = remote::wire::Configure {
-                sorter: sorter.clone(),
+                sorter: request.sorter,
                 recording: remote_path,
-                output,
-                params: params.iter().map(|(flag, v)| (flag.trim_start_matches('-').to_string(), v.clone())).collect(),
+                output: request.output.to_string_lossy().into_owned(),
+                params: request.parameters.into_iter().map(|p| (p.flag, p.value)).collect(),
                 source: String::new(),
-                probe: PROBES[probe].0.unwrap_or_default().to_string(),
+                probe: request.probe.unwrap_or_default(),
                 start_sec: start.unwrap_or(0.0),
                 duration_sec: duration.unwrap_or(0.0),
             };
@@ -170,90 +131,76 @@ impl SortingWorkspace {
             return;
         }
 
-        let (recording, source) = if processed {
-            let written = processed_path(&view.recording.path, &view.id);
-            if !written.exists() {
-                return status(
-                    self,
-                    format!(
-                        "Write the processed recording of {} first (Pipeline or Explore → Processing → Write): sorters read files",
-                        view.name
-                    ),
-                    cx,
-                );
-            }
-            (written, None)
-        } else {
-            (view.recording.path.clone(), view.recording.source.clone())
-        };
-        let output = sort::stamped(&sort::run_path(&recording, &sorter, start, duration), started);
+        if let SortInput::Processed(written) = &request.input
+            && !written.exists()
+        {
+            return status(
+                self,
+                format!(
+                    "Write the processed recording of {} first (Pipeline or Explore → Processing → Write): sorters read files",
+                    view.name
+                ),
+                cx,
+            );
+        }
         // results/ is made the first time
-        if let Some(dir) = output.parent() {
+        if let Some(dir) = request.output.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let req = SortRequest {
-            sorter: sorter.clone(),
-            recording,
-            source,
-            probe: PROBES[probe].0.map(str::to_string),
-            output,
-            params,
-            start_sec: start,
-            duration_sec: duration,
-        };
         let node = view.id.clone();
         self.store.update(cx, |s, cx| {
             s.start_job_on(
                 [node],
                 format!("{sorter} on {} ({part})", view.name),
-                move |send| sort::sort(&req, move |m| send(m)),
+                move |send| crate::sort::sort(request, move |m| send(m)),
                 done,
                 cx,
             )
         });
     }
 
-    /// What a run of `sorter` on `view` is asked to do; `part`: its start and duration (s).
-    fn run_record(
+    /// What the controls ask for: `sorter` on `view`, as plain data, started at `started` (Unix
+    /// seconds; in the output's name). `Err`: a value is refused, and why.
+    fn request(
         &self,
         view: &ViewDoc,
         sorter: &str,
-        started_unix: u64,
-        part: (Option<f64>, Option<f64>),
-        processed: bool,
+        raw_input: bool,
+        started: u64,
         cx: &App,
-    ) -> crate::run_record::RunRecord {
-        let (start, duration) = part;
-        let d = self.described.as_ref().and_then(|d| d.as_ref().ok());
-        crate::run_record::RunRecord {
-            started_unix,
+    ) -> Result<SortRequest, String> {
+        let (start_sec, duration_sec) = self.part(cx)?;
+        let parameters = self
+            .inputs
+            .iter()
+            .map(|p| p.checked(cx).map(|v| v.map(|v| Parameter::new(&p.param.flag, v))))
+            .collect::<Result<Vec<_>, _>>()?;
+        // A sorter that preprocesses itself reads the recording as stored, never the view's output
+        // (filtering twice); the others read what the view's processing writes
+        let processed = !raw_input && view.ops.iter().any(|o| o.enabled);
+        let recording = &view.recording;
+        let mut request = SortRequest {
             sorter: sorter.to_string(),
-            programs_version: d.map(|d| d.version.clone()).unwrap_or_default(),
-            programs: d.map(|d| d.programs.clone()).unwrap_or_default(),
-            program: sort::locate(sorter),
-            program_sha256: None,
-            recording_id: None,
-            recording: view.recording.path.clone(),
-            source: view.recording.source.clone(),
-            start_sec: start,
-            duration_sec: duration,
-            probe: PROBES[state(cx).map_or(0, |s| s.read(cx).probe)].1.to_string(),
-            raw_input: !processed,
-            device: self.store.read(cx).device.as_ref().map(|d| d.label.clone()).unwrap_or_default(),
-            params: self
-                .inputs
-                .iter()
-                .map(|p| {
-                    let v = p.value(cx);
-                    crate::run_record::ParamValue {
-                        name: p.param.name.clone(),
-                        changed: v.is_some(),
-                        value: v.unwrap_or_else(|| p.param.default.clone()),
-                        default: p.param.default.clone(),
-                    }
-                })
-                .collect(),
-        }
+            recording: recording.path.clone(),
+            source: recording.source.clone(),
+            input: if processed {
+                SortInput::Processed(processed_path(&recording.path, &view.id))
+            } else {
+                SortInput::Raw
+            },
+            start_sec,
+            duration_sec,
+            probe: PROBES[state(cx).map_or(0, |s| s.read(cx).probe)].0.map(str::to_string),
+            parameters: parameters.into_iter().flatten().collect(),
+            output: PathBuf::new(),
+        };
+        // Named after the part, on a server too, so runs of different parts do not collide
+        let run = match remote::parse_uri(&recording.path) {
+            Some((_, path)) => names::remote_run_path(Path::new(&path), sorter, start_sec, duration_sec),
+            None => names::run_path(request.reads().0, sorter, start_sec, duration_sec),
+        };
+        request.output = names::stamped(&run, started);
+        Ok(request)
     }
 
     /// Shows run `path` (links it to the view; Explore, Curation and this follow).

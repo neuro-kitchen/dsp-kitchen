@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use dspk_app_api::data::store::{AppEvent, Store, file_label};
 use dspk_app_api::ui::widgets::MenuSelect;
+use dspk_electrophysiology::sorting::record;
 use dspk_session::command::SessionCommand;
 use dspk_session::session::ViewDoc;
 use gpui_kit::component::button::ButtonVariants as _;
@@ -19,6 +20,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
+use super::run_name::{RunName, RunNameShown as _};
 use crate::curation::Curation;
 use crate::{ID, plugin_data, runs_of, sorting_of, state};
 
@@ -49,7 +51,7 @@ pub struct Run {
     pub path: PathBuf,
     pub name: String,
     /// The name read back: sorter, part, when.
-    pub label: super::run_name::RunName,
+    pub label: RunName,
     pub curated: Curated,
     /// What its folder holds (`None`: not read yet).
     pub file: Option<RunFile>,
@@ -68,9 +70,9 @@ pub struct RunFile {
 
 impl RunFile {
     fn read(sorting: &Path) -> Self {
-        let record = crate::run_record::read(sorting);
+        let record = record::read(sorting);
         Self {
-            changed: record.as_deref().and_then(crate::run_record::changed_in).map(|c| c.len()),
+            changed: record.as_deref().and_then(record::changed_in).map(|c| c.len()),
             record: record.map(Arc::from),
             curated: sorting.join(dspk_synapse::curation::CURATION_FILE).exists(),
         }
@@ -138,7 +140,7 @@ fn runs_from(
             let name = name_of(&path, &stem);
             let file = disk.files.get(&path).cloned();
             let curated = curated(logs.get(&path), file.as_ref());
-            Run { label: super::run_name::RunName::parse(&name), name, curated, file, path }
+            Run { label: RunName::parse(&name), name, curated, file, path }
         })
         .collect();
     // Newest first (unstamped, older runs last)
@@ -156,7 +158,7 @@ fn on_disk(recording: &Path) -> Vec<PathBuf> {
     if stem.is_empty() || recording.parent().is_none() {
         return Vec::new();
     }
-    let layout = crate::sort::project(recording);
+    let layout = dspk_electrophysiology::sorting::names::project(recording);
     let rec = ProjectFile::relative(&layout, recording);
     let mut found: Vec<PathBuf> = ProjectFile::read(&layout)
         .map(|p| {
@@ -426,7 +428,7 @@ mod tests {
         let run = |name: &str, unix: Option<i64>, curated| Run {
             path: PathBuf::from(format!("/d/rec.{name}.sorting.zarr")),
             name: name.to_string(),
-            label: crate::spikes::run_name::RunName { unix, ..crate::spikes::run_name::RunName::parse(name) },
+            label: RunName { unix, ..RunName::parse(name) },
             curated,
             file: None,
         };
@@ -527,7 +529,7 @@ mod tests {
         settle(cx, |cx| names(cx).len() == 2);
 
         // A record written later, a run deleted: read again
-        std::fs::write(first.join(crate::run_record::FILE), r#"{"changed": {"nt": "31"}}"#).unwrap();
+        std::fs::write(first.join(record::FILE), r#"{"changed": {"nt": "31"}}"#).unwrap();
         std::fs::remove_dir_all(dir.join("rec.mountainsort5.sorting.zarr")).unwrap();
         let told = Rc::new(Cell::new(0));
         let state = cx.update(|cx| state(cx).unwrap());

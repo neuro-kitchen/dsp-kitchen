@@ -25,7 +25,7 @@ pub fn library() -> Option<PathBuf> {
 
 /// Where presets are looked up for `recording`: its project's, then the library.
 pub fn roots(recording: Option<&Path>) -> Vec<PathBuf> {
-    recording.map(|r| crate::sort::project(r).presets_dir()).into_iter().chain(library()).collect()
+    recording.map(|r| super::names::project(r).presets_dir()).into_iter().chain(library()).collect()
 }
 
 /// The names in every root (the first root's first), without repeats.

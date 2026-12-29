@@ -1,6 +1,7 @@
 //! Compare runs: the shown run against another run of the same view, unit by unit.
 
 use super::*;
+use crate::spikes::run_name::RunNameShown as _;
 
 /// How the records of runs `a` and `b` differ (`None`: not read yet, or one has no record).
 pub(super) struct Differences {
@@ -33,7 +34,7 @@ impl SortingWorkspace {
         }
         let read = cx.background_spawn({
             let (a, b) = (a.clone(), b.clone());
-            async move { crate::run_record::differences(&a, &b) }
+            async move { dspk_electrophysiology::sorting::record::differences(&a, &b) }
         });
         cx.spawn(async move |this, cx| {
             let rows = read.await;

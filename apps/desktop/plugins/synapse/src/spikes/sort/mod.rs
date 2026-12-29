@@ -24,6 +24,8 @@ use dspk_app_api::screens::explore::trace::trace_panel::color;
 use dspk_app_api::ui::widgets::{EmptyState, MenuSelect, Section, row};
 use dspk_electrophysiology::curation::channel::{ChannelCall, ChannelRequest, ChannelUnits, UnitWave, channel_units};
 use dspk_electrophysiology::curation::service;
+use dspk_electrophysiology::sorting::describe::{Described, Param};
+use dspk_electrophysiology::sorting::request::PROBES;
 use dspk_session::command::SessionCommand;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -38,7 +40,6 @@ use gpui_kit::{
 };
 use kitchen_ui::range_input::{RangeChanged, RangeInput};
 
-use crate::sort::{self, Described, PROBES, Param, SortRequest};
 use crate::sorting::{SortingData, compute_isi_histogram, write_start_sec};
 use crate::strip::{BottomStrip, view_signal};
 use crate::table::{self, TableEvent, TableView};

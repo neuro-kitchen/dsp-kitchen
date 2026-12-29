@@ -3747,13 +3747,19 @@ dependencies = [
 name = "dspk-electrophysiology"
 version = "0.0.17"
 dependencies = [
+ "anyhow",
+ "dspk-hub",
  "dspk-ops",
+ "dspk-session",
+ "dspk-sorter-cli",
  "dspk-synapse",
  "kitchen-dataframe",
  "kitchen-plot",
+ "kitchen-services",
  "neuro-io",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

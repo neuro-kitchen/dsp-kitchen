@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use dspk_electrophysiology::sorting::describe::SorterInfo;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
@@ -12,7 +13,6 @@ use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, SharedString, S
 use kitchen_shell::ProgramsPage;
 use kitchen_ui::theme::fonts;
 
-use crate::sort::SorterInfo;
 use crate::state;
 
 /// The Sorters page.
@@ -94,7 +94,7 @@ fn body(_: &mut Window, cx: &mut App) -> AnyElement {
     }
     #[cfg(not(target_family = "wasm"))]
     for p in &dspk_sorter_cli::PROGRAMS {
-        let path = p.sorters.first().and_then(|s| crate::sort::locate(s));
+        let path = p.sorters.first().and_then(|s| dspk_electrophysiology::sorting::programs::locate(s));
         let ours = path.as_ref().zip(install_dir()).is_some_and(|(p, d)| p.starts_with(d));
         let size =
             path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| format!("{:.0} MB", m.len() as f64 / 1e6));

@@ -15,6 +15,7 @@ use gpui_kit::{
 use kitchen_shell::TitleFit;
 
 use super::mode::{self, Mode};
+use super::run_name::RunNameShown as _;
 use super::runs::{self, Curated};
 use crate::{SynapseEvent, state};
 

@@ -6,7 +6,8 @@
 //!   once and indexed by time — [`sorting`];
 //! - the spike highlight over traces: the trace faint, each spike in its unit's colour over its
 //!   template's extent (samples and channels), unit toggles;
-//! - sorting from the app through the separate sorter programs — [`sort`];
+//! - sorting from the app through the separate sorter programs — [`sort`], on
+//!   [`dspk_electrophysiology::sorting`];
 //! - the sortings of Explore's Timeline panel, and opening one — [`explore_section`];
 //! - the Spike sorting workspace — [`spikes`]: **Sort** (the installed sorters, their settings,
 //!   runs on a part of the recording, the result as unit cards and clusters per channel) and
@@ -22,9 +23,7 @@ pub mod explore_section;
 pub mod opener;
 pub mod plots;
 mod plugin;
-pub mod presets;
 mod programs;
-pub mod run_record;
 pub mod sort;
 pub mod sorting;
 pub mod spikes;

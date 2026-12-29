@@ -14,6 +14,8 @@ version number.
   compared bit for bit between the desktop, QUIC and a page (`dspk-stream`, `view_three_ways`).
   GitHub runs both, with curation, metrics and the headless app, on every pull request that touches Rust.
 - Each pipeline op has a version (`Node::version`), raised when its numbers change.
+- `dspk serve --view-cache-gib` (10 by default): the processed views a server keeps on disk stay
+  within this size; the ones used longest ago go first, never one that is open.
 
 ### Fixed
 
@@ -23,6 +25,14 @@ version number.
 - Overviews and tiles kept on disk are matched by the ops' versions too, so a changed filter never
   shows old numbers.
 - A run says "unsaved" when edits already saved were undone.
+- An edited script, or channel map file, is another step: its results are not taken for the old one's.
+- `dspk serve` stops building a recording's overview when nobody has the recording open.
+- The app asks before sorting the same part again also when the sorter reads the processed copy.
+
+### Changed
+
+- The app, `dspk serve` and `dspk sort` start sorters through one module without a window
+  (`dspk_electrophysiology::sorting`), from a plain `SortRequest`.
 
 ## 0.0.17 — 2026-12-28
 

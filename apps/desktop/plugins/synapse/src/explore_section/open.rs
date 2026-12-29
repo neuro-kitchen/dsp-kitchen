@@ -183,7 +183,7 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
             path
         };
         // Its recording, when its run record names one that is there: opened with it
-        let recording = crate::run_record::recording(&path).filter(|r| r.exists());
+        let recording = dspk_electrophysiology::sorting::record::recording(&path).filter(|r| r.exists());
         let _ = cx.update(|cx| {
             let Some(st) = state(cx) else { return };
             match recording {

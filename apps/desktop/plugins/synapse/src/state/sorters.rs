@@ -3,10 +3,11 @@
 
 use std::path::PathBuf;
 
+use dspk_electrophysiology::sorting::describe::{self, Described};
+use dspk_electrophysiology::sorting::programs;
 use gpui_kit::{AppContext as _, Context, Task};
 
 use super::{SynapseEvent, SynapseState};
-use crate::sort::{self, Described};
 
 impl SynapseState {
     /// Asks the sorter programs what they run (in the background; a page served by a server
@@ -25,10 +26,10 @@ impl SynapseState {
                 .map_err(|e| format!("{e:#}"))?;
                 let v: serde_json::Value =
                     serde_json::from_slice(&reply).map_err(|e| format!("the server's sorters: {e}"))?;
-                sort::parse_describe(PathBuf::from("the server's sorter programs"), &v)
+                describe::parse_describe(PathBuf::from("the server's sorter programs"), &v)
             })
         } else {
-            cx.background_spawn(async { sort::describe() })
+            cx.background_spawn(async { describe::describe() })
         };
         cx.spawn(async move |this, cx| {
             let d = work.await;
@@ -49,7 +50,7 @@ impl SynapseState {
         self.installing = true;
         cx.emit(SynapseEvent::SortersChanged);
         self.store.update(cx, |s, cx| s.set_status("Installing the sorter programs…", cx));
-        let work = cx.background_spawn(async { sort::install() });
+        let work = cx.background_spawn(async { programs::install() });
         cx.spawn(async move |this, cx| {
             let installed = work.await;
             let _ = this.update(cx, |s, cx| {

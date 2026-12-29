@@ -1,12 +1,12 @@
 //! The Parameters tab's presets row: pick a saved preset, or save the changed parameters under a
-//! name ([`crate::presets`]).
+//! name ([`dspk_electrophysiology::sorting::presets`]).
 
 use super::*;
 
 impl SortingWorkspace {
     pub(super) fn presets_row(&self, changed: usize, cx: &mut Context<Self>) -> AnyElement {
         let names = match self.sorter_name() {
-            Some(sorter) => crate::presets::list_all(&self.preset_roots(cx), &sorter),
+            Some(sorter) => dspk_electrophysiology::sorting::presets::list_all(&self.preset_roots(cx), &sorter),
             None => Vec::new(),
         };
         let typed = self.preset_name.read(cx).value().trim().to_string();

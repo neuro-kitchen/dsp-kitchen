@@ -42,7 +42,7 @@ pub struct SynapseState {
     pub mode: Mode,
     modes: HashMap<PathBuf, Mode>,
     /// What the sorter programs run (none: being asked), and whether they are being installed.
-    pub sorters: Option<Result<crate::sort::Described, String>>,
+    pub sorters: Option<Result<dspk_electrophysiology::sorting::describe::Described, String>>,
     pub installing: bool,
     /// A sorting opened before its recording: (recording, sorting), shown once the recording
     /// is the open one.
@@ -50,7 +50,7 @@ pub struct SynapseState {
     /// Each sorter program's check against its release (none in the map: not checked; `None`:
     /// checking).
     pub checks: std::collections::HashMap<&'static str, Option<Result<bool, String>>>,
-    /// Index into [`crate::sort::PROBES`].
+    /// Index into [`dspk_electrophysiology::sorting::request::PROBES`].
     pub probe: usize,
     /// Sortings on the server a page is served by (paths under its data root): the server
     /// computes their signal views and saves their curation.

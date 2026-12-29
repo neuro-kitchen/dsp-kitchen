@@ -2,11 +2,9 @@
 //! [`Cancel`]): writing a view (its recording through its op chain, dspk-pipeline). Plugins run
 //! theirs the same way (electrophysiology: sorting through the separate sorter programs).
 
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
 use dspk_pipeline::{OutputFormat, PipelineSpec};
 
@@ -34,32 +32,19 @@ pub enum JobMessage {
 #[derive(Clone, Default)]
 pub struct Cancel {
     flag: Arc<AtomicBool>,
-    child: Arc<Mutex<Option<Child>>>,
 }
 
 impl Cancel {
-    /// A handle that `kill`s `child` on cancel (programs a job runs).
-    pub fn with_child(&self, child: Child) {
-        *self.child.lock().unwrap() = Some(child);
-    }
-
-    /// Waits for the child given with [`Self::with_child`].
-    pub fn wait_child(&self) -> Option<std::io::Result<std::process::ExitStatus>> {
-        self.child.lock().unwrap().as_mut().map(|c| c.wait())
-    }
-
     pub fn cancel(&self) {
         self.flag.store(true, Ordering::Relaxed);
-        if let Some(child) = self.child.lock().unwrap().as_mut() {
-            let _ = child.kill();
-        }
     }
 
     pub fn cancelled(&self) -> bool {
         self.flag.load(Ordering::Relaxed)
     }
 
-    /// The flag [`Self::cancel`] sets, for work that checks it itself (neuro-io's writer).
+    /// The flag [`Self::cancel`] sets, for work that checks it itself (neuro-io's writer, a sorter
+    /// program's launch).
     pub fn flag(&self) -> Arc<AtomicBool> {
         self.flag.clone()
     }
@@ -222,136 +207,6 @@ pub fn write_branches(
     run_spec(spec, first.recording.clone(), outputs[0].clone(), doing, "Write failed", send)
 }
 
-/// Runs a program (e.g. a plugin's sorter program) that writes `output`: its output lines are
-/// progress (bars redrawn with `\r` split, colour codes removed), success is a zero exit status.
-/// Once the program has sent a JSON progress line (`--progress json`), only those move the bar:
-/// its other lines (a library's log on stderr) are kept for the failure message only.
-pub fn run_program(mut cmd: Command, output: PathBuf, send: impl Fn(JobMessage) + Send + Sync + 'static) -> Cancel {
-    let cancel = Cancel::default();
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            send(JobMessage::Failed(format!("Could not start {}: {e}", cmd.get_program().to_string_lossy())));
-            return cancel;
-        }
-    };
-    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    cancel.with_child(child);
-    let send: Arc<dyn Fn(JobMessage) + Send + Sync> = Arc::new(send);
-    let last = Arc::new(Mutex::new(String::new()));
-    // Asked for JSON progress (`--progress json`): plain lines are log from the first one
-    let asked_json = cmd.get_args().collect::<Vec<_>>().windows(2).any(|w| w[0] == "--progress" && w[1] == "json");
-    let json_seen = Arc::new(AtomicBool::new(asked_json));
-    // The stage last announced (both pipes share it)
-    let stage_at = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let follow = |pipe: Option<Box<dyn std::io::Read + Send>>,
-                  send: Arc<dyn Fn(JobMessage) + Send + Sync>,
-                  last: Arc<Mutex<String>>| {
-        let json_seen = json_seen.clone();
-        let stage_at = stage_at.clone();
-        std::thread::spawn(move || {
-            let Some(pipe) = pipe else { return };
-            let mut reader = BufReader::new(pipe);
-            let mut buf = Vec::new();
-            while reader.read_until(b'\n', &mut buf).map(|n| n > 0).unwrap_or(false) {
-                for piece in String::from_utf8_lossy(&buf).split('\r') {
-                    let line = strip_ansi(piece.trim());
-                    if line.is_empty() {
-                        continue;
-                    }
-                    // A plugin program's JSON line (`--progress json`), else plain text
-                    match json_progress(&line) {
-                        Some(JsonLine::Progress(text, fraction)) => {
-                            json_seen.store(true, Ordering::Relaxed);
-                            if let Some((step, steps, name)) = json_stage(&line)
-                                && stage_at.swap(step, Ordering::Relaxed) != step
-                            {
-                                send(JobMessage::Stage { step, steps, name });
-                            }
-                            send(JobMessage::Progress(text, fraction));
-                        }
-                        Some(JsonLine::Error(message)) => {
-                            send(JobMessage::Log(message.clone()));
-                            *last.lock().unwrap() = message;
-                        }
-                        Some(JsonLine::Other) => {}
-                        None => {
-                            send(JobMessage::Log(line.clone()));
-                            *last.lock().unwrap() = line.clone();
-                            if !json_seen.load(Ordering::Relaxed) {
-                                send(JobMessage::Progress(line, None));
-                            }
-                        }
-                    }
-                }
-                buf.clear();
-            }
-        })
-    };
-    let t1 = follow(stdout.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>), send.clone(), last.clone());
-    let t2 = follow(stderr.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>), send.clone(), last.clone());
-    let c = cancel.clone();
-    std::thread::spawn(move || {
-        let _ = (t1.join(), t2.join());
-        let msg = match c.wait_child() {
-            _ if c.cancelled() => JobMessage::Failed("Cancelled".into()),
-            Some(Ok(s)) if s.success() => JobMessage::Done(output),
-            Some(Ok(s)) => JobMessage::Failed(format!("Failed ({s}): {}", last.lock().unwrap())),
-            Some(Err(e)) => JobMessage::Failed(format!("Failed: {e}")),
-            None => JobMessage::Failed("Failed".into()),
-        };
-        send(msg);
-    });
-    cancel
-}
-
-/// A JSON line of a plugin program (a sorter program with `--progress json`).
-#[derive(Debug, PartialEq)]
-enum JsonLine {
-    /// `[2/4] Finding clips 12/40 windows`, and the fraction of the whole run.
-    Progress(String, Option<f32>),
-    Error(String),
-    Other,
-}
-
-fn json_progress(line: &str) -> Option<JsonLine> {
-    if !line.starts_with('{') {
-        return None;
-    }
-    let v: serde_json::Value = serde_json::from_str(line).ok()?;
-    Some(match v.get("event")?.as_str()? {
-        "progress" => {
-            let n = |k: &str| v.get(k).and_then(serde_json::Value::as_u64).unwrap_or(0);
-            let (step, steps, done, total) = (n("step"), n("steps"), n("done"), n("total"));
-            let stage = v.get("stage").and_then(serde_json::Value::as_str).unwrap_or("");
-            let unit = v.get("unit").and_then(serde_json::Value::as_str).unwrap_or("");
-            let text = if total > 0 {
-                format!("[{step}/{steps}] {stage} {done}/{total} {unit}")
-            } else {
-                format!("[{step}/{steps}] {stage}")
-            };
-            // Steps count equally: the fraction of the whole run
-            let fraction = (steps > 0).then(|| {
-                let within = if total > 0 { done.min(total) as f32 / total as f32 } else { 0.0 };
-                ((step.saturating_sub(1)) as f32 + within) / steps as f32
-            });
-            JsonLine::Progress(text, fraction)
-        }
-        "error" => JsonLine::Error(v.get("message").and_then(serde_json::Value::as_str).unwrap_or("error").to_string()),
-        _ => JsonLine::Other,
-    })
-}
-
-/// The stage of a JSON progress line: step (from 1), steps, name.
-fn json_stage(line: &str) -> Option<(usize, usize, String)> {
-    let v: serde_json::Value = serde_json::from_str(line).ok()?;
-    let step = v.get("step")?.as_u64()? as usize;
-    let steps = v.get("steps").and_then(serde_json::Value::as_u64).unwrap_or(0) as usize;
-    let name = v.get("stage").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
-    (step > 0).then_some((step, steps, name))
-}
-
 /// dspk's project `data` belongs to (kitchen's rule: a result of a result stays in its project).
 pub fn project_of(data: &Path) -> kitchen_services::project::ProjectLayout {
     kitchen_services::project::ProjectLayout::of_data(data, "dspk")
@@ -395,30 +250,12 @@ pub fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// Removes terminal colour codes (`ESC [ … m`) from a progress line.
-pub fn strip_ansi(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' {
-            for d in chars.by_ref() {
-                if d.is_ascii_alphabetic() {
-                    break;
-                }
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_paths_and_ansi() {
+    fn test_paths() {
         assert_eq!(processed_path(Path::new("/d/rec.bin"), "v2"), PathBuf::from("/d/results/rec.v2.processed.zarr"));
         // A result of a result stays in the same project (never results/results/)
         assert_eq!(
@@ -427,18 +264,5 @@ mod tests {
         );
         assert_eq!(project_of(Path::new("/d/results/x.zarr")).project_file(), Path::new("/d/project.dspk.json"));
         assert_eq!(project_of(Path::new("/d/rec.bin")).project_file(), Path::new("/d/project.dspk.json"));
-        assert_eq!(strip_ansi("\u{1b}[32mdone\u{1b}[0m 3 units"), "done 3 units");
-        let line =
-            r#"{"event":"progress","stage":"Finding clips","step":2,"steps":4,"done":10,"total":40,"unit":"windows"}"#;
-        assert_eq!(
-            json_progress(line),
-            Some(JsonLine::Progress("[2/4] Finding clips 10/40 windows".into(), Some(0.3125)))
-        );
-        assert_eq!(
-            json_progress(r#"{"event":"error","message":"no probe"}"#),
-            Some(JsonLine::Error("no probe".into()))
-        );
-        assert_eq!(json_progress("plain text"), None);
-        assert_eq!(json_stage(line), Some((2, 4, "Finding clips".into())));
     }
 }

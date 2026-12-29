@@ -1,6 +1,6 @@
 [package]
 name = "dspk-electrophysiology"
-description = "synapse's domain: the Curation views' charts and the unit table, computed from a sorting, and the curation a server serves to a page; no UI, no device of its own"
+description = "synapse's domain: the Curation views' charts and the unit table, computed from a sorting, the curation a server serves to a page, and running the sorter programs; no UI, no device of its own"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -21,6 +21,17 @@ kitchen-dataframe.workspace = true
 kitchen-plot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
+# Sorting: the project folder (results/, .dspk/presets/), short paths and the settings folder
+kitchen-services.workspace = true
+dspk-session.workspace = true
+
+# Finding, installing and checking the sorter programs (downloads: not in a browser)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dspk-hub.workspace = true
+# The sorter programs' table (which program runs which sorter)
+dspk-sorter-cli.workspace = true
+anyhow.workspace = true
 
 [dev-dependencies]
 dspk-synapse = { workspace = true, features = ["cpu"] }

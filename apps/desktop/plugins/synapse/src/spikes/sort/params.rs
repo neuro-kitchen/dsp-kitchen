@@ -4,7 +4,8 @@
 //! marked and can be reset.
 
 use super::*;
-use crate::sort::ParamKind;
+use dspk_electrophysiology::sorting::describe::ParamKind;
+use dspk_electrophysiology::sorting::{presets, record};
 
 /// A parameter and the user's value for it.
 pub(super) struct ParamInput {
@@ -184,8 +185,7 @@ impl SortingWorkspace {
 
     /// Takes run `path`'s sorter and changed parameters for the next run (from its record).
     pub(super) fn reuse(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let (Some(sorter), Some(changed)) = (crate::run_record::sorter(&path), crate::run_record::changed(&path))
-        else {
+        let (Some(sorter), Some(changed)) = (record::sorter(&path), record::changed(&path)) else {
             return;
         };
         if let Some(i) = self
@@ -227,13 +227,13 @@ impl SortingWorkspace {
     /// Where presets are looked up: the open recording's project, then the library.
     pub(super) fn preset_roots(&self, cx: &App) -> Vec<std::path::PathBuf> {
         let recording = self.store.read(cx).active_view().map(|v| v.recording.path.clone());
-        crate::presets::roots(recording.as_deref().filter(|p| remote::parse_uri(p).is_none()))
+        presets::roots(recording.as_deref().filter(|p| remote::parse_uri(p).is_none()))
     }
 
     /// Puts preset `name`'s parameters in the inputs.
     pub(super) fn apply_preset(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(sorter) = self.sorter_name() else { return };
-        if let Some(p) = crate::presets::read_first(&self.preset_roots(cx), &sorter, name) {
+        if let Some(p) = presets::read_first(&self.preset_roots(cx), &sorter, name) {
             self.reusing = Some(p);
             self.apply_reuse(window, cx);
             self.preset_name.update(cx, |t, cx| t.set_value(name.to_string(), window, cx));
@@ -247,7 +247,7 @@ impl SortingWorkspace {
         let (Some(root), Some(sorter)) = (self.preset_roots(cx).into_iter().next(), self.sorter_name()) else { return };
         let changed: Vec<(String, String)> =
             self.inputs.iter().filter_map(|p| Some((p.param.name.clone(), p.value(cx)?))).collect();
-        let status = match crate::presets::save(&root, &sorter, &name, &changed) {
+        let status = match presets::save(&root, &sorter, &name, &changed) {
             Ok(_) => format!(
                 "Saved preset “{name}” ({} parameter{})",
                 changed.len(),
