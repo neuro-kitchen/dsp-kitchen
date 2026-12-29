@@ -43,7 +43,9 @@ impl ProcessedSignal {
         Ok(Self::from_parts(raw, shared(Preview::new(source, group, stages)?)))
     }
 
-    /// [`Self::new`] charged to `budget` instead of the process's device budget.
+    /// [`Self::new`] reading the recording through `cache` (shared by a recording's chains: an
+    /// edited chain over a window already uploaded does not read and upload it again), charged to
+    /// `budget` instead of the process's device budget.
     pub fn with_budget(
         raw: Arc<dyn SignalBackend>,
         source: Arc<dyn RecordingSource>,
@@ -71,25 +73,8 @@ impl ProcessedSignal {
     }
 
     /// Whether this chain's processed pyramid is built completely.
-    pub fn frozen(&self) -> bool {
+    pub fn overview_complete(&self) -> bool {
         self.preview.is_pyramid_complete()
-    }
-
-    /// The device budget this signal is charged to.
-    pub fn budget(&self) -> &Arc<DeviceBudget> {
-        self.preview.budget()
-    }
-
-    /// [`Self::new`] reading the recording through `cache` (shared by a recording's chains): an
-    /// edited chain over a window already uploaded does not read and upload it again.
-    pub fn with_input_cache(
-        raw: Arc<dyn SignalBackend>,
-        source: Arc<dyn RecordingSource>,
-        group: Vec<usize>,
-        stages: Vec<Stage>,
-        cache: Arc<InputCache>,
-    ) -> DspResult<Self> {
-        Ok(Self::from_parts(raw, shared(Preview::new(source, group, stages)?.with_input_cache(cache))))
     }
 
     /// A branch: `stages` run on `prefix`'s output on the device (the prefix is computed once for
@@ -144,9 +129,11 @@ impl ProcessedSignal {
     /// not wait for WebGPU): afterwards [`SignalBackend::view`] of it is served from the block
     /// this computed. Views drawn raw (zoomed out past the preview) need nothing.
     pub async fn warm_view_async(&self, view: &View) -> DspResult<()> {
-        self.preview.want_tiles(view.start..view.end);
-        if self.preview.tiles().is_some_and(|t| t.covers(&(view.start..view.end))) {
-            return Ok(());
+        if tiles_serve(view) {
+            self.preview.want_tiles(view.start..view.end);
+            if self.preview.tiles().is_some_and(|t| t.covers(&(view.start..view.end))) {
+                return Ok(());
+            }
         }
         if !self.covers(view.samples()) {
             self.preview.want_overview(&(view.start..view.end));
@@ -326,12 +313,21 @@ impl SignalBackend for ProcessedSignal {
 
 /// The most samples a column drawn from the tiles spans (the file pyramid's base: past it the
 /// pyramid reads fewer values).
-const TILED_MAX_PER_COLUMN: usize = dspk::view::FILE_BASE as usize;
+const TILED_MAX_PER_COLUMN: u64 = dspk::view::FILE_BASE;
+
+/// Whether `view` is drawn from the chain's tiles where they are kept: one wider is the pyramid's
+/// (fewer values to read than the tiles' buckets), so no tile is computed for it.
+fn tiles_serve(view: &View) -> bool {
+    view.samples() <= view.width as u64 * TILED_MAX_PER_COLUMN
+}
 
 impl ProcessedSignal {
     /// `view` drawn from the chain's tiles when they cover it and it shows only the group's
     /// channels (columns from the tiles' buckets or samples); false otherwise.
     fn view_from_tiles(&self, view: &View, out: &mut Envelope) -> DspResult<bool> {
+        if !tiles_serve(view) {
+            return Ok(false);
+        }
         let Some(tiles) = self.preview.tiles() else { return Ok(false) };
         let range = view.start..view.end;
         let outs = self.preview.out_channels();
@@ -343,10 +339,6 @@ impl ProcessedSignal {
             return Ok(false);
         }
         let n = view.samples() as usize;
-        // Wider than this a column is the pyramid's (fewer values to read than the tiles' buckets)
-        if n > view.width * TILED_MAX_PER_COLUMN {
-            return Ok(false);
-        }
         view.validate(self.info().channel_count(), self.info().samples)?;
         if n > view.width {
             let mut values = vec![[f32::NAN; 2]; rows.len() * view.width];
@@ -370,7 +362,9 @@ impl ProcessedSignal {
         }
         let n = view.samples();
         // The last op's tiles: no device work for a window they cover
-        self.preview.want_tiles(view.start..view.end);
+        if tiles_serve(view) {
+            self.preview.want_tiles(view.start..view.end);
+        }
         if self.view_from_tiles(view, out)? {
             return Ok(());
         }

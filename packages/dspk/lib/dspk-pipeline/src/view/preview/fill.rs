@@ -1,86 +1,75 @@
-//! Filling what a chain keeps between views: its tiles ([`TileStore`], the last op's samples)
-//! and, in a browser, its pyramid.
-//!
-//! - Tiles: a thread of their own (off the browser) with a builder of the same chain (so the
-//!   view's block stays the view's) computes the tiles of the window first, then ahead of it in
-//!   the direction the clock plays ([`AHEAD_SECS`] at its speed) and a little behind. Paused, it
-//!   waits until the views rest. Blocks a view computed with their samples on the host give
-//!   their whole tiles for free ([`Preview::keep_tiles_of_block`]).
-//! - Pyramid in a browser: no thread may wait for the device there, so each view asking for a
-//!   window wider than the preview's tiles builds the pages nearest it for a moment
-//!   ([`Preview::fill_pyramid_near`]), and is answered with what is built (the rest follows as it
-//!   asks again).
+//! Filling a chain's tiles ([`TileStore`], the last op's samples) between views, off the browser: a
+//! thread of its own with a builder of the same chain (so the view's block stays the view's)
+//! computes the tiles of the window first, then ahead of it in the direction the clock plays
+//! ([`AHEAD_SECS`] at its speed) and a little behind. Paused, it waits until the views rest. Blocks
+//! a view computed with their samples on the host give their whole tiles for free
+//! ([`Preview::keep_tiles_of_block`]).
 
+use kitchen_threads::lock;
+
+use super::background::view_drawn;
 #[cfg(not(target_family = "wasm"))]
-use super::tiles::TILE_SAMPLES;
-use super::tiles::TileStore;
+use super::background::{Failures, views_active};
 use super::*;
 
 /// Seconds of playback the tiles are computed ahead of the window (at 1×; more at a faster
 /// speed).
-pub const AHEAD_SECS: f64 = 1.0;
-/// A play speed told longer ago than this is stale (the clock was paused).
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg(not(target_family = "wasm"))]
+const AHEAD_SECS: f64 = 1.0;
+/// A play speed told, or a window asked for, longer ago than this is stale.
 const PLAYING_FRESH_SECS: f64 = 0.5;
 /// The filler ends after this long with nothing to do (a view asking again starts it).
 #[cfg(not(target_family = "wasm"))]
 const IDLE_SECS: f64 = 2.0;
-/// Tiles one filler pass computes, always (a pass of one size keeps the device's memory pool to
-/// one size of buffers; passes of every size would each keep their own).
-#[cfg(not(target_family = "wasm"))]
-const PASS_TILES: u64 = 1;
 /// Windows wider than this are the pyramid's: not tiled.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg(not(target_family = "wasm"))]
 const MAX_TILED_SECS: f64 = 10.0;
 
 /// What the views want of the tiles: the window last asked for, and the clock's speed.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(super) struct TileWant {
-    pub range: Range<u64>,
-    pub speed: f64,
-    pub told: Instant,
-}
-
-impl Default for TileWant {
-    fn default() -> Self {
-        Self { range: 0..0, speed: 0.0, told: Instant::now() }
-    }
+    range: Range<u64>,
+    asked: Option<Instant>,
+    speed: f64,
+    told: Option<Instant>,
 }
 
 impl TileWant {
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn playing(&self) -> bool {
-        self.speed > 0.0 && self.told.elapsed().as_secs_f64() < PLAYING_FRESH_SECS
+        self.speed > 0.0 && is_fresh(self.told)
+    }
+
+    /// Whether the clock plays over a window drawn from the tiles.
+    fn plays_tiles(&self) -> bool {
+        self.playing() && is_fresh(self.asked)
     }
 }
 
-/// The missing tiles to compute next (consecutive, at most `max`): the window's, then ahead of
-/// it (playing: [`AHEAD_SECS`] at its speed; paused: half a window), then half a window behind.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
-pub(super) fn next_tiles(tiles: &TileStore, want: &TileWant, rate: f64, max: usize) -> Option<Range<u64>> {
+fn is_fresh(at: Option<Instant>) -> bool {
+    at.is_some_and(|t| t.elapsed().as_secs_f64() < PLAYING_FRESH_SECS)
+}
+
+/// The missing tile to compute next: the window's, then ahead of it (playing: [`AHEAD_SECS`] at
+/// its speed; paused: half a window), then half a window behind. None for a window of more tiles
+/// than the store keeps (each one computed would evict another it needs).
+#[cfg(not(target_family = "wasm"))]
+fn next_tile(tiles: &TileStore, want: &TileWant, rate: f64) -> Option<u64> {
     let range = want.range.clone();
     let len = range.end.saturating_sub(range.start);
     if len == 0 || len as f64 > MAX_TILED_SECS * rate {
         return None;
     }
-    let ahead = if want.playing() { (rate * AHEAD_SECS * want.speed.max(1.0)) as u64 + len } else { len / 2 };
     let window = tiles.tiles_of(&range);
+    if window.end - window.start > tiles.capacity() as u64 {
+        return None;
+    }
+    let ahead = if want.playing() { (rate * AHEAD_SECS * want.speed.max(1.0)) as u64 + len } else { len / 2 };
     let after = tiles.tiles_of(&(range.end..range.end + ahead));
     let before = tiles.tiles_of(&(range.start.saturating_sub(len / 2)..range.start));
     // Never more than the store keeps (it would evict what it is about to need)
     let span = (after.end.max(window.end)).saturating_sub(before.start.min(window.start));
-    let order: Vec<u64> = if span as usize > tiles.capacity() {
-        window.collect()
-    } else {
-        window.chain(after).chain(before.rev()).collect()
-    };
-    let first = *order.iter().find(|&&t| !tiles.has(t))?;
-    // Consecutive missing tiles among those wanted
-    let mut last = first;
-    while (last + 1 - first) < max as u64 && order.contains(&(last + 1)) && !tiles.has(last + 1) {
-        last += 1;
-    }
-    Some(first..last + 1)
+    let (after, before) = if span as usize > tiles.capacity() { (0..0, 0..0) } else { (after, before) };
+    window.chain(after).chain(before.rev()).find(|&t| !tiles.has(t))
 }
 
 impl Preview {
@@ -93,21 +82,31 @@ impl Preview {
         self.tiles.get()
     }
 
-    /// A view of `range` was asked for: its tiles (and those around it) are filled.
+    /// A view of `range` that the tiles would serve was asked for: they (and those around it) are
+    /// filled. A wider view leaves them as they are (the filler ends with the window it has).
     pub fn want_tiles(&self, range: Range<u64>) {
         let Some(tiles) = self.tiles.get().cloned() else { return };
-        lock_want(&self.tile_want).range = range;
+        {
+            let mut want = lock(&self.tile_want);
+            want.range = range;
+            want.asked = Some(Instant::now());
+        }
         #[cfg(not(target_family = "wasm"))]
         self.start_tile_filler(tiles);
         #[cfg(target_family = "wasm")]
         let _ = tiles;
     }
 
-    /// The clock plays at `speed` (seconds of recording a second): tiles are computed ahead.
+    /// The clock plays at `speed` (seconds of recording a second): tiles are computed ahead. A
+    /// window drawn from them uses no device, so it is told here that the views are at work: the
+    /// overview builders wait (not while the window is the overview's own to fill).
     pub fn playing(&self, speed: f64) {
-        let mut want = lock_want(&self.tile_want);
+        let mut want = lock(&self.tile_want);
         want.speed = speed;
-        want.told = Instant::now();
+        want.told = Some(Instant::now());
+        if want.plays_tiles() {
+            view_drawn();
+        }
     }
 
     /// The whole tiles a block's host samples hold, kept (they were computed anyway).
@@ -137,7 +136,7 @@ impl Preview {
     #[cfg(not(target_family = "wasm"))]
     fn start_tile_filler(&self, tiles: Arc<TileStore>) {
         let Some(me) = self.me.get().cloned() else { return };
-        if self.filling.swap(true, Ordering::SeqCst) {
+        if self.tiles_failed.load(Ordering::SeqCst) || self.filling.swap(true, Ordering::SeqCst) {
             return;
         }
         let (want, cancel, filling) = (self.tile_want.clone(), self.pyramid_cancel.clone(), self.filling.clone());
@@ -150,7 +149,7 @@ impl Preview {
         }
     }
 
-    /// The filler's loop: the next missing tiles, computed by a builder of this chain, kept.
+    /// The filler's loop: the next missing tile, computed by a builder of this chain, kept.
     #[cfg(not(target_family = "wasm"))]
     fn fill_tiles(me: &Weak<Preview>, tiles: &TileStore, want: &Mutex<TileWant>, cancel: &AtomicBool) {
         let (source, group, stages, budget, rate) = {
@@ -159,27 +158,19 @@ impl Preview {
             (p.recipe.0.clone(), p.recipe.1.clone(), p.recipe.2.clone(), p.budget.clone(), rate)
         };
         let Ok(builder) = Preview::new(source, group, stages) else { return };
-        // Exactly one pass of PASS_TILES tiles with its halo: one size of device buffers
-        let need = builder.group.len()
-            * ((PASS_TILES * TILE_SAMPLES) as usize + builder.halo.0 + builder.halo.1 + 2 * READ_GRID as usize);
+        // Exactly one tile with its halo: one size of device buffers
+        let need = builder.block_values(TILE_SAMPLES);
         let builder = Arc::new(builder.with_budget(budget).with_max_values(need));
         Preview::register(&builder);
-        let max = PASS_TILES as usize;
-        let last_tile = tiles.total().div_ceil(TILE_SAMPLES).saturating_sub(1);
         let channels = builder.out_channels.clone();
+        let mut out = Vec::new();
+        let mut failures = Failures::default();
         let mut idle = Instant::now();
-        loop {
-            if cancel.load(Ordering::Relaxed) || me.strong_count() == 0 {
-                return;
-            }
-            let w = lock_want(want).clone();
+        while !cancel.load(Ordering::Relaxed) && me.strong_count() > 0 {
+            let w = lock(want).clone();
             // Paused: the views first (a zoom or a pan computes its window itself)
-            let viewing = VIEW_AT
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .is_some_and(|t| t.elapsed().as_secs_f64() < YIELD_TO_VIEWS_SECS);
-            let next = if !w.playing() && viewing { None } else { next_tiles(tiles, &w, rate, max) };
-            let Some(batch) = next else {
+            let next = if !w.playing() && views_active() { None } else { next_tile(tiles, &w, rate) };
+            let Some(tile) = next else {
                 if idle.elapsed().as_secs_f64() > IDLE_SECS {
                     return;
                 }
@@ -187,110 +178,87 @@ impl Preview {
                 continue;
             };
             idle = Instant::now();
-            // Always a whole pass (moved back from the recording's end), the kept tiles in it
-            // skipped when stored
-            let first = batch.start.min(last_tile.saturating_sub(PASS_TILES - 1));
-            let batch = first..(first + PASS_TILES).min(last_tile + 1);
-            let seg = tiles.tile_range(batch.start).start..tiles.tile_range(batch.end - 1).end;
-            let n = (seg.end - seg.start) as usize;
-            let mut out = vec![0.0f32; channels.len() * n];
-            let made = cubecl::future::block_on(builder.warm_async(seg.clone(), false))
-                .and_then(|()| builder.read(&channels, seg.clone(), false, &mut out));
-            if let Err(e) = made {
-                tracing::debug!("tiles {batch:?}: {e}");
-                std::thread::sleep(std::time::Duration::from_millis(200));
-                continue;
-            }
-            for t in batch.filter(|t| !tiles.has(*t)) {
-                let tr = tiles.tile_range(t);
-                let (a, m) = ((tr.start - seg.start) as usize, (tr.end - tr.start) as usize);
-                let mut v = Vec::with_capacity(channels.len() * m);
-                for r in 0..channels.len() {
-                    v.extend_from_slice(&out[r * n + a..r * n + a + m]);
+            let range = tiles.tile_range(tile);
+            out.resize(channels.len() * (range.end - range.start) as usize, 0.0f32);
+            let made = cubecl::future::block_on(builder.warm_async(range.clone(), false))
+                .and_then(|()| builder.read(&channels, range, false, &mut out));
+            match made {
+                Ok(_) => {
+                    failures.clear();
+                    tiles.put(tile, &out);
                 }
-                tiles.put(t, &v);
-            }
-        }
-    }
-
-    /// In a browser: builds the pyramid's unbuilt pages nearest `range` (one segment at a time,
-    /// awaiting the device) for about `budget_ms`, and tells the listeners. What is not built yet
-    /// is drawn empty and marked incomplete; the view asks again.
-    #[cfg(target_family = "wasm")]
-    pub(super) async fn fill_pyramid_near(&self, range: &Range<u64>, budget_ms: f64) {
-        let Some(pyramid) = self.pyramid.get().cloned() else { return };
-        let t0 = Instant::now();
-        let (pages, page_samples, base) = (pyramid.pages(), pyramid.page_samples(), pyramid.base());
-        let rows = self.out_channels.len();
-        let fit = (self.max_values / self.group.len().max(1))
-            .saturating_sub(self.halo.0 + self.halo.1 + 2 * READ_GRID as usize) as u64;
-        let max_pages = (fit / page_samples).max(1);
-        let (lo, hi) = (range.start / page_samples, range.end.div_ceil(page_samples).min(pages));
-        let mid = ((range.start + range.end) / 2 / page_samples).min(pages.saturating_sub(1));
-        while ms(t0) < budget_ms {
-            // The unbuilt page of the window nearest its middle
-            let first = (0..pages).find_map(|d| {
-                [mid.checked_add(d), mid.checked_sub(d)]
-                    .into_iter()
-                    .flatten()
-                    .find(|&p| p >= lo && p < hi && !pyramid.page_built(p))
-            });
-            let Some(first) = first else { return };
-            let mut last = first;
-            while last + 1 < hi && last + 1 - first < max_pages && !pyramid.page_built(last + 1) {
-                last += 1;
-            }
-            let (start, end) = (pyramid.page_range(first).start, pyramid.page_range(last).end);
-            let count = (end - start).div_ceil(base) as usize;
-            let Ok(part) = self.reduce_buckets_async(start..end, base, count).await else { return };
-            let mut off = 0usize;
-            for page in first..=last {
-                let n = pyramid.page_buckets(page);
-                let mut page_rows = Vec::with_capacity(rows * n);
-                for r in 0..rows {
-                    page_rows.extend_from_slice(&part[r * count + off..r * count + off + n]);
+                Err(e) => {
+                    tracing::debug!("tile {tile}: {e}");
+                    let Some(wait) = failures.retry_in(&e) else {
+                        if let Some(p) = me.upgrade() {
+                            p.give_up(&p.tiles_failed, "tile filler", &e);
+                        }
+                        return;
+                    };
+                    std::thread::sleep(wait);
                 }
-                let _ = pyramid.build_page_from_buckets(page, &page_rows);
-                off += n;
-            }
-            let progress = Progress { filled: start..end, done: pyramid.done_samples(), total: pyramid.samples() };
-            let snapshot: Vec<OnProgress> = self.listeners.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            for cb in snapshot {
-                cb(progress.clone());
             }
         }
     }
 }
 
-fn lock_want(want: &Mutex<TileWant>) -> std::sync::MutexGuard<'_, TileWant> {
-    want.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
-    use super::super::tiles::TILE_MEMORY_BYTES;
+    use super::super::tiles::{TILE_MEMORY_BYTES, slot_bytes};
     use super::*;
+
+    const RATE: f64 = 30_000.0;
+
+    fn put(tiles: &TileStore, t: u64) {
+        let r = tiles.tile_range(t);
+        tiles.put(t, &vec![0.0; tiles.rows() * (r.end - r.start) as usize]);
+    }
 
     #[test]
     fn the_window_comes_first_then_ahead_while_playing() {
-        let rate = 30_000.0;
         let tiles = TileStore::in_memory(4, 30 * 30_000, TILE_MEMORY_BYTES);
         let t = TILE_SAMPLES;
-        let mut want = TileWant { range: 10 * t..12 * t, speed: 0.0, told: Instant::now() };
-        assert_eq!(next_tiles(&tiles, &want, rate, 1), Some(10..11), "the window's first tile");
-        for i in 10..12 {
-            tiles.put(i, &vec![0.0; 4 * t as usize]);
-        }
-        // Paused: half a window ahead
-        assert_eq!(next_tiles(&tiles, &want, rate, 8), Some(12..13));
+        let mut want = TileWant { range: 10 * t..12 * t, ..Default::default() };
+        assert_eq!(next_tile(&tiles, &want, RATE), Some(10), "the window's first tile");
+        put(&tiles, 10);
+        put(&tiles, 11);
+        // Paused: half a window ahead, then half a window behind
+        assert_eq!(next_tile(&tiles, &want, RATE), Some(12));
+        put(&tiles, 12);
+        assert_eq!(next_tile(&tiles, &want, RATE), Some(9));
         // Playing: a second ahead and more
         want.speed = 1.0;
-        want.told = Instant::now();
-        let ahead = next_tiles(&tiles, &want, rate, 64).unwrap();
-        assert_eq!(ahead.start, 12);
-        assert!(ahead.end >= 12 + (rate / t as f64) as u64, "{ahead:?}");
+        want.told = Some(Instant::now());
+        for ahead in 13..12 + (RATE / t as f64) as u64 {
+            assert_eq!(next_tile(&tiles, &want, RATE), Some(ahead));
+            put(&tiles, ahead);
+        }
         // Too wide to tile: the pyramid's
-        want.range = 0..(11.0 * rate) as u64;
-        assert_eq!(next_tiles(&tiles, &want, rate, 8), None);
+        want.range = 0..(11.0 * RATE) as u64;
+        assert_eq!(next_tile(&tiles, &want, RATE), None);
+    }
+
+    #[test]
+    fn a_window_of_more_tiles_than_the_store_keeps_is_not_tiled() {
+        let t = TILE_SAMPLES;
+        let tiles = TileStore::in_memory(4, 100 * t, 2 * slot_bytes(4));
+        assert_eq!(tiles.capacity(), 2);
+        let mut want = TileWant { range: 10 * t..12 * t, ..Default::default() };
+        assert_eq!(next_tile(&tiles, &want, RATE), Some(10));
+        put(&tiles, 10);
+        put(&tiles, 11);
+        assert_eq!(next_tile(&tiles, &want, RATE), None, "nothing around it: no room");
+        want.range = 10 * t..13 * t;
+        assert_eq!(next_tile(&tiles, &want, RATE), None);
+    }
+
+    #[test]
+    fn the_overview_waits_only_while_the_tiles_are_played() {
+        let now = Some(Instant::now());
+        let playing = TileWant { range: 0..10, asked: now, speed: 1.0, told: now };
+        assert!(playing.plays_tiles());
+        assert!(!TileWant { speed: 0.0, ..playing.clone() }.plays_tiles(), "paused");
+        // Zoomed out while playing: the window is the overview's, no tile is asked for
+        assert!(!TileWant { asked: None, ..playing }.plays_tiles());
     }
 }

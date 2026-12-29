@@ -12,7 +12,8 @@
 //!   costs what a minute does.
 //! - On disk (a named derived chain): `drv/<drv_id>_drv_<source>.tiles`, memory-mapped, beside
 //!   its `.minmax`, created sparse (only tiles written take room). Its header holds the chain's
-//!   signature; another chain makes it anew.
+//!   signature; another chain makes it anew. One store at a time writes a file (it is locked): a
+//!   second one of the same chain is refused, and its caller keeps its tiles in memory.
 //! - In memory: an unnamed chain, a browser.
 //! - Values are float32, exactly what the chain computes (fidelity over room). The file is
 //!   little-endian, as every machine the apps run on.
@@ -22,6 +23,8 @@ use std::ops::Range;
 #[cfg(not(target_family = "wasm"))]
 use std::path::Path;
 use std::sync::Mutex;
+
+use kitchen_threads::lock;
 
 /// Samples of one tile (≈ 0.27 s at 30 kHz). A multiple of [`BUCKET`].
 pub const TILE_SAMPLES: u64 = 8192;
@@ -46,6 +49,8 @@ enum Data {
         map: memmap2::MmapMut,
         table_at: usize,
         slots_at: usize,
+        /// Locked as long as the store lives.
+        _file: std::fs::File,
     },
 }
 
@@ -73,6 +78,22 @@ fn slot_floats(rows: usize) -> usize {
     rows * TILE_SAMPLES as usize + rows * (TILE_SAMPLES as usize / BUCKET) * 2
 }
 
+/// Bytes of one slot.
+pub(super) fn slot_bytes(rows: usize) -> u64 {
+    (slot_floats(rows) * 4) as u64
+}
+
+/// Locks a tile file for one store (until the file is closed). Where files cannot be locked (some
+/// network drives) it is used as it is.
+#[cfg(not(target_family = "wasm"))]
+fn lock_file(file: &std::fs::File) -> std::io::Result<()> {
+    match file.try_lock() {
+        Ok(()) => Ok(()),
+        Err(std::fs::TryLockError::Error(e)) if e.kind() == std::io::ErrorKind::Unsupported => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 impl TileStore {
     /// Tiles of `rows` rows over `total` samples, in memory (at most `bytes`).
     pub fn in_memory(rows: usize, total: u64, bytes: u64) -> Self {
@@ -92,13 +113,14 @@ impl TileStore {
     }
 
     fn capacity_for(rows: usize, total: u64, bytes: u64) -> usize {
-        let per = (slot_floats(rows.max(1)) * 4) as u64;
+        let per = slot_bytes(rows.max(1));
         let tiles = total.div_ceil(TILE_SAMPLES).max(1);
         ((bytes / per).max(1)).min(tiles) as usize
     }
 
     /// The tile file at `path` for the chain `signature` (opened as it is when it is that chain's
-    /// and the same shape, made anew otherwise).
+    /// and the same shape, made anew otherwise). Refused ([`std::io::ErrorKind::WouldBlock`]) while
+    /// another store of the same chain has it.
     #[cfg(not(target_family = "wasm"))]
     pub fn open_file(path: &Path, signature: &[u8; 32], rows: usize, total: u64, bytes: u64) -> std::io::Result<Self> {
         use std::io::{Read as _, Seek as _, Write as _};
@@ -120,20 +142,23 @@ impl TileStore {
         let mut file = open()?;
         let mut found = vec![0u8; HEADER];
         let same = file.read_exact(&mut found).is_ok() && found == header && file.metadata()?.len() == size;
-        if !same {
+        if same {
+            lock_file(&file)?;
+        } else {
             // Another chain, shape or version: made anew (sparse: written tiles take room). The
             // old file is unlinked, never truncated: a chain being replaced may still map it
             drop(file);
             std::fs::remove_file(path)
                 .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })?;
             file = open()?;
+            lock_file(&file)?;
             file.set_len(size)?;
             file.seek(std::io::SeekFrom::Start(0))?;
             file.write_all(&header)?;
             file.flush()?;
         }
-        // SAFETY: the file is this store's alone (named by the chain's id); it is not truncated
-        // while mapped
+        // SAFETY: the file is this store's alone (locked until it is dropped); it is unlinked, never
+        // truncated, while mapped
         let map = unsafe { memmap2::MmapMut::map_mut(&file)? };
         let mut slot_of = HashMap::new();
         let mut tile_in = vec![0u64; capacity];
@@ -154,7 +179,7 @@ impl TileStore {
                 tile_in,
                 used: vec![0; capacity],
                 tick: 0,
-                data: Data::File { map, table_at, slots_at },
+                data: Data::File { map, table_at, slots_at, _file: file },
             }),
         })
     }
@@ -189,7 +214,7 @@ impl TileStore {
     }
 
     pub fn has(&self, t: u64) -> bool {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).slot_of.contains_key(&t)
+        lock(&self.inner).slot_of.contains_key(&t)
     }
 
     /// Whether every tile of `range` is kept.
@@ -198,13 +223,13 @@ impl TileStore {
         if tiles.is_empty() {
             return false;
         }
-        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let inner = lock(&self.inner);
         tiles.clone().all(|t| inner.slot_of.contains_key(&t)) && tiles.end - tiles.start <= self.capacity as u64
     }
 
     /// Tiles kept.
     pub fn len(&self) -> usize {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).slot_of.len()
+        lock(&self.inner).slot_of.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -231,7 +256,7 @@ impl TileStore {
                 slot_data[at + 1] = hi;
             }
         }
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut inner = lock(&self.inner);
         inner.tick += 1;
         let tick = inner.tick;
         let slot = match inner.slot_of.get(&t) {
@@ -250,7 +275,7 @@ impl TileStore {
         match &mut inner.data {
             Data::Memory(slots) => slots[slot] = slot_data,
             #[cfg(not(target_family = "wasm"))]
-            Data::File { map, table_at, slots_at } => {
+            Data::File { map, table_at, slots_at, .. } => {
                 let (table_at, slots_at) = (*table_at, *slots_at);
                 // The slot's table entry is cleared first and set last: a crash in between
                 // leaves it empty, never a tile with another's samples
@@ -293,7 +318,7 @@ impl TileStore {
     pub fn read(&self, rows: &[usize], range: Range<u64>, out: &mut [f32]) -> bool {
         let n = (range.end - range.start) as usize;
         let cap = TILE_SAMPLES as usize;
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut inner = lock(&self.inner);
         for t in self.tiles_of(&range) {
             let tr = self.tile_range(t);
             let (a, b) = (range.start.max(tr.start), range.end.min(tr.end));
@@ -344,7 +369,7 @@ impl TileStore {
         }
         // Tile by tile, row by row, in memory order; each bucket goes to the column its start
         // (moved into the range) falls in. One lock for the whole frame
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut inner = lock(&self.inner);
         let mut column_of = Vec::with_capacity(buckets);
         for t in self.tiles_of(&range) {
             let first_bucket = t * buckets as u64;
@@ -375,21 +400,6 @@ impl TileStore {
             }
         }
         true
-    }
-
-    /// Forgets every tile (the chain changed).
-    pub fn reset(&self) {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        inner.slot_of.clear();
-        inner.tile_in.iter_mut().for_each(|t| *t = 0);
-        match &mut inner.data {
-            Data::Memory(slots) => slots.iter_mut().for_each(Vec::clear),
-            #[cfg(not(target_family = "wasm"))]
-            Data::File { map, table_at, .. } => {
-                let at = *table_at;
-                map[at..at + self.capacity * 8].fill(0);
-            }
-        }
     }
 }
 
@@ -442,8 +452,7 @@ mod tests {
     #[test]
     fn a_full_store_gives_the_slot_used_longest_ago() {
         let rows = 2;
-        let per = (slot_floats(rows) * 4) as u64;
-        let store = TileStore::in_memory(rows, TILE_SAMPLES * 10, 2 * per);
+        let store = TileStore::in_memory(rows, TILE_SAMPLES * 10, 2 * slot_bytes(rows));
         assert_eq!(store.capacity(), 2);
         let n = TILE_SAMPLES as usize;
         store.put(0, &tile(rows, n, 0.0));
@@ -456,7 +465,7 @@ mod tests {
 
     #[cfg(not(target_family = "wasm"))]
     #[test]
-    fn a_tile_file_survives_a_reopen_and_another_chain_resets_it() {
+    fn a_tile_file_survives_a_reopen_has_one_store_and_another_chain_resets_it() {
         let dir = std::env::current_dir().unwrap().join(format!("target/dspk-tiles-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("drv/x_drv_main.tiles");
@@ -471,6 +480,10 @@ mod tests {
         let mut out = vec![0.0; TILE_SAMPLES as usize];
         assert!(again.read(&[1], again.tile_range(1), &mut out));
         assert_eq!(out[..], v[TILE_SAMPLES as usize..]);
+        // Another store of the same chain while this one lives: refused, its tiles untouched
+        let second = TileStore::open_file(&path, &[1; 32], rows, total, 64 << 20);
+        assert_eq!(second.err().map(|e| e.kind()), Some(std::io::ErrorKind::WouldBlock));
+        assert!(again.has(1));
         drop(again);
         let other = TileStore::open_file(&path, &[2; 32], rows, total, 64 << 20).unwrap();
         assert!(other.is_empty(), "another chain starts empty");

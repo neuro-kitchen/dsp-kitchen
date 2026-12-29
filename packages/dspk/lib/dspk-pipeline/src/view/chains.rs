@@ -1,14 +1,14 @@
 //! The chains made for a recording's views, kept so views share what they have in common.
 //!
-//! A chain's **key** is its source and channels, then each step's key (the node as JSON). A view
-//! whose chain starts with a kept chain's whole key reads that chain's output on the device and
-//! runs only its own steps ([`ProcessedSignal::after`]): two views of one recording, one
-//! band-passed and one band-passed then rectified, compute the band-pass once.
-//!
-//! **Editing a step** ([`ProcessedChains::signal_editing`]): the chain up to the step being edited
-//! is kept as a chain of its own, so each new value of the step reruns only from there; and every
-//! chain of a recording reads its windows through one [`InputCache`], so a new chain over the window
+//! A chain's **key** is its source and channels, then each step's key (the node as JSON): the same
+//! chain asked again is the one kept. Every chain runs whole, as one flat chain (its device memory
+//! does not grow with the number of ops). What chains share is their input: every chain of a
+//! recording reads its windows through one [`InputCache`], so an edited chain over the window
 //! already on screen does not read and upload it again.
+//!
+//! [`ProcessedChains::signal_editing`] can keep the chain up to the step being edited as a chain
+//! of its own ([`ProcessedSignal::after`]), so each new value of the step reruns only from there.
+//! The views do not use it: they ask for flat chains.
 //!
 //! A **whitening** is fitted on the signal of the steps before it, which reads the recording
 //! (seconds). Fits are kept by the key of the chain up to them; a chain that needs one not fitted
@@ -25,15 +25,16 @@ use dspk::view::{Pyramid, SignalBackend, View};
 use dspk_ops::Stage;
 use dspk_ops::base::RecordingSource;
 use dspk_ops::spatial::SpatialWhitening;
+use kitchen_threads::lock;
 use sha2::{Digest, Sha256};
 
 use super::budget::{DeviceBudget, next_id};
 use super::cached::CachedSource;
-use super::preview::SUMMARY_BUCKET;
+use super::plan::{ViewPlan, view_plan};
 #[cfg(not(target_family = "wasm"))]
 use super::preview::tiles::TILE_DISK_BYTES;
 use super::preview::tiles::{TILE_MEMORY_BYTES, TileStore};
-use super::preview::{InputCache, ViewPlan, view_plan};
+use super::preview::{InputCache, SUMMARY_BUCKET};
 use super::processed::ProcessedSignal;
 use crate::WhitenFit;
 
@@ -103,8 +104,6 @@ impl Drop for ProcessedChains {
         dspk_ops::base::memory::host_cache().forget_prefix(&format!("chains:{}:", self.id));
     }
 }
-
-use kitchen_threads::lock;
 
 impl ProcessedChains {
     pub fn new(base_dir: impl Into<PathBuf>) -> Self {
@@ -210,11 +209,6 @@ impl ProcessedChains {
         lock(&self.asked).retain(|(_, s)| !Arc::ptr_eq(s, signal));
         signal.stop_background();
         super::preview::Preview::release_unused_memory(std::time::Duration::from_millis(1500));
-    }
-
-    /// Removes a derived chain's runtime slot (its mmapped `drv/` file on disk is left intact).
-    pub fn remove_drv(&self, drv_id: &str) {
-        lock(&self.by_drv).remove(drv_id);
     }
 
     /// [`Self::signal`], keeping the chain up to op `editing` (when `0 < k < stages.len()`) as a

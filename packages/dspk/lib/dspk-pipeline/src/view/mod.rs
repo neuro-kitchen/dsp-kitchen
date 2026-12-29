@@ -2,8 +2,8 @@
 //! engine turn a view's ops into what it draws.
 //!
 //! - [`view_plan`]: a view's ops planned as every chain is ([`crate::chain`]).
-//! - [`ProcessedChains`]: the chains made for a recording, by key, so a view whose chain starts
-//!   with another's computes only its own steps; the whitenings fitted, by the chain up to them.
+//! - [`ProcessedChains`]: the chains made for a recording, by key, each run whole (one flat
+//!   chain) over windows uploaded once; the whitenings fitted, by the chain up to them.
 //! - [`ProcessedSignal`]: a chain as a viewer's signal (`dspk::view::SignalBackend`): windows
 //!   processed on the device (with the chain's halo), zoomed-out views reduced there and wide
 //!   windows processed in tiles ([`Preview`]), only the columns or the samples read coming back.
@@ -17,15 +17,15 @@
 pub mod budget;
 pub mod cached;
 mod chains;
+mod plan;
 pub mod preview;
 pub mod processed;
 
 pub use budget::{DeviceBudget, device_limit, size_class};
 pub use cached::{CacheWay, CachedSource};
 pub use chains::{FitJob, Made, ProcessedChains};
-pub use preview::{
-    BlockOutput, InputCache, Preview, PreviewInput, PreviewTimings, SUMMARY_BUCKET, ViewPlan, view_plan,
-};
+pub use plan::{ViewPlan, view_plan};
+pub use preview::{BlockOutput, InputCache, Preview, PreviewInput, PreviewTimings, SUMMARY_BUCKET};
 pub use processed::{PreviewSource, ProcessedSignal};
 
 /// Values (channels × samples, the chain's halo and margin included) one block processes on a

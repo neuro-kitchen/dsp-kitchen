@@ -244,7 +244,7 @@ fn a_chain_left_unchanged_is_frozen_and_its_summary_holds_the_processed_view() {
     let direct = columns(&signal);
     // Left as it is, no other chain asked for: frozen in the background
     let t = std::time::Instant::now();
-    while !signal.frozen() {
+    while !signal.overview_complete() {
         assert!(t.elapsed().as_secs() < 120, "not frozen within two minutes");
         std::thread::sleep(std::time::Duration::from_millis(200));
         // Drawn again in the first seconds (other tests ask for other chains meanwhile): still
@@ -571,6 +571,15 @@ fn test_window_equals_processing_the_whole_recording() {
     }
 }
 
+/// Tiles are wanted only for views drawn from them: a wider one is the pyramid's.
+#[test]
+fn only_views_the_tiles_serve_want_tiles() {
+    let view = |samples: u64| View { channels: vec![0], start: 1000, end: 1000 + samples, width: 100 };
+    let most = 100 * TILED_MAX_PER_COLUMN;
+    assert!(tiles_serve(&view(50)) && tiles_serve(&view(most)));
+    assert!(!tiles_serve(&view(most + 1)));
+}
+
 /// A named derived chain (`signal_for_drv`) runs flat (constant VRAM even with 4+ ops),
 /// persists its mmapped pyramid under `.dspk/cache/<rec>/drv/<uuid>_drv_<source>.minmax`,
 /// reopens complete on the next session without recomputing, and resets in place when edited.
@@ -610,7 +619,7 @@ fn derived_chain_persists_drv_minmax_and_resets_in_place_on_edit() {
     assert!(drv_file.exists(), "drv minmax file created at {}", drv_file.display());
     sig1.focus(60_000);
     let t0 = std::time::Instant::now();
-    while !sig1.frozen() {
+    while !sig1.overview_complete() {
         assert!(t0.elapsed().as_secs() < 60, "derived pyramid did not finish in time");
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
@@ -627,7 +636,7 @@ fn derived_chain_persists_drv_minmax_and_resets_in_place_on_edit() {
     else {
         panic!("no whitening");
     };
-    assert!(sig2.frozen(), "reopened drv pyramid is immediately complete without recomputing");
+    assert!(sig2.overview_complete(), "reopened drv pyramid is immediately complete without recomputing");
     let mut env2 = Envelope::Samples(Vec::new());
     sig2.view(&view, &mut env2).unwrap();
     assert_eq!(env1, env2);
@@ -638,7 +647,7 @@ fn derived_chain_persists_drv_minmax_and_resets_in_place_on_edit() {
     else {
         panic!("no whitening");
     };
-    assert!(!sig3.frozen(), "edited chain invalidated and reset the drv pyramid in place");
+    assert!(!sig3.overview_complete(), "edited chain invalidated and reset the drv pyramid in place");
     // One `.minmax` and its `.tiles` beside it (the last op's output)
     let drv_files: Vec<_> = std::fs::read_dir(drv_file.parent().unwrap()).unwrap().filter_map(Result::ok).collect();
     assert_eq!(drv_files.len(), 2, "editing reuses the drv files instead of accumulating files: {drv_files:?}");
