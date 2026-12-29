@@ -122,11 +122,6 @@ pub fn compute_composite_score(
     CompositeScore { type_1, type_2, firing_rate, snr, score: type_1 * type_2 * firing_rate * snr }
 }
 
-/// Mean of the clusters' scores: the sort's composite score (NaN without clusters).
-pub fn compute_sort_composite_score(scores: &[CompositeScore]) -> f64 {
-    scores.iter().map(|s| s.score).sum::<f64>() / scores.len() as f64
-}
-
 /// Spread of a unit's firing rate (Hz): `high − low` percentile of its rate in `bin_s` bins over
 /// the recording (SpikeInterface `compute_firing_range`). NaN when the recording is shorter than one bin.
 pub fn compute_firing_range(

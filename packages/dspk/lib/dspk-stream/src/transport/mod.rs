@@ -8,9 +8,11 @@ pub mod jobs;
 mod remote_signal;
 mod server;
 pub mod web;
+mod web_files;
 /// The live protocol over a page's WebSocket (a device serving pages).
 #[cfg(feature = "live")]
 mod web_live;
+mod web_transport;
 
 pub use crate::remote::{RemoteSignal, RemoteSource};
 pub use client::{Session, SignalReceiver};

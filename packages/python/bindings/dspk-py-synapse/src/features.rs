@@ -1,10 +1,10 @@
 //! `dspk.synapse.features` and `dspk.synapse.extraction`: snippets around spikes, waveform
 //! morphology, wavelet coefficients, HD-EMG conduction velocity.
 
+use crate::invalid;
 use dspk_synapse::{self as syn, DeduplicatedSpike, WaveformSnippet};
 use numpy::ndarray::{Array2, Array3};
 use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
@@ -12,10 +12,6 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use crate::io::Probe;
 
 type Dict<'py> = Bound<'py, PyDict>;
-
-fn invalid(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 /// Snippets `[center − pre, center + post)` around each spike on its `k` nearest channels (by
 /// `probe`), from `data` `(channels, samples)`; `sinc_shift` realigns each to its sub-sample trough.

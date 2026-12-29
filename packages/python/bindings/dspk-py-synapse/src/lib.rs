@@ -7,7 +7,13 @@ pub mod io;
 pub mod metrics;
 pub mod sorting;
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+
+/// A `ValueError` saying `e`.
+pub(crate) fn invalid(e: impl std::fmt::Display) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
 
 /// Adds `synapse` (with `io`, `detection`, `extraction`, `features`, `metrics`, `clustering`,
 /// `matching`, `spatial`) to the extension

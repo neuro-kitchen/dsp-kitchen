@@ -2,10 +2,10 @@
 //! firing rate and bursts, evoked responses, and sorting comparison. Spike trains are sample
 //! indices (`uint64`); results are numbers or dicts of NumPy arrays.
 
+use crate::invalid;
 use dspk_synapse::metrics::{self as m, CompositeScoreOptions, Correlogram, RefractoryOptions, RefractoryStats};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyReadonlyArray1, PyReadonlyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
@@ -13,10 +13,6 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use crate::io::Sorting;
 
 type Dict<'py> = Bound<'py, PyDict>;
-
-fn invalid(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 fn sorted(train: &[u64]) -> Vec<u64> {
     let mut t = train.to_vec();

@@ -35,6 +35,16 @@ uv run python benchmarks/signal-operations/scipy_timing.py [--repeats 5] [--chan
 Build the Python package with `maturin develop --release` before timing it (`--profile validate`
 optimizes the dependencies but not dspk itself). Run each benchmark in a fresh process.
 
+`raw_codecs.py`: 10 s of the same recording as raw int16 (what a device records) with each Zarr
+codec and chunk shape (zstd, blosc-zstd with byte or bit shuffle, delta + zstd, sharding): size,
+write time, and the time to read a viewer's windows. `raw_codecs_nwb.py` writes each setting into
+an NWB Zarr file and reads it back with pynwb. Both carry their dependencies inline:
+
+```bash
+uv run benchmarks/signal-operations/raw_codecs.py
+uv run benchmarks/signal-operations/raw_codecs_nwb.py
+```
+
 ## kernels
 
 The device alone, no host transfers: ignored Rust tests that print a table and write a record.

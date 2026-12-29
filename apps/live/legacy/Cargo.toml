@@ -1,0 +1,38 @@
+[package]
+name = "dspk-live-legacy"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "dspk-live's first GUI (its own views, live H.264 video): kept until the new dspk-live (apps/live/app) shows live video, then deleted"
+publish = false
+
+[[bin]]
+name = "dspk-live-legacy"
+path = "src/main.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu", "dspk-pipeline/wgpu"]
+cpu = ["dspk/cpu", "dspk-pipeline/cpu"]
+cuda = ["dspk/cuda", "dspk-pipeline/cuda"]
+hip = ["dspk/hip", "dspk-pipeline/hip"]
+
+[dependencies]
+dspk = { workspace = true, features = ["live-source", "zarr"] }
+dspk-ops.workspace = true
+dspk-stream = { workspace = true, features = ["live"] }
+dspk-pipeline.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+kitchen-views = { workspace = true, features = ["h264"] }
+kitchen-network.workspace = true
+image.workspace = true
+openh264.workspace = true

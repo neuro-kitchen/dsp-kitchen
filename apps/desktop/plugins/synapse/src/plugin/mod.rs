@@ -1,5 +1,5 @@
-//! The plugin as the app sees it: what it adds to Explore (the Sorting panel, the spike overlay,
-//! the raster, the timeline's sortings), the Spike sorting workspace, Analysis's aligned units,
+//! The plugin as the app sees it: what it adds to Explore (the spike overlay, the raster, the
+//! timeline's sortings), the Spike sorting workspace, Analysis's aligned units,
 //! and the server's sortings.
 
 use std::ops::Range;
@@ -99,7 +99,7 @@ impl AppPlugin for SynapsePlugin {
         let docs = crate::spikes::runs::runs(store, cx)
             .into_iter()
             .filter_map(|r| {
-                let text = crate::run_record::read(&r.path)?;
+                let text = r.file?.record?.to_string();
                 Some((format!("runs/{}.json", r.name).into(), text))
             })
             .collect();
@@ -137,20 +137,6 @@ impl AppPlugin for SynapsePlugin {
         cx: &mut App,
     ) -> Option<AnyElement> {
         aligned::section(&self.aligned, store, events_s, pre_ms, post_ms, cx)
-    }
-
-    fn panel(&self) -> Option<(&'static str, std::rc::Rc<dyn Fn() -> gpui_kit::component::Icon>)> {
-        Some(("Sorting", std::rc::Rc::new(|| gpui_kit::component::Icon::new(gpui_kit::assets::IconName::Microscope))))
-    }
-
-    fn view_section(
-        &self,
-        store: &Entity<Store>,
-        view: &ViewDoc,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<AnyElement> {
-        Some(crate::explore_section::section(store, view, window, cx))
     }
 
     fn timeline_section(

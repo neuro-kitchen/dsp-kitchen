@@ -4,6 +4,7 @@ pub mod drift;
 pub mod grid_convolution;
 pub mod kriging;
 pub mod monopolar;
+mod solve;
 
 pub use center_of_mass::{CenterOfMassLocalizer, localize_spike_center_of_mass};
 pub use dipole::{DipoleEstimate, DipoleLocalizer, localize_spike_dipole};

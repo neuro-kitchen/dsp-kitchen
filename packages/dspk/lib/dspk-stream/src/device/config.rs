@@ -13,6 +13,15 @@
 //! [recording]
 //! chunk_seconds = 1.0
 //!
+//! [discovery]                        # found without typing an address
+//! announce = true                    # on the local network (mDNS: _dspk._udp)
+//! local_code = true                  # a pairing code for this computer's apps, in a private file
+//! # local_dir = "/run/user/1000/dspk/local"   # default: the user's runtime folder
+//!
+//! [local]                            # programs on this machine (a recorder, a sorter)
+//! shm = true                         # every tap also in shared memory: /dev/shm/dspk-<device>-<tap>
+//! slots = 64                         # frames each ring keeps
+//!
 //! [[sources]]
 //! name = "gen"
 //! kind = "generator"
@@ -60,11 +69,45 @@ pub struct DeviceConfig {
     pub ring: RingConfig,
     #[serde(default)]
     pub recording: RecordingConfig,
+    /// Programs on this machine read the taps from shared memory, not the network.
+    #[serde(default)]
+    pub local: LocalConfig,
+    #[serde(default)]
     pub sources: Vec<SourceConfig>,
+    /// Zero-transcode video sources (`[[videos]]`), e.g. paced MP4 H.264 streams published on
+    /// `TAP_KIND_VIDEO` streams.
+    #[serde(default)]
+    pub videos: Vec<VideoReplayConfig>,
     /// Pages (browsers) reach the device too: its live protocol over a WebSocket (`/live`), and
     /// the web app's files when `root` is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<WebConfig>,
+    /// How apps find the device without its address.
+    #[serde(default)]
+    pub discovery: DiscoveryConfig,
+}
+
+/// How apps find a device: announced on the local network, and a pairing code left for the apps
+/// of this computer (`kitchen_network::discovery`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryConfig {
+    /// Announce the device on the local network (mDNS).
+    #[serde(default = "default_true")]
+    pub announce: bool,
+    /// Leave a pairing code (director) for this computer's apps, renewed before it expires.
+    #[serde(default = "default_true")]
+    pub local_code: bool,
+    /// Where the code goes (shared with a container by mounting it); default: the user's
+    /// runtime folder (`kitchen_network::discovery::local_dir`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_dir: Option<PathBuf>,
+}
+
+impl Default for DiscoveryConfig {
+    fn default() -> Self {
+        Self { announce: true, local_code: true, local_dir: None }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,6 +119,39 @@ pub struct WebConfig {
     /// The web app's built files (`apps/desktop/web/build.sh`), if pages load it from here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<PathBuf>,
+}
+
+/// Taps for programs on the same machine (`[local]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalConfig {
+    /// Every tap also published to a shared-memory ring, `/dev/shm/dspk-<device>-<tap>`
+    /// (kitchen-stream's `shm`; Unix).
+    #[serde(default)]
+    pub shm: bool,
+    /// Frames each ring keeps (a reader further behind is told what it lost).
+    #[serde(default = "default_shm_slots")]
+    pub slots: usize,
+}
+
+fn default_shm_slots() -> usize {
+    64
+}
+
+impl Default for LocalConfig {
+    fn default() -> Self {
+        Self { shm: false, slots: default_shm_slots() }
+    }
+}
+
+impl LocalConfig {
+    /// The ring's name for `tap` of `device` (file-name safe).
+    pub fn ring_name(device: &str, tap: &str) -> String {
+        let safe = |s: &str| {
+            s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect::<String>()
+        };
+        format!("dspk-{}-{}", safe(device), safe(tap))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,6 +171,7 @@ impl Default for RingConfig {
 #[serde(deny_unknown_fields)]
 pub struct RecordingConfig {
     /// Length of a Zarr chunk (s): what a crash can lose at most, and the disk's write rhythm.
+    #[serde(default = "default_chunk_seconds")]
     pub chunk_seconds: f64,
     /// How chunks are compressed: `zstd` (default) or `none`.
     #[serde(default)]
@@ -102,12 +179,47 @@ pub struct RecordingConfig {
     /// zstd's level (1 – 22; higher is smaller and slower).
     #[serde(default = "default_zstd_level")]
     pub level: i32,
+    /// How raw data is recorded: `bin-then-zarr` (default: fast sequential raw.bin during live
+    /// recording, converted to compressed raw.zarr on stop) or `zarr-direct`.
+    #[serde(default)]
+    pub storage: StorageMode,
+    /// When `storage = "bin-then-zarr"`, delete `raw.bin` (and its sidecars) after verified Zarr
+    /// conversion so device storage never bloats.
+    #[serde(default = "default_true")]
+    pub delete_bin_after_zarr: bool,
+    /// For automated/smoke tests: reuse and overwrite a fixed `latest_<label>` folder instead of
+    /// accumulating new timestamped recording folders on every run.
+    #[serde(default)]
+    pub overwrite_existing: bool,
 }
 
 impl Default for RecordingConfig {
     fn default() -> Self {
-        Self { chunk_seconds: 1.0, compression: Compression::default(), level: default_zstd_level() }
+        Self {
+            chunk_seconds: default_chunk_seconds(),
+            compression: Compression::default(),
+            level: default_zstd_level(),
+            storage: StorageMode::default(),
+            delete_bin_after_zarr: true,
+            overwrite_existing: false,
+        }
     }
+}
+
+/// How a device records raw streams during a live session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StorageMode {
+    /// Append flat sequential `raw.bin` during live acquisition; convert to compressed `raw.zarr`
+    /// on session stop and optionally remove `raw.bin`.
+    #[default]
+    BinThenZarr,
+    /// Write compressed Zarr chunks inline during live acquisition.
+    ZarrDirect,
+}
+
+fn default_chunk_seconds() -> f64 {
+    1.0
 }
 
 /// How a recording's chunks are compressed. (Blosc is left out: its byte shuffle assumes 4-byte
@@ -132,6 +244,16 @@ impl RecordingConfig {
             Compression::None => dspk::io::ZarrCompression::None,
         }
     }
+}
+
+/// One paced video replay source (`[[videos]]` in `device.toml`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VideoReplayConfig {
+    pub name: String,
+    pub path: PathBuf,
+    #[serde(default = "default_true")]
+    pub looped: bool,
 }
 
 /// One source.
@@ -253,16 +375,20 @@ impl DeviceConfig {
             runtime: None,
             ring: RingConfig::default(),
             recording: RecordingConfig::default(),
+            local: LocalConfig::default(),
             sources: vec![SourceConfig::Generator { name: "gen".into(), params }],
+            videos: Vec::new(),
             web: None,
+            discovery: DiscoveryConfig::default(),
         }
     }
 
     pub fn check(&self) -> DspResult<()> {
-        if self.sources.is_empty() {
-            return Err(DspError::InvalidConfig("a device needs a source".into()));
+        if self.sources.is_empty() && self.videos.is_empty() {
+            return Err(DspError::InvalidConfig("a device needs at least one signal or video source".into()));
         }
-        let mut names: Vec<&str> = self.sources.iter().map(SourceConfig::name).collect();
+        let mut names: Vec<&str> =
+            self.sources.iter().map(SourceConfig::name).chain(self.videos.iter().map(|v| v.name.as_str())).collect();
         names.sort_unstable();
         if let Some(w) = names.windows(2).find(|w| w[0] == w[1]) {
             return Err(DspError::InvalidConfig(format!(

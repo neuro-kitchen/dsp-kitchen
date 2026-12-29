@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use dspk_ops::base::DspResult;
+use dspk_ops::base::{DspError, DspResult};
 use neuro_io::npy::NpyArray;
 use neuro_io::templates::TemplateAxisOrder;
 use neuro_io::zarr::sorting_zarr::{SORTING_ZARR_FORMAT, SortingZarr, SortingZarrManifest, SortingZarrUnit};
@@ -78,9 +78,30 @@ pub fn from_sorting_output(so: &SortingOutput) -> SortingZarr {
     }
 }
 
-/// A store as a [`SortingOutput`] (stored metrics and labels kept as written).
+/// Whether the store's templates are one row per unit, in the units' order.
+fn templates_by_row(store: &SortingZarr) -> bool {
+    store.templates_mean.as_ref().is_none_or(|t| t.shape.first() == Some(&store.manifest.units.len()))
+}
+
+/// Refuses a store whose templates are not one row per unit (early dspk stores indexed them by
+/// unit id): read by row they would belong to other units.
+pub(crate) fn check_template_rows(store: &SortingZarr, path: &Path) -> DspResult<()> {
+    if templates_by_row(store) {
+        return Ok(());
+    }
+    let rows = store.templates_mean.as_ref().and_then(|t| t.shape.first().copied()).unwrap_or(0);
+    Err(DspError::UnsupportedFormat(format!(
+        "{}: {rows} template rows for {} units (a store of an early version, templates by unit id): sort the recording again",
+        path.display(),
+        store.manifest.units.len()
+    )))
+}
+
+/// A store as a [`SortingOutput`] (stored metrics and labels kept as written). Templates that are
+/// not one row per unit are left out ([`load_sorting_zarr`] refuses such a store).
 pub fn to_sorting_output(store: &SortingZarr) -> SortingOutput {
     let m = &store.manifest;
+    let templates = store.templates_mean.as_ref().filter(|_| templates_by_row(store));
     let mut groups = SortingOutput::group_spikes_by_cluster(
         &store.spike_times,
         &store.spike_clusters,
@@ -93,12 +114,10 @@ pub fn to_sorting_output(store: &SortingZarr) -> SortingOutput {
         .enumerate()
         .map(|(row, meta)| {
             let (spike_samples, amplitudes_uv, locations_um) = groups.remove(&meta.unit_id).unwrap_or_default();
-            let template = store.templates_mean.as_ref().and_then(|t| {
+            let template = templates.and_then(|t| {
                 let shape: [usize; 3] = t.shape.as_slice().try_into().ok()?;
-                // Row order; older stores indexed templates by unit id
-                let slot = if row < shape[0] && m.units.len() == shape[0] { row } else { meta.unit_id };
                 unpack_template(
-                    slot,
+                    row,
                     shape,
                     TemplateAxisOrder::ChannelsSamples,
                     &t.data,
@@ -145,7 +164,9 @@ pub fn save_sorting_zarr(sorting: &SortingOutput, dir: &Path) -> DspResult<()> {
 ///
 /// Fails ([`DspError::Io`](dspk_ops::base::DspError::Io) and others) when the path cannot be read or is not in that format.
 pub fn load_sorting_zarr(dir: &Path) -> DspResult<SortingOutput> {
-    Ok(to_sorting_output(&SortingZarr::read(dir)?))
+    let store = SortingZarr::read(dir)?;
+    check_template_rows(&store, dir)?;
+    Ok(to_sorting_output(&store))
 }
 
 #[cfg(test)]
@@ -187,6 +208,14 @@ mod tests {
         assert_eq!(loaded.units[0].spike_samples, orig.units[0].spike_samples);
         assert_eq!(loaded.units[0].locations_um, orig.units[0].locations_um);
         assert!(loaded.units[0].template.is_some());
+
+        // Templates indexed by unit id (6 rows for the one unit 5): refused, not read by row
+        let mut by_id = from_sorting_output(&orig);
+        by_id.templates_mean = Some(NpyArray { data: vec![0.0; 6 * 2 * 20], shape: vec![6, 2, 20] });
+        (by_id.templates_std, by_id.templates_se) = (None, None);
+        assert!(to_sorting_output(&by_id).units[0].template.is_none());
+        let err = check_template_rows(&by_id, &dir).unwrap_err();
+        assert!(err.to_string().contains("6 template rows for 1 units"), "{err}");
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

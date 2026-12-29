@@ -2,11 +2,49 @@
 
 use super::*;
 
+/// How the records of runs `a` and `b` differ (`None`: not read yet, or one has no record).
+pub(super) struct Differences {
+    a: PathBuf,
+    b: PathBuf,
+    rows: Option<Vec<(String, String, String)>>,
+}
+
 impl SortingWorkspace {
     /// Compares the shown run with `other` (loaded first when needed), in the background.
     pub(super) fn compare_with(&mut self, other: PathBuf, cx: &mut Context<Self>) {
         self.compare_with = Some(other.clone());
         self.update_compare(cx);
+        self.update_differences(false, cx);
+    }
+
+    /// Reads how A's and B's records differ, off the UI thread: when the pair changed, or `again`.
+    pub(super) fn update_differences(&mut self, again: bool, cx: &mut Context<Self>) {
+        let pair = crate::spikes::runs::shown(cx).zip(self.compare_with.clone()).filter(|(a, b)| a != b);
+        let Some((a, b)) = pair else {
+            self.differences = None;
+            return;
+        };
+        let same = self.differences.as_ref().is_some_and(|d| d.a == a && d.b == b);
+        if same && !again {
+            return;
+        }
+        if !same {
+            self.differences = Some(Differences { a: a.clone(), b: b.clone(), rows: None });
+        }
+        let read = cx.background_spawn({
+            let (a, b) = (a.clone(), b.clone());
+            async move { crate::run_record::differences(&a, &b) }
+        });
+        cx.spawn(async move |this, cx| {
+            let rows = read.await;
+            let _ = this.update(cx, |w, cx| {
+                if let Some(d) = w.differences.as_mut().filter(|d| d.a == a && d.b == b) {
+                    d.rows = rows;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn update_compare(&mut self, cx: &mut Context<Self>) {
@@ -88,11 +126,8 @@ impl SortingWorkspace {
 
     /// How A's and B's settings differ (from their records), as a small table.
     fn settings_differences(&self, a: Option<&PathBuf>, cx: &App) -> Option<AnyElement> {
-        let (a, b) = (a?, self.compare_with.as_ref()?);
-        if a == b {
-            return None;
-        }
-        let diffs = crate::run_record::differences(a, b)?;
+        let shown = self.differences.as_ref().filter(|d| Some(&d.a) == a && Some(&d.b) == self.compare_with.as_ref());
+        let diffs = shown?.rows.as_ref()?;
         let t = cx.theme();
         let (muted, border) = (t.muted_foreground, t.border);
         let cell = |s: String, w: f32| div().w(px(w)).flex_none().truncate().text_xs().child(s);
@@ -108,7 +143,7 @@ impl SortingWorkspace {
                 } else {
                     format!("SETTINGS · {} different", diffs.len())
                 }))
-                .children(diffs.into_iter().map(|(what, x, y)| {
+                .children(diffs.iter().map(|(what, x, y)| {
                     h_flex()
                         .gap_3()
                         .child(

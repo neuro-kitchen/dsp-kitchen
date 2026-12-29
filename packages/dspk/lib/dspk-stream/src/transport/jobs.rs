@@ -16,7 +16,7 @@
 
 use std::collections::VecDeque;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,6 +25,7 @@ use super::files::{DataRoot, kind_of};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::wire;
 use kitchen_network::auth::Peer;
+use kitchen_threads::lock;
 
 /// Log lines a server keeps of the current or last job.
 pub const MAX_LOG_LINES: usize = 2_000;
@@ -90,6 +91,7 @@ pub trait JobRunner: Send + Sync {
     fn uses_gpu(&self) -> bool {
         true
     }
+
     /// Runs `job` to the end (blocking), reporting as it goes; stops early once `cancel` is set.
     /// `Ok`: a one-line summary of the result.
     fn run(&self, job: &JobSpec, report: &dyn JobReport, cancel: &AtomicBool) -> Result<String, String>;
@@ -161,7 +163,7 @@ impl Jobs {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, JobState> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        lock(&self.state)
     }
 
     pub fn state(&self) -> wire::DeviceState {
@@ -464,10 +466,6 @@ impl Jobs {
 
     pub fn data_root(&self) -> &DataRoot {
         &self.root
-    }
-
-    pub fn audit_path(&self) -> Option<&Path> {
-        self.audit.as_deref()
     }
 }
 

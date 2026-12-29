@@ -460,6 +460,7 @@ fn default_order() -> usize {
 fn default_chunk_samples() -> usize {
     DEFAULT_CHUNK_SAMPLES
 }
+
 /// Seconds a `whiten` node fits on, by default.
 pub const WHITEN_DEFAULT_FIT_S: f64 = 10.0;
 /// Chunks those seconds are split into, by default.

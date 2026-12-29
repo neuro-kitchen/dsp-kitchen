@@ -58,16 +58,15 @@ not replaced, so redo works after a restart.
 
 On a page served by [the container](/dsp-kitchen/deploy/image/#the-app-in-your-browser), the
 server computes the waveforms and features (from the signal as the view processes it) and saves
-the curation on its disk; a client paired without `--control` may look but not save. Before v0.0.11 the log was `curation.json`: it is still read,
-and renamed at the next save. A `curation.json` written by phy or SpikeInterface (merge proposals)
-is not touched.
+the curation on its disk; a client paired without `--control` may look but not save. A
+`curation.json` (phy's or SpikeInterface's merge proposals) is neither read nor touched.
 
 ### Coming from phy
 
 The working format is the `.sorting.zarr`; a Phy / Kilosort folder goes in and out of it.
 
-- **In:** *Attach sorting…* (Explore → Sorting) also takes a Phy folder. It is imported once as
-  `<folder>.sorting.zarr` next to it; attaching the folder again opens the same store, with your edits.
+- **In:** *Open sorting…* (Spike sorting) also takes a Phy folder. It is imported once as
+  `<folder>.sorting.zarr` next to it; opening the folder again opens the same store, with your edits.
 - **Out:** *To Phy* in Curate writes the curated sorting as phy's own save does:
   `spike_clusters.npy`, `cluster_group.tsv` and `cluster_info.tsv`, the originals kept as `.bak`.
   A sorting that came from a Phy folder goes back into it, so the folder still opens in phy; any

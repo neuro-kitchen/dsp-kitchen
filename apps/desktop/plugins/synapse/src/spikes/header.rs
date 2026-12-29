@@ -33,7 +33,13 @@ impl SpikesBar {
         })];
         if let Some(st) = state(cx) {
             subs.push(cx.subscribe(&st, |_, _, e: &SynapseEvent, cx| {
-                if matches!(e, SynapseEvent::ModeChanged | SynapseEvent::SortingLoaded(_) | SynapseEvent::Curated(_)) {
+                if matches!(
+                    e,
+                    SynapseEvent::ModeChanged
+                        | SynapseEvent::RunsChanged
+                        | SynapseEvent::SortingLoaded(_)
+                        | SynapseEvent::Curated(_)
+                ) {
                     cx.notify();
                 }
             }));

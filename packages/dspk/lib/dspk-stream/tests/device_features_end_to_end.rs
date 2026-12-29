@@ -36,11 +36,14 @@ fn config(data: std::path::PathBuf) -> DeviceConfig {
         runtime: None,
         ring: RingConfig::default(),
         recording: RecordingConfig { chunk_seconds: 0.2, ..Default::default() },
+        local: Default::default(),
         sources: vec![
             SourceConfig::Generator { name: "ephys".into(), params: source(4, 2000.0, SampleFormat::I16) },
             SourceConfig::Generator { name: "ppg".into(), params: source(2, 400.0, SampleFormat::F16) },
         ],
+        videos: Vec::new(),
         web: Some(dspk_stream::device::config::WebConfig { listen: "127.0.0.1:0".parse().unwrap(), root: None }),
+        discovery: dspk_stream::device::config::DiscoveryConfig { announce: false, local_code: false, local_dir: None },
     }
 }
 
@@ -164,7 +167,7 @@ async fn the_second_round() {
     d.finish().await;
     tokio::task::spawn_blocking(move || device.shutdown("test")).await.unwrap();
     assert!(SessionLog::ended_cleanly(&path));
-    for f in ["raw-ephys.zarr", "raw-ppg.zarr", "smooth.zarr", "spikes.events.jsonl"] {
+    for f in ["raw-ephys.zarr", "raw-ppg.zarr", "smooth.zarr", "spikes.events.bin"] {
         assert!(path.join(f).exists(), "{f}");
     }
     let (entries, _) = SessionLog::read(&path).unwrap();

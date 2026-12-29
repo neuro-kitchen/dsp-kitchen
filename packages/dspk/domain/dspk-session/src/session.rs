@@ -56,6 +56,10 @@ pub struct SessionDoc {
     /// offer to convert them to NWB Zarr again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keep_original: Vec<String>,
+    /// How each video is shown (fit, zoom, turn, levels: kitchen-views' `VideoDisplay`), by its
+    /// file name in the project folder.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub videos: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for SessionDoc {
@@ -70,20 +74,9 @@ impl Default for SessionDoc {
             views: Vec::new(),
             active_view: None,
             keep_original: Vec::new(),
+            videos: BTreeMap::new(),
         }
     }
-}
-
-/// Generates a random UUIDv4 string for a derived signal chain (`drv/<uuid>_drv_<source>.minmax`).
-pub fn new_drv_id() -> String {
-    let mut b = [0u8; 16];
-    let _ = getrandom::fill(&mut b);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    format!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
-    )
 }
 
 /// One view: a recording, its op chain, its display and its results.
@@ -92,7 +85,7 @@ pub fn new_drv_id() -> String {
 pub struct ViewDoc {
     /// Unique within the session (`v1`, `v2`, …).
     pub id: String,
-    /// Persistent UUID of the derived signal chain (`<rec>.cache/drv/<drv_id>_drv_<source>.minmax`).
+    /// Persistent UUID of the derived signal chain (`.dspk/cache/<rec>/drv/<drv_id>_drv_<source>.minmax`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drv_id: Option<String>,
     /// Shown in tabs and lists.
@@ -165,7 +158,7 @@ pub struct DisplayDoc {
     #[serde(default, skip_serializing_if = "is_default")]
     pub layout: ViewLayout,
     /// Epochs layout: the window around each event, an index into the Analysis windows
-    /// (`screens::analytics::WINDOWS_MS`, default −200 … +800 ms).
+    /// (default −200 … +800 ms).
     #[serde(default = "default_epochs_window")]
     pub epochs_window: usize,
     /// Epochs layout: where the events come from.
@@ -266,29 +259,12 @@ impl SessionDoc {
         Ok(self)
     }
 
-    /// A graph for a document with views only, then the views from the graph. Views still named
-    /// the old default way (`file · /source/path`) take their source's name.
+    /// A graph for a document with views only, then the views from the graph.
     pub fn normalize(&mut self) {
         if self.graph.is_empty() && !self.views.is_empty() {
             self.graph = GraphDoc::from_views(&self.views);
         }
         self.compile();
-        let renames: Vec<(String, String)> = self
-            .views
-            .iter()
-            .filter(|v| v.name == legacy_view_name(&v.recording))
-            .map(|v| (v.id.clone(), view_name(&v.recording)))
-            .collect();
-        if !renames.is_empty() {
-            for (id, name) in renames {
-                if let Some(crate::graph::NodeKind::View { name: old, .. }) =
-                    self.graph.nodes.iter_mut().find(|n| n.id == id).map(|n| &mut n.kind)
-                {
-                    *old = name;
-                }
-            }
-            self.compile();
-        }
     }
 
     /// The views from the graph; the active view stays when it is still one, else the first.
@@ -336,10 +312,6 @@ impl SessionDoc {
         self.views.iter().find(|v| v.id == id)
     }
 
-    pub fn view_mut(&mut self, id: &str) -> Option<&mut ViewDoc> {
-        self.views.iter_mut().find(|v| v.id == id)
-    }
-
     pub fn active(&self) -> Option<&ViewDoc> {
         self.active_view.as_deref().and_then(|id| self.view(id))
     }
@@ -362,20 +334,6 @@ impl SessionDoc {
 impl ViewDoc {
     pub fn op(&self, id: &str) -> Option<&OpDoc> {
         self.ops.iter().find(|o| o.id == id)
-    }
-
-    /// An op id not used yet in this view, from the op's name (`iir`, `iir2`, …).
-    pub fn new_op_id(&self, node: &Node) -> String {
-        let base = op_name(node);
-        if self.op(base).is_none() {
-            return base.to_string();
-        }
-        fresh_id(base, |id| self.op(id).is_some())
-    }
-
-    /// The enabled ops as stages, in order.
-    pub fn enabled_nodes(&self) -> impl Iterator<Item = &Node> {
-        self.ops.iter().filter(|o| o.enabled).map(|o| &o.node)
     }
 
     /// The pipeline that writes this view (its recording through its enabled ops) to `output`.
@@ -538,8 +496,6 @@ mod tests {
     fn test_ids() {
         let d = doc();
         assert_eq!(d.new_view_id(), "v2");
-        assert_eq!(d.views[0].new_op_id(&bandpass(1.0, 2.0)), "iir1");
-        assert_eq!(d.views[0].new_op_id(&Node::Car {}), "car");
         assert_eq!(d.new_op_id(&bandpass(1.0, 2.0)), "iir1");
     }
 
@@ -565,12 +521,4 @@ pub fn source_name(id: &str) -> String {
 
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
-}
-
-/// The default view name before views were named by source (`file · /source/path`).
-fn legacy_view_name(r: &RecordingRef) -> String {
-    match &r.source {
-        Some(s) => format!("{} · {s}", file_name(&r.path)),
-        None => file_name(&r.path),
-    }
 }

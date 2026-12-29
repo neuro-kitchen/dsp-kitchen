@@ -4,8 +4,11 @@
 //! extraction → per-channel templates (`TemplateAccumulator`). No clustering: templates and
 //! spike lists are per primary channel.
 
+use std::ops::Range;
+
 use cubecl::CubeElement;
 use cubecl::prelude::Client;
+use cubecl::server::Handle;
 use dspk_ops::base::compute::{ComputeTarget, ComputeTask};
 
 use crate::probe::{SensorLayout, precompute_knn_table};
@@ -164,8 +167,7 @@ impl StreamingDetector {
         let schedule = schedule(total_samples, batch_samples, (left_halo, right_halo));
 
         let mut workspace =
-            ChainWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)
-                .map_err(|e| dspk_ops::base::DspError::InvalidConfig(e.to_string()))?;
+            ChainWorkspace::new(client, pipeline.clone(), channels, schedule.max_read_samples().max(1), fs)?;
 
         // Phase 1: Calibrate fixed per-channel noise floor (sigma_n) from chunks spread over the recording
         let channel_sigmas_uv = calibrate_noise(source, &mut workspace, &self.config, (left_halo, right_halo))?;
@@ -177,145 +179,46 @@ impl StreamingDetector {
         let knn_table = precompute_knn_table(probe, channels, k_neighbors);
         let knn_handle = workspace.client().create_from_slice(u32::as_bytes(&knn_table));
 
-        // Spikes are detected where a full snippet (plus sinc taps) can be cut from the recording.
-        let margin = extraction_margin(self.config.apply_sinc_shift);
-        let detect_range = self.config.detection_range(fs, total_samples);
-
-        // Phase 2: Stream HaloWindows with double-buffered prefetching and zero-readback VRAM kernels
-        let mut accumulators: Vec<TemplateAccumulator> = (0..channels)
+        let accumulators = (0..channels)
             .map(|ch| {
                 let ids = knn_table[ch * k_neighbors..(ch + 1) * k_neighbors].iter().map(|&c| c as usize).collect();
                 TemplateAccumulator::new(ids, snippet_samples)
             })
             .collect();
-        let mut channel_spike_counts = vec![0u64; channels];
-        let mut total_raw_crossings = 0u64;
-        let mut total_dedup_spikes = 0u64;
-        let mut global_spikes = Vec::new();
-        let mut global_locations: Vec<[f32; 3]> = Vec::new();
-        let locate = self.config.locate;
-        let elems_per_spike = k_neighbors * snippet_samples;
-        let mut dedup = StreamingDedup::new(probe, self.config.spatial_radius_um, refrac_samples as u64);
         // Detection looks `spacing.distance()` samples past each window's own range (exact
         // streaming with `DistanceRule::LocallyExclusive`); the halos cover it
+        let margin = extraction_margin(self.config.apply_sinc_shift);
         debug_assert!(left_halo as usize >= refrac_samples + pre_samples + margin);
         debug_assert!(right_halo as usize >= spacing.distance());
 
-        let client = workspace.client().clone();
-
-        let mut process = |win: &HaloWindow, filt_handle: cubecl::server::Handle| -> DspResult<()> {
-            let n_read = win.read_len();
-            let read_start = win.read_global.start;
-
-            // 2. Detect crossings in this window's share of the detection range (spacing decided
-            //    with the neighbouring samples of the halo)
-            let det_start = win.valid_global.start.max(detect_range.start);
-            let det_end = win.valid_global.end.min(detect_range.end);
-            if det_start < det_end {
-                let local = |g: u64| (g - read_start) as usize;
-                let crossings = execute_detect_spikes_in_vram(
-                    &client,
-                    &filt_handle,
-                    &heights_handle,
-                    channels,
-                    n_read,
-                    local(det_start)..local(det_end),
-                    read_start,
-                    self.config.polarity,
-                    spacing,
-                );
-                total_raw_crossings += crossings.len() as u64;
-                dedup.push(&crossings);
-            }
-
-            // 3. Spatial deduplication of every crossing whose ±refractory neighbourhood is complete
-            let finalized = if win.valid_global.end >= total_samples {
-                dedup.finish()
-            } else {
-                dedup.finalize_before(win.valid_global.end)
-            };
-            total_dedup_spikes += finalized.len() as u64;
-            if finalized.is_empty() {
-                return Ok(());
-            }
-            let local: Vec<DeduplicatedSpike> = finalized
-                .iter()
-                .map(|d| DeduplicatedSpike { sample_index: d.sample_index - read_start, ..d.clone() })
-                .collect();
-
-            // 4. Extract Blackman-Harris sinc-realigned snippets and reduce moments directly in VRAM
-            //    (and locate each spike from its snippet's heights; unknown, NaN, if not extracted)
-            let mut locations = vec![[f32::NAN; 3]; if locate { finalized.len() } else { 0 }];
-            if let Some(extracted) = execute_extract_sinc_in_vram::<f32>(
-                &client,
-                &filt_handle,
-                &knn_handle,
-                channels,
-                n_read,
-                &local,
-                k_neighbors,
-                pre_samples,
-                post_samples,
-                self.config.apply_sinc_shift,
-            ) {
-                debug_assert_eq!(extracted.dropped, 0, "finalized spikes lie inside the window");
-                if locate {
-                    let ptp = execute_snippet_peak_to_peak(
-                        &client,
-                        &extracted.snippets,
-                        extracted.kept.len(),
-                        k_neighbors,
-                        snippet_samples,
-                    );
-                    for (row, (&spike, &primary)) in extracted.kept.iter().zip(&extracted.primaries).enumerate() {
-                        let p = primary as usize;
-                        let ids: Vec<usize> =
-                            knn_table[p * k_neighbors..(p + 1) * k_neighbors].iter().map(|&c| c as usize).collect();
-                        locations[spike] = localize_spike_center_of_mass(
-                            &ids,
-                            &ptp[row * k_neighbors..(row + 1) * k_neighbors],
-                            probe,
-                            LOCATION_POWER,
-                        );
-                    }
-                }
-                let batch_stats = execute_reduce_templates_in_vram(
-                    &client,
-                    &extracted.snippets,
-                    &extracted.primaries,
-                    channels,
-                    k_neighbors,
-                    snippet_samples,
-                );
-
-                // 5. Merge batch moments into online Welford/Chan accumulators in O(1) memory
-                for (ch, acc) in accumulators.iter_mut().enumerate() {
-                    let count = batch_stats.counts.get(ch).copied().unwrap_or(0) as u64;
-                    if count > 0 {
-                        let start = ch * elems_per_spike;
-                        let end = start + elems_per_spike;
-                        acc.merge_batch(count, &batch_stats.mean[start..end], &batch_stats.m2[start..end]);
-                    }
-                }
-            }
-
-            // 6. Record global spike timestamps (and locations)
-            global_locations.extend(locations);
-            for d in finalized {
-                if d.primary_channel < channels {
-                    channel_spike_counts[d.primary_channel] += 1;
-                }
-                global_spikes.push(d);
-            }
-
-            Ok(())
+        let mut sink = DetectionSink {
+            client: workspace.client().clone(),
+            config: &self.config,
+            probe,
+            total_samples,
+            detect_range: self.config.detection_range(fs, total_samples),
+            heights: heights_handle,
+            spacing,
+            knn_table,
+            knn: knn_handle,
+            channels,
+            k_neighbors,
+            pre_samples,
+            post_samples,
+            dedup: StreamingDedup::new(probe, self.config.spatial_radius_um, refrac_samples as u64),
+            accumulators,
+            channel_spike_counts: vec![0u64; channels],
+            total_raw_crossings: 0,
+            total_dedup_spikes: 0,
+            spikes: Vec::new(),
+            locations: Vec::new(),
         };
 
-        // 1. dspk-ops' walk: each window filtered on the device (stored integers scaled there), then
-        //    the detection sink above
-        walk(source, &mut workspace, schedule.windows(), &mut process)?;
-
-        let channel_templates = accumulators.iter().map(|a| a.finalize()).collect();
+        // Phase 2: dspk-ops' walk filters each window on the device (stored integers scaled there),
+        // then the sink detects in it
+        walk(source, &mut workspace, schedule.windows(), &mut |window: &HaloWindow, filtered: Handle| {
+            sink.window(window, filtered)
+        })?;
 
         Ok(StreamingDetectionResult {
             channels,
@@ -323,13 +226,161 @@ impl StreamingDetector {
             sample_rate_hz: fs,
             halos: (left_halo, right_halo),
             channel_sigmas_uv,
-            total_raw_crossings,
-            total_dedup_spikes,
-            channel_spike_counts,
-            channel_templates,
-            spikes: global_spikes,
-            spike_locations_um: global_locations,
+            total_raw_crossings: sink.total_raw_crossings,
+            total_dedup_spikes: sink.total_dedup_spikes,
+            channel_spike_counts: sink.channel_spike_counts,
+            channel_templates: sink.accumulators.iter().map(|a| a.finalize()).collect(),
+            spikes: sink.spikes,
+            spike_locations_um: sink.locations,
         })
+    }
+}
+
+/// What a detection pass does with each filtered window: detect, deduplicate, extract and locate,
+/// record.
+struct DetectionSink<'a> {
+    client: Client,
+    config: &'a StreamingDetectionConfig,
+    probe: &'a SensorLayout,
+    total_samples: u64,
+    /// Where a full snippet (plus sinc taps) can be cut from the recording.
+    detect_range: Range<u64>,
+    /// Per-channel detection heights, on the device.
+    heights: Handle,
+    spacing: SpikeSpacing,
+    /// Each channel's `k_neighbors` nearest channels, here and on the device.
+    knn_table: Vec<u32>,
+    knn: Handle,
+    channels: usize,
+    k_neighbors: usize,
+    pre_samples: usize,
+    post_samples: usize,
+    dedup: StreamingDedup,
+    accumulators: Vec<TemplateAccumulator>,
+    channel_spike_counts: Vec<u64>,
+    total_raw_crossings: u64,
+    total_dedup_spikes: u64,
+    spikes: Vec<DeduplicatedSpike>,
+    locations: Vec<[f32; 3]>,
+}
+
+impl DetectionSink<'_> {
+    fn window(&mut self, window: &HaloWindow, filtered: Handle) -> DspResult<()> {
+        let spikes = self.detect(window, &filtered);
+        self.total_dedup_spikes += spikes.len() as u64;
+        if !spikes.is_empty() {
+            let locations = self.extract_and_locate(window, &filtered, &spikes);
+            self.record(spikes, locations);
+        }
+        Ok(())
+    }
+
+    /// Threshold crossings in the window's share of the detection range (spacing decided with the
+    /// neighbouring samples of the halo), then the spatial deduplication of every crossing whose
+    /// ±refractory neighbourhood is complete.
+    fn detect(&mut self, window: &HaloWindow, filtered: &Handle) -> Vec<DeduplicatedSpike> {
+        let read_start = window.read_global.start;
+        let start = window.valid_global.start.max(self.detect_range.start);
+        let end = window.valid_global.end.min(self.detect_range.end);
+        if start < end {
+            let local = |g: u64| (g - read_start) as usize;
+            let crossings = execute_detect_spikes_in_vram(
+                &self.client,
+                filtered,
+                &self.heights,
+                self.channels,
+                window.read_len(),
+                local(start)..local(end),
+                read_start,
+                self.config.polarity,
+                self.spacing,
+            );
+            self.total_raw_crossings += crossings.len() as u64;
+            self.dedup.push(&crossings);
+        }
+        if window.valid_global.end >= self.total_samples {
+            self.dedup.finish()
+        } else {
+            self.dedup.finalize_before(window.valid_global.end)
+        }
+    }
+
+    /// Extracts the spikes' Blackman-Harris sinc-realigned snippets on the device and merges their
+    /// moments into the channels' templates. The spikes' locations from their snippets' heights
+    /// (NaN: not extracted), when the config asks for them.
+    fn extract_and_locate(
+        &mut self,
+        window: &HaloWindow,
+        filtered: &Handle,
+        spikes: &[DeduplicatedSpike],
+    ) -> Vec<[f32; 3]> {
+        let (channels, k) = (self.channels, self.k_neighbors);
+        let snippet_samples = self.pre_samples + self.post_samples;
+        let read_start = window.read_global.start;
+        let local: Vec<DeduplicatedSpike> = spikes
+            .iter()
+            .map(|d| DeduplicatedSpike { sample_index: d.sample_index - read_start, ..d.clone() })
+            .collect();
+        let mut locations = vec![[f32::NAN; 3]; if self.config.locate { spikes.len() } else { 0 }];
+        let Some(extracted) = execute_extract_sinc_in_vram::<f32>(
+            &self.client,
+            filtered,
+            &self.knn,
+            channels,
+            window.read_len(),
+            &local,
+            k,
+            self.pre_samples,
+            self.post_samples,
+            self.config.apply_sinc_shift,
+        ) else {
+            return locations;
+        };
+        debug_assert_eq!(extracted.dropped, 0, "finalized spikes lie inside the window");
+        if self.config.locate {
+            let ptp = execute_snippet_peak_to_peak(
+                &self.client,
+                &extracted.snippets,
+                extracted.kept.len(),
+                k,
+                snippet_samples,
+            );
+            for (row, (&spike, &primary)) in extracted.kept.iter().zip(&extracted.primaries).enumerate() {
+                let p = primary as usize;
+                let ids: Vec<usize> = self.knn_table[p * k..(p + 1) * k].iter().map(|&c| c as usize).collect();
+                locations[spike] =
+                    localize_spike_center_of_mass(&ids, &ptp[row * k..(row + 1) * k], self.probe, LOCATION_POWER);
+            }
+        }
+        let batch = execute_reduce_templates_in_vram(
+            &self.client,
+            &extracted.snippets,
+            &extracted.primaries,
+            channels,
+            k,
+            snippet_samples,
+        );
+        // Batch moments into the online Welford/Chan accumulators, in O(1) memory
+        let elems = k * snippet_samples;
+        for (ch, acc) in self.accumulators.iter_mut().enumerate() {
+            let count = batch.counts.get(ch).copied().unwrap_or(0) as u64;
+            if count > 0 {
+                let at = ch * elems..(ch + 1) * elems;
+                acc.merge_batch(count, &batch.mean[at.clone()], &batch.m2[at]);
+            }
+        }
+        locations
+    }
+
+    /// Adds the spikes (recording samples) and their locations to the result.
+    fn record(&mut self, spikes: Vec<DeduplicatedSpike>, locations: Vec<[f32; 3]>) {
+        self.locations.extend(locations);
+        for d in spikes {
+            if d.primary_channel < self.channels {
+                self.channel_spike_counts[d.primary_channel] += 1;
+            }
+            self.spikes.push(d);
+        }
     }
 }
 
@@ -351,7 +402,7 @@ pub fn calibrate_noise(
     let mut per_chunk: Vec<Vec<f32>> = vec![Vec::new(); channels];
     let windows = config.calibration_windows(fs, total, halos);
     let client = workspace.client().clone();
-    walk_scaled(source, workspace, &windows, &mut |window: &HaloWindow, filt: cubecl::server::Handle| {
+    walk_scaled(source, workspace, &windows, &mut |window: &HaloWindow, filt: Handle| {
         // The filtered chunk stays on the device; only one σ per channel is downloaded
         let sigmas =
             execute_channel_noise_std::<f32>(&client, &filt, channels, window.read_len(), window.valid_local.clone());

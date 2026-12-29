@@ -13,3 +13,8 @@ mod bench_pursuit;
 mod bench_reduce;
 mod bench_upload;
 mod bench_vector;
+
+/// Values without structure in `-5..5.13`, the same every run.
+fn data(len: usize) -> Vec<f32> {
+    (0..len).map(|i| (i.wrapping_mul(7919) % 1013) as f32 * 0.01 - 5.0).collect()
+}

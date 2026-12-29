@@ -59,9 +59,12 @@ impl LiveZarrWriter {
     /// Creates `path` for `layout`'s data, chunked and compressed as `options` says.
     pub fn create(path: &Path, layout: &LiveLayout, options: &ZarrOptions) -> DspResult<Self> {
         let channels = layout.channel_count() as u64;
-        if !matches!(layout.format, SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32) {
+        if !matches!(
+            layout.format,
+            SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32 | SampleFormat::F64
+        ) {
             return Err(DspError::UnsupportedFormat(format!(
-                "live recordings store int16, int32, float16 or float32, not {}",
+                "live recordings store int16, int32, float16, float32 or float64, not {}",
                 layout.format.name()
             )));
         }
@@ -96,6 +99,9 @@ impl LiveZarrWriter {
             SampleFormat::I32 => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::int32(), 0i32),
             SampleFormat::F16 => {
                 ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float16(), half::f16::ZERO)
+            }
+            SampleFormat::F64 => {
+                ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float64(), 0.0f64)
             }
             _ => ArrayBuilder::new(vec![channels, 0], vec![channels, chunk], data_type::float32(), 0.0f32),
         };
@@ -171,8 +177,14 @@ impl LiveZarrWriter {
         self.append(&block.data, block.samples)
     }
 
+    /// Adds a row of `/blocks` ([`BLOCK_COLUMNS`]) for samples given to [`Self::append`]; stored with
+    /// the next chunk.
+    pub(super) fn push_row(&mut self, row: [u64; 4]) {
+        self.rows.push(row);
+    }
+
     /// Appends `samples` columns of channel-major stored bytes.
-    fn append(&mut self, data: &[u8], samples: usize) -> DspResult<()> {
+    pub(super) fn append(&mut self, data: &[u8], samples: usize) -> DspResult<()> {
         let (channels, bytes) = (self.layout.channel_count(), self.layout.format.bytes());
         let chunk_row = self.chunk as usize * bytes;
         let mut col = 0usize;
@@ -219,6 +231,7 @@ impl LiveZarrWriter {
                 &subset,
                 decode::<2, half::f16>(&values, |b| half::f16::from_bits(u16::from_le_bytes(b))),
             ),
+            SampleFormat::F64 => self.traces.store_array_subset(&subset, decode::<8, f64>(&values, f64::from_le_bytes)),
             _ => self.traces.store_array_subset(&subset, decode::<4, f32>(&values, f32::from_le_bytes)),
         }
         .map_err(|e| write(e.to_string()))?;
@@ -227,7 +240,7 @@ impl LiveZarrWriter {
         self.pending.clear();
         self.filled = 0;
         self.store_rows()?;
-        self.update_root()
+        self.update_root(true)
     }
 
     fn store_rows(&mut self) -> DspResult<()> {
@@ -248,10 +261,11 @@ impl LiveZarrWriter {
         Ok(())
     }
 
-    fn update_root(&self) -> DspResult<()> {
+    fn update_root(&self, live: bool) -> DspResult<()> {
         let mut root =
             Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
         root.attributes_mut().insert("samples".into(), json!(self.stored));
+        root.attributes_mut().insert("live".into(), json!(live));
         root.store_metadata().map_err(|e| zerr(&self.path, "root metadata")(e.to_string()))
     }
 
@@ -259,11 +273,7 @@ impl LiveZarrWriter {
     pub fn finish(mut self) -> DspResult<u64> {
         self.store_pending(self.filled)?;
         self.store_rows()?;
-        let mut root =
-            Group::open(self.store.clone(), "/").map_err(|e| zerr(&self.path, "root group")(e.to_string()))?;
-        root.attributes_mut().insert("samples".into(), json!(self.stored));
-        root.attributes_mut().insert("live".into(), json!(false));
-        root.store_metadata().map_err(|e| zerr(&self.path, "root metadata")(e.to_string()))?;
+        self.update_root(false)?;
         Ok(self.stored)
     }
 }

@@ -11,10 +11,7 @@ use std::collections::BTreeMap;
 use crate::probe::SensorLayout;
 use serde::{Deserialize, Serialize};
 
-use super::events::DeduplicatedSpike;
-use super::snippets::WaveformSnippet;
-use super::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
-use crate::emg::MotorUnitPulseTrain;
+use super::template::{UnitQualityLabel, WaveformTemplate};
 use crate::metrics::{
     QualityCriteria, compute_amplitude_cutoff, compute_isi_violations, compute_presence_ratio, compute_snr,
 };
@@ -288,108 +285,6 @@ impl SortingOutput {
     pub fn with_recording_meta(mut self, recording_meta: RecordingMeta) -> Self {
         self.recording_meta = recording_meta;
         self
-    }
-
-    /// Builds a `SortingOutput` from deduplicated spikes, cluster `labels` (`-1` = noise/unassigned),
-    /// optional extracted `snippets`, and optional 3D `locations_um`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn from_clustered_spikes(
-        sorter_name: impl Into<String>,
-        sample_rate_hz: f64,
-        total_samples: u64,
-        probe: Option<SensorLayout>,
-        spikes: &[DeduplicatedSpike],
-        labels: &[i32],
-        snippets: Option<&[WaveformSnippet]>,
-        locations_um: Option<&[[f32; 3]]>,
-        channel_sigmas_uv: &[f32],
-        drift: Option<DriftEstimate>,
-    ) -> Self {
-        let n = spikes.len().min(labels.len());
-        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for i in 0..n {
-            if labels[i] >= 0 {
-                groups.entry(labels[i] as usize).or_default().push(i);
-            }
-        }
-
-        let mut units = Vec::with_capacity(groups.len());
-        for (unit_id, indices) in groups {
-            let mut spike_samples = Vec::with_capacity(indices.len());
-            let mut amplitudes_uv = Vec::with_capacity(indices.len());
-            let mut unit_locs = Vec::new();
-            let mut unit_snips = Vec::new();
-            let mut ch_counts: BTreeMap<usize, usize> = BTreeMap::new();
-
-            for &idx in &indices {
-                let spk = &spikes[idx];
-                spike_samples.push(spk.sample_index);
-                amplitudes_uv.push(spk.peak_amplitude_uv);
-                *ch_counts.entry(spk.primary_channel).or_insert(0) += 1;
-                if let Some(locs) = locations_um {
-                    if let Some(&loc) = locs.get(idx) {
-                        unit_locs.push(loc);
-                    }
-                }
-                if let Some(snips) = snippets {
-                    if let Some(s) = snips.get(idx) {
-                        unit_snips.push(s.clone());
-                    }
-                }
-            }
-
-            let primary_channel = ch_counts.into_iter().max_by_key(|&(_, count)| count).map_or(0, |(ch, _)| ch);
-            let template = if unit_snips.is_empty() { None } else { compute_mean_template(&unit_snips) };
-            let noise_sd = channel_sigmas_uv.get(primary_channel).copied().unwrap_or(f32::NAN);
-
-            units.push(SortedUnit::from_spikes(
-                unit_id,
-                primary_channel,
-                spike_samples,
-                amplitudes_uv,
-                unit_locs,
-                template,
-                sample_rate_hz,
-                total_samples,
-                noise_sd,
-            ));
-        }
-
-        Self::new(sorter_name, sample_rate_hz, total_samples, probe, units, drift)
-    }
-
-    /// Builds a `SortingOutput` from HD-EMG Convolutive Blind Source Separation (`cBSS`) motor unit pulse trains.
-    pub fn from_motor_units(
-        sorter_name: impl Into<String>,
-        sample_rate_hz: f64,
-        total_samples: u64,
-        probe: Option<SensorLayout>,
-        motor_units: &[MotorUnitPulseTrain],
-    ) -> Self {
-        let mut units = Vec::with_capacity(motor_units.len());
-        for mu in motor_units {
-            let amps: Vec<f32> =
-                mu.spike_samples.iter().map(|&s| mu.ipt.get(s as usize).copied().unwrap_or(f32::NAN)).collect();
-            let mut unit = SortedUnit::from_spikes(
-                mu.unit_id,
-                0,
-                mu.spike_samples.clone(),
-                amps,
-                Vec::new(),
-                None,
-                sample_rate_hz,
-                total_samples,
-                1.0,
-            );
-            unit.snr = mu.pnr_db;
-            unit.quality_label = if mu.pnr_db >= 20.0 && (mu.cov_isi.is_nan() || mu.cov_isi <= 0.35) {
-                UnitQualityLabel::SingleUnit
-            } else {
-                UnitQualityLabel::MultiUnit
-            };
-            units.push(unit);
-        }
-        Self::new(sorter_name, sample_rate_hz, total_samples, probe, units, None)
     }
 
     /// Number of sorted units.

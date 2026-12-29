@@ -40,8 +40,7 @@ fn test_open_add_set_remove() {
     assert_eq!(d.views[0].ops.len(), 1);
 }
 
-/// Views are named by their source (the file for a file of one source); a document saved with
-/// the old default names (`file · /source`) loads with the new ones.
+/// Views are named by their source (the file for a file of one source).
 #[test]
 fn test_views_are_named_by_source() {
     let mut d = opened();
@@ -52,7 +51,7 @@ fn test_views_are_named_by_source() {
         start_sec: None,
         end_sec: None,
     };
-    apply(&mut d, SessionCommand::OpenView { recording: emg.clone(), name: None }).unwrap();
+    apply(&mut d, SessionCommand::OpenView { recording: emg, name: None }).unwrap();
     assert_eq!(d.active().unwrap().name, "EMG");
     let main = RecordingRef {
         path: "/data/rec.zarr".into(),
@@ -62,14 +61,6 @@ fn test_views_are_named_by_source() {
         end_sec: None,
     };
     assert_eq!(crate::session::view_name(&main), "rec.zarr");
-    let view = d.active_view.clone().unwrap();
-    apply(&mut d, SessionCommand::RenameView { view, name: "meps.nwb.zarr · /acquisition/EMG".into() }).unwrap();
-    let loaded = SessionDoc::from_json(&serde_json::to_string(&d).unwrap()).unwrap();
-    assert!(
-        loaded.views.iter().any(|v| v.name == "EMG"),
-        "{:?}",
-        loaded.views.iter().map(|v| &v.name).collect::<Vec<_>>()
-    );
 }
 
 #[test]
@@ -343,6 +334,22 @@ fn test_recipes_make_override_edit_ungroup() {
         apply(&mut d, SessionCommand::MakeRecipe { nodes: vec!["s1".into()], name: "x".into(), labels: vec![] })
             .is_err()
     );
+}
+
+/// An override of the wrong type is refused, not kept and left out of the chain.
+#[test]
+fn a_mistyped_recipe_override_is_refused() {
+    let mut d = opened();
+    apply(&mut d, SessionCommand::AddOp { view: "v1".into(), node: bandpass(300.0, 6000.0), index: None, id: None })
+        .unwrap();
+    apply(&mut d, SessionCommand::MakeRecipe { nodes: vec!["iir".into()], name: "Band".into(), labels: vec![] })
+        .unwrap();
+    let before = d.clone();
+    let mistyped =
+        SessionCommand::SetRecipeOverride { id: "band".into(), key: "iir.cutoff".into(), value: "fast".into() };
+    let error = apply(&mut d, mistyped).unwrap_err();
+    assert!(matches!(&error, CommandError::Invalid(m) if m.starts_with("iir: ")), "{error}");
+    assert_eq!(d, before);
 }
 
 #[test]

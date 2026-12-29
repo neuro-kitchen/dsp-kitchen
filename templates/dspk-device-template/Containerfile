@@ -1,0 +1,5 @@
+# Zero-Rust device image: layer your device.toml + contract on top of the pre-built dspk-device image
+FROM ghcr.io/neuro-kitchen/dspk-device:lite
+COPY device.toml /etc/dspk/device.toml
+COPY device.contract.json /etc/dspk/device.contract.json
+CMD ["--config", "/etc/dspk/device.toml", "--pair"]

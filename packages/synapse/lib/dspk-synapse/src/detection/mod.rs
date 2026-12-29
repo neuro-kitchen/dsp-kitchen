@@ -23,4 +23,4 @@ pub use dspk_ops::events::detect::{
 };
 /// Locally exclusive peaks among neighbouring channels: dspk-ops' ([`dspk_ops::peaks::exclusive`]).
 pub use dspk_ops::peaks::exclusive::{Candidate, locally_exclusive};
-pub use matched::{MatchedFilter, MatchedFilterOptions, MatchedPeak, convolution_weights};
+pub use matched::{MAD_TO_SIGMA, MatchedFilter, MatchedFilterOptions, MatchedPeak, convolution_weights};

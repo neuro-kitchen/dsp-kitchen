@@ -1,14 +1,14 @@
 //! The chains made for a recording's views, kept so views share what they have in common.
 //!
-//! A chain's **key** is its source and channels, then each step's key (the node as JSON). A view
-//! whose chain starts with a kept chain's whole key reads that chain's output on the device and
-//! runs only its own steps ([`ProcessedSignal::after`]): two views of one recording, one
-//! band-passed and one band-passed then rectified, compute the band-pass once.
-//!
-//! **Editing a step** ([`ProcessedChains::signal_editing`]): the chain up to the step being edited
-//! is kept as a chain of its own, so each new value of the step reruns only from there; and every
-//! chain of a recording reads its windows through one [`InputCache`], so a new chain over the window
+//! A chain's **key** is its source and channels, then each step's key (the node as JSON): the same
+//! chain asked again is the one kept. Every chain runs whole, as one flat chain (its device memory
+//! does not grow with the number of ops). What chains share is their input: every chain of a
+//! recording reads its windows through one [`InputCache`], so an edited chain over the window
 //! already on screen does not read and upload it again.
+//!
+//! [`ProcessedChains::signal_editing`] can keep the chain up to the step being edited as a chain
+//! of its own ([`ProcessedSignal::after`]), so each new value of the step reruns only from there.
+//! The views do not use it: they ask for flat chains.
 //!
 //! A **whitening** is fitted on the signal of the steps before it, which reads the recording
 //! (seconds). Fits are kept by the key of the chain up to them; a chain that needs one not fitted
@@ -25,13 +25,16 @@ use dspk::view::{Pyramid, SignalBackend, View};
 use dspk_ops::Stage;
 use dspk_ops::base::RecordingSource;
 use dspk_ops::spatial::SpatialWhitening;
+use kitchen_threads::lock;
 use sha2::{Digest, Sha256};
 
 use super::budget::{DeviceBudget, next_id};
 use super::cached::CachedSource;
+use super::plan::{ViewPlan, view_plan};
 #[cfg(not(target_family = "wasm"))]
-use super::preview::SUMMARY_BUCKET;
-use super::preview::{InputCache, ViewPlan, view_plan};
+use super::preview::tiles::TILE_DISK_BYTES;
+use super::preview::tiles::{TILE_MEMORY_BYTES, TileStore};
+use super::preview::{InputCache, SUMMARY_BUCKET};
 use super::processed::ProcessedSignal;
 use crate::WhitenFit;
 
@@ -75,7 +78,7 @@ impl FitJob {
 pub struct ProcessedChains {
     base_dir: PathBuf,
     /// Recording path on disk when this chain table serves a specific recording (`dspk serve`):
-    /// enables disk-backed mmapped pyramids under `<rec>.cache/drv/` instead of in-memory RAM.
+    /// enables disk-backed mmapped pyramids under `.dspk/cache/<rec>/drv/` instead of in-memory RAM.
     recording_path: Option<PathBuf>,
     /// Named derived chains: strictly one flat `ProcessedSignal` slot per `drv_id`.
     by_drv: Mutex<HashMap<String, (Vec<String>, Arc<ProcessedSignal>)>>,
@@ -102,15 +105,13 @@ impl Drop for ProcessedChains {
     }
 }
 
-use kitchen_threads::lock;
-
 impl ProcessedChains {
     pub fn new(base_dir: impl Into<PathBuf>) -> Self {
         Self::with_budget(base_dir, DeviceBudget::global())
     }
 
     /// A chain table bound to a recording file on disk (`dspk serve`): derived chains persist
-    /// their mmapped pyramids under `<rec>.cache/drv/` instead of holding them in RAM.
+    /// their mmapped pyramids under `.dspk/cache/<rec>/drv/` instead of holding them in RAM.
     pub fn for_recording(recording: &Path) -> Self {
         let base_dir = recording.parent().map(Path::to_path_buf).unwrap_or_default();
         let mut chains = Self::with_budget(base_dir, DeviceBudget::global());
@@ -161,7 +162,7 @@ impl ProcessedChains {
     }
 
     /// The flat processed signal for a named derived chain (`drv_id`), backed by its resumable
-    /// mmapped pyramid at `<dir>/cache/<rec>.cache/drv/<drv_id>_drv_<source_key>.minmax` when
+    /// mmapped pyramid at `<dir>/.dspk/cache/<rec>/drv/<drv_id>_drv_<source_key>.minmax` when
     /// `recording_path` is provided (else in memory).
     ///
     /// Strictly one slot is kept per `drv_id`: changing the chain replaces the slot in place
@@ -193,13 +194,21 @@ impl ProcessedChains {
             &key,
             recording_path.map(|p| (p, drv_id)),
         )?;
-        lock(&self.by_drv).insert(drv_id.to_string(), (key, built.clone()));
+        let old = lock(&self.by_drv).insert(drv_id.to_string(), (key, built.clone()));
+        // The chain it replaces goes from every list (its device memory with it, once the views
+        // draw the new one)
+        if let Some((_, old)) = old {
+            self.forget_signal(&old);
+        }
         Ok(Made::Ready(built))
     }
 
-    /// Removes a derived chain's runtime slot (its mmapped `drv/` file on disk is left intact).
-    pub fn remove_drv(&self, drv_id: &str) {
-        lock(&self.by_drv).remove(drv_id);
+    /// `signal` dropped from the kept chains, and the device asked to give its memory back.
+    fn forget_signal(&self, signal: &Arc<ProcessedSignal>) {
+        lock(&self.made).retain(|(_, s)| !Arc::ptr_eq(s, signal));
+        lock(&self.asked).retain(|(_, s)| !Arc::ptr_eq(s, signal));
+        signal.stop_background();
+        super::preview::Preview::release_unused_memory(std::time::Duration::from_millis(1500));
     }
 
     /// [`Self::signal`], keeping the chain up to op `editing` (when `0 < k < stages.len()`) as a
@@ -352,14 +361,28 @@ impl ProcessedChains {
                 Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new)
             }
         };
+        // In a browser, in memory: each view's request builds the pages nearest it
         #[cfg(target_family = "wasm")]
-        let pyramid: Option<Arc<Pyramid>> = {
-            let _ = (drv_file, sig, rows, info);
-            None
-        };
+        let pyramid =
+            Pyramid::in_memory_shape(rows, info.samples, info.sample_rate_hz(), SUMMARY_BUCKET).ok().map(Arc::new);
         if let Some(p) = pyramid {
             built.attach_pyramid(p);
         }
+        // The last op's tiles: beside the pyramid's file for a named chain, else in memory
+        #[cfg(not(target_family = "wasm"))]
+        let tiles = drv_file.and_then(|(rec_path, drv_id)| {
+            let path = dspk::view::drv_pyramid_path(rec_path, source_key, drv_id).with_extension("tiles");
+            TileStore::open_file(&path, &sig, rows, info.samples, TILE_DISK_BYTES)
+                .inspect_err(|e| tracing::warn!("tiles for {drv_id}: {e}; kept in memory"))
+                .ok()
+        });
+        #[cfg(target_family = "wasm")]
+        let tiles: Option<TileStore> = {
+            let _ = (drv_file, sig);
+            None
+        };
+        let tiles = tiles.unwrap_or_else(|| TileStore::in_memory(rows, info.samples, TILE_MEMORY_BYTES));
+        built.attach_tiles(Arc::new(tiles));
     }
 
     /// `source` read through the RAM cache: one wrapper per source, kept (the same object for every

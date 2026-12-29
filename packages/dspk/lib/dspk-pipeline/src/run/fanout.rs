@@ -24,14 +24,10 @@ pub(super) fn execute_fanout(
 ) -> Result<Vec<RunReport>, PipelineError> {
     let started = Instant::now();
     // Whitening stages fitted first, on the device the branches run on
-    let fit_target = match &specs[0].execution.runtime {
-        Some(name) => ComputeTarget::parse(name).and_then(ComputeTarget::checked),
-        None => ComputeTarget::from_env(),
-    }
-    .map_err(|e| PipelineError::Compute(e.to_string()))?;
+    let target = runtime_target(&specs[0])?;
     let mut prepared = prepared;
     for p in &mut prepared {
-        p.fit(fit_target)?;
+        p.fit(target)?;
     }
     let invalid = |m: &str| Err(PipelineError::Invalid(m.to_string()));
     let first = &prepared[0];
@@ -78,28 +74,12 @@ pub(super) fn execute_fanout(
         halo.1 as u64,
         info.samples,
     );
-    let target = match &specs[0].execution.runtime {
-        Some(name) => ComputeTarget::parse(name).and_then(ComputeTarget::checked),
-        None => ComputeTarget::from_env(),
-    }
-    .map_err(|e| PipelineError::Compute(e.to_string()))?;
     let capacity = schedule.max_read_samples().max(1);
     // A workspace for `pipeline`; `takes_input`: it receives the read windows (the stored values'
     // scaling is its job), else the device output of the shared stages
-    let make = |pipeline: StageChain, takes_input: bool| -> Result<ChainWorkspace<f32>, PipelineError> {
-        let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
-        let mut ws = if stream {
-            ChainWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, first.sample_rate)
-        } else {
-            ChainWorkspace::<f32>::new(client, pipeline, nch, capacity, first.sample_rate)
-        }
-        .map_err(|e| PipelineError::Invalid(e.to_string()))?;
-        if stored_upload && takes_input {
-            let gains: Vec<f32> = channels.iter().map(|&c| info.channels[c].gain).collect();
-            let offsets: Vec<f32> = channels.iter().map(|&c| info.channels[c].offset).collect();
-            ws.set_stored_scaling(&gains, &offsets);
-        }
-        Ok(ws)
+    let make = |pipeline: StageChain, takes_input: bool| {
+        let stored = (stored_upload && takes_input).then_some(info);
+        make_workspace(target, pipeline, mode, &channels, capacity, first.sample_rate, stored)
     };
     // The stages every branch starts with (the same nodes of the spec) run once per window; each
     // branch then runs only its own stages, on the shared result in device memory
@@ -117,31 +97,11 @@ pub(super) fn execute_fanout(
             p.pipeline.clone()
         };
         workspaces.push(make(pipeline, prefix.is_none())?);
-        if let Some(dir) = p.output.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))?;
-        }
-        sinks.push(match p.format {
-            OutputFormat::Raw => {
-                let file =
-                    File::create(&p.output).map_err(|e| PipelineError::Io(format!("{}: {e}", p.output.display())))?;
-                Sink::Raw { file: BufWriter::new(file), frames: Vec::new(), parallel: p.zarr.parallel }
-            }
-            OutputFormat::Zarr => {
-                let mut w = ZarrWriter::create(&p.output, p.names.len(), p.out_samples, p.out_rate, &p.unit, &p.zarr)?;
-                w.set_channel_names(&p.names)?;
-                Sink::Zarr(w)
-            }
-            OutputFormat::Events => unreachable!("branched specs refuse crossings"),
-        });
+        sinks.push(open_sink(&p.output, p.format, &p.names, p.out_samples, p.out_rate, &p.unit, &p.zarr)?);
     }
 
-    let keep_rows: Vec<Option<Handle>> = prepared
-        .iter()
-        .zip(&workspaces)
-        .map(|(p, ws)| {
-            p.keep.as_ref().map(|k| buffer::upload(ws.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()))
-        })
-        .collect();
+    let keep_rows: Vec<Option<Handle>> =
+        prepared.iter().zip(&workspaces).map(|(p, ws)| upload_keep(ws.client(), p.keep.as_ref())).collect();
     let mut bytes = DataMovement::default();
     let mut timings = StageTimings::default();
     let loader = WindowLoader::with_channels(first.source.as_ref(), channels.clone());
@@ -210,14 +170,7 @@ pub(super) fn execute_fanout(
                 };
                 // A branch that writes fewer channels gathers them on the device first
                 let out_nch = prepared[i].names.len();
-                let handle = match &keep_rows[i] {
-                    Some(rows) => {
-                        let kept = buffer::empty::<f32>(ws.client(), out_nch * n);
-                        execute_gather_rows::<f32>(ws.client(), &handle, rows, &kept, nch, out_nch, n);
-                        kept
-                    }
-                    None => handle,
-                };
+                let handle = gather_kept(ws.client(), handle, keep_rows[i].as_ref(), nch, out_nch, n);
                 let rows = buffer::download_prefix::<f32>(ws.client(), handle, out_nch * n);
                 bytes.downloaded += (rows.len() * 4) as u64;
                 bytes.written += (win.valid_local.len() * out_nch * 4) as u64;
@@ -251,11 +204,7 @@ pub(super) fn execute_fanout(
     });
     let cleanup = || {
         for p in &prepared {
-            match p.format {
-                OutputFormat::Raw => drop(std::fs::remove_file(&p.output)),
-                OutputFormat::Zarr => drop(std::fs::remove_dir_all(&p.output)),
-                OutputFormat::Events => {}
-            }
+            remove_output(&p.output, p.format);
         }
     };
     if cancelled {
@@ -280,15 +229,8 @@ pub(super) fn execute_fanout(
     timings.disk = stats.iter().map(|s| s.disk.as_secs_f64()).sum();
     let mut reports = Vec::new();
     for (p, one) in prepared.iter().zip(specs) {
-        if p.format == OutputFormat::Raw {
-            let mut params = RawParams::new(p.names.len(), p.out_rate, SampleFormat::F32, MemoryOrder::TimeMajor);
-            params.unit = p.unit.clone();
-            params.samples = Some(p.out_samples);
-            params.write_sidecar(&p.output)?;
-        }
-        let provenance = provenance_path(&p.output);
-        std::fs::write(&provenance, one.to_json())
-            .map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
+        write_raw_sidecar(&p.output, p.format, p.names.len(), p.out_samples, p.out_rate, &p.unit)?;
+        let provenance = write_provenance(&p.output, one)?;
         reports.push(RunReport {
             mode,
             runtime: target.name(),

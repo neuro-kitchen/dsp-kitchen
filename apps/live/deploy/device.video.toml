@@ -1,0 +1,22 @@
+# Container 2: Video Source Engine (media.0-45s.mp4, 119 fps H.264 Annex-B, zero-transcode)
+# Transmits 0 bytes/s over QUIC until a client explicitly subscribes; drop-oldest on slow viewers.
+name = "video-01"
+data = "/data/video"
+listen = "127.0.0.1:50061"
+names = ["localhost"]
+runtime = "cpu"
+
+[ring]
+seconds = 10.0
+max_mb = 64
+
+[recording]
+chunk_seconds = 1.0
+storage = "bin-then-zarr"
+delete_bin_after_zarr = true
+overwrite_existing = true
+
+[[videos]]
+name = "cam0"
+path = "/data/videos/media.0-45s.mp4"
+looped = true

@@ -19,6 +19,7 @@ pub mod derived;
 #[cfg(target_family = "wasm")]
 #[path = "derived_web.rs"]
 pub mod derived;
+mod derived_names;
 pub mod epoch;
 pub mod graph;
 pub mod graph_scope;

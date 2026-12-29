@@ -160,6 +160,6 @@ impl Render for BottomStrip {
             .child(body)
             .child(self.overview(cx))
             // The workspace's padding is under the strip
-            .child(panel_edge("strip.height", Side::Bottom, PANE_GAP))
+            .child(pane_edge("strip.height", PaneSide::Bottom, PANE_GAP))
     }
 }

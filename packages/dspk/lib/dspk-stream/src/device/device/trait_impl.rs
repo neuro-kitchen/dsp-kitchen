@@ -39,6 +39,27 @@ impl Device for LiveDevice {
             info.taps = self.taps.taps();
             info
         });
+        let session = inner.session.clone();
+        let sources: Vec<wire::SourceStatus> = shared
+            .as_ref()
+            .map(|s| s.sources.iter().map(|src| lock(&src.status).clone()).collect())
+            .unwrap_or_default();
+        let health = shared.as_ref().map(|s| {
+            let mut h = lock(&s.health).clone();
+            // Bytes acquired per second: the sources' measured rates (videos add their own)
+            let samples: f64 = sources
+                .iter()
+                .zip(&self.sources)
+                .map(|(st, slot)| {
+                    st.measured_rate_hz * slot.layout.channel_count() as f64 * slot.layout.format.bytes() as f64
+                })
+                .sum();
+            if !self.sources.is_empty() {
+                h.throughput_bytes_per_s += samples;
+            }
+            h.disk_free_bytes = disk_free(&self.config.recordings_dir());
+            h
+        });
         wire::DeviceStatus {
             state: inner.lifecycle.state() as i32,
             message: inner.lifecycle.message().to_string(),
@@ -46,11 +67,10 @@ impl Device for LiveDevice {
             director_kept_until_unix_ns: kept,
             chain,
             run: shared.as_ref().map(|s| lock(&s.run).clone()),
-            sources: shared
-                .as_ref()
-                .map(|s| s.sources.iter().map(|src| lock(&src.status).clone()).collect())
-                .unwrap_or_default(),
-            health: shared.as_ref().map(|s| lock(&s.health).clone()),
+            sources,
+            health,
+            taps: self.taps.taps(),
+            session: Some(session),
         }
     }
 
@@ -105,17 +125,67 @@ impl Device for LiveDevice {
             };
             return Ok(wire::ConfigureResult { refusals: refused, chain, status: Some(self.status()) });
         }
-        {
+        let rev_committed = {
             let mut inner = lock(&self.inner);
             Self::require_director(&mut inner, caller)?;
-            inner.lifecycle.begin_configure()?;
-            match &checked {
-                Ok(chain) => {
-                    self.taps.set_taps(self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect());
-                    inner.chain = Some(chain.clone());
-                    inner.lifecycle.end_configure(true, format!("chain configured by {}", caller.name));
+            let active_run = inner.run.as_ref().map(|r| r.shared.clone());
+            if let Some(shared) = active_run {
+                let run = lock(&shared.run).clone();
+                if run.recording {
+                    return Err(LiveError::wrong_state(
+                        "topology is locked during Recording: adjust scalar parameters with set_parameter or stop recording first",
+                    ));
                 }
-                Err(r) => inner.lifecycle.end_configure(false, format!("chain refused: {} node(s)", r.len())),
+                // Preview mode: allow hot-swapping a valid causal chain without stopping preview
+                match &checked {
+                    Ok(chain) => {
+                        self.taps.set_taps(self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect());
+                        inner.chain = Some(chain.clone());
+                        *lock(&shared.pending_chain) = Some(chain.clone());
+                        let summary = format!("hot-swapped {}-step chain in preview", chain.steps.len());
+                        let diff = chain.steps.iter().map(|s| format!("+ {}: {}", s.node, s.op)).collect();
+                        Some(inner.revisions.commit(
+                            &chain.spec_json,
+                            run.head_sample,
+                            crate::live::unix_now_ns(),
+                            &caller.name,
+                            "deposit_program",
+                            summary,
+                            diff,
+                        ))
+                    }
+                    Err(_) => None,
+                }
+            } else {
+                inner.lifecycle.begin_configure()?;
+                match &checked {
+                    Ok(chain) => {
+                        self.taps.set_taps(self.raw_taps().into_iter().chain(self.chain_taps(chain)).collect());
+                        inner.chain = Some(chain.clone());
+                        inner.lifecycle.end_configure(true, format!("chain configured by {}", caller.name));
+                        let summary = format!("deposited {}-step causal chain", chain.steps.len());
+                        let diff = chain.steps.iter().map(|s| format!("+ {}: {}", s.node, s.op)).collect();
+                        Some(inner.revisions.commit(
+                            &chain.spec_json,
+                            0,
+                            crate::live::unix_now_ns(),
+                            &caller.name,
+                            "deposit_program",
+                            summary,
+                            diff,
+                        ))
+                    }
+                    Err(r) => {
+                        inner.lifecycle.end_configure(false, format!("chain refused: {} node(s)", r.len()));
+                        None
+                    }
+                }
+            }
+        };
+        if let Some(rev) = &rev_committed {
+            self.session_log("revision", json!({"revision": rev}));
+            if let Ok(chain) = &checked {
+                self.store_revision(rev, &chain.spec_json);
             }
         }
         match &checked {
@@ -167,11 +237,62 @@ impl Device for LiveDevice {
             for t in run.threads {
                 let _ = t.join();
             }
-            lock(&self.inner).last = Some(run.shared);
+            lock(&self.inner).last = Some(run.shared.clone());
+            // raw.bin → raw.zarr after this answer (FINISHING meanwhile)
+            self.finish_files(run.shared);
         }
         self.log(wire::LogLevel::Info, "device", format!("{} stopped the run", caller.name));
         self.push_status();
         Ok(self.status())
+    }
+
+    fn set_session(&self, caller: &Caller, request: wire::SetSession) -> LiveResult<wire::DeviceStatus> {
+        let settings = request.settings.ok_or_else(|| LiveError::invalid("no settings"))?;
+        if !(settings.history_seconds > 0.0 && settings.history_seconds <= 24.0 * 3600.0) {
+            return Err(LiveError::invalid("history: between 0 and 24 h"));
+        }
+        if !matches!(settings.codec.as_str(), "zstd" | "none") {
+            return Err(LiveError::invalid(format!("codec {}: zstd or none", settings.codec)));
+        }
+        if !settings.metadata_json.is_empty()
+            && serde_json::from_str::<serde_json::Value>(&settings.metadata_json).is_err()
+        {
+            return Err(LiveError::invalid("the metadata is not JSON"));
+        }
+        {
+            let mut inner = lock(&self.inner);
+            Self::require_director(&mut inner, caller)?;
+            if inner.lifecycle.state() != wire::DeviceState::Stopped {
+                return Err(LiveError::wrong_state("the session's settings change while stopped"));
+            }
+            inner.session = settings.clone();
+        }
+        if let Err(e) = self.save_session(&settings) {
+            self.log(wire::LogLevel::Warn, "device", format!("the session's settings were not kept: {e}"));
+        }
+        self.log(wire::LogLevel::Info, "device", format!("{} changed the session's settings", caller.name));
+        self.push_status();
+        Ok(self.status())
+    }
+
+    fn revisions(&self) -> wire::Revisions {
+        wire::Revisions {
+            revisions: self
+                .revisions()
+                .into_iter()
+                .map(|r| wire::Revision {
+                    num: r.num,
+                    rev_id: r.rev_id,
+                    parent_rev: r.parent_rev.unwrap_or_default(),
+                    effective_sample: r.effective_sample,
+                    unix_ns: r.unix_ns,
+                    actor: r.actor,
+                    change_type: r.change_type,
+                    summary: r.summary,
+                    diff: r.diff,
+                })
+                .collect(),
+        }
     }
 
     fn set_parameter(&self, caller: &Caller, request: wire::SetParameter) -> LiveResult<wire::DeviceStatus> {
@@ -194,11 +315,32 @@ impl Device for LiveDevice {
         let old_value = serde_json::from_str::<serde_json::Value>(&old_chain.spec_json)
             .ok()
             .and_then(|v| v["nodes"][&request.node].get(&request.parameter).cloned());
-        lock(&self.inner).chain = Some(chain.clone());
+        let effective_sample = shared.as_ref().map_or(0, |s| lock(&s.run).head_sample);
+        let rev = {
+            let mut inner = lock(&self.inner);
+            inner.chain = Some(chain.clone());
+            let old_str = old_value.as_ref().map_or_else(|| "unset".to_string(), |v| v.to_string());
+            let summary = format!("{}.{}: {} -> {}", request.node, request.parameter, old_str, request.value_json);
+            let diff = vec![
+                format!("- {}.{} = {}", request.node, request.parameter, old_str),
+                format!("+ {}.{} = {}", request.node, request.parameter, request.value_json),
+            ];
+            inner.revisions.commit(
+                &chain.spec_json,
+                effective_sample,
+                crate::live::unix_now_ns(),
+                &caller.name,
+                "set_scalar",
+                summary,
+                diff,
+            )
+        };
+        self.store_revision(&rev, &chain.spec_json);
         if let Some(shared) = shared {
             *lock(&shared.pending_chain) = Some(chain);
         }
-        self.session_log("parameter", json!({"node": request.node, "parameter": request.parameter, "old": old_value, "new": serde_json::from_str::<serde_json::Value>(&request.value_json).ok(), "by": caller.name}));
+        self.session_log("parameter", json!({"node": request.node, "parameter": request.parameter, "old": old_value, "new": serde_json::from_str::<serde_json::Value>(&request.value_json).ok(), "by": caller.name, "rev_id": rev.rev_id, "effective_sample": rev.effective_sample}));
+        self.session_log("revision", json!({"revision": rev}));
         self.log(
             wire::LogLevel::Info,
             "device",
@@ -277,6 +419,9 @@ impl Device for LiveDevice {
         if let Some(log) = lock(&shared.log).as_mut() {
             let _ = log.log("mark", json!({"sample": mark.sample, "label": mark.label, "by": caller.name}));
         }
+        if let Some(store) = &self.store {
+            store.marker(crate::live::unix_now_ns(), mark.sample, &mark.label);
+        }
         let _ = self.events.send(wire::DeviceEvent { kind: Some(wire::device_event::Kind::Mark(mark)) });
         Ok(self.status())
     }
@@ -317,7 +462,7 @@ impl Device for LiveDevice {
             self.taps.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         if info.kind != wire::TapKind::Samples as i32 {
             return Err(LiveError::invalid(format!(
-                "tap {} carries events: they are in the recording's {}.events.jsonl",
+                "tap {} carries events: they are in the recording's {}.events.bin",
                 request.tap, request.tap
             )));
         }
@@ -363,6 +508,7 @@ impl Device for LiveDevice {
             sent_unix_ns: crate::live::unix_now_ns(),
             lost_before: 0,
             data,
+            keyframe: false,
         })
     }
 
@@ -396,6 +542,20 @@ impl Device for LiveDevice {
             && let Some(shared) = self.current_shared()
             && let Some(min_max) =
                 lock(&shared.sources[i].overview).columns(&channels, view.start..view.end, view.width as usize)
+        {
+            return Ok(session::EnvelopeFrame {
+                content: Some(session::envelope_frame::Content::Columns(crate::protocol::wire::Columns {
+                    min_max,
+                    complete: true,
+                })),
+            });
+        }
+        // Zoomed out, unprocessed, a chain's signal tap: from its overview too
+        if ops.is_empty()
+            && let Some(shared) = self.current_shared()
+            && let Some(min_max) = lock(&shared.derived_overview)
+                .get(&request.tap)
+                .and_then(|o| o.columns(&channels, view.start..view.end, view.width as usize))
         {
             return Ok(session::EnvelopeFrame {
                 content: Some(session::envelope_frame::Content::Columns(crate::protocol::wire::Columns {
@@ -472,7 +632,17 @@ impl Device for LiveDevice {
         Ok(wire::PairingCode { code: code.display(), expires_unix: code.expires_unix })
     }
 
-    fn clock_reported(&self, caller: &Caller, offset_ns: i64, round_trip_ns: u64) {
+    fn timeline_summary(&self, request: wire::GetTimelineSummary) -> wire::TimelineSummary {
+        let bins: Vec<TimelineBinRow> = lock(&self.timeline_bins)
+            .iter()
+            .filter(|b| request.device.is_empty() || b.device == request.device)
+            .cloned()
+            .collect();
+        let bins = coalesce_bins(bins, request.max_bins as usize);
+        wire::TimelineSummary { bins: bins.into_iter().map(Into::into).collect() }
+    }
+
+    fn clock_reported(&self, caller: &Caller, offset_ns: i64, round_trip_ns: u64, rate_ppm: f64) {
         {
             let mut logged = lock(&self.clock_logged);
             if logged.get(&caller.name).is_some_and(|t| t.elapsed() < CLOCK_LOG_EVERY) {
@@ -480,9 +650,28 @@ impl Device for LiveDevice {
             }
             logged.insert(caller.name.clone(), Instant::now());
         }
+        // The client's comparison: device minus client clock, and how much faster the device's
+        // runs; kept with the run, so recordings of several devices line up
+        if let Some(store) = &self.store {
+            store.clock(crate::live::unix_now_ns(), &caller.name, offset_ns, round_trip_ns, rate_ppm);
+        }
         self.session_log(
             "clock",
-            json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns}),
+            json!({"client": caller.name, "offset_ns": offset_ns, "round_trip_ns": round_trip_ns, "rate_ppm": rate_ppm}),
         );
+    }
+}
+
+/// Free space (bytes) where `dir` is; 0 when it cannot be read.
+fn disk_free(dir: &std::path::Path) -> u64 {
+    #[cfg(unix)]
+    {
+        let probe = dir.ancestors().find(|p| p.exists()).unwrap_or(dir);
+        rustix::fs::statvfs(probe).map(|s| s.f_bavail.saturating_mul(s.f_frsize)).unwrap_or(0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        0
     }
 }

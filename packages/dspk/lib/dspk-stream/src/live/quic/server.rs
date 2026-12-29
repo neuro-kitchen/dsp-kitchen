@@ -1,15 +1,22 @@
 //! A device's side of one connection.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-
+use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
 use super::super::{Caller, Device, Followup, PROTOCOL_VERSION, Pushed, dispatch, wire};
+use super::frames::{tap_number, to_frame};
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{read_message, write_message};
 use crate::transport::DEFAULT_MAX_REQUEST_BYTES;
 use kitchen_network::auth::{Peer, Permission};
+use kitchen_threads::lock;
+
+/// Frames waiting for kitchen-stream's sender of one subscription; past this the newest are
+/// dropped (a slow network never slows the device; the client sees the gap in `sequence`).
+const FRAMES_IN_FLIGHT: usize = 64;
 
 /// Subscriptions of one connection, to stop on `Unsubscribe`: by tap (`tap:<name>`) and by plot
 /// (`plot:<key>`).
@@ -69,21 +76,23 @@ pub async fn serve_device(connection: quinn::Connection, peer: Peer, device: Arc
     });
 
     let pumps: Pumps = Arc::default();
+    let next_tap_id = Arc::new(AtomicU32::new(1));
     let result = loop {
         let (send, recv) = match connection.accept_bi().await {
             Ok(streams) => streams,
             Err(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed) => break Ok(()),
             Err(e) => break Err(StreamError::from(e)),
         };
-        let (device, caller, connection, pumps) = (device.clone(), caller.clone(), connection.clone(), pumps.clone());
+        let (device, caller, connection, pumps, next_tap_id) =
+            (device.clone(), caller.clone(), connection.clone(), pumps.clone(), next_tap_id.clone());
         tokio::spawn(async move {
-            if let Err(e) = answer(send, recv, device, caller, connection, pumps).await {
+            if let Err(e) = answer(send, recv, device, caller, connection, pumps, next_tap_id).await {
                 tracing::debug!("a request failed: {e}");
             }
         });
     };
     event_pump.abort();
-    for (_, pump) in pumps.lock().unwrap_or_else(|e| e.into_inner()).drain() {
+    for (_, pump) in lock(&pumps).drain() {
         pump.abort();
     }
     // Kept open until here: dropping it earlier would stop the control stream
@@ -99,6 +108,7 @@ async fn answer(
     caller: Caller,
     connection: quinn::Connection,
     pumps: Pumps,
+    next_tap_id: Arc<AtomicU32>,
 ) -> StreamResult<()> {
     let Some(request): Option<wire::LiveRequest> = read_message(&mut recv, DEFAULT_MAX_REQUEST_BYTES).await? else {
         return Ok(());
@@ -112,7 +122,7 @@ async fn answer(
     match followup {
         Followup::None => {}
         Followup::Unsubscribe { taps, plot_keys } => {
-            let mut pumps = pumps.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pumps = lock(&pumps);
             for key in taps.iter().map(|t| format!("tap:{t}")).chain(plot_keys.iter().map(|k| format!("plot:{k}"))) {
                 if let Some(pump) = pumps.remove(&key) {
                     pump.abort();
@@ -120,27 +130,64 @@ async fn answer(
             }
         }
         // The tap's stream is opened (and its first message sent) before the answer, so a client
-        // that waits for the answer then accepts the stream gets this one
+        // that waits for the answer then takes the next app stream gets this one
         Followup::Subscribe(sub) => {
-            let mut uni = connection.open_uni().await?;
+            let tap_id = tap_number(next_tap_id.fetch_add(1, Ordering::Relaxed));
+            let mut uni = kitchen_stream::quic::open_app_stream(&connection)
+                .await
+                .map_err(|e| StreamError::protocol(e.to_string()))?;
             let key =
                 if sub.plot_key != 0 { format!("plot:{}", sub.plot_key) } else { format!("tap:{}", sub.info.name) };
-            write_message(&mut uni, &wire::TapOpened { tap: 0, info: Some(sub.info.clone()), plot_key: sub.plot_key })
-                .await?;
+            write_message(
+                &mut uni,
+                &wire::TapOpened { tap: tap_id, info: Some(sub.info.clone()), plot_key: sub.plot_key },
+            )
+            .await?;
             let mut frames = sub.frames;
-            let pump = tokio::spawn(async move {
-                while let Some(pushed) = frames.recv().await {
-                    let sent = match &pushed {
-                        Pushed::Frame(f) => write_message(&mut uni, f).await,
-                        Pushed::View(v) => write_message(&mut uni, v).await,
-                    };
-                    if sent.is_err() {
-                        break;
+            let delivery = sub.delivery;
+            let deadline_ms = if sub.deadline_ms == 0 { kitchen_stream::DEFAULT_DEADLINE_MS } else { sub.deadline_ms };
+            let pump = match delivery {
+                wire::DeliveryMode::DeliveryReliableStream => tokio::spawn(async move {
+                    while let Some(pushed) = frames.recv().await {
+                        let sent = match &pushed {
+                            Pushed::Frame(f) => write_message(&mut uni, f).await,
+                            Pushed::View(v) => write_message(&mut uni, v).await,
+                        };
+                        if sent.is_err() {
+                            break;
+                        }
                     }
+                    let _ = uni.finish();
+                }),
+                // kitchen-stream sends them (a stream per frame cancelled at the deadline, or
+                // datagrams); this task hands it the tap's frames and ends with the subscription
+                wire::DeliveryMode::DeliveryMoqDeadline | wire::DeliveryMode::DeliveryQuicDatagram => {
+                    let _ = uni.finish();
+                    let (tx, rx) = mpsc::channel(FRAMES_IN_FLIGHT);
+                    let conn = connection.clone();
+                    if delivery == wire::DeliveryMode::DeliveryMoqDeadline {
+                        tokio::spawn(kitchen_stream::quic::send_with_deadline(conn, rx, deadline_ms));
+                    } else {
+                        let name = sub.info.name.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = kitchen_stream::quic::send_datagrams(conn, rx, deadline_ms).await {
+                                tracing::warn!("tap {name}: datagrams stopped: {e}");
+                            }
+                        });
+                    }
+                    tokio::spawn(async move {
+                        while let Some(pushed) = frames.recv().await {
+                            let Pushed::Frame(mut f) = pushed else { continue };
+                            f.tap = tap_id;
+                            match tx.try_send(to_frame(f)) {
+                                Ok(()) | Err(mpsc::error::TrySendError::Full(_)) => {}
+                                Err(mpsc::error::TrySendError::Closed(_)) => break,
+                            }
+                        }
+                    })
                 }
-                let _ = uni.finish();
-            });
-            if let Some(old) = pumps.lock().unwrap_or_else(|e| e.into_inner()).insert(key, pump.abort_handle()) {
+            };
+            if let Some(old) = lock(&pumps).insert(key, pump.abort_handle()) {
                 old.abort();
             }
         }

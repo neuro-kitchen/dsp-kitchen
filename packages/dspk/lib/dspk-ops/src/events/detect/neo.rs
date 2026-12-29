@@ -7,6 +7,7 @@
 use crate::peaks::{DistanceRule, Polarity, local_extrema};
 
 use super::SpikeDetector;
+use super::event::{push_events, sort_events};
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikeEvent;
@@ -70,15 +71,10 @@ pub fn detect_spikes_neo(
                 (trough, psi[t], ch_slice[trough])
             })
             .collect();
-        events.extend(spacing.select(candidates).into_iter().map(|(t, _, v)| SpikeEvent {
-            channel_id: ch,
-            sample_index: t as u64,
-            peak_amplitude_uv: v,
-        }));
+        push_events(&mut events, ch, 0, spacing.select(candidates).into_iter().map(|(t, _, v)| (t, v)));
     }
 
-    events.sort_by_key(|s| (s.sample_index, s.channel_id));
-    events
+    sort_events(events)
 }
 
 /// Polymorphic wrapper for Teager-Kaiser NEO detection implementing [`SpikeDetector`].

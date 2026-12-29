@@ -1,0 +1,36 @@
+[package]
+name = "dspk-live"
+# Shipped as the app, not on crates.io
+publish = false
+description = "dspk-live: dsp-kitchen's live app, made of the same core as dspk-app (packages/app/ui) with the devices on: connect, direct, follow a run live"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../README.md"
+keywords = ["electrophysiology", "neuroscience", "gui", "real-time", "streaming"]
+categories = ["science", "gui", "visualization"]
+
+[[bin]]
+name = "dspk-live"
+path = "src/main.rs"
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk-app-views/wgpu"]
+cpu = ["dspk-app-views/cpu"]
+cuda = ["dspk-app-views/cuda"]
+hip = ["dspk-app-views/hip"]
+
+[dependencies]
+# The app core with its devices (connect, direct, the live bar, a tap in Explore)
+dspk-app-views = { workspace = true, features = ["device"] }
+dspk-stream.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+gpui-kit.workspace = true
+kitchen-ui.workspace = true

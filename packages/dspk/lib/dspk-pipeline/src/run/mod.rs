@@ -33,6 +33,7 @@ use crate::spec::{OutputFormat, PipelineSpec};
 
 mod events;
 mod fanout;
+mod shared;
 
 use events::execute_events;
 pub use events::{EVENTS_VERSION, events_csv, events_frame, write_events};
@@ -41,6 +42,11 @@ pub use events::{read_events_zarr, write_events_zarr};
 #[cfg(not(target_family = "wasm"))]
 use fanout::script_block;
 use fanout::{Block, Sink, execute_fanout, writer_stopped};
+use shared::{
+    gather_kept, make_workspace, open_sink, remove_output, runtime_target, upload_keep, write_provenance,
+    write_raw_sidecar,
+};
+
 /// Appended to the output path for the canonical spec written next to it (provenance).
 pub const PROVENANCE_SUFFIX: &str = ".pipeline.json";
 
@@ -237,11 +243,7 @@ fn execute(
     mut observe: impl FnMut(usize, usize, DataMovement) -> bool,
 ) -> Result<RunReport, PipelineError> {
     let started = Instant::now();
-    let target = match &spec.execution.runtime {
-        Some(name) => ComputeTarget::parse(name).and_then(ComputeTarget::checked),
-        None => ComputeTarget::from_env(),
-    }
-    .map_err(|e| PipelineError::Compute(e.to_string()))?;
+    let target = runtime_target(spec)?;
     let mut p = p;
     p.fit(target)?;
     if p.crossings.is_some() {
@@ -269,38 +271,13 @@ fn execute(
         script,
         ..
     } = p;
-    let info = source.info();
     let nch = channels.len();
     // Channels written: the kept ones, gathered on the device before the download
     let out_nch = names.len();
-    let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
     let capacity = schedule.max_read_samples().max(1);
-    let mut workspace = match mode {
-        ExecutedMode::Stream => ChainWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, sample_rate),
-        ExecutedMode::Windows { .. } => ChainWorkspace::<f32>::new(client, pipeline, nch, capacity, sample_rate),
-    }
-    .map_err(|e| PipelineError::Invalid(e.to_string()))?;
-    if stored_upload {
-        let gains: Vec<f32> = channels.iter().map(|&c| info.channels[c].gain).collect();
-        let offsets: Vec<f32> = channels.iter().map(|&c| info.channels[c].offset).collect();
-        workspace.set_stored_scaling(&gains, &offsets);
-    }
-
-    if let Some(dir) = output.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))?;
-    }
-    let sink = match format {
-        OutputFormat::Raw => {
-            let file = File::create(&output).map_err(|e| PipelineError::Io(format!("{}: {e}", output.display())))?;
-            Sink::Raw { file: BufWriter::new(file), frames: Vec::new(), parallel: zarr.parallel }
-        }
-        OutputFormat::Zarr => {
-            let mut w = ZarrWriter::create(&output, out_nch, out_samples, out_rate, &unit, &zarr)?;
-            w.set_channel_names(&names)?;
-            Sink::Zarr(w)
-        }
-        OutputFormat::Events => unreachable!("an events chain runs in execute_events"),
-    };
+    let stored = stored_upload.then(|| source.info());
+    let mut workspace = make_workspace(target, pipeline, mode, &channels, capacity, sample_rate, stored)?;
+    let sink = open_sink(&output, format, &names, out_samples, out_rate, &unit, &zarr)?;
 
     // A script node: its function on every processed window, before the writer
     #[cfg(target_family = "wasm")]
@@ -362,19 +339,10 @@ fn execute(
         };
         // Downloads a processed window (resampled on the device first, when the chain ends with
         // one) and queues the samples it owns for the writer
-        let keep_rows = keep
-            .as_ref()
-            .map(|k| buffer::upload(workspace.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()));
+        let keep_rows = upload_keep(workspace.client(), keep.as_ref());
         let finish = |win: &HaloWindow, handle: Handle, client: &Client, bytes: &mut DataMovement| -> Block {
             let n = win.read_len();
-            let handle = match &keep_rows {
-                Some(rows) => {
-                    let kept = buffer::empty::<f32>(client, out_nch * n);
-                    execute_gather_rows::<f32>(client, &handle, rows, &kept, nch, out_nch, n);
-                    kept
-                }
-                None => handle,
-            };
+            let handle = gather_kept(client, handle, keep_rows.as_ref(), nch, out_nch, n);
             let nch = out_nch;
             let block = match &resample {
                 None => Block {
@@ -452,11 +420,7 @@ fn execute(
         let written = writer.join().unwrap_or_else(|_| Err(DspError::Io("the output writer panicked".into())));
         (streamed, written)
     });
-    let cleanup = || match format {
-        OutputFormat::Raw => drop(std::fs::remove_file(&output)),
-        OutputFormat::Zarr => drop(std::fs::remove_dir_all(&output)),
-        OutputFormat::Events => {}
-    };
+    let cleanup = || remove_output(&output, format);
     // A cancelled run leaves the output incomplete (a Zarr writer then reports missing samples)
     if cancelled {
         cleanup();
@@ -478,24 +442,15 @@ fn execute(
     timings.encode = stats.encode.as_secs_f64();
     timings.disk = stats.disk.as_secs_f64();
 
-    let samples = out_samples;
-    if format == OutputFormat::Raw {
-        let mut params = RawParams::new(out_nch, out_rate, SampleFormat::F32, MemoryOrder::TimeMajor);
-        params.unit = unit;
-        params.samples = Some(samples);
-        params.write_sidecar(&output)?;
-    }
-
-    let provenance = provenance_path(&output);
-    std::fs::write(&provenance, spec.to_json())
-        .map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
+    write_raw_sidecar(&output, format, out_nch, out_samples, out_rate, &unit)?;
+    let provenance = write_provenance(&output, spec)?;
 
     Ok(RunReport {
         mode,
         runtime: target.name(),
         stored_upload,
         channels: out_nch,
-        samples,
+        samples: out_samples,
         sample_rate_hz: out_rate,
         windows: schedule.len(),
         bytes,
@@ -504,10 +459,4 @@ fn execute(
         seconds: started.elapsed().as_secs_f64(),
         timings,
     })
-}
-
-fn provenance_path(output: &Path) -> PathBuf {
-    let mut name = output.file_name().unwrap_or_default().to_os_string();
-    name.push(PROVENANCE_SUFFIX);
-    output.with_file_name(name)
 }

@@ -1,4 +1,4 @@
-//! Foundational primitives, timestamps, buffers, and masks for `dspk`.
+//! Foundational primitives, timestamps and buffers for `dspk`.
 //!
 //! # Start here
 //!
@@ -16,7 +16,6 @@ pub mod compute;
 pub mod device;
 pub mod error;
 pub mod lease;
-pub mod mask;
 pub mod memory;
 pub mod progress;
 pub mod recording;
@@ -26,7 +25,6 @@ pub mod window;
 pub use buffer::{BufferLayout, MemoryOrder, SignalChunk};
 pub use device::{ComputeError, ComputeTarget};
 pub use error::{DspError, DspResult};
-pub use mask::ChannelMask;
 pub use progress::{NoProgress, ProgressEvent, ProgressSink};
 pub use recording::{
     ChannelInfo, ChannelMap, ChannelMapFile, ChannelPair, MICROVOLTS_PER_VOLT, MemoryRecording, RecordingInfo,

@@ -56,13 +56,6 @@ impl TimelineState {
         self.follow_playhead();
     }
 
-    /// Scrubs to a normalized ratio [0.0, 1.0] along the timeline ruler.
-    #[cfg(test)]
-    pub fn scrub_ratio(&mut self, ratio: f64) {
-        let t = ratio.clamp(0.0, 1.0) * self.total_duration_sec;
-        self.scrub_to(t);
-    }
-
     /// Steps forward by a given step time (e.g. 1/30s).
     pub fn step_forward(&mut self, step_sec: f64) {
         self.current_time_sec = (self.current_time_sec + step_sec).min(self.total_duration_sec);
@@ -83,13 +76,6 @@ impl TimelineState {
     /// Toggles loop mode.
     pub fn toggle_loop(&mut self) {
         self.loop_playback = !self.loop_playback;
-    }
-
-    /// Adjusts visible window duration (zoom in / out in time).
-    #[cfg(test)]
-    pub fn set_window_duration(&mut self, dur_sec: f64) {
-        self.visible_window_sec = dur_sec.clamp(0.005, self.total_duration_sec);
-        self.follow_playhead();
     }
 
     /// Scales the visible window around an anchor point, keeping the time under
@@ -176,18 +162,14 @@ mod tests {
         // Clamp excess
         tl.scrub_to(10.0);
         assert_eq!(tl.current_time_sec, 5.0);
-
-        // Scrub ratio
-        tl.scrub_ratio(0.5);
-        assert_eq!(tl.current_time_sec, 2.5);
     }
 
     #[test]
     fn test_timeline_zoom_and_pan() {
         let mut tl = TimelineState::new(10.0);
         tl.scrub_to(5.0);
-        tl.set_window_duration(0.200);
-        assert_eq!(tl.visible_window_sec, 0.200);
+        tl.set_window_range(4.900, 5.100);
+        assert!((tl.visible_window_sec - 0.200).abs() < 1e-6);
         assert!((tl.window_start_sec - 4.900).abs() < 1e-6);
 
         // Pan forward 0.1s

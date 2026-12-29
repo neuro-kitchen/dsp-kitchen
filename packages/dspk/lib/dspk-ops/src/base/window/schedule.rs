@@ -117,11 +117,6 @@ impl ChunkSchedule {
         &self.windows
     }
 
-    /// Consumes the schedule and returns the underlying vector of windows.
-    pub fn into_windows(self) -> Vec<HaloWindow> {
-        self.windows
-    }
-
     /// Number of scheduled windows.
     pub fn len(&self) -> usize {
         self.windows.len()

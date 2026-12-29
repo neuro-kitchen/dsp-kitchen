@@ -443,6 +443,113 @@ fn decide(
     units
 }
 
+/// The features of the spikes `members` on the device, one row per channel slot and PC, and the
+/// recording channel of each slot: the union of the spikes' centre channels, in order.
+fn embed_section(
+    client: &Client,
+    spikes: &[UniversalSpike],
+    members: &[usize],
+    centres: &TemplateCentres,
+    n_pcs: usize,
+) -> (DevicePoints, Vec<u32>) {
+    let (n, n_chans, n_centres) = (members.len(), centres.n_chans, centres.n_centres());
+    let mut slot_of = std::collections::BTreeMap::new();
+    for &i in members {
+        for c in 0..n_chans {
+            slot_of.entry(centres.ic[c * n_centres + spikes[i].centre]).or_insert(0usize);
+        }
+    }
+    let section_channels: Vec<u32> = slot_of.keys().copied().collect();
+    for (slot, v) in slot_of.values_mut().enumerate() {
+        *v = slot;
+    }
+    let d = section_channels.len() * n_pcs;
+    let mut feat = Vec::with_capacity(n * n_chans * n_pcs);
+    let mut slots = Vec::with_capacity(n * n_chans);
+    for &i in members {
+        assert_eq!(spikes[i].features.len(), n_chans * n_pcs, "spike features: one row of n_pcs per centre channel");
+        feat.extend_from_slice(&spikes[i].features);
+        slots.extend((0..n_chans).map(|c| slot_of[&centres.ic[c * n_centres + spikes[i].centre]] as u32));
+    }
+    let x = buffer::zeros::<f32>(client, d * n);
+    let geom = LaunchGeometry::elementwise(client, n * n_chans * n_pcs);
+    // SAFETY: `feat` holds `n · n_chans · n_pcs`, `slots` `n · n_chans` (all < slots), `x` `d · n`
+    unsafe {
+        embed_section_kernel::launch::<f32>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(buffer::upload(client, &feat), feat.len()),
+            BufferArg::from_raw_parts(buffer::upload(client, &slots), slots.len()),
+            BufferArg::from_raw_parts(x.clone(), d * n),
+            n as u32,
+            n_chans as u32,
+            n_pcs as u32,
+        );
+    }
+    (DevicePoints { handle: x, n, d }, section_channels)
+}
+
+/// The units of a section, as labels on the device, and how many. `samples`: the spikes' times.
+fn split_section(
+    client: &Client,
+    points: &DevicePoints,
+    samples: impl Iterator<Item = u64>,
+    opts: &ClusteringOptions,
+    sample_rate_hz: Option<f64>,
+) -> (Handle, usize) {
+    let n = points.n;
+    if n < opts.min_section_spikes.max(2) {
+        return (buffer::zeros::<u32>(client, n), 1);
+    }
+    let graph = execute_bipartite_clustering(client, points, &opts.graph);
+    let nc = graph.n_clusters;
+    let sizes = graph.sizes.clone();
+    let tree = merge_tree(&graph.edges, nc);
+    let section = Section::new(client, points, &graph.labels, sizes);
+    // Spike times of each leaf, for the halves' cross-correlograms (reusing Section's downloaded labels)
+    let leaf_times: Vec<Vec<u64>> = match sample_rate_hz {
+        Some(_) => {
+            let mut times = vec![Vec::new(); nc];
+            for (sample, &l) in samples.zip(&section.leaf_labels) {
+                if let Some(t) = times.get_mut(l as usize) {
+                    t.push(sample);
+                }
+            }
+            times
+        }
+        None => Vec::new(),
+    };
+    let train = |group: &[usize]| {
+        let mut t: Vec<u64> = group.iter().flat_map(|&l| leaf_times[l].iter().copied()).collect();
+        t.sort_unstable();
+        t
+    };
+    let mut refractory = |a: &[usize], b: &[usize]| match sample_rate_hz {
+        Some(fs) => compute_ccg_refractory(&train(a), &train(b), fs, &opts.refractory).1,
+        None => false,
+    };
+    let groups = decide(&tree, nc, opts, &mut refractory, &mut |a, b| section.bimodality(a, b));
+    let mut map = vec![NO_LABEL; nc];
+    for (u, group) in groups.iter().enumerate() {
+        group.iter().for_each(|&leaf| map[leaf] = u as u32);
+    }
+    let per_point = LaunchGeometry::elementwise(client, n);
+    // SAFETY: `labels` holds `n`, `map` `nc` values
+    unsafe {
+        relabel_kernel::launch(
+            client,
+            per_point.cube_count,
+            per_point.cube_dim,
+            BufferArg::from_raw_parts(graph.labels.clone(), n),
+            BufferArg::from_raw_parts(buffer::upload(client, &map), nc),
+            n as u32,
+            nc as u32,
+        );
+    }
+    (graph.labels, groups.len())
+}
+
 /// Clusters `spikes` (their `features`, `[centres.n_chans, n_pcs]` each) into units, section by
 /// section (module docs). `probe` gives each channel's shank; `channels` is the recording's. With
 /// `sample_rate_hz`, a node whose halves have a refractory cross-correlogram is not split (spike
@@ -459,7 +566,6 @@ pub fn cluster_spikes(
     sample_rate_hz: Option<f64>,
     progress: &mut dyn FnMut(u64, u64),
 ) -> SpikeClusters {
-    let (n_chans, n_centres) = (centres.n_chans, centres.n_centres());
     let shank_of = |ch: usize| probe.contacts.get(ch).map_or(0, |c| c.shank_id);
     let mut shank_y0: std::collections::BTreeMap<usize, f32> = std::collections::BTreeMap::new();
     for (ch, c) in probe.contacts.iter().enumerate() {
@@ -480,103 +586,16 @@ pub fn cluster_spikes(
     let total = sections.len() as u64;
     progress(0, total);
     for (done, members) in sections.values().enumerate() {
-        let n = members.len();
-        // Channel slots of the section: the union of its spikes' centre channels
-        let mut slot_of = std::collections::BTreeMap::new();
-        for &i in members {
-            for c in 0..n_chans {
-                slot_of.entry(centres.ic[c * n_centres + spikes[i].centre]).or_insert(0usize);
-            }
-        }
-        let section_channels: Vec<u32> = slot_of.keys().copied().collect();
-        for (slot, v) in slot_of.values_mut().enumerate() {
-            *v = slot;
-        }
-        let d = section_channels.len() * n_pcs;
-        let mut feat = Vec::with_capacity(n * n_chans * n_pcs);
-        let mut slots = Vec::with_capacity(n * n_chans);
-        for &i in members {
-            assert_eq!(
-                spikes[i].features.len(),
-                n_chans * n_pcs,
-                "spike features: one row of n_pcs per centre channel"
-            );
-            feat.extend_from_slice(&spikes[i].features);
-            slots.extend((0..n_chans).map(|c| slot_of[&centres.ic[c * n_centres + spikes[i].centre]] as u32));
-        }
-        let x = buffer::zeros::<f32>(client, d * n);
-        let geom = LaunchGeometry::elementwise(client, n * n_chans * n_pcs);
-        // SAFETY: `feat` holds `n · n_chans · n_pcs`, `slots` `n · n_chans` (all < slots), `x` `d · n`
-        unsafe {
-            embed_section_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(buffer::upload(client, &feat), feat.len()),
-                BufferArg::from_raw_parts(buffer::upload(client, &slots), slots.len()),
-                BufferArg::from_raw_parts(x.clone(), d * n),
-                n as u32,
-                n_chans as u32,
-                n_pcs as u32,
-            );
-        }
-        let points = DevicePoints { handle: x, n, d };
+        let (points, section_channels) = embed_section(client, spikes, members, centres, n_pcs);
+        let d = points.d;
 
         // Units of the section, as labels on the device
-        let (unit_labels, section_units) = if n < opts.min_section_spikes.max(2) {
-            (buffer::zeros::<u32>(client, n), 1)
-        } else {
-            let graph = execute_bipartite_clustering(client, &points, &opts.graph);
-            let nc = graph.n_clusters;
-            let sizes = graph.sizes.clone();
-            let tree = merge_tree(&graph.edges, nc);
-            let section = Section::new(client, &points, &graph.labels, sizes);
-            // Spike times of each leaf, for the halves' cross-correlograms (reusing Section's downloaded labels)
-            let leaf_times: Vec<Vec<u64>> = match sample_rate_hz {
-                Some(_) => {
-                    let mut times = vec![Vec::new(); nc];
-                    for (&i, &l) in members.iter().zip(&section.leaf_labels) {
-                        if let Some(t) = times.get_mut(l as usize) {
-                            t.push(spikes[i].sample as u64);
-                        }
-                    }
-                    times
-                }
-                None => Vec::new(),
-            };
-            let train = |group: &[usize]| {
-                let mut t: Vec<u64> = group.iter().flat_map(|&l| leaf_times[l].iter().copied()).collect();
-                t.sort_unstable();
-                t
-            };
-            let mut refractory = |a: &[usize], b: &[usize]| match sample_rate_hz {
-                Some(fs) => compute_ccg_refractory(&train(a), &train(b), fs, &opts.refractory).1,
-                None => false,
-            };
-            let groups = decide(&tree, nc, opts, &mut refractory, &mut |a, b| section.bimodality(a, b));
-            let mut map = vec![NO_LABEL; nc];
-            for (u, group) in groups.iter().enumerate() {
-                group.iter().for_each(|&leaf| map[leaf] = u as u32);
-            }
-            let per_point = LaunchGeometry::elementwise(client, n);
-            // SAFETY: `labels` holds `n`, `map` `nc` values
-            unsafe {
-                relabel_kernel::launch(
-                    client,
-                    per_point.cube_count,
-                    per_point.cube_dim,
-                    BufferArg::from_raw_parts(graph.labels.clone(), n),
-                    BufferArg::from_raw_parts(buffer::upload(client, &map), nc),
-                    n as u32,
-                    nc as u32,
-                );
-            }
-            (graph.labels, groups.len())
-        };
+        let (unit_labels, section_units) =
+            split_section(client, &points, members.iter().map(|&i| spikes[i].sample as u64), opts, sample_rate_hz);
 
         // Mean features of each unit, back on all channels
         let (sums, counts) = execute_cluster_sums(client, &points, &unit_labels, section_units);
-        let local = buffer::download_prefix::<u32>(client, unit_labels, n);
+        let local = buffer::download_prefix::<u32>(client, unit_labels, members.len());
         for (&i, &u) in members.iter().zip(&local) {
             labels[i] = (n_units + u as usize) as u32;
         }

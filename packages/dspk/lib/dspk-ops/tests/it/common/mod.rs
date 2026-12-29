@@ -88,11 +88,11 @@ pub fn max_abs_diff(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// A client for every runtime the tests run on ([`dspk_ops::base::ComputeTarget::for_tests`]: compiled
-/// in, limited by `DSPK_TEST_RUNTIMES`), opened through dspk so CubeCL's caches go to the user cache
+/// in, limited by `DSPK_TEST_BACKENDS`), opened through dspk so CubeCL's caches go to the user cache
 /// directory.
 pub fn test_clients() -> Vec<cubecl::prelude::Client> {
     let targets = dspk_ops::base::ComputeTarget::for_tests();
-    assert!(!targets.is_empty(), "no runtime to test (compiled in and allowed by DSPK_TEST_RUNTIMES)");
+    assert!(!targets.is_empty(), "no runtime to test (compiled in and allowed by DSPK_TEST_BACKENDS)");
     targets.into_iter().map(|t| t.client().unwrap_or_else(|e| panic!("{}: {e}", t.name()))).collect()
 }
 

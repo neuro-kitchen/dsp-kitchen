@@ -1,184 +1,20 @@
-//! The Processing panel's Sorting section for a view: the linked `.sorting.zarr` (attach,
-//! detach), its units as a legend with toggles (shown on the traces or not), and Sort (a sorter
-//! and a probe, run by its sorter program; the result is linked to the view).
+//! Explore's Timeline panel: the sorting linked to the active view (opened in Curate, detached),
+//! and opening one ([`open`]).
 
 use std::path::PathBuf;
 
-use dspk_app_api::data::jobs::processed_path;
 use dspk_app_api::data::store::Store;
-use dspk_app_api::screens::explore::trace::trace_panel::color;
-use dspk_app_api::ui::widgets::{MenuSelect, Section};
 use dspk_session::command::SessionCommand;
 use dspk_session::session::ViewDoc;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
-};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
+use gpui_kit::{AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div};
 
-use crate::sort::{self, PROBES, SORTERS, SortRequest};
-use crate::{ID, sorting_of, state};
+use crate::{ID, sorting_of};
 
 mod open;
-mod sort_here;
 
 pub use open::{open_server_sorting, open_sorting_for_curation, pick_and_attach};
-use sort_here::start_sort;
-
-/// The section for `view`.
-pub fn section(store: &Entity<Store>, view: &ViewDoc, _window: &mut Window, cx: &mut App) -> AnyElement {
-    let muted = cx.theme().muted_foreground;
-    let Some(state) = state(cx) else { return div().into_any_element() };
-    let linked = sorting_of(view);
-    let loaded = state.read(cx).active_sorting(cx);
-    let running = store.read(cx).job.is_some();
-    let mut section = Section::new("Linked sorting");
-
-    // The linked sorting and its units
-    match (&linked, &loaded) {
-        (Some(path), Some(sorting)) => {
-            let palette = store.read(cx).palette();
-            let mut order: Vec<usize> = sorting.alive().collect();
-            order.sort_by_key(|&u| std::cmp::Reverse(sorting.units[u].info.num_spikes));
-            let rows = order.into_iter().map(|u| {
-                let unit = &sorting.units[u];
-                let hidden = state.read(cx).is_hidden(path, u);
-                let (state, path) = (state.clone(), path.clone());
-                h_flex()
-                    .id(SharedString::from(format!("unit-{u}")))
-                    .h(px(22.))
-                    .px_1()
-                    .gap_2()
-                    .cursor_pointer()
-                    .rounded_sm()
-                    .child(div().size(px(9.)).rounded_full().bg(if hidden {
-                        color(palette.instance(u as u64)).opacity(0.25)
-                    } else {
-                        color(palette.instance(u as u64))
-                    }))
-                    .child(
-                        div()
-                            .w(px(40.))
-                            .text_xs()
-                            .when(hidden, |d| d.text_color(muted))
-                            .child(unit.info.unit_id.to_string()),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(unit.info.quality_label.clone()),
-                    )
-                    .child(div().text_xs().text_color(muted).child(unit.info.num_spikes.to_string()))
-                    .on_click(move |_, _, cx| state.update(cx, |s, cx| s.toggle_unit(&path, u, cx)))
-            });
-            let (s1, s2, p1, p2) = (state.clone(), state.clone(), path.clone(), path.clone());
-            section = section
-                .child(div().text_xs().child(sorting.summary()))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .truncate()
-                        .child(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())),
-                )
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .child(
-                            Button::new("units-all")
-                                .ghost()
-                                .xsmall()
-                                .label("Show all")
-                                .on_click(move |_, _, cx| s1.update(cx, |s, cx| s.show_all(&p1, true, cx))),
-                        )
-                        .child(
-                            Button::new("units-none")
-                                .ghost()
-                                .xsmall()
-                                .label("Hide all")
-                                .on_click(move |_, _, cx| s2.update(cx, |s, cx| s.show_all(&p2, false, cx))),
-                        )
-                        .child(div().flex_1())
-                        .child(detach(store, view)),
-                )
-                .child(v_flex().id("unit-legend").max_h(px(220.)).overflow_y_scroll().children(rows))
-                .child(div().text_xs().text_color(muted).child("Click a unit to show or hide it (windows ≤ 30 s)."));
-        }
-        (Some(path), None) => {
-            section = section
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(format!("Loading {}…", dspk_session::paths::short_path(&path))),
-                )
-                .child(detach(store, view));
-        }
-        (None, _) => {
-            section = section.child(div().text_xs().text_color(muted).child("No sorting linked to this view."));
-        }
-    }
-    section =
-        section.child(div().text_xs().text_color(muted).child("Add or change it in the Timeline panel: + → Sorting…"));
-
-    // Sort
-    let (sorter, probe) = (state.read(cx).sorter, state.read(cx).probe);
-    let s1 = state.clone();
-    let sorter_pick = MenuSelect::new(
-        "sorter",
-        SORTERS.iter().map(|(_, n)| SharedString::from(*n)).collect(),
-        Some(sorter),
-        move |i, _, cx| {
-            s1.update(cx, |s, cx| {
-                s.sorter = i;
-                s.choices_changed(cx);
-            })
-        },
-    );
-    let s2 = state.clone();
-    let probe_pick = MenuSelect::new(
-        "probe",
-        PROBES.iter().map(|(_, n)| SharedString::from(*n)).collect(),
-        Some(probe),
-        move |i, _, cx| {
-            s2.update(cx, |s, cx| {
-                s.probe = i;
-                s.choices_changed(cx);
-            })
-        },
-    );
-    let processed = view.ops.iter().any(|o| o.enabled);
-    let input_note = if processed {
-        "Sorts the written processed recording (Write it first)."
-    } else {
-        "Sorts the recording as stored."
-    };
-    let (store_c, view_c) = (store.clone(), view.clone());
-    let run = Button::new("sort-view")
-        .small()
-        .primary()
-        .icon(IconName::Play)
-        .label("Sort")
-        .disabled(running)
-        .on_click(move |_, _, cx| start_sort(&store_c, &view_c, sorter, probe, cx));
-    v_flex()
-        .gap_6()
-        .child(section)
-        .child(
-            Section::new("Sort")
-                .child(dspk_app_api::ui::widgets::row("Sorter", sorter_pick))
-                .child(dspk_app_api::ui::widgets::row("Probe", probe_pick))
-                .child(run)
-                .child(div().text_xs().text_color(muted).child(input_note)),
-        )
-        .into_any_element()
-}
 
 fn detach(store: &Entity<Store>, view: &ViewDoc) -> impl IntoElement {
     let (store, view) = (store.clone(), view.clone());

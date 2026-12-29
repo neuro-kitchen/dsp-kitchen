@@ -21,6 +21,7 @@ use dspk::io::live::SessionLog;
 use dspk::view::{Pyramid, PyramidBuilder};
 use dspk_ops::base::RecordingSource;
 use kitchen_network::auth::{Authority, Permission};
+use kitchen_network::discovery::Found;
 use kitchen_network::tls::ServerIdentity;
 
 use crate::device::device::LiveDevice;
@@ -112,6 +113,59 @@ pub async fn serve(device: Arc<LiveDevice>, pair: bool, ready: impl FnOnce(&List
         web_addr = Some(pages.local_addr()?);
         tokio::spawn(pages.run());
     }
+    // Found without an address: on the network, and by this computer's apps (a code renewed
+    // before it expires)
+    let kind = config
+        .sources
+        .first()
+        .map(|s| s.kind().to_string())
+        .unwrap_or_else(|| if config.videos.is_empty() { "device".into() } else { "video".into() });
+    let me = kitchen_network::discovery::Found {
+        name: config.name.clone(),
+        kind,
+        addr: addr.to_string(),
+        fingerprint: fingerprint.clone(),
+        code: None,
+        expires_unix: None,
+    };
+    let _announcer = if config.discovery.announce {
+        match kitchen_network::discovery::announce(&me) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                tracing::warn!("not announced on the network: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let local_dir = config.discovery.local_dir.clone().unwrap_or_else(kitchen_network::discovery::local_dir);
+    if config.discovery.local_code {
+        let (authority, dir) = (authority.clone(), local_dir.clone());
+        // This computer reaches it on the loopback address when it listens on every address
+        let local = Found {
+            addr: if addr.ip().is_unspecified() { format!("127.0.0.1:{}", addr.port()) } else { addr.to_string() },
+            ..me.clone()
+        };
+        tokio::spawn(async move {
+            let renew = std::time::Duration::from_secs(kitchen_network::pairing::CODE_MINUTES * 60 - 60);
+            loop {
+                match authority.new_pairing_code(Permission::Control) {
+                    Ok(code) => {
+                        if let Err(e) = kitchen_network::discovery::write_local(&dir, &local, &code) {
+                            tracing::warn!("no pairing code for this computer ({}): {e}", dir.display());
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!("no pairing code for this computer: {e}");
+                        return;
+                    }
+                }
+                tokio::time::sleep(renew).await;
+            }
+        });
+    }
     let listening = Listening { addr, pairing_code, authority_fingerprint: fingerprint, web_addr };
     ready(&listening);
     let accept = {
@@ -143,6 +197,7 @@ pub async fn serve(device: Arc<LiveDevice>, pair: bool, ready: impl FnOnce(&List
             tracing::info!("{why}: stopping");
             let d = device.clone();
             tokio::task::spawn_blocking(move || d.shutdown(why)).await?;
+            kitchen_network::discovery::remove_local(&local_dir, &config.name);
             server.close();
         }
     }

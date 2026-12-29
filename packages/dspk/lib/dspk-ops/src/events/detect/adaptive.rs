@@ -1,5 +1,6 @@
 use crate::peaks::{DistanceRule, local_extrema};
 
+use super::event::{push_events, sort_events};
 use super::noise::estimate_noise_std;
 use super::spacing::SpikeSpacing;
 use super::threshold::SpikePolarity;
@@ -97,15 +98,10 @@ impl SpikeDetector for AdaptiveThresholdDetector {
                 .filter(|&(t, sign)| f32::from(sign) * row[t] >= thresholds[t / block_samples])
                 .map(|(t, _)| (t, row[t].abs(), ()))
                 .collect();
-            all_spikes.extend(spacing.select(candidates).into_iter().map(|(t, _, ())| SpikeEvent {
-                channel_id: ch,
-                sample_index: t as u64,
-                peak_amplitude_uv: row[t],
-            }));
+            push_events(&mut all_spikes, ch, 0, spacing.select(candidates).into_iter().map(|(t, _, ())| (t, row[t])));
         }
 
-        all_spikes.sort_by_key(|s| (s.sample_index, s.channel_id));
-        Ok(all_spikes)
+        Ok(sort_events(all_spikes))
     }
 }
 

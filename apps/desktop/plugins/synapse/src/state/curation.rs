@@ -101,6 +101,7 @@ impl SynapseState {
                         Err(e) => format!("Curation not saved: {e:#}"),
                     };
                     s.store.update(cx, |st, cx| st.set_status(status, cx));
+                    s.refresh_runs(cx);
                     cx.emit(SynapseEvent::Curated(path.clone()));
                     cx.notify();
                 });
@@ -143,6 +144,7 @@ impl SynapseState {
             }
             Err(e) => format!("Curation not saved: {e:#}"),
         };
+        self.refresh_runs(cx);
         self.store.update(cx, |s, cx| s.set_status(status, cx));
         cx.emit(SynapseEvent::Curated(path.clone()));
         cx.notify();

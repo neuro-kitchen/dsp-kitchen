@@ -1,4 +1,4 @@
-//! NumPy `.npy` reader and writer (no dependencies).
+//! NumPy `.npy` reader and writer, and `.npz` reading.
 //!
 //! Reads what Kilosort 1–4, Phy, SpikeInterface and this crate write: format versions 1–3, any
 //! numeric dtype (`b1`, `u1`/`i1`, `u2`/`i2`, `u4`/`i4`, `u8`/`i8`, `f4`/`f8`) in either byte
@@ -257,54 +257,6 @@ pub fn write_npy<T: NpyWritable>(path: &Path, data: &[T], shape: &[usize]) -> Ds
     w.flush().map_err(io)
 }
 
-// ---------------------------------------------------------------------------
-// Typed shorthands (any stored dtype converts)
-// ---------------------------------------------------------------------------
-
-pub fn read_npy_u64_1d(path: &Path) -> DspResult<Vec<u64>> {
-    Ok(read_npy::<u64>(path)?.data)
-}
-
-pub fn read_npy_i32_1d(path: &Path) -> DspResult<Vec<i32>> {
-    Ok(read_npy::<i32>(path)?.data)
-}
-
-pub fn read_npy_f32_1d(path: &Path) -> DspResult<Vec<f32>> {
-    Ok(read_npy::<f32>(path)?.data)
-}
-
-pub fn read_npy_f32_2d(path: &Path) -> DspResult<(Vec<f32>, [usize; 2])> {
-    let a = read_npy::<f32>(path)?;
-    let dims = a.dims::<2>(path)?;
-    Ok((a.data, dims))
-}
-
-pub fn read_npy_f32_3d(path: &Path) -> DspResult<(Vec<f32>, [usize; 3])> {
-    let a = read_npy::<f32>(path)?;
-    let dims = a.dims::<3>(path)?;
-    Ok((a.data, dims))
-}
-
-pub fn write_npy_u64_1d(path: &Path, slice: &[u64]) -> DspResult<()> {
-    write_npy(path, slice, &[slice.len()])
-}
-
-pub fn write_npy_i32_1d(path: &Path, slice: &[i32]) -> DspResult<()> {
-    write_npy(path, slice, &[slice.len()])
-}
-
-pub fn write_npy_f32_1d(path: &Path, slice: &[f32]) -> DspResult<()> {
-    write_npy(path, slice, &[slice.len()])
-}
-
-pub fn write_npy_f32_2d(path: &Path, slice: &[f32], shape: [usize; 2]) -> DspResult<()> {
-    write_npy(path, slice, &shape)
-}
-
-pub fn write_npy_f32_3d(path: &Path, slice: &[f32], shape: [usize; 3]) -> DspResult<()> {
-    write_npy(path, slice, &shape)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,13 +294,14 @@ mod tests {
         let dir = scratch("roundtrip");
         let u64_path = dir.join("times.npy");
         let data_u64 = vec![100u64, 250, 4000, 99999];
-        write_npy_u64_1d(&u64_path, &data_u64).unwrap();
-        assert_eq!(read_npy_u64_1d(&u64_path).unwrap(), data_u64);
+        write_npy(&u64_path, &data_u64, &[4]).unwrap();
+        assert_eq!(read_npy::<u64>(&u64_path).unwrap().data, data_u64);
 
         let f32_path = dir.join("templates.npy");
         let data_3d = vec![1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
-        write_npy_f32_3d(&f32_path, &data_3d, [2, 2, 2]).unwrap();
-        assert_eq!(read_npy_f32_3d(&f32_path).unwrap(), (data_3d, [2, 2, 2]));
+        write_npy(&f32_path, &data_3d, &[2, 2, 2]).unwrap();
+        let a = read_npy::<f32>(&f32_path).unwrap();
+        assert_eq!((a.dims::<3>(&f32_path).unwrap(), a.data), ([2, 2, 2], data_3d));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -363,7 +316,8 @@ mod tests {
         // float64 positions read as f32
         let p = dir.join("f8.npy");
         write_npy(&p, &[1.5f64, -2.25, 3.0, 4.0], &[2, 2]).unwrap();
-        assert_eq!(read_npy_f32_2d(&p).unwrap(), (vec![1.5, -2.25, 3.0, 4.0], [2, 2]));
+        let a = read_npy::<f32>(&p).unwrap();
+        assert_eq!((a.data, a.shape), (vec![1.5, -2.25, 3.0, 4.0], vec![2, 2]));
         // big-endian int16
         let p = dir.join("be.npy");
         raw(&p, ">i2", false, "(2,)", &[0xff, 0xfe, 0x00, 0x05], 1);
@@ -405,7 +359,8 @@ mod tests {
         std::fs::write(&p, b"not numpy").unwrap();
         assert!(read_npy::<f32>(&p).unwrap_err().to_string().contains("not a .npy"));
         write_npy(&p, &[1.0f32, 2.0], &[2]).unwrap();
-        assert!(read_npy_f32_2d(&p).unwrap_err().to_string().contains("expected 2 dimensions"));
+        let a = read_npy::<f32>(&p).unwrap();
+        assert!(a.dims::<2>(&p).unwrap_err().to_string().contains("expected 2 dimensions"));
         assert!(write_npy(&p, &[1.0f32], &[2]).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -1,6 +1,6 @@
-//! DSP App: the workbench (`dspk-app-core`: any multichannel signal) with the plugins it is built
-//! with (feature `synapse`: electrophysiology, `dspk-app-synapse`). Workspaces (Explore ·
-//! Sorting · Pipeline · Curation) of docked views on one timeline. `--snapshot` uses the data
+//! DSP App: the workbench (`dspk-app-views`: any multichannel signal) with the plugins it is built
+//! with (feature `synapse`: electrophysiology, `dspk-app-synapse`): its workspaces, on one
+//! timeline. `--snapshot` uses the data
 //! layer and the trace renderer alone.
 
 use dspk_app_views::{app, data, di, navigation, plugin, screens, ui};
@@ -27,8 +27,8 @@ use ui::assets;
 #[command(about = "DSP App: electrophysiology workbench (GPUI): docked time views on one timeline")]
 struct Args {
     /// Recording to open: SpikeGLX .bin/.cbin, raw .bin with a JSON .meta, or a Zarr store
-    /// (`dspk-app <path>`, or `--file <path>`). Without it (and without --synthetic) the last
-    /// opened recording is reopened.
+    /// (`dspk-app <path>`, or `--file <path>`). Without it (and without --synthetic) the
+    /// start screen shows, or the last recording when Settings → Start says so.
     #[arg(value_name = "PATH", conflicts_with = "file")]
     path: Option<PathBuf>,
 

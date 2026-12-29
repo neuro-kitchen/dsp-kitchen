@@ -7,6 +7,7 @@
 //! cargo test -p dspk-benchmarks --profile validate --test bench -- --ignored --nocapture bench_vector::
 //! ```
 
+use crate::data;
 use cubecl::prelude::*;
 use dspk_benchmarks::Report;
 use dspk_ops::base::ComputeTarget;
@@ -30,10 +31,6 @@ fn row(record: &mut Report, label: String, t: std::time::Duration) {
     let ms = t.as_secs_f64() * 1e3;
     println!("  {label} {ms:8.2} ms");
     record.case(label.split_whitespace().collect::<Vec<_>>().join(" ").as_str(), &[CHANNELS, SAMPLES], ms, &[]);
-}
-
-fn data(len: usize) -> Vec<f32> {
-    (0..len).map(|i| ((i.wrapping_mul(7919)) % 1013) as f32 * 0.01 - 5.0).collect()
 }
 
 fn bench(client: &Client, record: &mut Report) {

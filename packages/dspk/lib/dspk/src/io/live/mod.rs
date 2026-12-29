@@ -11,10 +11,14 @@
 //!
 //! What a run leaves behind besides its data is written by [`SessionLog`] (`session-live.jsonl`).
 
+mod bin_writer;
+#[cfg(all(feature = "zarr", not(target_family = "wasm")))]
+mod finalize;
 mod generator;
 pub mod overview;
 mod paced;
 mod ring;
+pub mod rolling_ring;
 pub mod sensor;
 mod session_log;
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
@@ -25,9 +29,13 @@ use std::time::Duration;
 use dspk_ops::base::{ChannelInfo, DspError, DspResult, SampleFormat, SampleRate};
 use serde::{Deserialize, Serialize};
 
+pub use bin_writer::{RAW_BIN, RawBinMeta, RawBinWriter, bin_blocks_path, bin_meta_path};
+#[cfg(all(feature = "zarr", not(target_family = "wasm")))]
+pub use finalize::{FinalizedReport, dir_size_bytes, finalize_bin_to_zarr};
 pub use generator::{Generator, GeneratorParams};
 pub use paced::Paced;
 pub use ring::{LiveRing, RingStats};
+pub use rolling_ring::{BLOCK_SAMPLES, UiRollingRing};
 pub use session_log::{SESSION_LOG_FILE, SessionEntry, SessionLog};
 #[cfg(all(feature = "zarr", not(target_family = "wasm")))]
 pub use zarr_append::{LiveZarrWriter, RAW_ZARR};
@@ -50,11 +58,6 @@ impl LiveLayout {
     /// Bytes of one sample of every channel.
     pub fn frame_bytes(&self) -> usize {
         self.channels.len() * self.format.bytes()
-    }
-
-    /// Bytes per second of signal.
-    pub fn bytes_per_second(&self) -> f64 {
-        self.frame_bytes() as f64 * self.sample_rate.rate_hz()
     }
 }
 
@@ -175,9 +178,10 @@ pub fn encode_stored(
                 }
                 SampleFormat::F16 => out.extend_from_slice(&dspk_ops::base::recording::f32_to_f16(s).to_le_bytes()),
                 SampleFormat::F32 => out.extend_from_slice(&s.to_le_bytes()),
+                SampleFormat::F64 => out.extend_from_slice(&(s as f64).to_le_bytes()),
                 other => {
                     return Err(DspError::UnsupportedFormat(format!(
-                        "live sources store int16, int32, float16 or float32, not {}",
+                        "live sources store int16, int32, float16, float32 or float64, not {}",
                         other.name()
                     )));
                 }

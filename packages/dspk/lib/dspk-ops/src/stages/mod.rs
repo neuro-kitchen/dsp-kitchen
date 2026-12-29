@@ -1,4 +1,5 @@
 pub mod chain;
+mod plan;
 pub mod stage;
 pub mod walk;
 pub mod windows;

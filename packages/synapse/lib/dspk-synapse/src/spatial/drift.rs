@@ -1,4 +1,4 @@
-//! 2D Depth-Time Activity Histogram & Cross-Correlation Probe Drift Estimation (`drift_map.rs`).
+//! 2D Depth-Time Activity Histogram & Cross-Correlation Probe Drift Estimation.
 //!
 //! Tracks vertical mechanical micromotion $d(t)$ of high-density probes (e.g., Neuropixels)
 //! by binning spike depths and log-amplitudes into a 2D spatiotemporal histogram and
@@ -42,23 +42,27 @@ pub struct DriftEstimate {
 impl DriftEstimate {
     /// Linearly interpolates the estimated vertical drift $d(t)$ at arbitrary timestamp `t_sec`.
     pub fn interpolate_drift_at(&self, t_sec: f64) -> f32 {
-        let n = self.time_bin_centers_sec.len();
-        if n == 0 {
-            return 0.0;
-        }
-        if n == 1 || t_sec <= self.time_bin_centers_sec[0] {
-            return self.drift_um[0];
-        }
-        if t_sec >= self.time_bin_centers_sec[n - 1] {
-            return self.drift_um[n - 1];
-        }
-
-        let pos = self.time_bin_centers_sec.partition_point(|&tc| tc < t_sec).clamp(1, n - 1);
-        let t0 = self.time_bin_centers_sec[pos - 1];
-        let t1 = self.time_bin_centers_sec[pos];
-        let alpha = ((t_sec - t0) / (t1 - t0).max(TIME_EPS_SEC)) as f32;
-        self.drift_um[pos - 1] * (1.0 - alpha) + self.drift_um[pos] * alpha
+        interpolate_time(&self.time_bin_centers_sec, &self.drift_um, t_sec)
     }
+}
+
+/// `values` (one per time bin, at `centers_sec`) interpolated linearly at `t_sec`; the first and the
+/// last hold outside the bins. 0 without bins.
+fn interpolate_time(centers_sec: &[f64], values: &[f32], t_sec: f64) -> f32 {
+    let n = centers_sec.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n == 1 || t_sec <= centers_sec[0] {
+        return values[0];
+    }
+    if t_sec >= centers_sec[n - 1] {
+        return values[n - 1];
+    }
+    let pos = centers_sec.partition_point(|&tc| tc < t_sec).clamp(1, n - 1);
+    let (t0, t1) = (centers_sec[pos - 1], centers_sec[pos]);
+    let alpha = ((t_sec - t0) / (t1 - t0).max(TIME_EPS_SEC)) as f32;
+    values[pos - 1] * (1.0 - alpha) + values[pos] * alpha
 }
 
 /// Defaults of [`DriftOptions`] (Kilosort-like: 2 s bins, 5 µm depth bins, up to ±50 µm).
@@ -108,17 +112,12 @@ pub fn estimate_rigid_drift(
     sample_rate_hz: f64,
     options: &DriftOptions,
 ) -> DriftEstimate {
-    let o = options;
     rigid_drift_seconds(
         &seconds(spike_samples, sample_rate_hz),
         depths_um,
         amplitudes_uv,
         total_samples as f64 / sample_rate_hz,
-        o.time_bin_s,
-        o.depth_min_um,
-        o.depth_max_um,
-        o.depth_bin_um,
-        o.max_drift_um,
+        options,
     )
 }
 
@@ -131,18 +130,12 @@ pub fn estimate_nonrigid_drift(
     sample_rate_hz: f64,
     options: &DriftOptions,
 ) -> NonRigidDriftEstimate {
-    let o = options;
     nonrigid_drift_seconds(
         &seconds(spike_samples, sample_rate_hz),
         depths_um,
         amplitudes_uv,
         total_samples as f64 / sample_rate_hz,
-        o.time_bin_s,
-        o.depth_min_um,
-        o.depth_max_um,
-        o.depth_bin_um,
-        o.max_drift_um,
-        o.depth_blocks,
+        options,
     )
 }
 
@@ -151,14 +144,11 @@ fn rigid_drift_seconds(
     spike_depths_um: &[f32],
     spike_amplitudes_uv: &[f32],
     total_duration_sec: f64,
-    time_bin_sec: f64,
-    depth_min_um: f32,
-    depth_max_um: f32,
-    depth_bin_size_um: f32,
-    max_drift_um: f32,
+    options: &DriftOptions,
 ) -> DriftEstimate {
-    let dt = time_bin_sec.max(MIN_TIME_BIN_SEC);
-    let dz = depth_bin_size_um.max(MIN_DEPTH_BIN_UM);
+    let DriftOptions { depth_min_um, depth_max_um, max_drift_um, .. } = *options;
+    let dt = options.time_bin_s.max(MIN_TIME_BIN_SEC);
+    let dz = options.depth_bin_um.max(MIN_DEPTH_BIN_UM);
     let num_time_bins = ((total_duration_sec / dt).ceil() as usize).max(1);
     let num_depth_bins = (((depth_max_um - depth_min_um).max(dz) / dz).ceil() as usize).max(MIN_DEPTH_BINS);
 
@@ -250,20 +240,12 @@ impl NonRigidDriftEstimate {
             return 0.0;
         }
 
-        // Helper to interpolate time on block row `b_idx`
-        let interp_time = |b_idx: usize| -> f32 {
-            let row = &self.block_drift_um[b_idx * t_len..(b_idx + 1) * t_len];
-            if t_len == 1 || t_sec <= self.time_bin_centers_sec[0] {
-                return row[0];
-            }
-            if t_sec >= self.time_bin_centers_sec[t_len - 1] {
-                return row[t_len - 1];
-            }
-            let pos = self.time_bin_centers_sec.partition_point(|&tc| tc < t_sec).clamp(1, t_len - 1);
-            let t0 = self.time_bin_centers_sec[pos - 1];
-            let t1 = self.time_bin_centers_sec[pos];
-            let alpha = ((t_sec - t0) / (t1 - t0).max(TIME_EPS_SEC)) as f32;
-            row[pos - 1] * (1.0 - alpha) + row[pos] * alpha
+        let interp_time = |b_idx: usize| {
+            interpolate_time(
+                &self.time_bin_centers_sec,
+                &self.block_drift_um[b_idx * t_len..(b_idx + 1) * t_len],
+                t_sec,
+            )
         };
 
         if b == 1 || y_um <= self.block_centers_um[0] {
@@ -282,25 +264,20 @@ impl NonRigidDriftEstimate {
 }
 
 /// Estimates non-rigid multi-depth vertical probe drift $\Delta z(y, t)$ by partitioning
-/// `[depth_min_um, depth_max_um]` into `num_depth_blocks` overlapping windows and registering each block.
-#[allow(clippy::too_many_arguments)]
+/// the options' depth range into `depth_blocks` overlapping windows and registering each block.
 fn nonrigid_drift_seconds(
     spike_times_sec: &[f64],
     spike_depths_um: &[f32],
     spike_amplitudes_uv: &[f32],
     total_duration_sec: f64,
-    time_bin_sec: f64,
-    depth_min_um: f32,
-    depth_max_um: f32,
-    depth_bin_size_um: f32,
-    max_drift_um: f32,
-    num_depth_blocks: usize,
+    options: &DriftOptions,
 ) -> NonRigidDriftEstimate {
-    let b_count = num_depth_blocks.max(1);
-    let span = (depth_max_um - depth_min_um).max(depth_bin_size_um * MIN_SPAN_BINS);
+    let DriftOptions { depth_min_um, depth_max_um, depth_bin_um, depth_blocks, .. } = *options;
+    let b_count = depth_blocks.max(1);
+    let span = (depth_max_um - depth_min_um).max(depth_bin_um * MIN_SPAN_BINS);
     let block_step = span / (b_count as f32);
     // Overlapping blocks so boundary transitions are smooth
-    let half_window = (block_step * BLOCK_HALF_WIDTH_FRACTION).max(depth_bin_size_um * MIN_BLOCK_HALF_BINS);
+    let half_window = (block_step * BLOCK_HALF_WIDTH_FRACTION).max(depth_bin_um * MIN_BLOCK_HALF_BINS);
 
     let mut block_centers_um = Vec::with_capacity(b_count);
     let mut block_drift_um = Vec::new();
@@ -332,11 +309,7 @@ fn nonrigid_drift_seconds(
             &b_depths,
             &b_amps,
             total_duration_sec,
-            time_bin_sec,
-            lo,
-            hi,
-            depth_bin_size_um,
-            max_drift_um,
+            &DriftOptions { depth_min_um: lo, depth_max_um: hi, ..*options },
         );
         if b == 0 {
             num_time_bins = est.num_time_bins;

@@ -6,7 +6,7 @@ sidebar:
   order: 0
 ---
 
-The Rust API is on docs.rs; this page says where to start. Published, at 0.0.16:
+The Rust API is on docs.rs; this page says where to start. Published, at 0.0.17:
 
 | Crate | What it is |
 |---|---|

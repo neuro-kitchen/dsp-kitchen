@@ -1,0 +1,22 @@
+# Podman Quadlet unit (~/.config/containers/systemd/dspk-arduino-ppg.container)
+[Unit]
+Description=dsp-kitchen live Source Engine (Arduino PPG)
+After=network-online.target
+
+[Container]
+Image=localhost/dspk-arduino-ppg:latest
+ContainerName=dspk-arduino-ppg
+ReadOnly=true
+Tmpfs=/tmp
+Volume=%h/dspk-data:/data:Z
+PublishPort=127.0.0.1:50060:50060/udp
+# Uncomment for direct USB serial passthrough:
+# AddDevice=/dev/ttyACM0
+AddCapability=CAP_SYS_NICE
+
+[Service]
+Restart=always
+TimeoutStartSec=30
+
+[Install]
+WantedBy=default.target

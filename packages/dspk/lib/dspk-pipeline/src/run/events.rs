@@ -1,3 +1,4 @@
+use super::shared::create_parent;
 use super::*;
 
 /// Runs one prepared input whose chain ends with a `crossings` node: each processed window stays on
@@ -14,7 +15,6 @@ pub(super) fn execute_events(
         source,
         pipeline,
         channels,
-        range,
         sample_rate,
         stored_format,
         stored_upload,
@@ -28,25 +28,14 @@ pub(super) fn execute_events(
         ..
     } = p;
     let options = crossings.expect("a crossings chain");
-    let info = source.info();
     let nch = channels.len();
     let out_nch = names.len();
-    let client = target.client().map_err(|e| PipelineError::Compute(e.to_string()))?;
     let capacity = schedule.max_read_samples().max(1);
-    let mut workspace = match mode {
-        ExecutedMode::Stream => ChainWorkspace::<f32>::new_stateful(client, pipeline, nch, capacity, sample_rate),
-        ExecutedMode::Windows { .. } => ChainWorkspace::<f32>::new(client, pipeline, nch, capacity, sample_rate),
-    }
-    .map_err(|e| PipelineError::Invalid(e.to_string()))?;
-    if stored_upload {
-        let gains: Vec<f32> = channels.iter().map(|&c| info.channels[c].gain).collect();
-        let offsets: Vec<f32> = channels.iter().map(|&c| info.channels[c].offset).collect();
-        workspace.set_stored_scaling(&gains, &offsets);
-    }
+    let stored = stored_upload.then(|| source.info());
+    let mut workspace = make_workspace(target, pipeline, mode, &channels, capacity, sample_rate, stored)?;
     let mut tracker = dspk_ops::crossings::CrossingTracker::new(out_nch, &options)
         .map_err(|e| PipelineError::Invalid(format!("crossings: {e}")))?;
-    let keep_rows =
-        keep.as_ref().map(|k| buffer::upload(workspace.client(), &k.iter().map(|&c| c as u32).collect::<Vec<u32>>()));
+    let keep_rows = upload_keep(workspace.client(), keep.as_ref());
 
     let mut bytes = DataMovement::default();
     let mut timings = StageTimings::default();
@@ -58,14 +47,7 @@ pub(super) fn execute_events(
     let detect =
         |win: &HaloWindow, handle: Handle, client: &Client, tracker: &mut dspk_ops::crossings::CrossingTracker| {
             let n = win.read_len();
-            let handle = match &keep_rows {
-                Some(rows) => {
-                    let kept = buffer::empty::<f32>(client, out_nch * n);
-                    execute_gather_rows::<f32>(client, &handle, rows, &kept, nch, out_nch, n);
-                    kept
-                }
-                None => handle,
-            };
+            let handle = gather_kept(client, handle, keep_rows.as_ref(), nch, out_nch, n);
             tracker.push_device_window::<f32>(client, &handle, n, win.valid_local.clone(), win.read_global.start);
         };
     let mut idle = Instant::now();
@@ -105,16 +87,11 @@ pub(super) fn execute_events(
     let events = tracker.finish();
 
     let disk = Instant::now();
-    if let Some(dir) = output.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))?;
-    }
+    create_parent(&output)?;
     bytes.downloaded += (events.len() * 24) as u64;
     bytes.written += write_events(&output, &events, &names, sample_rate)?;
-    let provenance = provenance_path(&output);
-    std::fs::write(&provenance, spec.to_json())
-        .map_err(|e| PipelineError::Io(format!("{}: {e}", provenance.display())))?;
+    let provenance = write_provenance(&output, spec)?;
     timings.disk = disk.elapsed().as_secs_f64();
-    let _ = range;
 
     Ok(RunReport {
         mode,

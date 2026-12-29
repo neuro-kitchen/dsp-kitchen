@@ -8,6 +8,7 @@
 //! ± step along each axis, keeping improvements, halving the step when none helps.
 
 use super::center_of_mass::localize_spike_center_of_mass;
+use super::solve::solve;
 use crate::probe::SensorLayout;
 use crate::types::{PeakLocalizer, SnippetBatch};
 use dspk_ops::math::peak_to_peak;
@@ -19,42 +20,6 @@ pub struct DipoleEstimate {
     pub position_um: [f32; 3],
     pub moment: [f32; 3],
     pub residual_error: f32,
-}
-
-fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
-    for col in 0..3 {
-        let mut pivot = col;
-        let mut max_v = a[col][col].abs();
-        for row in (col + 1)..3 {
-            let v = a[row][col].abs();
-            if v > max_v {
-                max_v = v;
-                pivot = row;
-            }
-        }
-        if max_v < 1e-12 {
-            return None;
-        }
-        if pivot != col {
-            a.swap(col, pivot);
-            b.swap(col, pivot);
-        }
-        let diag = a[col][col];
-        for c in col..3 {
-            a[col][c] /= diag;
-        }
-        b[col] /= diag;
-        for row in 0..3 {
-            if row != col {
-                let factor = a[row][col];
-                for c in col..3 {
-                    a[row][c] -= factor * a[col][c];
-                }
-                b[row] -= factor * b[col];
-            }
-        }
-    }
-    Some(b)
 }
 
 /// Fits a 3D current dipole `(position_um, moment)` to observed multi-channel potentials `potentials_uv`.
@@ -106,7 +71,7 @@ pub fn localize_spike_dipole(
             gtg[i][i] += reg;
         }
 
-        let p = solve_3x3(gtg, gtv).unwrap_or([0.0, 0.0, 0.0]);
+        let p = solve(gtg, gtv).unwrap_or([0.0, 0.0, 0.0]);
         let mut cost = 0.0f64;
         for (s, &v_obs) in sites.iter().zip(obs.iter()) {
             let dx = s[0] - r0[0];

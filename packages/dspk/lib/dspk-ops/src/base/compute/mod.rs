@@ -10,10 +10,15 @@
 //! dspk's own:
 //! - [`LaunchGeometry`]: cube sizes and counts, named for channels and samples.
 //! - [`pointwise`]: the per-sample op codes.
+//! - `vector_widths`, `vector_width`: the SIMD widths a device offers.
 //! - [`limits`]: buffer sizes checked as [`crate::base::DspError`]s.
 //!
 //! Algorithm crates (`dspk-ops`, `dspk-synapse`, …) take a `Client` and use these; they never
 //! inspect or special-case the device.
+
+use cubecl::prelude::Client;
+
+use crate::core::DspFloat;
 
 pub use kitchen_math::compute::{launch, limits, pointwise};
 
@@ -38,6 +43,17 @@ pub use limits::MAX_DEVICE_ELEMENTS;
 pub fn device_elements(what: &str, dims: &[usize]) -> crate::base::DspResult<usize> {
     Ok(limits::device_elements(what, dims)?)
 }
+
+/// The vector widths above 1 that `client` offers for `F`.
+pub(crate) fn vector_widths<F: DspFloat>(client: &Client) -> Vec<usize> {
+    client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1).collect()
+}
+
+/// The widest vector width up to `at_most` (above 1) that `client` offers for `F`.
+pub(crate) fn vector_width<F: DspFloat>(client: &Client, at_most: usize) -> Option<usize> {
+    client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= at_most).max()
+}
+
 pub use pointwise::{
     POINTWISE_ABS, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_LOG10, POINTWISE_SQRT, POINTWISE_SQUARE,
     apply_pointwise,

@@ -37,19 +37,20 @@ mod bench {
             windows.channels
         );
         let palette = dspk_app_api::ui::theme::palette::Palette::of(true);
+        let style = plots::PlotStyle { palette: &palette, width: PLOT_W, height: PLOT_H, scale: 1.5 };
         let lead = sorting.alive().max_by_key(|&u| sorting.units[u].info.num_spikes).unwrap();
         for _ in 0..3 {
             let t = Instant::now();
             let times = sorting.unit_times(lead);
             let acg = crate::sorting::autocorrelogram(&times, sorting.sample_rate, ACG_HALF_MS, ACG_BIN_MS);
-            let _ = plots::to_image(plots::bars(&acg, palette.instance(lead as u64), None, &palette, PLOT_W, PLOT_H));
+            let _ = plots::to_image(plots::bars(&acg, palette.instance(lead as u64), None, &style));
             let fast = t.elapsed();
             let ch = sorting.units[lead].info.primary_channel;
             let snippets = Snippets::read(&sorting, &windows, &[lead], ch, SPIKES_PER_UNIT);
-            let _ = plots::to_image(plots::waveforms(&snippets, &palette, PLOT_W, PLOT_H, 1.5));
+            let _ = plots::to_image(plots::waveforms(&snippets, &style));
             let pts = snippets.pca2();
             let labels: Vec<Option<u32>> = snippets.rows.iter().map(|(u, _, _)| *u).collect();
-            let _ = plots::to_image(plots::scatter(&pts, &labels, &palette, PLOT_W, PLOT_H, 1.5));
+            let _ = plots::to_image(plots::scatter(&pts, &labels, &style));
             let sim = crate::curation::similar(&sorting, lead, SIMILAR_MAX);
             let ch = sorting.units[lead].info.primary_channel;
             let tp = sorting.templates.as_ref().unwrap();

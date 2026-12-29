@@ -91,190 +91,190 @@ pub fn auto_merge(
     total: u64,
     opts: &AutoMergeOptions,
 ) -> AutoMerged {
-    let mut units = units;
-    let mut t = templates;
-    let mut sim = crate::templates::lagged_similarity(&t, opts.num_shifts).0;
-    let mut loc: Vec<[f64; 2]> = (0..t.len()).map(|u| centre_of_mass(&t, u, positions)).collect();
+    let sim = crate::templates::lagged_similarity(&templates, opts.num_shifts).0;
+    let loc = (0..templates.len()).map(|u| centre_of_mass(&templates, u, positions)).collect();
+    let mut state = MergeState { samples, positions, fs, total, opts, units, templates, sim, loc };
     let mut merges = 0;
     for &thresh in &opts.template_diff_thresholds {
         loop {
-            let before = t.len();
-            let groups = merge_groups(samples, &units, &t, &sim, &loc, fs, total, thresh, opts);
+            let before = state.templates.len();
+            let mut groups = state.merge_groups(thresh);
+            groups.retain(|g| state.channels_overlap(g));
             if groups.is_empty() {
                 break;
             }
-            let m = t.channels;
-            let groups: Vec<Vec<usize>> = groups
-                .into_iter()
-                .filter(|g| {
-                    let union = (0..m).filter(|&c| g.iter().any(|&u| t.sparsity[u * m + c])).count();
-                    let inter = (0..m).filter(|&c| g.iter().all(|&u| t.sparsity[u * m + c])).count();
-                    union > 0 && inter as f64 / union as f64 >= opts.sparsity_overlap
-                })
-                .collect();
-            if groups.is_empty() {
-                break;
-            }
-            apply_merges(samples, &mut units, &mut t, &mut sim, &mut loc, &groups, positions, fs, opts);
+            state.apply_merges(&groups);
             merges += groups.len();
-            if t.len() >= before {
+            if state.templates.len() >= before {
                 break;
             }
         }
     }
-    AutoMerged { spikes: units, templates: t, merges }
+    AutoMerged { spikes: state.units, templates: state.templates, merges }
 }
 
-/// One iteration's merge groups (unit indices; module docs, steps 1–5 and the graph).
-#[allow(clippy::too_many_arguments)]
-fn merge_groups(
-    samples: &[u64],
-    units: &[Vec<usize>],
-    t: &Templates,
-    sim: &[f64],
-    loc: &[[f64; 2]],
+/// The units as they are being merged, with what every pass reads (see [`auto_merge`]).
+struct MergeState<'a> {
+    samples: &'a [u64],
+    positions: &'a [[f32; 2]],
     fs: f64,
     total: u64,
-    thresh: f64,
-    opts: &AutoMergeOptions,
-) -> Vec<Vec<usize>> {
-    let k = t.len();
-    let trains: Vec<Vec<i64>> = units.iter().map(|u| u.iter().map(|&i| samples[i] as i64).collect()).collect();
-    let t_c = (opts.censored_period_ms * fs * 1e-3).round();
-    let t_r = (opts.refractory_period_ms * fs * 1e-3).round();
-    let cont: Vec<f64> = trains.iter().map(|tr| rp_contamination(tr, total as f64, t_c, t_r)).collect();
-    let duration = total as f64 / fs;
-    let mut pairs = Vec::new();
-    for i in 0..k {
-        if trains[i].len() < opts.min_spikes || cont[i] > opts.contamination_thresh {
-            continue;
-        }
-        for j in i + 1..k {
-            if trains[j].len() < opts.min_spikes || cont[j] > opts.contamination_thresh {
-                continue;
-            }
-            let d = (loc[i][0] - loc[j][0]).hypot(loc[i][1] - loc[j][1]);
-            if d > opts.max_distance_um || 1.0 - sim[i * k + j] >= thresh {
-                continue;
-            }
-            let p = cross_contamination_p(&trains[i], &trains[j], fs, total as f64, opts, cont[i]);
-            if p <= opts.p_value {
-                continue;
-            }
-            // Quality score of the merged train (censored at the censored period)
-            let delta = (opts.censored_period_ms / 1000.0 * fs) as i64;
-            let merged = non_duplicated(&trains[i], &trains[j], delta);
-            let c_new = rp_contamination(&merged, total as f64, t_c, t_r);
-            let (f1, f2, fnew) =
-                (trains[i].len() as f64 / duration, trains[j].len() as f64 / duration, merged.len() as f64 / duration);
-            let kk = 1.0 + opts.firing_contamination_balance;
-            let (s1, s2, snew) = (f1 * (1.0 - kk * cont[i]), f2 * (1.0 - kk * cont[j]), fnew * (1.0 - kk * c_new));
-            if snew < s1 || snew < s2 {
-                continue;
-            }
-            pairs.push((i, j));
-        }
-    }
-    // Connected components with more than one unit, units in index order
-    let mut parent: Vec<usize> = (0..k).collect();
-    fn find(p: &mut [usize], mut a: usize) -> usize {
-        while p[a] != a {
-            p[a] = p[p[a]];
-            a = p[a];
-        }
-        a
-    }
-    for &(a, b) in &pairs {
-        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
-        if ra != rb {
-            parent[ra.max(rb)] = ra.min(rb);
-        }
-    }
-    let mut comps: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for u in 0..k {
-        let r = find(&mut parent, u);
-        comps.entry(r).or_default().push(u);
-    }
-    comps.into_values().filter(|g| g.len() > 1).collect()
+    opts: &'a AutoMergeOptions,
+    units: Vec<Vec<usize>>,
+    templates: Templates,
+    /// `[units, units]` template similarities.
+    sim: Vec<f64>,
+    /// Unit locations (µm).
+    loc: Vec<[f64; 2]>,
 }
 
-/// Applies the merge groups (module docs).
-#[allow(clippy::too_many_arguments)]
-fn apply_merges(
-    samples: &[u64],
-    units: &mut Vec<Vec<usize>>,
-    t: &mut Templates,
-    sim: &mut Vec<f64>,
-    loc: &mut Vec<[f64; 2]>,
-    groups: &[Vec<usize>],
-    positions: &[[f32; 2]],
-    fs: f64,
-    opts: &AutoMergeOptions,
-) {
-    let (k, w, m) = (t.len(), t.width, t.channels);
-    let rpv = (fs * opts.censor_ms / 1000.0) as u64;
-    let next_id = t.unit_ids.iter().copied().max().unwrap_or(-1) + 1;
-    let in_group: Vec<bool> = (0..k).map(|u| groups.iter().any(|g| g.contains(&u))).collect();
-    // Untouched units first (in order), then the merged ones
-    let keep: Vec<usize> = (0..k).filter(|&u| !in_group[u]).collect();
-    let mut new_units: Vec<Vec<usize>> = keep.iter().map(|&u| units[u].clone()).collect();
-    let mut data: Vec<f32> = keep.iter().flat_map(|&u| t.data[u * w * m..(u + 1) * w * m].iter().copied()).collect();
-    let mut sparsity: Vec<bool> = keep.iter().flat_map(|&u| t.sparsity[u * m..(u + 1) * m].iter().copied()).collect();
-    let mut ids: Vec<i64> = keep.iter().map(|&u| t.unit_ids[u]).collect();
-    for (gi, g) in groups.iter().enumerate() {
-        let mut spikes: Vec<usize> = g.iter().flat_map(|&u| units[u].iter().copied()).collect();
-        spikes.sort_by_key(|&i| (samples[i], i));
-        let mut kept = Vec::with_capacity(spikes.len());
-        for (n, &i) in spikes.iter().enumerate() {
-            if n == 0 || samples[i] - samples[spikes[n - 1]] >= rpv {
-                kept.push(i);
+impl MergeState<'_> {
+    /// One iteration's merge groups (unit indices; module docs, steps 1–5 and the graph).
+    fn merge_groups(&self, thresh: f64) -> Vec<Vec<usize>> {
+        let &Self { samples, fs, total, opts, .. } = self;
+        let (units, t, sim, loc) = (&self.units, &self.templates, &self.sim, &self.loc);
+        let k = t.len();
+        let trains: Vec<Vec<i64>> = units.iter().map(|u| u.iter().map(|&i| samples[i] as i64).collect()).collect();
+        let t_c = (opts.censored_period_ms * fs * 1e-3).round();
+        let t_r = (opts.refractory_period_ms * fs * 1e-3).round();
+        let cont: Vec<f64> = trains.iter().map(|tr| rp_contamination(tr, total as f64, t_c, t_r)).collect();
+        let duration = total as f64 / fs;
+        let mut pairs = Vec::new();
+        for i in 0..k {
+            if trains[i].len() < opts.min_spikes || cont[i] > opts.contamination_thresh {
+                continue;
+            }
+            for j in i + 1..k {
+                if trains[j].len() < opts.min_spikes || cont[j] > opts.contamination_thresh {
+                    continue;
+                }
+                let d = (loc[i][0] - loc[j][0]).hypot(loc[i][1] - loc[j][1]);
+                if d > opts.max_distance_um || 1.0 - sim[i * k + j] >= thresh {
+                    continue;
+                }
+                let p = cross_contamination_p(&trains[i], &trains[j], fs, total as f64, opts, cont[i]);
+                if p <= opts.p_value {
+                    continue;
+                }
+                // Quality score of the merged train (censored at the censored period)
+                let delta = (opts.censored_period_ms / 1000.0 * fs) as i64;
+                let merged = non_duplicated(&trains[i], &trains[j], delta);
+                let c_new = rp_contamination(&merged, total as f64, t_c, t_r);
+                let (f1, f2, fnew) = (
+                    trains[i].len() as f64 / duration,
+                    trains[j].len() as f64 / duration,
+                    merged.len() as f64 / duration,
+                );
+                let kk = 1.0 + opts.firing_contamination_balance;
+                let (s1, s2, snew) = (f1 * (1.0 - kk * cont[i]), f2 * (1.0 - kk * cont[j]), fnew * (1.0 - kk * c_new));
+                if snew < s1 || snew < s2 {
+                    continue;
+                }
+                pairs.push((i, j));
             }
         }
-        let counts: Vec<f64> = g.iter().map(|&u| units[u].len() as f64).collect();
-        let total: f64 = counts.iter().sum();
-        let mask: Vec<bool> = (0..m).map(|c| g.iter().all(|&u| t.sparsity[u * m + c])).collect();
-        for s in 0..w {
-            for c in 0..m {
-                let v: f64 = if mask[c] {
-                    g.iter().zip(&counts).map(|(&u, n)| t.data[(u * w + s) * m + c] as f64 * n / total).sum()
-                } else {
-                    0.0
-                };
-                data.push(v as f32);
+        // Connected components with more than one unit, units in index order
+        let mut parent: Vec<usize> = (0..k).collect();
+        fn find(p: &mut [usize], mut a: usize) -> usize {
+            while p[a] != a {
+                p[a] = p[p[a]];
+                a = p[a];
+            }
+            a
+        }
+        for &(a, b) in &pairs {
+            let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+            if ra != rb {
+                parent[ra.max(rb)] = ra.min(rb);
             }
         }
-        sparsity.extend_from_slice(&mask);
-        ids.push(next_id + gi as i64);
-        new_units.push(kept);
+        let mut comps: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for u in 0..k {
+            let r = find(&mut parent, u);
+            comps.entry(r).or_default().push(u);
+        }
+        comps.into_values().filter(|g| g.len() > 1).collect()
     }
-    let old_index: Vec<Option<usize>> =
-        (0..keep.len()).map(|i| Some(keep[i])).chain(groups.iter().map(|_| None)).collect();
-    let n = ids.len();
-    let nt = Templates { unit_ids: ids, width: w, channels: m, data, sparsity };
-    // Similarities: kept pairs from before, merged rows anew against all
-    let mut new_sim = vec![0.0f64; n * n];
-    for a in 0..n {
-        for b in 0..n {
-            if let (Some(oa), Some(ob)) = (old_index[a], old_index[b]) {
-                new_sim[a * n + b] = sim[oa * k + ob];
+
+    /// Whether the units' channels overlap enough to merge (`sparsity_overlap`).
+    fn channels_overlap(&self, group: &[usize]) -> bool {
+        let (t, m) = (&self.templates, self.templates.channels);
+        let union = (0..m).filter(|&c| group.iter().any(|&u| t.sparsity[u * m + c])).count();
+        let inter = (0..m).filter(|&c| group.iter().all(|&u| t.sparsity[u * m + c])).count();
+        union > 0 && inter as f64 / union as f64 >= self.opts.sparsity_overlap
+    }
+
+    /// Applies the merge groups (module docs).
+    fn apply_merges(&mut self, groups: &[Vec<usize>]) {
+        let (samples, positions, fs, opts) = (self.samples, self.positions, self.fs, self.opts);
+        let (units, t, sim, loc) = (&self.units, &self.templates, &self.sim, &self.loc);
+        let (k, w, m) = (t.len(), t.width, t.channels);
+        let rpv = (fs * opts.censor_ms / 1000.0) as u64;
+        let next_id = t.unit_ids.iter().copied().max().unwrap_or(-1) + 1;
+        let in_group: Vec<bool> = (0..k).map(|u| groups.iter().any(|g| g.contains(&u))).collect();
+        // Untouched units first (in order), then the merged ones
+        let keep: Vec<usize> = (0..k).filter(|&u| !in_group[u]).collect();
+        let mut new_units: Vec<Vec<usize>> = keep.iter().map(|&u| units[u].clone()).collect();
+        let mut data: Vec<f32> =
+            keep.iter().flat_map(|&u| t.data[u * w * m..(u + 1) * w * m].iter().copied()).collect();
+        let mut sparsity: Vec<bool> =
+            keep.iter().flat_map(|&u| t.sparsity[u * m..(u + 1) * m].iter().copied()).collect();
+        let mut ids: Vec<i64> = keep.iter().map(|&u| t.unit_ids[u]).collect();
+        for (gi, g) in groups.iter().enumerate() {
+            let mut spikes: Vec<usize> = g.iter().flat_map(|&u| units[u].iter().copied()).collect();
+            spikes.sort_by_key(|&i| (samples[i], i));
+            let mut kept = Vec::with_capacity(spikes.len());
+            for (n, &i) in spikes.iter().enumerate() {
+                if n == 0 || samples[i] - samples[spikes[n - 1]] >= rpv {
+                    kept.push(i);
+                }
+            }
+            let counts: Vec<f64> = g.iter().map(|&u| units[u].len() as f64).collect();
+            let total: f64 = counts.iter().sum();
+            let mask: Vec<bool> = (0..m).map(|c| g.iter().all(|&u| t.sparsity[u * m + c])).collect();
+            for s in 0..w {
+                for c in 0..m {
+                    let v: f64 = if mask[c] {
+                        g.iter().zip(&counts).map(|(&u, n)| t.data[(u * w + s) * m + c] as f64 * n / total).sum()
+                    } else {
+                        0.0
+                    };
+                    data.push(v as f32);
+                }
+            }
+            sparsity.extend_from_slice(&mask);
+            ids.push(next_id + gi as i64);
+            new_units.push(kept);
+        }
+        let old_index: Vec<Option<usize>> =
+            (0..keep.len()).map(|i| Some(keep[i])).chain(groups.iter().map(|_| None)).collect();
+        let n = ids.len();
+        let nt = Templates { unit_ids: ids, width: w, channels: m, data, sparsity };
+        // Similarities: kept pairs from before, merged rows anew against all
+        let mut new_sim = vec![0.0f64; n * n];
+        for a in 0..n {
+            for b in 0..n {
+                if let (Some(oa), Some(ob)) = (old_index[a], old_index[b]) {
+                    new_sim[a * n + b] = sim[oa * k + ob];
+                }
             }
         }
-    }
-    for a in keep.len()..n {
-        for b in 0..n {
-            let s = similarity_full(&nt, a, b, opts.num_shifts);
-            new_sim[a * n + b] = s;
-            new_sim[b * n + a] = s;
+        for a in keep.len()..n {
+            for b in 0..n {
+                let s = similarity_full(&nt, a, b, opts.num_shifts);
+                new_sim[a * n + b] = s;
+                new_sim[b * n + a] = s;
+            }
         }
+        let mut new_loc: Vec<[f64; 2]> = keep.iter().map(|&u| loc[u]).collect();
+        for a in keep.len()..n {
+            new_loc.push(centre_of_mass(&nt, a, positions));
+        }
+        self.units = new_units;
+        self.templates = nt;
+        self.sim = new_sim;
+        self.loc = new_loc;
     }
-    let mut new_loc: Vec<[f64; 2]> = keep.iter().map(|&u| loc[u]).collect();
-    for a in keep.len()..n {
-        new_loc.push(centre_of_mass(&nt, a, positions));
-    }
-    *units = new_units;
-    *t = nt;
-    *sim = new_sim;
-    *loc = new_loc;
 }
 
 /// Similarity of units `a` (source) and `b` with every lag computed (an array compared with another:

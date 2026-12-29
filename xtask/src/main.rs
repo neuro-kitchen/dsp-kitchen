@@ -4,9 +4,12 @@
 //! |---|---|
 //! | `build [args]` | the one build: the workspace with the profile and features of `kitchen.toml`'s `[build]` |
 //! | `test [args] [-- filters]` | the tests of that build (narrow by test name after `--`, never with `-p`) |
+//! | `clippy [args]` | clippy over that build |
+//! | `run [binary] [-- args]` | builds and runs a binary of it |
+//! | `check-lines` | no Rust file over `kitchen.toml`'s `max_file_lines` |
 //! | `check-layers` | every crate in its place, dependencies by the layout's rules (`kitchen.toml`) |
 //!
-//! The layout check (plan 52, after lucem's layer check): where a crate sits follows from its
+//! The layout check (plan 52): where a crate sits follows from its
 //! folder (`packages/<package>/<part>/`, `apps/<app>/`, `apps/<app>/plugins/`, `tools/`), and the
 //! folder says what it may depend on: packages on packages (earlier packages, earlier parts),
 //! apps on packages and their own crates, a plugin on its own app's `api/` only, tools on packages
@@ -107,65 +110,74 @@ struct Rules {
     line_exceptions: Vec<String>,
 }
 
+/// The file-size check as it walks the folders.
+struct LineCheck<'a> {
+    root: &'a Path,
+    max: usize,
+    allowed: BTreeSet<&'a str>,
+    /// The exceptions still over the limit.
+    used: BTreeSet<String>,
+    problems: Vec<String>,
+    checked: usize,
+}
+
 fn check_lines(root: &Path) -> Result<(), String> {
     let cfg = config(root)?;
-    let max_lines = cfg.rules.max_file_lines.unwrap_or(1000);
-    let allowed: BTreeSet<&str> = cfg.rules.line_exceptions.iter().map(String::as_str).collect();
-    let mut used = BTreeSet::new();
-    let mut problems = Vec::new();
-    let mut checked = 0usize;
+    let max = cfg.rules.max_file_lines.unwrap_or(1000);
+    let allowed = cfg.rules.line_exceptions.iter().map(String::as_str).collect();
+    let mut check = LineCheck { root, max, allowed, used: BTreeSet::new(), problems: Vec::new(), checked: 0 };
     for dir in ["packages", "apps", "tools", "xtask"] {
         let base = root.join(dir);
         if base.is_dir() {
-            walk_rs(&base, root, max_lines, &allowed, &mut used, &mut problems, &mut checked)?;
+            check.walk(&base)?;
         }
     }
+    let LineCheck { used, mut problems, checked, .. } = check;
     for path in &cfg.rules.line_exceptions {
         if !used.contains(path.as_str()) {
-            problems.push(format!("kitchen.toml: line exception `{path}` is now under {max_lines} lines: remove it"));
+            problems.push(format!("kitchen.toml: line exception `{path}` is now under {max} lines: remove it"));
         }
     }
     if problems.is_empty() {
-        eprintln!("xtask: {checked} Rust files checked (max {max_lines} lines, {} known exception(s))", used.len());
+        eprintln!("xtask: {checked} Rust files checked (max {max} lines, {} known exception(s))", used.len());
         Ok(())
     } else {
         for p in &problems {
             eprintln!("  {p}");
         }
-        Err(format!("{} file-size rule(s) broken (max {max_lines} lines)", problems.len()))
+        Err(format!("{} file-size rule(s) broken (max {max} lines)", problems.len()))
     }
 }
 
-fn walk_rs(
-    dir: &Path,
-    root: &Path,
-    max_lines: usize,
-    allowed: &BTreeSet<&str>,
-    used: &mut BTreeSet<String>,
-    problems: &mut Vec<String>,
-    checked: &mut usize,
-) -> Result<(), String> {
-    for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
-                continue;
-            }
-            walk_rs(&path, root, max_lines, allowed, used, problems, checked)?;
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            *checked += 1;
-            let count = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?.lines().count();
-            if count >= max_lines {
-                let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-                if allowed.contains(rel.as_str()) {
-                    used.insert(rel);
-                } else {
-                    problems.push(format!("`{rel}` has {count} lines (limit {max_lines}): split into modules"));
+impl LineCheck<'_> {
+    fn walk(&mut self, dir: &Path) -> Result<(), String> {
+        for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
+                    continue;
                 }
+                self.walk(&path)?;
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                self.file(&path)?;
             }
         }
+        Ok(())
     }
-    Ok(())
+
+    fn file(&mut self, path: &Path) -> Result<(), String> {
+        self.checked += 1;
+        let count = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?.lines().count();
+        if count >= self.max {
+            let rel = path.strip_prefix(self.root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+            if self.allowed.contains(rel.as_str()) {
+                self.used.insert(rel);
+            } else {
+                self.problems.push(format!("`{rel}` has {count} lines (limit {}): split into modules", self.max));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize)]

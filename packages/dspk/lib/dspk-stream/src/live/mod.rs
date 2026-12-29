@@ -10,14 +10,14 @@
 //! - [`Director`]: one director, many viewers, the role kept for a disconnected director for a
 //!   while. [`Lifecycle`]: the state machine. [`ClockEstimate`]: the offset between two clocks.
 
-mod clock;
 mod director;
 pub mod quic;
 mod state;
 pub mod transport;
 
-pub use clock::{ClockEstimate, ClockSample};
 pub use director::{ControlOutcome, DIRECTOR_GRACE, Director};
+/// The offset between two machines' clocks: kitchen-stream's.
+pub use kitchen_stream::clock::{ClockEstimate, ClockSample};
 pub use state::Lifecycle;
 pub use transport::{Quic, TapTransport, parse_endpoint, transport_for};
 
@@ -104,6 +104,10 @@ pub struct Subscription {
     pub info: wire::TapInfo,
     /// The plot it is for (`SubscribeView`; 0 for `Subscribe`).
     pub plot_key: u64,
+    /// Requested QUIC delivery mode (`ReliableStream`, `MoqDeadline`, `QuicDatagram`).
+    pub delivery: wire::DeliveryMode,
+    /// Maximum frame age in milliseconds before drop/reset (`0` = default 50 ms).
+    pub deadline_ms: u32,
     pub frames: tokio::sync::mpsc::Receiver<Pushed>,
 }
 
@@ -139,14 +143,28 @@ pub trait Device: Send + Sync + 'static {
     /// A one-time pairing code for another computer (director only).
     fn new_pairing_code(&self, caller: &Caller, control: bool) -> LiveResult<wire::PairingCode>;
 
-    /// A client's clock estimate (its clock against the device's), sent with its pings.
-    fn clock_reported(&self, _caller: &Caller, _offset_ns: i64, _round_trip_ns: u64) {}
+    /// A client's clock estimate (device minus client clock, its round trip, and how much faster
+    /// the device's clock runs, ppm), sent with its pings.
+    fn clock_reported(&self, _caller: &Caller, _offset_ns: i64, _round_trip_ns: u64, _rate_ppm: f64) {}
+
+    /// Lightweight 1-second timeline overview bins for instant morning-reconnect catch-up.
+    fn timeline_summary(&self, _request: wire::GetTimelineSummary) -> wire::TimelineSummary {
+        wire::TimelineSummary::default()
+    }
+
+    /// Changes what the session keeps (history, storage, metadata): the director, while stopped.
+    fn set_session(&self, _caller: &Caller, _request: wire::SetSession) -> LiveResult<wire::DeviceStatus> {
+        Err(LiveError::invalid("this device keeps no session settings"))
+    }
+
+    /// The chain's revisions, oldest first.
+    fn revisions(&self) -> wire::Revisions {
+        wire::Revisions::default()
+    }
 }
 
 /// The device's clock (Unix ns).
-pub fn unix_now_ns() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0)
-}
+pub use dspk::io::live::unix_now_ns;
 
 /// What a request asks a transport to do besides answering.
 pub enum Followup {
@@ -197,7 +215,7 @@ pub fn dispatch(device: &dyn Device, caller: &Caller, request: wire::LiveRequest
         Some(Rq::Clock(ping)) => {
             let received = unix_now_ns();
             if ping.last_round_trip_ns > 0 {
-                device.clock_reported(caller, ping.last_offset_ns, ping.last_round_trip_ns);
+                device.clock_reported(caller, ping.last_offset_ns, ping.last_round_trip_ns, ping.last_rate_ppm);
             }
             Ok(Rs::Clock(wire::ClockPong {
                 client_sent_ns: ping.client_sent_ns,
@@ -207,6 +225,9 @@ pub fn dispatch(device: &dyn Device, caller: &Caller, request: wire::LiveRequest
         }
         Some(Rq::Log(l)) => Ok(Rs::Log(device.log(l))),
         Some(Rq::PairingCode(p)) => device.new_pairing_code(caller, p.control).map(Rs::PairingCode),
+        Some(Rq::TimelineSummary(t)) => Ok(Rs::TimelineSummary(device.timeline_summary(t))),
+        Some(Rq::SetSession(s)) => status(device.set_session(caller, s)),
+        Some(Rq::Revisions(_)) => Ok(Rs::Revisions(device.revisions())),
     };
     let kind = match answer {
         Ok(kind) => kind,

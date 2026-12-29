@@ -4,6 +4,105 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 0.0.x any release may change the API. The crates, the Python package and `dspk-sorters` share one
 version number.
 
+## 0.0.17 — 2026-12-28
+
+### Added
+
+- **dspk-live, the live app** (`apps/live/app`): made of the same core as dspk-app with the
+  devices on and no spike sorting. It opens on the devices; a tap opened in Explore follows the
+  run with its **live bar** in the timeline: the device's state (Idle, Preview, Recording,
+  Faulted), Preview / Record / Stop / Mark for the director, Live / Return to live. Its
+  preferences, layout and recent files are its own (`<config>/dspk-live/`).
+- **Live video in Devices**: a device's video taps are listed under Video; one click decodes it
+  as it arrives (kitchen-views' live H.264) and shows it under the strip, with its size, rate,
+  drops and decode latency. After a lost frame nothing is shown until the next keyframe (no
+  smeared pictures); the old live GUI dropped single frames and smeared until then.
+- `dspk device network`: the machine's interfaces and link speeds, RDMA devices, and which
+  low-latency socket options the kernel grants (replaces `bench-fabric`).
+- **A device keeps its own session database** (`<data>/session.db`, turso), in Preview as in
+  Recording: every session line, every pipeline revision with its spec and the sample it applies
+  from (a threshold changed while recording is found with its sample), marks, and each client's
+  clock comparison. It needs no coordinator.
+- **Clock rate:** clients fit offset and rate over their clock exchanges (kitchen-stream) and send
+  both; the device keeps them (`clock_sync.rate_ppm`), so recordings of several devices line up
+  over a night. `DeviceClient::clock_fit()`.
+- **Closed loop on the device:** a chain's crossings fire an actuator (`"live": {"actuate":
+  {"actuator": "log"}}`); each firing is logged with its latency from the sample. `log` is on every
+  device; hardware ports plug in as actuators.
+- **Taps in shared memory** for programs on the same machine (`[local] shm = true`):
+  `/dev/shm/dspk-<device>-<tap>`, the network's bytes; `dspk device read-shm`.
+- `benchmarks/signal-operations/raw_codecs.py` and `raw_codecs_nwb.py`: Zarr codecs and chunk
+  shapes for raw int16 recordings (size, write, window reads) and whether pynwb reads them.
+
+### Changed
+
+- **The app core moved to `packages/app/ui`** (dspk-app-runtime, -viewmodels, -api, -views), so
+  dspk-app and dspk-live are both made of it; `apps/desktop` keeps dspk-app's entry, web and the
+  synapse plugin. Widgets come from kitchen-ui through one place (`api::ui::widgets`); dspk's
+  copies of kitchen-ui's panes, edges and rails are gone, and its pane header and tool rail
+  moved to kitchen-ui. Every screen is a folder.
+- **Live streaming is kitchen-stream's** (frames by deadline or datagram, video as data, the
+  clock, socket options); dspk-stream keeps the device protocol on it. `apps/live` holds
+  `app/` (dspk-live), `device/` (dspk-device, dspk-coordinator) and `legacy/` (the first live
+  GUI, until dspk-live shows live video).
+
+- **GPUI 0.3.0 from its own repository** ([zed-industries/gpui](https://github.com/zed-industries/gpui)),
+  through gpui-kit 1.2.0, instead of the gpui-pre snapshots; every other dependency at its latest
+  stable version. GPUI draws with wgpu 31, CubeCL computes with wgpu 30: both are in the build.
+- **The browser app opens on one progress bar** (kitchen's start page): the list of checks, the megabytes
+  and Skip are gone; a message shows only when the app cannot run.
+- A view shows the overview, not tiles, for windows of more than 64 samples per column, and no
+  tiles are computed for them. The background overview waits while the tiles play.
+- One tile file has one writer: a second store of the same chain keeps its tiles in memory.
+- `ProcessedSignal::frozen` is now `overview_complete`.
+- The SpikeInterface-based sorters share their preprocessing, features, matching windows and final
+  merges; the longest functions and files are split. Results are meant to be the same.
+
+### Removed
+
+- **Explore's Sorting panel and Epochs panel**, which nothing opened any more, and the unused
+  one-undo-per-drag gesture. Attached sortings, epochs and undo work as before.
+- Formats of our own from before 0.0.11: the `curation.json` edit log, `.npy` nodes in place of Zarr
+  arrays, old default view names, old app preferences. An early `.sorting.zarr` with templates
+  stored per unit id is refused with a clear error: sort the recording again.
+- Public items nothing used:
+  - dspk: `io::live::codec_bench`, `LiveLayout::bytes_per_second`, `RingStats::use_fraction`,
+    `RawBinWriter::bytes_written`, the typed `read_npy_*` / `write_npy_*`, `read_optional_array`,
+    `read_optional_array_in`, `min_max_decimate`, `Pyramid::column_samples`.
+  - dspk-ops: `base::mask`, three `SampleRate` duration methods, `RationalTime::to_sample_index`,
+    `SignalChunk::as_mut_slice`, `ChunkSchedule::into_windows`, `RecordingSource::read_channel`,
+    `SlicedRecording::sample_offset`, `FilterSpec::with_order`.
+  - dspk-pipeline: `ProcessedChains::remove_drv`, `ProcessedSignal::{with_input_cache, budget}`,
+    `Preview::budget`, `TileStore::reset`, `AHEAD_SECS`.
+  - dspk-stream: `list_over`, `Session::with_max_message_bytes`, `Jobs::audit_path`,
+    `DeviceClient::clock_estimate`.
+  - dspk-synapse: `SortingOutput::{from_clustered_spikes, from_motor_units}`,
+    `extract_snippets_single_channel`, `SnippetOptions::at_rate`, `compute_sort_composite_score`,
+    `SnippetBatch::{as_flat_slice, as_flat_slice_mut}`, `UnitQualityLabel::{Good, Mua}`,
+    `curation::LEGACY_CURATION_FILE`.
+
+### Fixed
+
+- **Work that never ended in the viewer:** a paused window of more tiles than the store keeps was
+  computed over and over; an overview whose filter settles over a long time was retried for ever,
+  holding back every other one; it also asked for far more free GPU memory than it uses. A
+  background worker that keeps failing now stops, with a warning.
+- Dragging a parameter asks for one GPU memory clean-up, not one per value; views are told of new
+  overview pages at most every 100 ms.
+- **A sensor that restarts its packet count** no longer counts as billions of lost packets (written
+  as zeros); repeated and late packets are dropped.
+- **`raw.bin` to Zarr keeps the block log:** the clocks and the samples lost.
+- A device run that ends by itself no longer blocks the device.
+- A recipe value of the wrong type is refused, instead of being accepted and ignored.
+- Curation: a sorting written again at the same path is read again; an unmerge that does not apply
+  no longer uses up the merge; phy folders keep `composite_score`.
+- **Two live subscriptions on one connection no longer lose each other's frames** (each read
+  every datagram and stream of the connection); frames over 65 535 datagrams are refused, not
+  cut; the sequence is no longer cut to 32 bits.
+- The rig's coordinator container: the device image now ships `dspk-coordinator` too.
+- The browser build: the Inspector's video settings are left out of it, as the video panel is.
+- The generator's float64 samples are µV, as its other float formats.
+
 ## 0.0.16 — 2026-12-10
 
 ### Changed

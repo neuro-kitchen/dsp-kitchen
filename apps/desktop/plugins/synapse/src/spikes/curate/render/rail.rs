@@ -72,7 +72,7 @@ impl CurationWorkspace {
                 .iter()
                 .map(|&k| {
                     let me = me.clone();
-                    dspk_app_api::ui::panel_edge::RailSubItem {
+                    dspk_app_api::ui::widgets::ToolItem {
                         label: k.title().into(),
                         checked: self.visible.contains(&k),
                         on_click: std::rc::Rc::new(move |window, cx| {
@@ -81,7 +81,7 @@ impl CurationWorkspace {
                     }
                 })
                 .collect();
-            dspk_app_api::ui::panel_edge::RailGroup {
+            dspk_app_api::ui::widgets::ToolGroup {
                 id: SharedString::from(id),
                 icon: Icon::new(icon_override.unwrap_or_else(|| active_kind.icon())),
                 tip: tip.into(),
@@ -89,7 +89,7 @@ impl CurationWorkspace {
                 items,
             }
         };
-        let rail = dspk_app_api::ui::panel_edge::rail_affinity(
+        let rail = dspk_app_api::ui::widgets::tool_rail(
             vec![
                 make_group("rail-units", "Units", None, &[ViewKind::Table]),
                 make_group("rail-similar", "Similar units", None, &[ViewKind::Similarity]),

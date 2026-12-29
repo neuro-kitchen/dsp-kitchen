@@ -98,6 +98,111 @@ pub struct TemplateMatcher {
     heights: Handle,
 }
 
+/// The learned templates at unit norm (`n` templates, `np` PCs, `nt` samples) and where they are.
+struct UnitTemplates {
+    /// `[n]` norms.
+    mu: Vec<f32>,
+    /// `[n, channels, np]` PC features.
+    u: Vec<f32>,
+    /// `[n, channels, nt]` waveforms.
+    w: Vec<f32>,
+    /// `[n]` nearest template centre, and position (µm).
+    centre: Vec<usize>,
+    position: Vec<[f32; 2]>,
+    /// `[n, n_chans]` channels of the centre.
+    chans: Vec<u32>,
+}
+
+fn unit_templates(
+    learned: &LearnedTemplates,
+    universal: &UniversalTemplates,
+    centres: &TemplateCentres,
+) -> UnitTemplates {
+    let (n, channels, np, nt) = (learned.n, learned.channels, learned.n_pcs, universal.nt);
+    let wpca = &universal.wpca;
+    // Unit-norm templates: PC features / norm (wPCA rows are orthonormal, so the waveform norm is
+    // the features' norm)
+    let mut mu = vec![0.0f32; n];
+    let mut u = vec![0.0f32; n * channels * np];
+    let mut w = vec![0.0f32; n * channels * nt];
+    let (n_centres, n_chans) = (centres.n_centres(), centres.n_chans);
+    let (mut centre, mut position, mut chans) = (vec![0usize; n], vec![[0.0f32; 2]; n], vec![0u32; n * n_chans]);
+    for j in 0..n {
+        let f = &learned.features[j * channels * np..(j + 1) * channels * np];
+        let norm = f.iter().map(|v| (*v as f64).powi(2)).sum::<f64>().sqrt();
+        mu[j] = norm as f32;
+        let scale = if norm > 0.0 { 1.0 / norm } else { 0.0 };
+        for (dst, &v) in u[j * channels * np..(j + 1) * channels * np].iter_mut().zip(f) {
+            *dst = (v as f64 * scale) as f32;
+        }
+        // Waveform, and the energy per channel for the template's position
+        let (mut ex, mut ey, mut e) = (0.0f64, 0.0f64, 0.0f64);
+        for ch in 0..channels {
+            let mut energy = 0.0f64;
+            for tau in 0..nt {
+                let v: f64 = (0..np).map(|p| u[(j * channels + ch) * np + p] as f64 * wpca[p * nt + tau] as f64).sum();
+                w[(j * channels + ch) * nt + tau] = v as f32;
+                energy += v * v;
+            }
+            if ch < centres.channel_x.len() {
+                ex += energy * centres.channel_x[ch] as f64;
+                ey += energy * centres.channel_y[ch] as f64;
+                e += energy;
+            }
+        }
+        let pos = if e > 0.0 { [(ex / e) as f32, (ey / e) as f32] } else { [0.0, 0.0] };
+        position[j] = pos;
+        centre[j] = (0..n_centres)
+            .min_by(|&a, &b| {
+                let d =
+                    |k: usize| (centres.positions[k][0] - pos[0]).powi(2) + (centres.positions[k][1] - pos[1]).powi(2);
+                d(a).total_cmp(&d(b))
+            })
+            .unwrap_or(0);
+        for c in 0..n_chans {
+            chans[j * n_chans + c] = centres.ic[c * n_centres + centre[j]];
+        }
+    }
+    UnitTemplates { mu, u, w, centre, position, chans }
+}
+
+/// Products of every pair of unit-norm templates at every lag: `[n, n, 2 · nt − 1]`, from
+/// (`U · Uᵀ`) combined with the PCs' lagged products.
+fn template_products(client: &Client, u: &[f32], wpca: &[f32], [n, channels, np, nt]: [usize; 4]) -> Handle {
+    let lags = 2 * nt - 1;
+    let rows = n * np;
+    let mut x = vec![0.0f32; rows * channels];
+    for j in 0..n {
+        for ch in 0..channels {
+            for p in 0..np {
+                x[(j * np + p) * channels + ch] = u[(j * channels + ch) * np + p];
+            }
+        }
+    }
+    let x = buffer::upload(client, &x);
+    let utu = buffer::empty::<f32>(client, rows * rows);
+    let view = MatrixView::row_major(&x, rows * channels, rows, channels);
+    matmul::<f32>(client, &view, &view.transposed(), &utu, rows * rows);
+    let wtw = lagged_pc_products(wpca, np, nt);
+    let ctc = buffer::empty::<f32>(client, n * n * lags);
+    let geom = LaunchGeometry::elementwise(client, n * n * lags);
+    // SAFETY: `utu` holds `rows²`, `wtw` `np² · lags`, `ctc` `n² · lags` values
+    unsafe {
+        template_products_kernel::launch::<f32>(
+            client,
+            geom.cube_count,
+            geom.cube_dim,
+            BufferArg::from_raw_parts(utu, rows * rows),
+            BufferArg::from_raw_parts(buffer::upload(client, &wtw), wtw.len()),
+            BufferArg::from_raw_parts(ctc.clone(), n * n * lags),
+            n as u32,
+            np as u32,
+            lags as u32,
+        );
+    }
+    ctc
+}
+
 impl TemplateMatcher {
     pub fn new(
         client: &Client,
@@ -114,83 +219,9 @@ impl TemplateMatcher {
             return Err(DspError::InvalidConfig("template matching needs at least one learned template".into()));
         }
         let wpca = &universal.wpca;
-        // Unit-norm templates: PC features / norm (wPCA rows are orthonormal, so the waveform norm is
-        // the features' norm)
-        let mut mu = vec![0.0f32; n];
-        let mut u = vec![0.0f32; n * channels * np];
-        let mut w = vec![0.0f32; n * channels * nt];
-        let (n_centres, n_chans) = (centres.n_centres(), centres.n_chans);
-        let (mut centre, mut position, mut chans) = (vec![0usize; n], vec![[0.0f32; 2]; n], vec![0u32; n * n_chans]);
-        for j in 0..n {
-            let f = &learned.features[j * channels * np..(j + 1) * channels * np];
-            let norm = f.iter().map(|v| (*v as f64).powi(2)).sum::<f64>().sqrt();
-            mu[j] = norm as f32;
-            let scale = if norm > 0.0 { 1.0 / norm } else { 0.0 };
-            for (dst, &v) in u[j * channels * np..(j + 1) * channels * np].iter_mut().zip(f) {
-                *dst = (v as f64 * scale) as f32;
-            }
-            // Waveform, and the energy per channel for the template's position
-            let (mut ex, mut ey, mut e) = (0.0f64, 0.0f64, 0.0f64);
-            for ch in 0..channels {
-                let mut energy = 0.0f64;
-                for tau in 0..nt {
-                    let v: f64 =
-                        (0..np).map(|p| u[(j * channels + ch) * np + p] as f64 * wpca[p * nt + tau] as f64).sum();
-                    w[(j * channels + ch) * nt + tau] = v as f32;
-                    energy += v * v;
-                }
-                if ch < centres.channel_x.len() {
-                    ex += energy * centres.channel_x[ch] as f64;
-                    ey += energy * centres.channel_y[ch] as f64;
-                    e += energy;
-                }
-            }
-            let pos = if e > 0.0 { [(ex / e) as f32, (ey / e) as f32] } else { [0.0, 0.0] };
-            position[j] = pos;
-            centre[j] = (0..n_centres)
-                .min_by(|&a, &b| {
-                    let d = |k: usize| {
-                        (centres.positions[k][0] - pos[0]).powi(2) + (centres.positions[k][1] - pos[1]).powi(2)
-                    };
-                    d(a).total_cmp(&d(b))
-                })
-                .unwrap_or(0);
-            for c in 0..n_chans {
-                chans[j * n_chans + c] = centres.ic[c * n_centres + centre[j]];
-            }
-        }
-        // Template products at every lag: (U·Uᵀ) combined with the PCs' lagged products
-        let lags = 2 * nt - 1;
-        let rows = n * np;
-        let mut x = vec![0.0f32; rows * channels];
-        for j in 0..n {
-            for ch in 0..channels {
-                for p in 0..np {
-                    x[(j * np + p) * channels + ch] = u[(j * channels + ch) * np + p];
-                }
-            }
-        }
-        let x = buffer::upload(client, &x);
-        let utu = buffer::empty::<f32>(client, rows * rows);
-        let view = MatrixView::row_major(&x, rows * channels, rows, channels);
-        matmul::<f32>(client, &view, &view.transposed(), &utu, rows * rows);
-        let wtw = lagged_pc_products(wpca, np, nt);
-        let ctc = buffer::empty::<f32>(client, n * n * lags);
-        let geom = LaunchGeometry::elementwise(client, n * n * lags);
-        // SAFETY: `utu` holds `rows²`, `wtw` `np² · lags`, `ctc` `n² · lags` values
-        unsafe {
-            template_products_kernel::launch::<f32>(
-                client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(utu, rows * rows),
-                BufferArg::from_raw_parts(buffer::upload(client, &wtw), wtw.len()),
-                BufferArg::from_raw_parts(ctc.clone(), n * n * lags),
-                n as u32,
-                np as u32,
-                lags as u32,
-            );
-        }
+        let n_chans = centres.n_chans;
+        let UnitTemplates { mu, u, w, centre, position, chans } = unit_templates(learned, universal, centres);
+        let ctc = template_products(client, &u, wpca, [n, channels, np, nt]);
         dspk_ops::base::compute::device_elements("matching scores [templates, samples]", &[n, max_samples])?;
         Ok(Self {
             client: client.clone(),
@@ -269,8 +300,7 @@ impl TemplateMatcher {
                 self.max_samples
             )));
         }
-        let (client, n, nt) = (self.client.clone(), self.n, self.nt);
-        let lags = 2 * nt - 1;
+        let (client, nt) = (self.client.clone(), self.nt);
         let (lo, hi) = (scan.start.max(nt), scan.end.min(samples.saturating_sub(nt)));
         if lo >= hi {
             return Ok(Vec::new());
@@ -290,104 +320,11 @@ impl TemplateMatcher {
         }
         self.scores(samples);
 
-        let per_sample = LaunchGeometry::elementwise(&client, samples);
         let (mut times, mut best, mut amp) = (Vec::new(), Vec::new(), Vec::new());
         let mut round_handles = Vec::new();
         for _ in 0..self.max_peels {
-            // SAFETY: `s` holds `n · samples`, the per-sample buffers `samples` values
-            unsafe {
-                best_template_kernel::launch::<f32>(
-                    &client,
-                    per_sample.cube_count.clone(),
-                    per_sample.cube_dim.clone(),
-                    BufferArg::from_raw_parts(self.s.clone(), n * samples),
-                    BufferArg::from_raw_parts(self.mu.clone(), n),
-                    BufferArg::from_raw_parts(self.vmax.clone(), samples),
-                    BufferArg::from_raw_parts(self.best.clone(), samples),
-                    BufferArg::from_raw_parts(self.amp.clone(), samples),
-                    n as u32,
-                    samples as u32,
-                );
-                mark_peaks_kernel::launch::<f32>(
-                    &client,
-                    per_sample.cube_count.clone(),
-                    per_sample.cube_dim.clone(),
-                    BufferArg::from_raw_parts(self.vmax.clone(), samples),
-                    BufferArg::from_raw_parts(self.amp.clone(), samples),
-                    BufferArg::from_raw_parts(self.peak.clone(), samples),
-                    samples as u32,
-                    nt as u32,
-                    lo as u32,
-                    hi as u32,
-                    self.th,
-                );
-            }
-            // Compacted on the device (marks are isolated, so each is a local maximum); the count
-            // comes back to size the launches
-            let cand = find_peak_candidates_on_device::<f32>(
-                &client,
-                &self.peak,
-                &self.heights,
-                1,
-                samples,
-                lo..hi,
-                Polarity::Positive,
-            );
-            let k = cand.total;
-            if k == 0 {
-                break;
-            }
-            let (out_best, out_amp) = (buffer::empty::<u32>(&client, k), buffer::empty::<f32>(&client, k));
-            let per_spike = LaunchGeometry::elementwise(&client, k);
-            let per_score = LaunchGeometry::elementwise(&client, k * n * lags);
-            let per_data = LaunchGeometry::elementwise(&client, k * self.channels * nt);
-            // SAFETY: `cand.indices` holds `k` local samples (< samples); other sizes as above
-            unsafe {
-                gather_spikes_kernel::launch::<f32>(
-                    &client,
-                    per_spike.cube_count,
-                    per_spike.cube_dim,
-                    BufferArg::from_raw_parts(cand.indices.clone(), k),
-                    BufferArg::from_raw_parts(self.best.clone(), samples),
-                    BufferArg::from_raw_parts(self.amp.clone(), samples),
-                    BufferArg::from_raw_parts(out_best.clone(), k),
-                    BufferArg::from_raw_parts(out_amp.clone(), k),
-                    k as u32,
-                );
-                for class in 0..3u32 {
-                    subtract_scores_kernel::launch::<f32>(
-                        &client,
-                        per_score.cube_count.clone(),
-                        per_score.cube_dim.clone(),
-                        BufferArg::from_raw_parts(self.s.clone(), n * samples),
-                        BufferArg::from_raw_parts(self.ctc.clone(), n * n * lags),
-                        BufferArg::from_raw_parts(cand.indices.clone(), k),
-                        BufferArg::from_raw_parts(self.best.clone(), samples),
-                        BufferArg::from_raw_parts(self.amp.clone(), samples),
-                        k as u32,
-                        n as u32,
-                        samples as u32,
-                        lags as u32,
-                        nt as u32,
-                        class,
-                    );
-                }
-                subtract_data_kernel::launch::<f32>(
-                    &client,
-                    per_data.cube_count,
-                    per_data.cube_dim,
-                    BufferArg::from_raw_parts(self.residual.clone(), len),
-                    BufferArg::from_raw_parts(self.w.clone(), n * self.channels * nt),
-                    BufferArg::from_raw_parts(cand.indices.clone(), k),
-                    BufferArg::from_raw_parts(self.best.clone(), samples),
-                    BufferArg::from_raw_parts(self.amp.clone(), samples),
-                    k as u32,
-                    self.channels as u32,
-                    samples as u32,
-                    nt as u32,
-                );
-            }
-            round_handles.push((cand.indices, out_best, out_amp, k));
+            let Some(round) = self.peel_round(samples, lo..hi) else { break };
+            round_handles.push(round);
         }
         // All rounds' spikes, read once the pursuit is done
         for (idx, b, a, k) in &round_handles {
@@ -400,35 +337,8 @@ impl TemplateMatcher {
             return Ok(Vec::new());
         }
 
-        // Features: residual PCs at the spike + its own template's contribution
-        self.project(samples);
         let (nc, np) = (self.n_chans, self.np);
-        let chans: Vec<u32> =
-            best.iter().flat_map(|&j| self.chans[j as usize * nc..(j as usize + 1) * nc].iter().copied()).collect();
-        let feat = buffer::empty::<f32>(&client, total * nc * np);
-        let geom = LaunchGeometry::elementwise(&client, total * nc * np);
-        // SAFETY: `b` holds `channels · np · samples`, `u` `n · channels · np`, the spike arrays `total`,
-        // `chans` `total · nc` (all < channels), `feat` `total · nc · np` values
-        unsafe {
-            gather_features_kernel::launch::<f32>(
-                &client,
-                geom.cube_count,
-                geom.cube_dim,
-                BufferArg::from_raw_parts(self.b.clone(), self.channels * np * samples),
-                BufferArg::from_raw_parts(self.u.clone(), n * self.channels * np),
-                BufferArg::from_raw_parts(buffer::upload(&client, &times), total),
-                BufferArg::from_raw_parts(buffer::upload(&client, &best), total),
-                BufferArg::from_raw_parts(buffer::upload(&client, &amp), total),
-                BufferArg::from_raw_parts(buffer::upload(&client, &chans), total * nc),
-                BufferArg::from_raw_parts(feat.clone(), total * nc * np),
-                total as u32,
-                nc as u32,
-                np as u32,
-                self.channels as u32,
-                samples as u32,
-            );
-        }
-        let feat = buffer::download_prefix::<f32>(&client, feat, total * nc * np);
+        let feat = self.spike_features(samples, &times, &best, &amp);
         let half = nt / 2;
         let mut spikes: Vec<UniversalSpike> = (0..total)
             .filter_map(|k| {
@@ -449,6 +359,144 @@ impl TemplateMatcher {
             .collect();
         spikes.sort_unstable_by_key(|s| (s.sample, s.template));
         Ok(spikes)
+    }
+
+    /// One round of the pursuit: the best template at every sample, the isolated peaks among them,
+    /// each subtracted from the scores and the residual. The peaks' samples, templates and
+    /// amplitudes, and how many; `None` when there is none in `scan`.
+    fn peel_round(&self, samples: usize, scan: std::ops::Range<usize>) -> Option<(Handle, Handle, Handle, usize)> {
+        let (client, n, nt) = (&self.client, self.n, self.nt);
+        let (lags, len) = (2 * nt - 1, self.channels * samples);
+        let (lo, hi) = (scan.start, scan.end);
+        let per_sample = LaunchGeometry::elementwise(client, samples);
+        // SAFETY: `s` holds `n · samples`, the per-sample buffers `samples` values
+        unsafe {
+            best_template_kernel::launch::<f32>(
+                client,
+                per_sample.cube_count.clone(),
+                per_sample.cube_dim.clone(),
+                BufferArg::from_raw_parts(self.s.clone(), n * samples),
+                BufferArg::from_raw_parts(self.mu.clone(), n),
+                BufferArg::from_raw_parts(self.vmax.clone(), samples),
+                BufferArg::from_raw_parts(self.best.clone(), samples),
+                BufferArg::from_raw_parts(self.amp.clone(), samples),
+                n as u32,
+                samples as u32,
+            );
+            mark_peaks_kernel::launch::<f32>(
+                client,
+                per_sample.cube_count.clone(),
+                per_sample.cube_dim.clone(),
+                BufferArg::from_raw_parts(self.vmax.clone(), samples),
+                BufferArg::from_raw_parts(self.amp.clone(), samples),
+                BufferArg::from_raw_parts(self.peak.clone(), samples),
+                samples as u32,
+                nt as u32,
+                lo as u32,
+                hi as u32,
+                self.th,
+            );
+        }
+        // Compacted on the device (marks are isolated, so each is a local maximum); the count
+        // comes back to size the launches
+        let cand = find_peak_candidates_on_device::<f32>(
+            client,
+            &self.peak,
+            &self.heights,
+            1,
+            samples,
+            lo..hi,
+            Polarity::Positive,
+        );
+        let k = cand.total;
+        if k == 0 {
+            return None;
+        }
+        let (out_best, out_amp) = (buffer::empty::<u32>(client, k), buffer::empty::<f32>(client, k));
+        let per_spike = LaunchGeometry::elementwise(client, k);
+        let per_score = LaunchGeometry::elementwise(client, k * n * lags);
+        let per_data = LaunchGeometry::elementwise(client, k * self.channels * nt);
+        // SAFETY: `cand.indices` holds `k` local samples (< samples); other sizes as above
+        unsafe {
+            gather_spikes_kernel::launch::<f32>(
+                client,
+                per_spike.cube_count,
+                per_spike.cube_dim,
+                BufferArg::from_raw_parts(cand.indices.clone(), k),
+                BufferArg::from_raw_parts(self.best.clone(), samples),
+                BufferArg::from_raw_parts(self.amp.clone(), samples),
+                BufferArg::from_raw_parts(out_best.clone(), k),
+                BufferArg::from_raw_parts(out_amp.clone(), k),
+                k as u32,
+            );
+            for class in 0..3u32 {
+                subtract_scores_kernel::launch::<f32>(
+                    client,
+                    per_score.cube_count.clone(),
+                    per_score.cube_dim.clone(),
+                    BufferArg::from_raw_parts(self.s.clone(), n * samples),
+                    BufferArg::from_raw_parts(self.ctc.clone(), n * n * lags),
+                    BufferArg::from_raw_parts(cand.indices.clone(), k),
+                    BufferArg::from_raw_parts(self.best.clone(), samples),
+                    BufferArg::from_raw_parts(self.amp.clone(), samples),
+                    k as u32,
+                    n as u32,
+                    samples as u32,
+                    lags as u32,
+                    nt as u32,
+                    class,
+                );
+            }
+            subtract_data_kernel::launch::<f32>(
+                client,
+                per_data.cube_count,
+                per_data.cube_dim,
+                BufferArg::from_raw_parts(self.residual.clone(), len),
+                BufferArg::from_raw_parts(self.w.clone(), n * self.channels * nt),
+                BufferArg::from_raw_parts(cand.indices.clone(), k),
+                BufferArg::from_raw_parts(self.best.clone(), samples),
+                BufferArg::from_raw_parts(self.amp.clone(), samples),
+                k as u32,
+                self.channels as u32,
+                samples as u32,
+                nt as u32,
+            );
+        }
+        Some((cand.indices, out_best, out_amp, k))
+    }
+
+    /// Features of the matched spikes, `[spikes, n_chans, np]`: the residual's PCs at the spike and
+    /// its own template's contribution.
+    fn spike_features(&self, samples: usize, times: &[u32], best: &[u32], amp: &[f32]) -> Vec<f32> {
+        let (client, n, total) = (&self.client, self.n, times.len());
+        let (nc, np) = (self.n_chans, self.np);
+        self.project(samples);
+        let chans: Vec<u32> =
+            best.iter().flat_map(|&j| self.chans[j as usize * nc..(j as usize + 1) * nc].iter().copied()).collect();
+        let feat = buffer::empty::<f32>(client, total * nc * np);
+        let geom = LaunchGeometry::elementwise(client, total * nc * np);
+        // SAFETY: `b` holds `channels · np · samples`, `u` `n · channels · np`, the spike arrays `total`,
+        // `chans` `total · nc` (all < channels), `feat` `total · nc · np` values
+        unsafe {
+            gather_features_kernel::launch::<f32>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                BufferArg::from_raw_parts(self.b.clone(), self.channels * np * samples),
+                BufferArg::from_raw_parts(self.u.clone(), n * self.channels * np),
+                BufferArg::from_raw_parts(buffer::upload(client, times), total),
+                BufferArg::from_raw_parts(buffer::upload(client, best), total),
+                BufferArg::from_raw_parts(buffer::upload(client, amp), total),
+                BufferArg::from_raw_parts(buffer::upload(client, &chans), total * nc),
+                BufferArg::from_raw_parts(feat.clone(), total * nc * np),
+                total as u32,
+                nc as u32,
+                np as u32,
+                self.channels as u32,
+                samples as u32,
+            );
+        }
+        buffer::download_prefix::<f32>(client, feat, total * nc * np)
     }
 
     /// The current scores (`[n, samples]`), for tests.

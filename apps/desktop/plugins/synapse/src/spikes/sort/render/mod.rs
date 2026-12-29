@@ -92,8 +92,8 @@ impl Render for SortingWorkspace {
             .p(px(PANE_GAP))
             .gap(px(PANE_GAP))
             .bg(dspk_app_api::ui::theme::color::chrome())
-            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<PanelResize>, _, cx| {
-                follow_panel_drag(&this.store, e, cx);
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<PaneResize>, _, cx| {
+                follow_pane_drag(&this.store, e, cx);
                 cx.notify();
                 this.strip.update(cx, |_, cx| cx.notify());
             }))
@@ -104,18 +104,18 @@ impl Render for SortingWorkspace {
                     .gap(px(PANE_GAP))
                     .child(left_rail)
                     .when(left_open, |d| {
-                        d.child(card().relative().w(px(left_w)).flex_none().h_full().child(controls).child(panel_edge(
+                        d.child(card().relative().w(px(left_w)).flex_none().h_full().child(controls).child(pane_edge(
                             "sorting.left",
-                            Side::Left,
+                            PaneSide::Left,
                             side_offset,
                         )))
                     })
                     .child(card().flex().flex_col().flex_1().min_w_0().h_full().child(tabs).child(centre))
                     .when(right_open, |d| {
                         d.child(
-                            card().relative().w(px(right_w)).flex_none().h_full().child(parameters).child(panel_edge(
+                            card().relative().w(px(right_w)).flex_none().h_full().child(parameters).child(pane_edge(
                                 "sorting.right",
-                                Side::Right,
+                                PaneSide::Right,
                                 side_offset,
                             )),
                         )

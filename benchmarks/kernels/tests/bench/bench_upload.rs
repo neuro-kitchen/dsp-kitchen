@@ -31,7 +31,7 @@ fn time(client: &Client, mut f: impl FnMut()) -> f64 {
 #[test]
 #[ignore = "benchmark: run with --ignored --nocapture"]
 fn bench_uploads() {
-    // Every runtime the tests run on (`DSPK_TEST_RUNTIMES`), opened through dspk
+    // Every runtime the tests run on (`DSPK_TEST_BACKENDS`), opened through dspk
     for target in dspk_ops::base::ComputeTarget::for_tests() {
         println!("{}:", target.name());
         let mut report = Report::new(

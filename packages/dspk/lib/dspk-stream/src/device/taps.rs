@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::live::{LiveError, LiveResult, Pushed, SUBSCRIPTION_QUEUE, Subscription, wire};
 use crate::protocol::wire as session;
 use dspk_ops::base::SampleFormat;
+use kitchen_threads::lock;
 use tokio::sync::mpsc;
 
 /// Most columns per second a live view may ask for.
@@ -63,21 +64,48 @@ pub struct TapHub {
     taps: Mutex<Vec<wire::TapInfo>>,
     subscribers: Mutex<Vec<Subscriber>>,
     dropped: AtomicU64,
+    /// Every tap also in shared memory, for programs on this machine (`[local] shm`).
+    #[cfg(unix)]
+    local: Mutex<Option<crate::device::local_shm::LocalRings>>,
 }
 
 impl TapHub {
     pub fn taps(&self) -> Vec<wire::TapInfo> {
-        self.taps.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        lock(&self.taps).clone()
     }
 
     pub fn tap(&self, name: &str) -> Option<wire::TapInfo> {
-        self.taps.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|t| t.name == name).cloned()
+        lock(&self.taps).iter().find(|t| t.name == name).cloned()
     }
 
     /// Replaces the taps (a new chain); subscribers of taps that are gone are ended.
     pub fn set_taps(&self, taps: Vec<wire::TapInfo>) {
-        self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| taps.iter().any(|t| t.name == s.tap));
-        *self.taps.lock().unwrap_or_else(|e| e.into_inner()) = taps;
+        lock(&self.subscribers).retain(|s| taps.iter().any(|t| t.name == s.tap));
+        #[cfg(unix)]
+        if let Some(local) = lock(&self.local).as_mut() {
+            local.keep_only(&taps.iter().map(|t| t.name.clone()).collect::<Vec<_>>());
+        }
+        *lock(&self.taps) = taps;
+    }
+
+    /// Publishes every tap to shared memory as well (`device`'s rings of `slots` frames).
+    #[cfg(unix)]
+    pub fn share_locally(&self, device: &str, slots: usize) {
+        *lock(&self.local) = Some(crate::device::local_shm::LocalRings::new(device, slots));
+    }
+
+    /// The tap's number (its place in the list), for the shared-memory frame's stream.
+    #[cfg(unix)]
+    fn local_frame(&self, tap: &str, frame: kitchen_stream::Frame) {
+        let mut local = lock(&self.local);
+        let Some(rings) = local.as_mut() else { return };
+        let stream = lock(&self.taps).iter().position(|t| t.name == tap).unwrap_or(0);
+        rings.write(tap, kitchen_stream::Frame { stream: stream as u16, ..frame });
+    }
+
+    #[cfg(unix)]
+    fn shares_locally(&self) -> bool {
+        lock(&self.local).is_some()
     }
 
     /// Frames dropped for slow clients since the device started.
@@ -101,14 +129,10 @@ impl TapHub {
         let info = self.tap(&request.tap).ok_or_else(|| LiveError::not_found(format!("no tap {}", request.tap)))?;
         let channels = Self::check_channels(&info, &request.channels)?;
         let (sender, frames) = mpsc::channel(SUBSCRIPTION_QUEUE);
-        self.subscribers.lock().unwrap_or_else(|e| e.into_inner()).push(Subscriber {
-            tap: info.name.clone(),
-            channels,
-            sender,
-            sequence: 0,
-            view: None,
-        });
-        Ok(Subscription { info, plot_key: 0, frames })
+        lock(&self.subscribers).push(Subscriber { tap: info.name.clone(), channels, sender, sequence: 0, view: None });
+        let delivery =
+            wire::DeliveryMode::try_from(request.delivery).unwrap_or(wire::DeliveryMode::DeliveryReliableStream);
+        Ok(Subscription { info, plot_key: 0, delivery, deadline_ms: request.deadline_ms, frames })
     }
 
     /// A live view of a tap; with `processor`, of the tap through the viewer's ops (its output
@@ -150,11 +174,17 @@ impl TapHub {
             min: vec![f32::INFINITY; rows],
             max: vec![f32::NEG_INFINITY; rows],
         };
-        let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
+        let mut subs = lock(&self.subscribers);
         // A plot subscribes again (zoomed): the new one replaces the old
         subs.retain(|s| s.view.as_ref().is_none_or(|v| v.plot_key != request.plot_key));
         subs.push(Subscriber { tap: info.name.clone(), channels, sender, sequence: 0, view: Some(view) });
-        Ok(Subscription { info, plot_key: request.plot_key, frames })
+        Ok(Subscription {
+            info,
+            plot_key: request.plot_key,
+            delivery: wire::DeliveryMode::DeliveryReliableStream,
+            deadline_ms: 0,
+            frames,
+        })
     }
 
     /// Hands one block of `tap` (`channels` rows of `samples`) to its subscribers.
@@ -168,13 +198,31 @@ impl TapHub {
         lost_before: u64,
         data: TapData<'_>,
     ) {
-        let mut subs = self.subscribers.lock().unwrap_or_else(|e| e.into_inner());
+        let now = crate::live::unix_now_ns();
+        #[cfg(unix)]
+        if self.shares_locally() {
+            let (bytes, count) = frame_bytes(&data, channels, samples, &[]);
+            self.local_frame(
+                tap,
+                kitchen_stream::Frame {
+                    stream: 0,
+                    sequence: 0,
+                    first_sample,
+                    count,
+                    source_time_ns,
+                    sent_unix_ns: now,
+                    lost_before,
+                    keyframe: true,
+                    data: bytes,
+                },
+            );
+        }
+        let mut subs = lock(&self.subscribers);
         if !subs.iter().any(|s| s.tap == tap) {
             return;
         }
         // Values for views, decoded once
         let mut values: Option<Vec<f32>> = None;
-        let now = crate::live::unix_now_ns();
         subs.retain_mut(|sub| {
             if sub.tap != tap {
                 return true;
@@ -191,6 +239,7 @@ impl TapHub {
                         sent_unix_ns: now,
                         lost_before,
                         data: bytes,
+                        keyframe: false,
                     }))
                 }
                 Some(view) => {
@@ -225,6 +274,58 @@ impl TapHub {
                     true
                 }
                 // The client unsubscribed or left
+                Err(mpsc::error::TrySendError::Closed(_)) => false,
+            }
+        });
+    }
+
+    /// Hands one compressed video frame (`TAP_KIND_VIDEO`) to subscribers of `tap`.
+    /// Zero-cost when no subscriber is attached; slow clients drop frames without stalling the device.
+    pub fn publish_video(&self, tap: &str, frame_idx: u64, pts_ns: u64, keyframe: bool, annex_b: &[u8]) {
+        let now = crate::live::unix_now_ns();
+        #[cfg(unix)]
+        if self.shares_locally() {
+            self.local_frame(
+                tap,
+                kitchen_stream::Frame {
+                    stream: 0,
+                    sequence: 0,
+                    first_sample: frame_idx,
+                    count: 1,
+                    source_time_ns: pts_ns,
+                    sent_unix_ns: now,
+                    lost_before: 0,
+                    keyframe,
+                    data: annex_b.to_vec(),
+                },
+            );
+        }
+        let mut subs = lock(&self.subscribers);
+        if !subs.iter().any(|s| s.tap == tap) {
+            return;
+        }
+        subs.retain_mut(|sub| {
+            if sub.tap != tap || sub.view.is_some() {
+                return true;
+            }
+            let pushed = Pushed::Frame(wire::TapFrame {
+                tap: 0,
+                sequence: sub.sequence,
+                first_sample: frame_idx,
+                count: 1,
+                source_time_ns: pts_ns,
+                sent_unix_ns: now,
+                lost_before: 0,
+                data: annex_b.to_vec(),
+                keyframe,
+            });
+            sub.sequence += 1;
+            match sub.sender.try_send(pushed) {
+                Ok(()) => true,
+                Err(mpsc::error::TrySendError::Full(_)) => {
+                    self.dropped.fetch_add(1, Ordering::Relaxed);
+                    true
+                }
                 Err(mpsc::error::TrySendError::Closed(_)) => false,
             }
         });
@@ -357,7 +458,8 @@ mod tests {
     async fn frames_views_and_a_slow_client() {
         let hub = TapHub::default();
         hub.set_taps(vec![info("x", 2)]);
-        let mut raw = hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![1] }).unwrap();
+        let mut raw =
+            hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![1], ..Default::default() }).unwrap();
         let mut view = hub
             .subscribe_view(
                 &wire::SubscribeView {
@@ -389,7 +491,8 @@ mod tests {
         assert_eq!((v2.first_sample, v2.sequence), (10, 1));
 
         // A client that never reads: frames beyond its queue are dropped and counted
-        let _slow = hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![] }).unwrap();
+        let _slow =
+            hub.subscribe(&wire::Subscribe { tap: "x".into(), channels: vec![], ..Default::default() }).unwrap();
         let values = vec![0.0f32; 2];
         for k in 0..(SUBSCRIPTION_QUEUE as u64 + 10) {
             hub.publish("x", 2, 30 + k, 1, 0, 0, TapData::Values(&values));

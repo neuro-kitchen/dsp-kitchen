@@ -4,15 +4,14 @@ use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use super::chain::StageChain;
+use super::plan::{Planned, plan_stages};
 use super::stage::Stage;
 use crate::base::{DspError, SampleFormat};
 use crate::core::{DspFloat, buffer, cast, cast_f32};
 use crate::filter::design::OpsError;
-use crate::filter::fir::gaussian::GAUSSIAN_TRUNCATE;
-use crate::filter::iir::DeviceFilter;
-use crate::filter::{FilterMode, PreparedFir, execute_median, execute_teager_kaiser, gaussian_kernel_1d};
+use crate::filter::{execute_median, execute_teager_kaiser};
 use crate::math::{execute_clamp, execute_scaling, execute_unpack_stored, stored_word_bytes, write_stored_owned};
-use crate::spatial::{DeviceSpatialMatrix, execute_common_median, execute_direct_car};
+use crate::spatial::{execute_common_median, execute_direct_car};
 
 use crate::error::OpsResult;
 
@@ -29,22 +28,6 @@ pub enum ChunkMode {
     /// with no halo. Only forward filters are allowed. Stencil stages (`Median`, `TeagerKaiser`,
     /// `GaussianSmooth`) still see each chunk's edges on their own.
     Stateful,
-}
-
-enum Planned<F: DspFloat> {
-    Stage(Stage),
-    Filter {
-        filter: DeviceFilter<F>,
-        state: Handle,
-    },
-    SpatialMatrix(DeviceSpatialMatrix),
-    Fir(PreparedFir),
-    /// The channel order, uploaded once.
-    Reorder {
-        rows: Handle,
-    },
-    /// Consecutive pointwise stages fused into one kernel (two or more; one runs as it is).
-    Pointwise(crate::math::PointwiseRun),
 }
 
 /// Pre-allocated device workspace for running a [`StageChain`] over many chunks of `F` values.
@@ -112,101 +95,7 @@ impl<F: DspFloat> ChainWorkspace<F> {
         sample_rate: f64,
         mode: ChunkMode,
     ) -> Result<Self, OpsError> {
-        let mut plan = Vec::with_capacity(pipeline.len());
-        for stage in pipeline.stages() {
-            match stage {
-                Stage::Filter(spec) => {
-                    let filter = DeviceFilter::<F>::new(&client, spec, sample_rate)?;
-                    if mode == ChunkMode::Stateful && filter.mode() != FilterMode::Forward {
-                        return Err(OpsError::ForwardBackwardOnLiveStream);
-                    }
-                    let state = buffer::empty::<F>(&client, channels * filter.state_len());
-                    plan.push(Planned::Filter { filter, state });
-                }
-                Stage::SpatialWhitening(w) => {
-                    if w.num_channels != channels {
-                        return Err(OpsError::SpatialChannelMismatch {
-                            stage: "spatial whitening",
-                            expected: w.num_channels,
-                            actual: channels,
-                        });
-                    }
-                    plan.push(Planned::SpatialMatrix(DeviceSpatialMatrix::upload::<F>(&client, &w.matrix, channels)));
-                }
-                Stage::SurfaceLaplacian(lap) => {
-                    if lap.num_channels != channels {
-                        return Err(OpsError::SpatialChannelMismatch {
-                            stage: "the surface Laplacian",
-                            expected: lap.num_channels,
-                            actual: channels,
-                        });
-                    }
-                    plan.push(Planned::SpatialMatrix(DeviceSpatialMatrix::upload::<F>(&client, &lap.matrix, channels)));
-                }
-                Stage::Fir { taps, centered, edge } => {
-                    assert!(!taps.is_empty(), "FIR stage without taps");
-                    let handle = buffer::upload(&client, &cast_f32::<F>(taps));
-                    if *centered {
-                        assert!(taps.len() % 2 == 1, "centered FIR needs an odd number of taps, got {}", taps.len());
-                        plan.push(Planned::Fir(PreparedFir::centered::<F>(&client, handle, taps.len() / 2, *edge)));
-                    } else {
-                        plan.push(Planned::Fir(PreparedFir::causal::<F>(&client, handle, taps.len(), *edge)));
-                    }
-                }
-                Stage::GaussianSmooth { sigma_samples, edge } => {
-                    let (taps, radius) = gaussian_kernel_1d(*sigma_samples, GAUSSIAN_TRUNCATE);
-                    let handle = buffer::upload(&client, &cast_f32::<F>(&taps));
-                    plan.push(Planned::Fir(PreparedFir::centered::<F>(&client, handle, radius, *edge)));
-                }
-                Stage::ReorderChannels { order } => {
-                    let mut seen = vec![false; channels];
-                    for &c in order {
-                        if c >= channels || std::mem::replace(&mut seen[c], true) {
-                            return Err(OpsError::InvalidChannelOrder(format!(
-                                "{order:?} is not an order of {channels} channels (each once)"
-                            )));
-                        }
-                    }
-                    if order.len() != channels {
-                        return Err(OpsError::InvalidChannelOrder(format!(
-                            "{order:?} is not an order of {channels} channels (each once)"
-                        )));
-                    }
-                    let rows: Vec<u32> = order.iter().map(|&c| c as u32).collect();
-                    plan.push(Planned::Reorder { rows: buffer::upload(&client, &rows) });
-                }
-                other => plan.push(Planned::Stage(other.clone())),
-            }
-        }
-        // Runs of two or more pointwise stages become one kernel (each sample read and written once
-        // for the run instead of once per stage)
-        let mut fused: Vec<Planned<F>> = Vec::with_capacity(plan.len());
-        let mut run: Vec<(u32, f64, f64)> = Vec::new();
-        let flush =
-            |run: &mut Vec<(u32, f64, f64)>, stages: &mut Vec<Stage>, fused: &mut Vec<Planned<F>>, client: &Client| {
-                if run.len() >= 2 {
-                    fused.push(Planned::Pointwise(crate::math::PointwiseRun::upload::<F>(client, run)));
-                } else {
-                    fused.extend(stages.drain(..).map(Planned::Stage));
-                }
-                run.clear();
-                stages.clear();
-            };
-        let mut run_stages: Vec<Stage> = Vec::new();
-        for planned in plan {
-            match &planned {
-                Planned::Stage(stage) if crate::math::pointwise_op(stage).is_some() => {
-                    run.push(crate::math::pointwise_op(stage).expect("a pointwise stage"));
-                    run_stages.push(stage.clone());
-                }
-                _ => {
-                    flush(&mut run, &mut run_stages, &mut fused, &client);
-                    fused.push(planned);
-                }
-            }
-        }
-        flush(&mut run, &mut run_stages, &mut fused, &client);
-        let plan = fused;
+        let plan = plan_stages(&client, &pipeline, channels, sample_rate, mode)?;
         let mut workspace = Self {
             buf_ping: buffer::empty::<F>(&client, channels * initial_samples),
             buf_pong: buffer::empty::<F>(&client, channels * initial_samples),
@@ -440,6 +329,23 @@ impl<F: DspFloat> ChainWorkspace<F> {
         ));
     }
 
+    fn check_stored_len(&self, len: usize, format: SampleFormat, samples: usize) -> Result<(), DspError> {
+        if len != self.channels * samples * format.bytes() {
+            return Err(DspError::ShapeMismatch {
+                expected: vec![self.channels, samples, format.bytes()],
+                actual: vec![len],
+            });
+        }
+        Ok(())
+    }
+
+    /// The gains and offsets of [`Self::set_stored_scaling`].
+    fn scaling(&self) -> Result<(Handle, Handle), DspError> {
+        self.stored_scaling
+            .clone()
+            .ok_or_else(|| DspError::InvalidConfig("set_stored_scaling before processing stored chunks".into()))
+    }
+
     /// Uploads a `[channels, samples]` chunk of stored values (`format`, little-endian, as
     /// [`crate::base::RecordingSource::read_stored`] returns it), scales it on the device and runs the
     /// pipeline. Integer recordings move `format.bytes()` per sample instead of `size_of::<F>()`.
@@ -472,17 +378,8 @@ impl<F: DspFloat> ChainWorkspace<F> {
         format: SampleFormat,
         samples: usize,
     ) -> OpsResult<Handle> {
-        if stored.len() != self.channels * samples * format.bytes() {
-            return Err(DspError::ShapeMismatch {
-                expected: vec![self.channels, samples, format.bytes()],
-                actual: vec![stored.len()],
-            }
-            .into());
-        }
-        let (gains, offsets) = self
-            .stored_scaling
-            .clone()
-            .ok_or_else(|| DspError::InvalidConfig("set_stored_scaling before processing stored chunks".into()))?;
+        self.check_stored_len(stored.len(), format, samples)?;
+        let (gains, offsets) = self.scaling()?;
         self.reserve(samples);
         let unpacked = self
             .unpacked
@@ -512,17 +409,8 @@ impl<F: DspFloat> ChainWorkspace<F> {
     ///
     /// As [`Self::process_stored_chunk_in_vram`].
     pub fn upload_stored_owned(&mut self, stored: Vec<u8>, format: SampleFormat, samples: usize) -> OpsResult<Handle> {
-        if stored.len() != self.channels * samples * format.bytes() {
-            return Err(DspError::ShapeMismatch {
-                expected: vec![self.channels, samples, format.bytes()],
-                actual: vec![stored.len()],
-            }
-            .into());
-        }
-        let (gains, offsets) = self
-            .stored_scaling
-            .clone()
-            .ok_or_else(|| DspError::InvalidConfig("set_stored_scaling before processing stored chunks".into()))?;
+        self.check_stored_len(stored.len(), format, samples)?;
+        let (gains, offsets) = self.scaling()?;
         let words = self.client.empty(stored_word_bytes(stored.len()));
         write_stored_owned(&self.client, &words, stored);
         // Sized to the workspace's capacity (a caller that sizes workspaces in classes gets inputs
@@ -556,10 +444,7 @@ impl<F: DspFloat> ChainWorkspace<F> {
         if let Some(&channel) = cols.iter().find(|&&c| c >= width) {
             return Err(DspError::InvalidChannel { channel, total: width }.into());
         }
-        let (gains, offsets) = self
-            .stored_scaling
-            .clone()
-            .ok_or_else(|| DspError::InvalidConfig("set_stored_scaling before processing stored chunks".into()))?;
+        let (gains, offsets) = self.scaling()?;
         let words = self.client.empty(stored_word_bytes(frames.len()));
         write_stored_owned(&self.client, &words, frames);
         let cols: Vec<u32> = cols.iter().map(|&c| c as u32).collect();

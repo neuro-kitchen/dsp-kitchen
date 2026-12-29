@@ -13,10 +13,10 @@ Install the part you need. They share one version number.
 | Python, with electrophysiology | `pip install "dspk[synapse]"` |
 | Python, with the desktop app | `pip install "dspk[app]"` |
 | Python, everything | `pip install "dspk[all]"` |
-| A Rust library | `cargo add dspk@0.0.16` |
-| The desktop app | `pip install "dspk[app]"`, or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-app` |
-| The `dspk` command line | `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-cli` |
-| A server | The [published image](/dsp-kitchen/deploy/image/) `ghcr.io/neuro-kitchen/dspk:0.0.16` |
+| A Rust library | `cargo add dspk@0.0.17` |
+| The desktop app | `pip install "dspk[app]"`, or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.17 dspk-app` |
+| The `dspk` command line | `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.17 dspk-cli` |
+| A server | The [published image](/dsp-kitchen/deploy/image/) `ghcr.io/neuro-kitchen/dspk:0.0.17` |
 | Nothing installed | The [web app](/dsp-kitchen/app/browser/) in a browser |
 
 ## Python
@@ -34,9 +34,9 @@ ROCm toolkit is needed to install. HIP is included but untested: we have no AMD 
 
 ```toml
 [dependencies]
-dspk = "0.0.16"                     # wgpu, CUDA and CPU
+dspk = "0.0.17"                     # wgpu, CUDA and CPU
 # A lighter build, wgpu only:
-# dspk = { version = "0.0.16", default-features = false, features = ["wgpu", "zarr"] }
+# dspk = { version = "0.0.17", default-features = false, features = ["wgpu", "zarr"] }
 ```
 
 CUDA is loaded when the program runs, and so is HIP (a `hip` feature, Linux only), so building with them needs no toolkit installed. The

@@ -1,6 +1,6 @@
 //! The two modes of the Spike sorting workspace: Sort (run sorters, look at what they found)
 //! and Curate (judge and edit a run's units). The mode is the plugin's state, so Explore's
-//! panel and the commands can open Curate; it is remembered per recording.
+//! Timeline panel and the commands can open Curate; it is remembered per recording.
 
 use dspk_app_api::data::store::Store;
 use dspk_app_api::navigation::route::Workspace;
@@ -23,12 +23,11 @@ impl Mode {
         }
     }
 
-    /// The id its strip's trace views had when Sorting and Curation were two workspaces (their
-    /// `Workspace` numbers), so saved strip views keep their place.
+    /// Added to the ids of the strip's trace views: each mode has its own.
     pub fn strip_slot(self) -> u64 {
         match self {
-            Mode::Sort => 1,
-            Mode::Curate => 3,
+            Mode::Sort => 0,
+            Mode::Curate => 1,
         }
     }
 }

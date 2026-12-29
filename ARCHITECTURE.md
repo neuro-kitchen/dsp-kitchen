@@ -12,9 +12,11 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 | dspk | `packages/dspk/{lib,domain}/` | dspk-ops (base types + kernels), dspk (io, view, table: features), dspk-pipeline, dspk-stream (+ the device library) · dspk-session | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
 | synapse | `packages/synapse/{lib,sorters,domain}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-electrophysiology (Curation views), dspk-sorter-cli (the sorter programs' shared main) | hub, dspk, its own earlier parts |
 | python | `packages/python/bindings/` (crates), `python/dspk/` (Python code), `tests/`, `wheels/` | dspk-py-core, dspk-py-synapse, dspk-py (the `dspk` wheel; also the dspk-synapse and dspk-app wheels' sources) | dspk, synapse |
-| desktop | `apps/desktop/{runtime,viewmodels,api,views}` | dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views; dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
-| desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages and the desktop's `api/` only |
-| live, cli | `apps/live/`, `apps/cli/` | dspk-live, dspk-cli | the packages, their own crates |
+| app | `packages/app/ui/{runtime,viewmodels,api,views}` | the app core both apps are made of: dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views (UI libraries; widgets from kitchen-ui through `api::ui::widgets`) | hub, dspk, synapse, its own earlier parts |
+| desktop | `apps/desktop/{app,web,engine-web}` | dspk-app, dspk-app-web, dspk-engine-web | the packages, its own crates |
+| desktop plugins | `apps/desktop/plugins/` | dspk-app-synapse | the packages (the core's `api` among them) |
+| live | `apps/live/{app,device,legacy}` | dspk-live (on the app core), dspk-live-device (dspk-device, dspk-coordinator), dspk-live-legacy | the packages, their own crates |
+| cli | `apps/cli/` | dspk-cli | the packages, their own crates |
 | tools | `tools/` | dspk-sort-kilosort (GPL-3.0-only), dspk-sort-ms5 (Apache-2.0), dspk-sort-si: one program per sorter family, run as a process | the packages only |
 | never published | `benchmarks/`, `xtask/` | dspk-benchmarks, dspk-benchmarks-sorters, xtask | anything |
 

@@ -28,15 +28,10 @@ neuro-io = { workspace = true, features = ["zarr", "nwb-read", "phy", "spikeglx"
 # view: curation reads windows from a viewer's signal (`SignalBackend`)
 dspk = { workspace = true, features = ["zarr", "view"] }
 cubecl.workspace = true
-flate2.workspace = true
-memmap2.workspace = true
-rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # The sorter contract: parameters' JSON Schema
 schemars.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
 zarrs.workspace = true
 
 # Folders on disk (the NWB tests write them): everywhere but a browser page

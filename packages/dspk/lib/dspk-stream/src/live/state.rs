@@ -2,6 +2,8 @@
 //! `initializing → stopped ⇄ running`, `initializing → error` when the device fails to start.
 //! Configure only when stopped (back to stopped whether it succeeds or not); start needs a chain;
 //! a chain failing during a run ends the run (stopped, with the reason), it is not an error state.
+//! After a recording, `stopped → finishing → stopped` while its files are finished (Stop has
+//! answered; nothing starts until they are done).
 
 use super::wire::DeviceState;
 use super::{LiveError, LiveResult};
@@ -80,6 +82,20 @@ impl Lifecycle {
         Ok(())
     }
 
+    /// The stopped run's files are being finished.
+    pub fn finishing(&mut self) {
+        if self.state == DeviceState::Stopped {
+            self.state = DeviceState::Finishing;
+        }
+    }
+
+    /// Its files are done.
+    pub fn finished(&mut self) {
+        if self.state == DeviceState::Finishing {
+            self.state = DeviceState::Stopped;
+        }
+    }
+
     fn expect(&self, state: DeviceState, what: &str) -> LiveResult<()> {
         if self.state == state {
             return Ok(());
@@ -89,6 +105,7 @@ impl Lifecycle {
             DeviceState::Stopped => "stopped",
             DeviceState::Initializing => "busy (starting up or checking a chain)",
             DeviceState::Error => "in error: it needs a restart",
+            DeviceState::Finishing => "finishing the last recording's files",
             DeviceState::Unspecified => "in an unknown state",
         };
         Err(LiveError::wrong_state(format!("cannot {what}: the device is {now}")))
@@ -116,6 +133,11 @@ mod tests {
         assert!(l.begin_configure().is_err(), "configure while running");
         l.stop("by a").unwrap();
         assert!(l.stop("again").is_err());
+        l.finishing();
+        assert!(l.start().is_err(), "finishing the files");
+        assert!(l.begin_configure().is_err());
+        l.finished();
+        assert_eq!(l.state(), DeviceState::Stopped);
         l.failed("no source");
         assert!(l.start().is_err());
     }

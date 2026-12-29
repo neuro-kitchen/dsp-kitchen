@@ -6,10 +6,19 @@
 //! - Client side: [`DeviceClient`].
 
 mod client;
+mod frames;
 mod server;
+
+use std::sync::Arc;
 
 pub use client::{DeviceClient, TapReceiver, ViewReceiver};
 pub use server::serve_device;
+
+/// The QUIC settings of live servers and clients: kitchen-stream's for a lab network (datagrams
+/// on, segmentation offload, 1 ms first round-trip estimate, 2048 one-way streams in flight).
+pub fn live_transport_config() -> Arc<quinn::TransportConfig> {
+    kitchen_stream::quic::transport_config()
+}
 
 /// Whether `connection` speaks the live protocol (a device serves the session protocol too, for
 /// its finished recordings: [`crate::transport::serve_session`]).
@@ -29,12 +38,14 @@ pub fn server_config_live(
 ) -> crate::StreamResult<kitchen_network::tls::ServerTls> {
     crate::init();
     let service = kitchen_network::service();
-    Ok(kitchen_network::tls::server_config_for_protocols(
+    let mut tls = kitchen_network::tls::server_config_for_protocols(
         authority,
         identity,
         true,
         &[super::ALPN, service.alpn, service.pair_alpn],
-    )?)
+    )?;
+    tls.config.transport_config(live_transport_config());
+    Ok(tls)
 }
 
 /// The QUIC client configuration of a device connection, trusting `trust` (the device's
@@ -43,5 +54,7 @@ pub fn live_client_config(
     trust: &kitchen_network::tls::ServerTrust,
     identity: Option<&kitchen_network::auth::ClientIdentity>,
 ) -> crate::StreamResult<quinn::ClientConfig> {
-    Ok(kitchen_network::tls::client_config_for_protocol(trust, identity, super::ALPN)?)
+    let mut cfg = kitchen_network::tls::client_config_for_protocol(trust, identity, super::ALPN)?;
+    cfg.transport_config(live_transport_config());
+    Ok(cfg)
 }

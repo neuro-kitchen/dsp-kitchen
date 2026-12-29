@@ -123,18 +123,15 @@ fn draw_row(sorting: &SortingData, row: &[usize], cols: usize, palette: &Palette
         let canvas = frame.canvas();
         canvas.pixels.fill(palette.background);
     }
+    let cell = plots::PlotStyle { palette, width: cw, height: ch, scale: SCALE };
     for (k, &u) in row.iter().enumerate() {
         let tpl = &sorting.units[u].template;
         plots::template_cell(
             &mut frame,
-            k as u32 * cw,
-            0,
-            cw,
-            ch,
+            (k as u32 * cw, 0),
             &tpl[..tpl.len().min(ROWS_PER_CELL)],
             palette.instance(u as u64),
-            palette,
-            SCALE,
+            &cell,
         );
     }
     frame

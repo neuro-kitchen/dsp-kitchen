@@ -73,9 +73,12 @@ pub struct Generator {
 
 impl Generator {
     pub fn new(name: impl Into<String>, params: &GeneratorParams) -> DspResult<Self> {
-        if !matches!(params.format, SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32) {
+        if !matches!(
+            params.format,
+            SampleFormat::I16 | SampleFormat::I32 | SampleFormat::F16 | SampleFormat::F32 | SampleFormat::F64
+        ) {
             return Err(DspError::InvalidConfig(format!(
-                "generator format {}: int16, int32, float16 or float32",
+                "generator format {}: int16, int32, float16, float32 or float64",
                 params.format.name()
             )));
         }
@@ -97,7 +100,12 @@ impl Generator {
             sine_uv: params.sine_uv,
             ..Default::default()
         })?;
-        let gain = if matches!(params.format, SampleFormat::F16 | SampleFormat::F32) { 1.0 } else { params.gain_uv };
+        // Floats hold µV as they are; integers are counts of `gain_uv`
+        let gain = if matches!(params.format, SampleFormat::F16 | SampleFormat::F32 | SampleFormat::F64) {
+            1.0
+        } else {
+            params.gain_uv
+        };
         let channels = (0..params.channels)
             .map(|i| ChannelInfo { name: format!("ch{i}"), gain, offset: 0.0, unit: SignalUnit::Microvolt })
             .collect();
@@ -190,7 +198,14 @@ mod tests {
 
     #[test]
     fn refuses_other_formats() {
-        let params = GeneratorParams { format: SampleFormat::F64, ..Default::default() };
-        assert!(Generator::new("gen", &params).is_err());
+        for format in [SampleFormat::I8, SampleFormat::U8, SampleFormat::U16, SampleFormat::I24] {
+            let params = GeneratorParams { format, ..Default::default() };
+            assert!(Generator::new("gen", &params).is_err(), "{}", format.name());
+        }
+        // Every float format holds µV as they are (gain 1), as float32 does
+        for format in [SampleFormat::F16, SampleFormat::F32, SampleFormat::F64] {
+            let g = Generator::new("gen", &GeneratorParams { format, ..Default::default() }).unwrap();
+            assert!(g.layout().channels.iter().all(|c| c.gain == 1.0), "{}", format.name());
+        }
     }
 }

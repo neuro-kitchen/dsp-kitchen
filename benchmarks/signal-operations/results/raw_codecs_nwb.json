@@ -1,0 +1,28 @@
+{
+  "benchmark": "raw_codecs_nwb",
+  "pynwb": "4.2.0",
+  "hdmf_zarr": "0.14.0",
+  "numcodecs": "0.17.1",
+  "cases": [
+    {
+      "name": "zstd 3 (default), 1 s \u00d7 all",
+      "readable": true
+    },
+    {
+      "name": "zstd 3, 1 s \u00d7 64 ch",
+      "readable": true
+    },
+    {
+      "name": "blosc-zstd bitshuffle, 1 s \u00d7 all",
+      "readable": true
+    },
+    {
+      "name": "delta + zstd 3, 1 s \u00d7 1 ch",
+      "readable": true
+    },
+    {
+      "name": "zstd 3, sharded: 100 ms \u00d7 35 ch in 1 s \u00d7 all",
+      "readable": true
+    }
+  ]
+}

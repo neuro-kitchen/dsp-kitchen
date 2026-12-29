@@ -44,6 +44,11 @@ pub trait SignalBackend: Send + Sync {
     /// recording meanwhile. A hint; the default does nothing.
     fn read_ahead(&self, _samples: Range<u64>) {}
 
+    /// The viewer's clock plays at `speed` (seconds of recording a second; told every frame while
+    /// it plays): a signal that computes may compute ahead in that direction. A hint; the default
+    /// does nothing.
+    fn playing(&self, _speed: f64) {}
+
     /// Whether `count` windows of `len` samples of every channel can stay where this signal is
     /// computed, for [`Self::read_pieces`] to cut again and again.
     fn keeps_windows(&self, _len: u64, _count: usize) -> bool {
@@ -126,13 +131,7 @@ impl LocalSignal {
         if source.info().data_bytes() < FILE_PYRAMID_MIN_BYTES {
             return Pyramid::in_memory(source, MEMORY_BASE);
         }
-        match Pyramid::create_file(&file, &identity, FILE_BASE) {
-            Ok(pyramid) => Ok(pyramid),
-            Err(e) => {
-                tracing::warn!("cannot write {}: {e}; keeping the min/max pyramid in memory", file.display());
-                Pyramid::in_memory(source, MEMORY_BASE)
-            }
-        }
+        Pyramid::create_file_or(&file, &identity, FILE_BASE, || Pyramid::in_memory(source, MEMORY_BASE))
     }
 
     /// The recording.

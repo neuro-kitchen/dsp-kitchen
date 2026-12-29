@@ -12,7 +12,7 @@
 //!   and its pyramid in this process), or a remote session (dspk-stream) answering the same views.
 //! - [`scene`]: any of those as a kitchen scene store's `DenseSource`.
 //!
-//! Rendering and UI belong to the app; transport to dspk-stream; file formats to dspk-io.
+//! Rendering and UI belong to the app; transport to dspk-stream; file formats to [`crate::io`].
 
 pub mod envelope;
 pub mod pool;
@@ -22,12 +22,12 @@ pub mod scene;
 pub mod signal;
 pub mod view;
 
-pub use envelope::{Block, Columns, min_max_decimate, min_max_decimate_into};
+pub use envelope::{Block, Columns, min_max_decimate_into};
 #[cfg(feature = "view-gpu")]
 pub use envelope::{PointwiseMap, envelope_launch, envelope_launch_mapped, envelope_on_device, envelope_pairs};
 pub use pyramid::{
-    FILE_BASE, MEMORY_BASE, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity, cache_dir,
-    drv_pyramid_path, new_uuid, pyramid_path, recording_uuid,
+    FILE_BASE, FILE_BYTES, MEMORY_BASE, MEMORY_BYTES, OnProgress, Progress, Pyramid, PyramidBuilder, PyramidIdentity,
+    cache_dir, drv_pyramid_path, new_uuid, prune_drv, pyramid_path, recording_uuid, sized_base,
 };
 pub use signal::{FILE_PYRAMID_MIN_BYTES, LocalSignal, SignalBackend, StoredSignal};
 pub use view::{Envelope, RAW_BLOCK_VALUES, View};

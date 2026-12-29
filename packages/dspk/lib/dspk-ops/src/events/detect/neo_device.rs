@@ -4,6 +4,7 @@
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
+use super::event::{push_events, sort_events};
 use super::flat_peaks::settle_flat_peaks;
 use super::kernels::neo_energy::neo_energy_kernel;
 use super::neo::{NeoSpikeDetector, TROUGH_SEARCH_SAMPLES};
@@ -80,14 +81,9 @@ pub fn execute_detect_spikes_neo(
                 candidates.push((near(t, k as i64 - side) as usize, energy, v[k]));
             }
         }
-        events.extend(spacing.select(candidates).into_iter().map(|(t, _, v)| SpikeEvent {
-            channel_id: ch,
-            sample_index: t as u64,
-            peak_amplitude_uv: v,
-        }));
+        push_events(&mut events, ch, 0, spacing.select(candidates).into_iter().map(|(t, _, v)| (t, v)));
     }
-    events.sort_by_key(|s| (s.sample_index, s.channel_id));
-    events
+    sort_events(events)
 }
 
 #[cfg(test)]

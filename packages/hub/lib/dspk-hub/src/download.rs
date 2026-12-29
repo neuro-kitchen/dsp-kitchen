@@ -89,7 +89,7 @@ mod tests {
 
     /// reqwest's `rustls-no-provider` panics at client construction without an installed provider.
     #[test]
-    fn http_client_builds_with_ring_provider() {
+    fn http_client_builds_with_its_tls_provider() {
         build_http_client(Duration::from_secs(1)).unwrap();
         build_http_client(Duration::from_secs(1)).unwrap();
     }

@@ -1,0 +1,11 @@
+{
+  "dspk_pipeline": 1,
+  "live": { "source": "ephys", "block_ms": 10 },
+  "nodes": {
+    "in": { "op": "read" },
+    "hp": { "op": "iir", "band": "highpass", "cutoff": [300], "mode": "forward", "tap": "filtered" },
+    "spikes": { "op": "crossings", "level": -80, "direction": "falling", "refractory_ms": 1,
+                "tap": { "name": "spikes", "record": true } }
+  },
+  "edges": [["in", "hp"], ["hp", "spikes"]]
+}

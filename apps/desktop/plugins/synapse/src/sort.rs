@@ -369,11 +369,6 @@ pub fn run_time(run: &Path, other: &Path) -> Option<String> {
     stamp_of(other.strip_suffix(".sorting.zarr")?.strip_prefix(&stem)?)
 }
 
-/// `rec.bin` → `rec.<sorter>.sorting.zarr` next to it.
-pub fn sorting_path(recording: &Path, sorter: &str) -> PathBuf {
-    project(recording).result(&sorting_name(recording, sorter))
-}
-
 /// `rec.bin` → `rec.<sorter>.sorting.zarr`.
 fn sorting_name(recording: &Path, sorter: &str) -> String {
     let name = recording.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
@@ -411,17 +406,13 @@ mod tests {
     }
 
     #[test]
-    fn test_sorting_path() {
-        assert_eq!(
-            sorting_path(Path::new("/d/rec.bin"), "kilosort4"),
-            PathBuf::from("/d/results/rec.kilosort4.sorting.zarr")
-        );
+    fn a_run_goes_to_results_or_beside_the_servers_recording() {
         assert_eq!(
             remote_run_path(Path::new("/srv/rec.bin"), "kilosort4", None, None),
             PathBuf::from("/srv/rec.kilosort4.sorting.zarr")
         );
         assert_eq!(
-            sorting_path(Path::new("/d/results/rec.v2.processed.zarr"), "mountainsort5"),
+            run_path(Path::new("/d/results/rec.v2.processed.zarr"), "mountainsort5", None, None),
             PathBuf::from("/d/results/rec.v2.processed.mountainsort5.sorting.zarr")
         );
     }

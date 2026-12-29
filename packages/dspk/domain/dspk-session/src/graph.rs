@@ -61,7 +61,7 @@ pub enum NodeKind {
     /// A stream shown in Explore (a view of the session).
     View {
         name: String,
-        /// Persistent UUID of this derived signal chain (`<rec>.cache/drv/<drv_id>_drv_<source>.minmax`).
+        /// Persistent UUID of this derived signal chain (`.dspk/cache/<rec>/drv/<drv_id>_drv_<source>.minmax`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         drv_id: Option<String>,
         #[serde(default)]

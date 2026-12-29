@@ -13,7 +13,7 @@ pub mod fold;
 #[cfg(feature = "view-gpu")]
 pub mod kernels;
 
-pub use buckets::{min_max_decimate, min_max_decimate_into};
+pub use buckets::min_max_decimate_into;
 #[cfg(feature = "view-gpu")]
 pub use device::{PointwiseMap, envelope_launch, envelope_launch_mapped, envelope_on_device, envelope_pairs};
 pub use fold::{Block, Columns, EMPTY, fold, fold_block, fold_row, mean_range, merge};

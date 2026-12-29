@@ -38,68 +38,32 @@ use web_time::Instant;
 use super::budget::{DeviceBudget, Holder, next_id, size_class};
 use super::{PREVIEW_MAX_TILES, PREVIEW_MAX_VALUES};
 
+mod background;
 mod compute;
+mod fill;
+mod input;
 mod pyramid;
+pub mod tiles;
+pub use super::plan::{ViewPlan, view_plan};
+use input::{HostForm, HostInput, Input};
+pub use input::{InputCache, PreviewInput};
+pub use tiles::{TILE_SAMPLES, TileStore};
+
 /// Samples a block's read range is rounded out to (both ends): two chains over one window with
 /// slightly different settling halos read the same samples, so the second reuses the first's
 /// uploaded input ([`InputCache`]). Applied to every block, so a block is the same whether its input
 /// came from the cache or was read again.
 const READ_GRID: u64 = 512;
 
-/// Uploaded inputs kept per recording (each one window of the group on the device).
-const INPUTS_KEPT: usize = 2;
-
 /// Recent zoomed-out column results kept per preview (Traces + Heatmap + slight resize widths).
 const COLUMNS_KEPT: usize = 4;
 
+/// How long one view's request builds pyramid pages in a browser before it is answered (ms).
+#[cfg(target_family = "wasm")]
+const PYRAMID_FILL_MS: f64 = 120.0;
+
 /// Samples per bucket of an in-memory processed pyramid ([`Pyramid`]).
 pub const SUMMARY_BUCKET: u64 = 256;
-
-/// How long a chain is left unchanged (and viewed) before it is frozen: a parameter being dragged
-/// makes a new chain per value, and those are not worth processing whole.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
-const FREEZE_AFTER_SECS: f64 = 1.5;
-
-/// When an interactive view last ran GPU work (any chain): a background pyramid pass yields while views draw.
-static VIEW_AT: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// One freeze pass at a time (each takes the device and the recording's reads for seconds).
-#[cfg(not(target_family = "wasm"))]
-static FREEZING: Mutex<()> = Mutex::new(());
-
-/// A freeze pass yields this long after an interactive GPU view ran (views first), in seconds.
-#[cfg(not(target_family = "wasm"))]
-const YIELD_TO_VIEWS_SECS: f64 = 0.3;
-
-/// How a recording's samples go to the device. All give the same values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PreviewInput {
-    /// [`Self::Original`] until [`Self::Frames`] is measured faster on cuda and wgpu.
-    #[default]
-    Auto,
-    /// The group's channels, picked and transposed on the host.
-    Original,
-    /// The file's interleaved bytes as they are, transposed on the device, where the source stores
-    /// them so (`.bin`) and the group is at least half of its channels; else [`Self::Original`].
-    Frames,
-}
-
-impl PreviewInput {
-    /// Every variant and its name.
-    pub const ALL: [(Self, &'static str); 3] =
-        [(Self::Auto, "auto"), (Self::Original, "original"), (Self::Frames, "frames")];
-}
-
-impl std::str::FromStr for PreviewInput {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        Self::ALL
-            .iter()
-            .find(|(_, n)| *n == s)
-            .map(|(v, _)| *v)
-            .ok_or_else(|| format!("unknown preview input {s:?}: {}", Self::ALL.map(|(_, n)| n).join(", ")))
-    }
-}
 
 /// How a processed block leaves the workspace's buffers. Both give the same values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -111,111 +75,6 @@ pub enum BlockOutput {
     Original,
     /// The workspace's buffer itself, the workspace taking a new one.
     Taken,
-}
-
-/// What is read on the host for the device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HostForm {
-    /// float32 rows, scaled.
-    Scaled,
-    /// Rows of stored values.
-    Stored,
-    /// Interleaved frames of every channel, stored values.
-    Frames,
-}
-
-/// Samples read on the host: their bytes, type and form.
-type HostInput = (Vec<u8>, SampleFormat, HostForm);
-
-/// Where a preview's input comes from.
-enum Input {
-    /// The recording: read (its stored values, when the source gives them) and uploaded, or taken
-    /// from the cache of uploaded windows.
-    Recording { stored: bool, cache: Option<Arc<InputCache>> },
-    /// Another preview's output, on the device: a branch, whose chain starts with that one's.
-    Prefix(Arc<Preview>),
-}
-
-/// The uploaded (and scaled) input windows of a recording's groups, kept on the device: a chain
-/// edited, or an op turned on or off, runs on the window already uploaded instead of reading and
-/// uploading it again. Shared by every preview of a recording ([`super::ProcessedChains`]).
-/// Charged to a [`DeviceBudget`] ([`Self::with_budget`]): released, it uploads again.
-pub struct InputCache {
-    kept: Mutex<Vec<((usize, Vec<usize>, Range<u64>), Handle, u64)>>,
-    id: usize,
-    budget: Option<Arc<DeviceBudget>>,
-}
-
-impl Default for InputCache {
-    fn default() -> Self {
-        Self { kept: Mutex::default(), id: next_id(), budget: None }
-    }
-}
-
-impl InputCache {
-    /// A cache whose inputs are charged to `budget` (and released when others need the room).
-    pub fn with_budget(budget: Arc<DeviceBudget>) -> Arc<Self> {
-        let cache = Arc::new(Self { kept: Mutex::default(), id: next_id(), budget: Some(budget.clone()) });
-        let weak: Weak<dyn Holder> = Arc::downgrade(&(cache.clone() as Arc<dyn Holder>));
-        budget.register(cache.id, weak);
-        cache
-    }
-
-    fn get(&self, key: &(usize, Vec<usize>, Range<u64>)) -> Option<Handle> {
-        let kept = self.kept.lock().unwrap();
-        let found = kept.iter().find(|(k, _, _)| k == key).map(|(_, h, _)| h.clone());
-        if found.is_some()
-            && let Some(b) = &self.budget
-        {
-            b.touch(self.id);
-        }
-        found
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn has(&self, key: &(usize, Vec<usize>, Range<u64>)) -> bool {
-        self.kept.lock().unwrap().iter().any(|(k, _, _)| k == key)
-    }
-
-    /// Keeps `input` (`bytes` on the device) for `key`, making room in the budget first.
-    fn put(&self, key: (usize, Vec<usize>, Range<u64>), input: Handle, bytes: u64, client: &Client) {
-        let total = {
-            let mut kept = self.kept.lock().unwrap();
-            kept.retain(|(k, _, _)| *k != key);
-            if kept.len() >= INPUTS_KEPT {
-                kept.remove(0);
-            }
-            kept.iter().map(|(_, _, b)| b).sum::<u64>() + bytes
-        };
-        if let Some(b) = &self.budget {
-            b.make_room(self.id, total, Some(client));
-        }
-        let mut kept = self.kept.lock().unwrap();
-        kept.push((key, input, bytes));
-        if let Some(b) = &self.budget {
-            b.charge(self.id, kept.iter().map(|(_, _, b)| b).sum(), 0);
-        }
-    }
-
-    /// Forgets the kept inputs (a batch job takes the device).
-    pub fn clear(&self) {
-        self.kept.lock().unwrap().clear();
-        if let Some(b) = &self.budget {
-            b.charge(self.id, 0, 0);
-        }
-    }
-}
-
-impl Holder for InputCache {
-    fn release(&self, full: bool) -> Option<u64> {
-        if !full {
-            return Some(0);
-        }
-        let mut kept = self.kept.try_lock().ok()?;
-        let bytes = kept.iter().map(|(_, _, b)| b).sum();
-        kept.clear();
-        Some(bytes)
-    }
 }
 
 /// Where the last view's (or block's) time went, in ms: what a measuring script or the status
@@ -320,7 +179,7 @@ pub struct Preview {
     state: Mutex<State>,
     /// The recording read ahead for the window a reader said comes next ([`Self::read_ahead`]).
     #[cfg(not(target_family = "wasm"))]
-    ahead: Mutex<Option<(Range<u64>, std::thread::JoinHandle<DspResult<HostInput>>)>>,
+    ahead: Mutex<Option<input::Prefetch>>,
     /// Held while a block is made for a reader that waits ([`Self::read`]).
     making: Mutex<()>,
     /// This preview in the device budget (charged what it keeps; released when others need room).
@@ -333,8 +192,10 @@ pub struct Preview {
     /// on disk, or in memory when no recording path is given). Zoomed-out views (> 1 block) are
     /// served directly from it while the background GPU builder fills pages outward from `focus`.
     pyramid: OnceLock<Arc<Pyramid>>,
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     building_pyramid: Arc<AtomicBool>,
+    /// The overview's builder kept failing: this chain's views do not start it again.
+    #[cfg(not(target_family = "wasm"))]
+    pyramid_failed: AtomicBool,
     /// Set on drop to stop the background GPU pyramid builder cleanly (leaving built pages in the
     /// mmapped file).
     pyramid_cancel: Arc<AtomicBool>,
@@ -352,8 +213,17 @@ pub struct Preview {
     /// view asking for the same columns waits for the first's and reads them, instead of computing
     /// them again.
     in_flight: Mutex<Vec<((Range<u64>, usize), Vec<std::task::Waker>)>>,
-    last_view: Mutex<Instant>,
     me: OnceLock<Weak<Preview>>,
+    /// The last op's output kept in tiles ([`TileStore`]): views it covers draw from it.
+    tiles: OnceLock<Arc<TileStore>>,
+    /// The window the views last asked for and the clock's speed (the tile filler's aim).
+    tile_want: Arc<Mutex<fill::TileWant>>,
+    /// The tile filler runs.
+    #[cfg(not(target_family = "wasm"))]
+    filling: Arc<AtomicBool>,
+    /// The tile filler kept failing (as [`Self::pyramid_failed`]).
+    #[cfg(not(target_family = "wasm"))]
+    tiles_failed: AtomicBool,
 }
 
 impl Drop for Preview {
@@ -446,13 +316,20 @@ impl Preview {
             recipe,
             pyramid: OnceLock::new(),
             building_pyramid: Arc::new(AtomicBool::new(false)),
+            #[cfg(not(target_family = "wasm"))]
+            pyramid_failed: AtomicBool::new(false),
             pyramid_cancel: Arc::new(AtomicBool::new(false)),
             focus: Arc::new(AtomicU64::new(0)),
             listeners: Arc::new(Mutex::new(Vec::new())),
             latest: Mutex::new(Vec::new()),
             in_flight: Mutex::new(Vec::new()),
-            last_view: Mutex::new(Instant::now()),
             me: OnceLock::new(),
+            tiles: OnceLock::new(),
+            tile_want: Arc::new(Mutex::new(fill::TileWant::default())),
+            #[cfg(not(target_family = "wasm"))]
+            filling: Arc::new(AtomicBool::new(false)),
+            #[cfg(not(target_family = "wasm"))]
+            tiles_failed: AtomicBool::new(false),
         };
         preview.max_values = preview.max_values_for_budget(PREVIEW_MAX_VALUES);
         Ok(preview)
@@ -495,11 +372,6 @@ impl Preview {
     fn exact_now(&self, samples: u64) -> bool {
         self.fits_one_block(samples)
             || self.tile_samples().is_some_and(|t| samples.div_ceil(t as u64) as usize <= PREVIEW_MAX_TILES)
-    }
-
-    /// The budget this preview is charged to.
-    pub fn budget(&self) -> &Arc<DeviceBudget> {
-        &self.budget
     }
 
     /// The device bytes `state` keeps, and how many of them are the workspace's.
@@ -611,6 +483,13 @@ impl Preview {
             .filter(|&t| t > 0)
     }
 
+    /// [`Self::tile_samples`], or why there are none.
+    fn tile_or_err(&self) -> DspResult<u64> {
+        self.tile_samples()
+            .map(|t| t as u64)
+            .ok_or_else(|| DspError::InvalidConfig("the chain's settling halo alone fills a preview tile".into()))
+    }
+
     fn block_values(&self, samples: u64) -> usize {
         self.group.len() * (samples as usize + self.halo.0 + self.halo.1 + 2 * READ_GRID as usize)
     }
@@ -674,6 +553,11 @@ impl Preview {
         Ok((ws, n))
     }
 
+    /// Stops this chain's background work (its overview builder and tile filler): it was replaced.
+    pub fn stop_background(&self) {
+        self.pyramid_cancel.store(true, Ordering::Relaxed);
+    }
+
     /// The default compute target's client (where previews run).
     fn client() -> DspResult<Client> {
         ComputeTarget::from_env().and_then(ComputeTarget::client).map_err(|e| DspError::ComputeError(e.to_string()))
@@ -690,47 +574,6 @@ impl Preview {
         )
     }
 
-    /// `group`'s samples from `source` over `read` as the device takes them: stored values as they
-    /// are, else float32 scaled on the host (scaling 1, 0 on the device).
-    fn read_host_input(
-        source: &dyn RecordingSource,
-        group: &[usize],
-        form: HostForm,
-        read: &Range<u64>,
-    ) -> DspResult<HostInput> {
-        let (n, nch) = ((read.end - read.start) as usize, group.len());
-        let format = source.info().format;
-        if form == HostForm::Frames {
-            let mut bytes = vec![0u8; source.info().channel_count() * n * format.bytes()];
-            if source.read_stored_frames(read.clone(), &mut bytes)? {
-                return Ok((bytes, format, HostForm::Frames));
-            }
-        }
-        if form != HostForm::Scaled {
-            let mut bytes = vec![0u8; nch * n * format.bytes()];
-            source.read_stored(group, read.clone(), &mut bytes).map(|_| (bytes, format, HostForm::Stored))
-        } else {
-            let mut values = vec![0.0f32; nch * n];
-            source
-                .read(group, read.clone(), &mut values)
-                .map(|_| (values.iter().flat_map(|v| v.to_le_bytes()).collect(), SampleFormat::F32, HostForm::Scaled))
-        }
-    }
-
-    /// How this preview reads the recording ([`PreviewInput`]).
-    fn host_form(&self) -> HostForm {
-        match self.input {
-            Input::Recording { stored: true, .. } => {
-                // A small group of a wide file: rows (frames would send channels nobody reads)
-                let frames = self.input_way == PreviewInput::Frames
-                    && 2 * self.group.len() >= self.source.info().channel_count()
-                    && self.source.read_stored_frames(0..0, &mut []).unwrap_or(false);
-                if frames { HostForm::Frames } else { HostForm::Stored }
-            }
-            _ => HostForm::Scaled,
-        }
-    }
-
     /// The same, its samples sent to the device as `way` (set before it is shared).
     pub fn with_input_way(mut self, way: PreviewInput) -> Self {
         self.input_way = way;
@@ -741,46 +584,6 @@ impl Preview {
     pub fn with_output_way(mut self, way: BlockOutput) -> Self {
         self.output_way = way;
         self
-    }
-
-    /// The group's samples over `read` as the device takes them.
-    fn host_input(&self, read: &Range<u64>) -> DspResult<HostInput> {
-        Self::read_host_input(self.source.as_ref(), &self.group, self.host_form(), read)
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn spawn_prefetch(
-        &self,
-        next_after: Range<u64>,
-    ) -> Option<(Range<u64>, std::thread::JoinHandle<DspResult<HostInput>>)> {
-        let Input::Recording { cache, .. } = &self.input else { return None };
-        let key = (Arc::as_ptr(&self.source) as *const () as usize, self.group.clone(), next_after.clone());
-        if cache.as_ref().is_some_and(|c| c.has(&key)) {
-            return None;
-        }
-        let (source, group, form, read) =
-            (self.source.clone(), self.group.clone(), self.host_form(), next_after.clone());
-        let handle = std::thread::Builder::new()
-            .name("dspk-tile-read".into())
-            .spawn(move || Self::read_host_input(source.as_ref(), &group, form, &read))
-            .ok()?;
-        Some((next_after, handle))
-    }
-
-    /// Reads the recording for the window `range` on a thread of its own, for a reader that goes
-    /// through windows in order (the device works on one while the next is read). Only the newest
-    /// is kept, and nothing is read that the device already holds. Nothing in a browser.
-    pub fn read_ahead(&self, range: Range<u64>) {
-        #[cfg(not(target_family = "wasm"))]
-        if self.fits_one_block(range.end - range.start) {
-            let (_, read) = self.plan(range, false);
-            let mut ahead = self.ahead.lock().unwrap_or_else(|e| e.into_inner());
-            if ahead.as_ref().is_none_or(|(r, _)| *r != read) {
-                *ahead = self.spawn_prefetch(read);
-            }
-        }
-        #[cfg(target_family = "wasm")]
-        let _ = range;
     }
 
     /// Whether `count` windows of `len` samples fit what [`Self::read_pieces`] may keep.
@@ -812,38 +615,4 @@ impl Holder for Preview {
         }
         Some(ws + block + windows)
     }
-}
-
-/// How a view's op chain is previewed, as the pipeline runs it.
-pub struct ViewPlan {
-    /// Source channels read, in order.
-    pub group: Vec<usize>,
-    /// Device steps and their keys (for sharing computed prefixes).
-    pub steps: Vec<(String, Stage)>,
-    /// Source channels shown, in order.
-    pub shown: Vec<usize>,
-    /// Whitening steps (by index in `steps`, identities until fitted) and how to fit them.
-    pub fits: Vec<(usize, crate::WhitenFit)>,
-}
-
-/// The plan of `ops` (a view's enabled ops, in order) over `group` (the channels the view
-/// starts with), planned as every chain is ([`crate::chain`], for a view): `group`, the channels
-/// read (through the remaps that open the chain: they fold into the read and may drop); `steps`,
-/// the processing on the device with each step's key (a remap between processing steps reorders
-/// there and keeps every channel); `shown`, the channels it ends with (through the remaps after
-/// the last processing step: they may drop). Resampling and crossings are not previewed (the view
-/// shows the signal before them). `base_dir`: where a remap's channel-map file is read.
-pub fn view_plan(ops: &[&crate::Node], group: Vec<usize>, base_dir: &std::path::Path) -> Result<ViewPlan, String> {
-    use crate::chain::{Purpose, Step, plan_chain, refusals_text};
-    let nodes: Vec<(String, crate::Node)> =
-        ops.iter().enumerate().map(|(i, n)| (format!("op {}", i + 1), (*n).clone())).collect();
-    let plan = plan_chain(&nodes, &group, Purpose::View, Some(base_dir)).map_err(|r| refusals_text(&r))?;
-    let fits = plan
-        .steps
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| if let Step::Whiten(fit) = &s.step { Some((i, *fit)) } else { None })
-        .collect();
-    let steps = plan.stages(|_, channels| Stage::SpatialWhitening(crate::unfitted_whitening(channels)));
-    Ok(ViewPlan { group: plan.read.clone(), steps, shown: plan.shown(), fits })
 }

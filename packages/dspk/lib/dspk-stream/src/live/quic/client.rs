@@ -7,7 +7,11 @@ use tokio::sync::{Mutex, broadcast};
 use std::sync::Arc;
 use std::time::Duration;
 
+use kitchen_stream::quic::{FrameReceiver, Incoming};
+use kitchen_threads::lock;
+
 use super::super::{ClockEstimate, ClockSample, LiveError, PROTOCOL_VERSION, unix_now_ns, wire};
+use super::frames::from_frame;
 use crate::error::{StreamError, StreamResult};
 use crate::protocol::{DEFAULT_MAX_MESSAGE_BYTES, read_message, write_message};
 
@@ -15,15 +19,21 @@ use crate::protocol::{DEFAULT_MAX_MESSAGE_BYTES, read_message, write_message};
 const EVENT_QUEUE: usize = 256;
 /// How often the clocks are compared (each exchange also reports the last estimate to the device).
 const CLOCK_EVERY: Duration = Duration::from_secs(1);
+/// How long a frame sent as datagrams may wait for its missing slices (ms). The device already
+/// drops frames older than the subscription's deadline before sending; this only bounds how long
+/// an incomplete one is kept (at most 64 at once).
+const REASSEMBLY_MS: u32 = 250;
 
 /// A connection to one device.
 pub struct DeviceClient {
     /// Kept for the connection's lifetime (the endpoint drives it).
     _endpoint: quinn::Endpoint,
     connection: quinn::Connection,
+    /// Everything the device sends on one-way streams and datagrams, routed (kitchen-stream).
+    incoming: Arc<Incoming>,
     welcome: wire::DeviceWelcome,
     events: broadcast::Sender<wire::DeviceEvent>,
-    /// One subscription at a time, so the next stream the device opens is the one asked for.
+    /// One subscription at a time, so the next app stream the device opens is the one asked for.
     subscribing: Mutex<()>,
     clock: Arc<std::sync::Mutex<ClockEstimate>>,
     max_message_bytes: usize,
@@ -35,11 +45,21 @@ async fn exchange(
     estimate: &std::sync::Mutex<ClockEstimate>,
     max: usize,
 ) -> StreamResult<ClockSample> {
-    let best = estimate.lock().unwrap_or_else(|e| e.into_inner()).best();
+    let (best, fit) = {
+        let e = lock(estimate);
+        (e.best(), e.fit())
+    };
+    let now = unix_now_ns();
+    // The fit's offset now (its line carried to this moment), else the best exchange's
+    let offset = match &fit {
+        Some(f) => (f.device_time(now) - now as f64).round() as i64,
+        None => best.map_or(0, |b| b.offset_ns),
+    };
     let ping = wire::ClockPing {
-        client_sent_ns: unix_now_ns(),
-        last_offset_ns: best.map_or(0, |b| b.offset_ns),
+        client_sent_ns: now,
+        last_offset_ns: offset,
         last_round_trip_ns: best.map_or(0, |b| b.round_trip_ns),
+        last_rate_ppm: fit.map_or(0.0, |f| f.rate_ppm),
     };
     let (mut send, mut recv) = connection.open_bi().await?;
     write_message(&mut send, &wire::LiveRequest { kind: Some(wire::live_request::Kind::Clock(ping)) }).await?;
@@ -51,7 +71,7 @@ async fn exchange(
     };
     let sample =
         ClockSample::from_exchange(p.client_sent_ns, p.device_received_unix_ns, p.device_sent_unix_ns, unix_now_ns());
-    estimate.lock().unwrap_or_else(|e| e.into_inner()).add(sample);
+    lock(estimate).add(sample);
     Ok(sample)
 }
 
@@ -79,6 +99,7 @@ impl DeviceClient {
                 welcome.protocol_version
             )));
         }
+        let incoming = Arc::new(Incoming::start(connection.clone(), DEFAULT_MAX_MESSAGE_BYTES, REASSEMBLY_MS));
         let (events, _) = broadcast::channel(EVENT_QUEUE);
         let sender = events.clone();
         tokio::spawn(async move {
@@ -104,6 +125,7 @@ impl DeviceClient {
         Ok(Self {
             _endpoint: endpoint,
             connection,
+            incoming,
             welcome,
             events,
             subscribing: Mutex::new(()),
@@ -281,9 +303,10 @@ impl DeviceClient {
         exchange(&self.connection, &self.clock, self.max_message_bytes).await
     }
 
-    /// The best clock estimate so far (`None` before the first exchange, a second after connecting).
-    pub fn clock_estimate(&self) -> Option<ClockSample> {
-        self.clock.lock().unwrap_or_else(|e| e.into_inner()).best()
+    /// The device's clock against this computer's, fitted over the last exchanges: offset and
+    /// rate (`None` before the first exchange).
+    pub fn clock_fit(&self) -> Option<kitchen_stream::ClockFit> {
+        lock(&self.clock).fit()
     }
 
     /// A one-time pairing code for another computer (director only); `control`: it may direct.
@@ -294,20 +317,75 @@ impl DeviceClient {
         }
     }
 
-    /// Every value of `tap` from the head on (`channels` empty: all).
+    /// Lightweight 1-second timeline overview bins for instant morning-reconnect catch-up.
+    pub async fn timeline_summary(
+        &self,
+        device: impl Into<String>,
+        max_bins: u32,
+    ) -> StreamResult<wire::TimelineSummary> {
+        match self
+            .request(wire::live_request::Kind::TimelineSummary(wire::GetTimelineSummary {
+                device: device.into(),
+                max_bins,
+            }))
+            .await?
+        {
+            wire::live_response::Kind::TimelineSummary(s) => Ok(s),
+            _ => Err(StreamError::protocol("expected a timeline summary")),
+        }
+    }
+
+    /// Changes what the session keeps (history, storage, metadata); the new status.
+    pub async fn set_session(&self, settings: wire::SessionSettings) -> StreamResult<wire::DeviceStatus> {
+        self.status_of(wire::live_request::Kind::SetSession(wire::SetSession { settings: Some(settings) })).await
+    }
+
+    /// The chain's revisions, oldest first.
+    pub async fn revisions(&self) -> StreamResult<Vec<wire::Revision>> {
+        match self.request(wire::live_request::Kind::Revisions(wire::GetRevisions {})).await? {
+            wire::live_response::Kind::Revisions(r) => Ok(r.revisions),
+            _ => Err(StreamError::protocol("expected revisions")),
+        }
+    }
+
+    /// Every value of `tap` from the head on (`channels` empty: all), over a reliable uni-stream.
     pub async fn subscribe(&self, tap: &str, channels: &[u32]) -> StreamResult<TapReceiver> {
-        let (info, recv) = self
+        self.subscribe_with(tap, channels, wire::DeliveryMode::DeliveryReliableStream, 0).await
+    }
+
+    /// Subscribe to `tap` with explicit QUIC delivery mode (`ReliableStream`, `MoqDeadline`,
+    /// or `QuicDatagram`) and optional delivery deadline in milliseconds.
+    pub async fn subscribe_with(
+        &self,
+        tap: &str,
+        channels: &[u32],
+        delivery: wire::DeliveryMode,
+        deadline_ms: u32,
+    ) -> StreamResult<TapReceiver> {
+        let (tap_id, info, recv) = self
             .open_subscription(wire::live_request::Kind::Subscribe(wire::Subscribe {
                 tap: tap.into(),
                 channels: channels.to_vec(),
+                delivery: delivery as i32,
+                deadline_ms,
             }))
             .await?;
-        Ok(TapReceiver { recv, info, max_message_bytes: self.max_message_bytes })
+        let kind = match delivery {
+            wire::DeliveryMode::DeliveryReliableStream => TapRecvKind::Reliable(recv),
+            // Both arrive through the connection's Incoming, by the tap's number (frames that
+            // came before this call are kept for it)
+            wire::DeliveryMode::DeliveryMoqDeadline | wire::DeliveryMode::DeliveryQuicDatagram => {
+                drop(recv);
+                let stream = tap_id as u16;
+                TapRecvKind::Frames { frames: self.incoming.frames(stream), incoming: self.incoming.clone(), stream }
+            }
+        };
+        Ok(TapReceiver { kind, info, max_message_bytes: self.max_message_bytes })
     }
 
     /// A live view of `tap` for plot `plot_key`: `columns_per_second` [min, max] columns.
     pub async fn subscribe_view(&self, request: wire::SubscribeView) -> StreamResult<ViewReceiver> {
-        let (info, recv) = self.open_subscription(wire::live_request::Kind::SubscribeView(request)).await?;
+        let (_tap_id, info, recv) = self.open_subscription(wire::live_request::Kind::SubscribeView(request)).await?;
         Ok(ViewReceiver { recv, info, max_message_bytes: self.max_message_bytes })
     }
 
@@ -323,13 +401,14 @@ impl DeviceClient {
     async fn open_subscription(
         &self,
         kind: wire::live_request::Kind,
-    ) -> StreamResult<(wire::TapInfo, quinn::RecvStream)> {
+    ) -> StreamResult<(u32, wire::TapInfo, quinn::RecvStream)> {
         let _one_at_a_time = self.subscribing.lock().await;
         let answer = self.request(kind).await?;
         let wire::live_response::Kind::Taps(list) = answer else {
             return Err(StreamError::protocol("expected the tap"));
         };
-        let mut recv = self.connection.accept_uni().await?;
+        let mut recv =
+            self.incoming.next_app_stream().await.ok_or_else(|| StreamError::protocol("the connection closed"))?;
         let opened: wire::TapOpened = read_message(&mut recv, self.max_message_bytes)
             .await?
             .ok_or_else(|| StreamError::protocol("the tap's stream ended at once"))?;
@@ -337,13 +416,23 @@ impl DeviceClient {
             .info
             .or_else(|| list.taps.into_iter().next())
             .ok_or_else(|| StreamError::protocol("a tap without its description"))?;
-        Ok((info, recv))
+        Ok((opened.tap, info, recv))
     }
+}
+
+enum TapRecvKind {
+    Reliable(quinn::RecvStream),
+    /// Deadline or datagram delivery: the tap's frames from the connection's [`Incoming`].
+    Frames {
+        frames: FrameReceiver,
+        incoming: Arc<Incoming>,
+        stream: u16,
+    },
 }
 
 /// The frames of one tap.
 pub struct TapReceiver {
-    recv: quinn::RecvStream,
+    kind: TapRecvKind,
     info: wire::TapInfo,
     max_message_bytes: usize,
 }
@@ -353,9 +442,21 @@ impl TapReceiver {
         &self.info
     }
 
-    /// The next frame; `None` when the device ended the tap (the run stopped, or unsubscribed).
+    /// The next frame; `None` when the device ended the tap (the run stopped, or unsubscribed) or
+    /// the connection closed.
     pub async fn next(&mut self) -> StreamResult<Option<wire::TapFrame>> {
-        read_message(&mut self.recv, self.max_message_bytes).await
+        match &mut self.kind {
+            TapRecvKind::Reliable(recv) => read_message(recv, self.max_message_bytes).await,
+            TapRecvKind::Frames { frames, .. } => Ok(frames.recv().await.map(from_frame)),
+        }
+    }
+}
+
+impl Drop for TapReceiver {
+    fn drop(&mut self) {
+        if let TapRecvKind::Frames { incoming, stream, .. } = &self.kind {
+            incoming.close(*stream);
+        }
     }
 }
 

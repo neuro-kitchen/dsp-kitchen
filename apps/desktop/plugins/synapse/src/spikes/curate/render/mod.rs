@@ -48,8 +48,8 @@ impl Render for CurationWorkspace {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .on_drag_move(cx.listener(
-                |this, e: &gpui_kit::DragMoveEvent<dspk_app_api::ui::panel_edge::PanelResize>, _, cx| {
-                    dspk_app_api::ui::panel_edge::follow_panel_drag(&this.store, e, cx);
+                |this, e: &gpui_kit::DragMoveEvent<dspk_app_api::ui::widgets::PaneResize>, _, cx| {
+                    dspk_app_api::ui::widgets::follow_pane_drag(&this.store, e, cx);
                     this.strip.update(cx, |_, cx| cx.notify());
                 },
             ))

@@ -9,9 +9,7 @@ pub mod refractory;
 
 pub use crate::types::template::{UnitQualityLabel, WaveformTemplate, compute_mean_template};
 pub use comparison::{PairwiseTrainMatch, SortingComparison, UnitMatchSummary, compare_sortings, compare_spike_trains};
-pub use composite::{
-    CompositeScore, CompositeScoreOptions, compute_composite_score, compute_firing_range, compute_sort_composite_score,
-};
+pub use composite::{CompositeScore, CompositeScoreOptions, compute_composite_score, compute_firing_range};
 pub use correlogram::{Correlogram, compute_autocorrelogram, compute_crosscorrelogram};
 pub use evoked::{
     AlignedRaster, DEFAULT_PSTH_BIN_MS, DEFAULT_PSTH_POST_MS, DEFAULT_PSTH_PRE_MS, MepMetrics, MepOptions, PsthOptions,

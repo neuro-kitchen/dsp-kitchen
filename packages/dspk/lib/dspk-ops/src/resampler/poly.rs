@@ -1,7 +1,7 @@
 //! Rational resampling (`scipy.signal.resample_poly`).
 
-use crate::base::compute::LaunchGeometry;
 use crate::base::compute::tune::{size_class, tune_id};
+use crate::base::compute::{LaunchGeometry, vector_width, vector_widths};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
@@ -160,9 +160,7 @@ impl PolyInputs {
     fn run<F: DspFloat>(&self, kernel: ResampleKernel) {
         let client = &self.client;
         let width = match kernel {
-            ResampleKernel::Vectorized { width } => {
-                client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1 && w <= width).max()
-            }
+            ResampleKernel::Vectorized { width } => vector_width::<F>(client, width),
             ResampleKernel::Direct => None,
         };
         let (in_total, out_total) = (self.channels * self.samples, self.channels * self.out_len);
@@ -281,7 +279,7 @@ fn tuned<F: DspFloat>(inputs: PolyInputs) {
     static TUNER: LocalTuner<String, String> = local_tuner!("resample-poly-v2");
     let client = inputs.client.clone();
     let id = tune_id(&client);
-    let widths: Vec<usize> = client.io_optimized_vector_sizes(size_of::<F>()).filter(|&w| w > 1).collect();
+    let widths = vector_widths::<F>(&client);
     let set = TUNER.init(&id, move || {
         let key = |p: &PolyInputs| {
             // `a`: the power of two dividing the output row (up to 16): which widths run aligned

@@ -84,25 +84,23 @@ impl RunRecord {
         std::fs::write(sorting.join(FILE), text + "\n")
     }
 
-    /// Writes the record into `sorting` off the UI thread, with its program's SHA-256 (read
-    /// from the file: a sorter program is a few hundred MB). Problems are logged.
+    /// Writes the record into `sorting` with its program's SHA-256 (read from the file, a few
+    /// hundred MB: call it off the UI thread). Problems are logged.
     #[cfg(not(target_family = "wasm"))]
-    pub fn write_in_background(mut self, sorting: PathBuf) {
-        std::thread::spawn(move || {
-            if let Some(p) = &self.program {
-                match dspk_hub::compute_file_sha256(p) {
-                    Ok(h) => self.program_sha256 = Some(h),
-                    Err(e) => tracing::warn!("{}: {e:#}", p.display()),
-                }
+    pub fn write_identified(mut self, sorting: &Path) {
+        if let Some(p) = &self.program {
+            match dspk_hub::compute_file_sha256(p) {
+                Ok(h) => self.program_sha256 = Some(h),
+                Err(e) => tracing::warn!("{}: {e:#}", p.display()),
             }
-            match dspk_hub::quick_sha256(&self.recording) {
-                Ok(id) => self.recording_id = Some(id),
-                Err(e) => tracing::warn!("{}: {e}", self.recording.display()),
-            }
-            if let Err(e) = self.write(&sorting) {
-                tracing::warn!("{}: the run's parameters were not kept: {e}", sorting.display());
-            }
-        });
+        }
+        match dspk_hub::quick_sha256(&self.recording) {
+            Ok(id) => self.recording_id = Some(id),
+            Err(e) => tracing::warn!("{}: {e}", self.recording.display()),
+        }
+        if let Err(e) = self.write(sorting) {
+            tracing::warn!("{}: the run's parameters were not kept: {e}", sorting.display());
+        }
     }
 }
 
@@ -125,7 +123,12 @@ pub fn sorter(sorting: &Path) -> Option<String> {
 
 /// The changed parameters of the record in `sorting`: (name, value).
 pub fn changed(sorting: &Path) -> Option<Vec<(String, String)>> {
-    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    changed_in(&read(sorting)?)
+}
+
+/// The changed parameters of `record` (a record's text): (name, value).
+pub fn changed_in(record: &str) -> Option<Vec<(String, String)>> {
+    let v: Value = serde_json::from_str(record).ok()?;
     Some(
         v["changed"]
             .as_object()?
