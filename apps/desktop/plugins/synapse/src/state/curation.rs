@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::Context;
+use gpui_kit::{App, Context, WeakEntity};
+use kitchen_shell::closing::Unsaved;
 
 use super::{SynapseEvent, SynapseState};
 use crate::curation::{self, Curation, CurationOp};
@@ -22,6 +23,24 @@ fn saved_activity(file: String) {
         assets: vec![file.into()],
         ..Default::default()
     });
+}
+
+/// The curations not saved yet, for the question the app asks before it closes.
+pub(crate) fn unsaved_curations(state: &WeakEntity<SynapseState>, cx: &App) -> Vec<Unsaved> {
+    let Some(state) = state.upgrade() else { return Vec::new() };
+    let mut dirty: Vec<_> = state.read(cx).curations.iter().filter(|(_, log)| log.dirty()).collect();
+    dirty.sort_by_key(|(path, _)| *path);
+    dirty
+        .into_iter()
+        .map(|(path, _)| {
+            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+            let (state, path) = (state.clone(), path.clone());
+            Unsaved {
+                what: format!("the curation of {name}").into(),
+                save: std::rc::Rc::new(move |_, cx| state.update(cx, |s, cx| s.save_curation(&path, cx))),
+            }
+        })
+        .collect()
 }
 
 impl SynapseState {

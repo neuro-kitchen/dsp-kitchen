@@ -191,8 +191,8 @@ fn name_of(path: &Path, stem: &str) -> String {
 /// From the loaded curation log when there is one, else from the file saved beside it.
 fn curated(log: Option<&Curation>, file: Option<&RunFile>) -> Curated {
     match log {
+        Some(l) if l.dirty() => Curated::Unsaved,
         Some(l) if l.ops.is_empty() => Curated::No,
-        Some(l) if l.saved < l.ops.len() => Curated::Unsaved,
         Some(_) => Curated::Saved,
         None if file.is_some_and(|f| f.curated) => Curated::Saved,
         None => Curated::No,
@@ -460,6 +460,8 @@ mod tests {
         assert_eq!(curated(None, None), Curated::No);
         assert_eq!(curated(None, Some(&file)), Curated::Saved);
         assert_eq!(curated(Some(&Curation::default()), Some(&file)), Curated::No, "the loaded log says no edits");
+        let undone = Curation { saved: 1, ..Curation::default() };
+        assert_eq!(curated(Some(&undone), Some(&file)), Curated::Unsaved, "a saved edit undone");
     }
 
     /// The list follows the disk after a job ends and after a look for runs, and tells the app

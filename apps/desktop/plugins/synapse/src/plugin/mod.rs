@@ -47,6 +47,9 @@ impl AppPlugin for SynapsePlugin {
 
     fn install(&self, store: &Entity<Store>, cx: &mut App) {
         let state = cx.new(|cx| SynapseState::new(store.clone(), cx));
+        // Closing the app asks about curation not saved yet
+        let unsaved = state.downgrade();
+        kitchen_shell::closing::register(cx, move |cx| crate::state::unsaved_curations(&unsaved, cx));
         crate::state::install(state, cx);
         // Curation's keys join keybindings.toml (its defaults are written with the app's)
         let _ = crate::spikes::curate::curation_keys();

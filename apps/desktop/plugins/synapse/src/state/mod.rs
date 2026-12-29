@@ -26,6 +26,8 @@ mod runs;
 mod sorters;
 mod visibility;
 
+pub(crate) use curation::unsaved_curations;
+
 /// The plugin's state: loaded sortings (as the sorter wrote them) and their curation (the log
 /// and the curated result the views show), the Sort choices.
 pub struct SynapseState {
