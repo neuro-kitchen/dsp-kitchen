@@ -9,7 +9,7 @@
 //! version that wrote it.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use dspk_pipeline::Node;
 use schemars::JsonSchema;
@@ -104,39 +104,12 @@ impl RecipeDoc {
     /// Its ops with a use's `overrides` applied (`"<op>.<key>"` → value); an override that does
     /// not fit its op is left out.
     pub fn ops_with(&self, overrides: &BTreeMap<String, Value>) -> Vec<OpDoc> {
-        self.ops
-            .iter()
-            .map(|op| {
-                let prefix = format!("{}.", op.id);
-                let mine: Vec<(&str, &Value)> =
-                    overrides.iter().filter_map(|(k, v)| k.strip_prefix(&prefix).map(|key| (key, v))).collect();
-                if mine.is_empty() {
-                    return op.clone();
-                }
-                let mut value = serde_json::to_value(&op.node).unwrap_or(Value::Null);
-                for (key, v) in mine {
-                    value[key] = v.clone();
-                }
-                let node = serde_json::from_value::<Node>(value).unwrap_or_else(|_| op.node.clone());
-                OpDoc { node, ..op.clone() }
-            })
-            .collect()
+        self.ops.iter().map(|op| op_with(op, overrides).unwrap_or_else(|_| op.clone())).collect()
     }
 
-    /// The overrides that turn op `op`'s values into `node`'s.
-    pub fn overrides_for(&self, op: &str, node: &Node) -> BTreeMap<String, Value> {
-        let Some(def) = self.ops.iter().find(|o| o.id == op) else { return BTreeMap::new() };
-        let (a, b) =
-            (serde_json::to_value(&def.node).unwrap_or(Value::Null), serde_json::to_value(node).unwrap_or(Value::Null));
-        let mut out = BTreeMap::new();
-        if let (Value::Object(a), Value::Object(b)) = (a, b) {
-            for (k, v) in b {
-                if a.get(&k) != Some(&v) {
-                    out.insert(format!("{op}.{k}"), v);
-                }
-            }
-        }
-        out
+    /// As [`Self::ops_with`], but an override that does not fit its op is an error.
+    pub fn try_ops_with(&self, overrides: &BTreeMap<String, Value>) -> Result<Vec<OpDoc>, String> {
+        self.ops.iter().map(|op| op_with(op, overrides)).collect()
     }
 
     pub fn from_json(text: &str) -> Result<Self, RecipeError> {
@@ -156,18 +129,26 @@ impl RecipeDoc {
         })
     }
 
-    /// Writes it as `<dir>/<name>.recipe.json`.
-    pub fn save_in(&self, dir: &Path) -> std::io::Result<PathBuf> {
-        std::fs::create_dir_all(dir)?;
-        let path = dir.join(format!("{}{RECIPE_SUFFIX}", file_stem(&self.name)));
-        std::fs::write(&path, serde_json::to_string_pretty(self).expect("a recipe always serializes"))?;
-        Ok(path)
-    }
-
     /// JSON Schema of a recipe file.
     pub fn json_schema() -> String {
         serde_json::to_string_pretty(&schemars::schema_for!(RecipeDoc)).expect("a schema always serializes")
     }
+}
+
+/// `op` with its values in `overrides` applied.
+fn op_with(op: &OpDoc, overrides: &BTreeMap<String, Value>) -> Result<OpDoc, String> {
+    let prefix = format!("{}.", op.id);
+    let mine: Vec<(&str, &Value)> =
+        overrides.iter().filter_map(|(k, v)| k.strip_prefix(&prefix).map(|key| (key, v))).collect();
+    if mine.is_empty() {
+        return Ok(op.clone());
+    }
+    let mut value = serde_json::to_value(&op.node).unwrap_or(Value::Null);
+    for (key, v) in mine {
+        value[key] = v.clone();
+    }
+    let node = serde_json::from_value::<Node>(value).map_err(|e| format!("{}: {e}", op.id))?;
+    Ok(OpDoc { node, ..op.clone() })
 }
 
 /// `Spike band (CMR)` → `spike-band-cmr`
@@ -287,7 +268,6 @@ mod tests {
         over.insert("bandpass.cutoff".to_string(), json!([500.0, 5000.0]));
         let ops = r.ops_with(&over);
         assert_eq!(serde_json::to_value(&ops[0].node).unwrap()["cutoff"], json!([500.0, 5000.0]));
-        assert_eq!(r.overrides_for("bandpass", &ops[0].node), over);
         assert_eq!(RecipeDoc::from_json(&serde_json::to_string(&r).unwrap()).unwrap(), r);
         assert!(!r.is_sorter());
         assert!(RecipeDoc::json_schema().contains("dspk_recipe"));

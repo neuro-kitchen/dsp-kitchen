@@ -11,8 +11,7 @@ use serde_json::{Map, json};
 
 use crate::session_meta::{FIELDS, SessionMetadata};
 
-/// The root attribute that holds it.
-pub const ATTRIBUTE: &str = "nwb_session";
+pub use crate::derived_names::ATTRIBUTE;
 
 /// What was filled in for `recording` (none yet: empty).
 pub fn read(recording: &Path) -> SessionMetadata {

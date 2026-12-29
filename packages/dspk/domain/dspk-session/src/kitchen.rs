@@ -123,10 +123,6 @@ impl std::fmt::Display for MappingError {
     }
 }
 
-/// The graph `pipeline` describes, `base` giving what a pipeline does not hold (recordings, view
-/// displays, tables, node values not shown as parameters). `template(op)` is a new op's node
-/// (the catalog's), for nodes that are not in `base`. Each node that cannot be made is reported
-/// and left out.
 /// `pipeline` with every source, node and output whose id is in `taken` renamed (`teager_kaiser`
 /// → `teager_kaiser_2`), and the new ids by old. The canvas shows one recording's part of the
 /// session and names what is added after the op (or the recording) without seeing the rest; a
@@ -175,6 +171,10 @@ pub fn rename_apart(pipeline: &Pipeline, taken: &BTreeSet<String>) -> (Pipeline,
     (out, renamed)
 }
 
+/// The graph `pipeline` describes, `base` giving what a pipeline does not hold (recordings, view
+/// displays, tables, node values not shown as parameters). `template(op)` is a new op's node
+/// (the catalog's), for nodes that are not in `base`. Each node that cannot be made is reported
+/// and left out.
 pub fn to_graph(
     pipeline: &Pipeline,
     base: &GraphDoc,

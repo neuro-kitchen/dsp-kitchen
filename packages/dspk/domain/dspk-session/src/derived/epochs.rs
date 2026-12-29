@@ -16,17 +16,8 @@ use dspk_ops::base::{DspError, DspResult};
 use neuro_io::nwb::{IntervalTable, read_interval_table, write_intervals};
 use serde_json::{Map, Value, json};
 
+pub use crate::derived_names::Home;
 use crate::epoch::EpochDoc;
-
-/// Where a recording's epochs are kept.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Home {
-    /// `<recording>.dspk.zarr` beside it.
-    Derived,
-    /// The recording's own `/intervals/epochs`: an NWB Zarr dspk made (never one the user
-    /// brought). `start_sec`: the recording's start in seconds of the session.
-    Nwb { start_sec: f64 },
-}
 
 /// The NWB table dspk's epochs are written to, and the column that marks them as dspk's.
 const NWB_TABLE: &str = "epochs";

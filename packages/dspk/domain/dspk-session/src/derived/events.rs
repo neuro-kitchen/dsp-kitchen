@@ -8,15 +8,7 @@ use std::path::Path;
 
 use dspk_ops::base::{DspError, DspResult};
 
-/// One event, in seconds from the recording's start.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Event {
-    pub channel: u32,
-    pub onset_s: f64,
-    /// `None`: the run ended inside the event.
-    pub offset_s: Option<f64>,
-    pub peak_value: f32,
-}
+pub use crate::derived_names::Event;
 
 /// The events of the group at `dir`, by onset.
 pub fn read(dir: &Path) -> DspResult<Vec<Event>> {
@@ -35,50 +27,34 @@ pub fn read(dir: &Path) -> DspResult<Vec<Event>> {
     Ok(out)
 }
 
-/// Writes `events` (e.g. a selection of a set) as event set `name` of `recording`, at
-/// `sample_rate` with channel names `names`. Returns the group.
-pub fn write(
-    recording: &Path,
-    name: &str,
-    events: &[Event],
-    names: &[String],
-    sample_rate: f64,
-) -> DspResult<std::path::PathBuf> {
-    super::ensure(recording, &["/events"])?;
-    let group = super::events_group(recording, name);
-    let to_sample = |s: f64| (s * sample_rate).round().max(0.0) as u64;
-    let rows: Vec<dspk_ops::crossings::CrossingEvent> = events
-        .iter()
-        .map(|e| dspk_ops::crossings::CrossingEvent {
-            channel: e.channel as usize,
-            onset: to_sample(e.onset_s),
-            offset: e.offset_s.map(to_sample),
-            peak_sample: to_sample(e.onset_s),
-            peak_value: e.peak_value,
-        })
-        .collect();
-    dspk_pipeline::write_events_zarr(&group, &rows, names, sample_rate).map_err(|e| DspError::Io(e.to_string()))?;
-    Ok(group)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn events_round_trip_through_the_derived_store() {
+    fn events_are_read_in_seconds_by_onset() {
         let dir = std::env::temp_dir().join(format!("dspk_events_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let rec = dir.join("rec.bin");
-        let ev = vec![
-            Event { channel: 1, onset_s: 0.5, offset_s: Some(0.75), peak_value: 3.0 },
-            Event { channel: 0, onset_s: 0.25, offset_s: None, peak_value: -2.0 },
-        ];
-        let group = write(&rec, "biceps onsets", &ev, &["a".into(), "b".into()], 1000.0).unwrap();
+        let row = |channel, onset, offset, peak_value| dspk_ops::crossings::CrossingEvent {
+            channel,
+            onset,
+            offset,
+            peak_sample: onset,
+            peak_value,
+        };
+        let rows = [row(1, 500, Some(750), 3.0), row(0, 250, None, -2.0)];
+        let names = ["a".to_string(), "b".to_string()];
+        super::super::ensure(&rec, &["/events"]).unwrap();
+        let group = super::super::events_group(&rec, "biceps onsets");
         assert_eq!(group, dir.join("rec.dspk.zarr/events/biceps_onsets"));
-        assert_eq!(read(&group).unwrap(), vec![ev[1], ev[0]], "by onset");
-        // A second set beside it, and the epochs group, share the store
-        write(&rec, "triceps", &ev[..1], &["a".into(), "b".into()], 1000.0).unwrap();
+        dspk_pipeline::write_events_zarr(&group, &rows, &names, 1000.0).unwrap();
+        let event = |channel, onset_s, offset_s, peak_value| Event { channel, onset_s, offset_s, peak_value };
+        let expected = vec![event(0, 0.25, None, -2.0), event(1, 0.5, Some(0.75), 3.0)];
+        assert_eq!(read(&group).unwrap(), expected);
+        // A second set beside it shares the store
+        let second = super::super::events_group(&rec, "triceps");
+        dspk_pipeline::write_events_zarr(&second, &rows[..1], &names, 1000.0).unwrap();
         assert_eq!(read(&group).unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }

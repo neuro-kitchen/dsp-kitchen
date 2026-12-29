@@ -1,7 +1,7 @@
 //! Epochs: named spans of a recording (a baseline, a stimulus, an artefact…) with a type and
 //! notes, made by dragging on the timeline; and where recordings sit on the session's time
 //! (placements). Both live in the session document; each recording's epochs are also written next
-//! to it (the `epochs` group of `<recording>.dspk.zarr`, see `data::epochs`).
+//! to it (the `epochs` group of `<recording>.dspk.zarr`, see [`crate::derived::epochs`]).
 
 use std::path::PathBuf;
 
@@ -56,7 +56,7 @@ pub fn kind_hue(kind: &str) -> f32 {
 
 /// A set of events of a recording (a crossings output, a selection), drawn as ticks over its
 /// traces. The events themselves are in `table` (a Zarr group, usually
-/// `<recording>.dspk.zarr/events/<name>`; `data::events`); the session keeps how they look.
+/// `<recording>.dspk.zarr/events/<name>`; [`crate::derived::events`]); the session keeps how they look.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EventSetDoc {
