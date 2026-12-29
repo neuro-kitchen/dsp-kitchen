@@ -166,7 +166,7 @@ kitchen-compute = { version = "0.0.3", default-features = false }
 kitchen-math = { version = "0.0.4", default-features = false }
 # The wgpu adapters the app names: CubeCL's version. GPUI 0.3 draws with its own (wgpu 31); the
 # two share no GPU objects
-wgpu = "30.0.2"
+wgpu = "31.0.1"
 # The status bar's CPU and memory meters
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
