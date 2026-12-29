@@ -1,0 +1,36 @@
+# A trial, on its own: its own workspace and lock file, so the apps' dependencies do not change.
+[package]
+name = "script-panels"
+description = "Trial: a dspk panel written as a script (gpui-shell), reaching the core only through its calls"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+dspk-electrophysiology = { path = "../../packages/synapse/domain/dspk-electrophysiology" }
+dspk-ops = { path = "../../packages/dspk/lib/dspk-ops", default-features = false }
+gpui-kit = { version = "=1.2.0", features = ["driver", "driver-in-release"] }
+# Without its default features: they add the component catalog and a web view that selects another
+# GPUI build (GPUI Fast)
+gpui-shell = { version = "=1.2.0", default-features = false, features = ["gpui-pre", "quickjs"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
+tracing-subscriber = "0.3"
+
+[profile.validate]
+inherits = "release"
+opt-level = 1
+codegen-units = 256
+incremental = true
+debug-assertions = true
+overflow-checks = true
+debug = "line-tables-only"
+
+[profile.validate.package."*"]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
