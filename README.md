@@ -43,16 +43,16 @@ Results are checked against scipy and the upstream sorters: [Validation](https:/
 
 ## Get the app
 
-Every part shares one version, 0.0.16.
+Every part shares one version, 0.0.17.
 
 | You want | Get it |
 |---|---|
-| Desktop app | `pip install "dspk[app]"`, then `dspk app` (or `dspk.app.open("recording.bin")`); or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-app` |
+| Desktop app | `pip install "dspk[app]"`, then `dspk app` (or `dspk.app.open("recording.bin")`); or `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.17 dspk-app` |
 | Web app, standalone | Open <https://neuro-kitchen.github.io/dsp-kitchen/viewer/>: the recordings you pick, processed on your GPU through WebGPU, nothing installed |
-| Web app, served | `podman run … ghcr.io/neuro-kitchen/dspk:0.0.16`: your recordings and the web app, computed on the server's GPU ([how](https://neuro-kitchen.github.io/dsp-kitchen/deploy/image/)) |
-| Command line | `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.16 dspk-cli` (`pip install dspk` gives `dspk sorters`, `autotune` and `app`) |
+| Web app, served | `podman run … ghcr.io/neuro-kitchen/dspk:0.0.17`: your recordings and the web app, computed on the server's GPU ([how](https://neuro-kitchen.github.io/dsp-kitchen/deploy/image/)) |
+| Command line | `cargo install --git https://github.com/neuro-kitchen/dsp-kitchen --tag v0.0.17 dspk-cli` (`pip install dspk` gives `dspk sorters`, `autotune` and `app`) |
 | Python | `pip install dspk`; `"dspk[synapse]"` adds electrophysiology, `"dspk[app]"` the desktop app, `"dspk[all]"` both |
-| Rust | `cargo add dspk@0.0.16` (also `dspk-ops`, `dspk-synapse`, `dspk-synapse-ml`, `dspk-hub`) |
+| Rust | `cargo add dspk@0.0.17` (also `dspk-ops`, `dspk-synapse`, `dspk-synapse-ml`, `dspk-hub`) |
 | Spike sorters | `dspk sorters install`: one program per sorter family, SHA-256 checked |
 
 Wheels: CPython 3.10+ on Linux x86_64, Windows x64 and macOS arm64. Details:
@@ -103,8 +103,8 @@ Runtimes are crate features; the device is picked at run time with `dspk::core::
 
 ```toml
 [dependencies]
-dspk = "0.0.16"                                                                  # wgpu, cuda and cpu (default)
-# dspk = { version = "0.0.16", default-features = false, features = ["wgpu", "zarr"] }  # wgpu only
+dspk = "0.0.17"                                                                  # wgpu, cuda and cpu (default)
+# dspk = { version = "0.0.17", default-features = false, features = ["wgpu", "zarr"] }  # wgpu only
 ```
 
 | Feature | Runtime | Tested |
@@ -193,7 +193,7 @@ next to `dspk` (`cargo build -p dspk-sort-kilosort -p dspk-sort-ms5 -p dspk-sort
 | Rust API | [docs.rs/dspk](https://docs.rs/dspk), [dspk-ops](https://docs.rs/dspk-ops), [dspk-synapse](https://docs.rs/dspk-synapse), [dspk-synapse-ml](https://docs.rs/dspk-synapse-ml), [dspk-hub](https://docs.rs/dspk-hub) |
 | Crates and folders | [Organization](https://neuro-kitchen.github.io/dsp-kitchen/reference/organization/) |
 | Examples | [playground/](playground/README.md), [benchmarks/](benchmarks/README.md) |
-| Built on | [kitchen](https://github.com/neuro-kitchen/kitchen) 0.0.16 |
+| Built on | [kitchen](https://github.com/neuro-kitchen/kitchen) 0.0.18 |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) |
 | Discord | <https://discord.gg/BSNxQrhVJ8> |
 | Contributing | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) |
