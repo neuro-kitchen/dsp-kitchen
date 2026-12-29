@@ -145,11 +145,12 @@ fn remap() -> Node {
     serde_json::from_value(json!({"op": "remap", "pairs": []})).expect("an empty channel map")
 }
 
-/// `node`'s op as a spec: a signal in and out, one parameter per flattened value.
+/// `node`'s op as a spec: its version, a signal in and out, one parameter per flattened value.
 fn signal_op(id: &str, title: &str, family: &str, summary: &str, node: &Node) -> OpSpec {
     let mut spec = OpSpec::new(id, title)
         .family(family)
         .summary(summary)
+        .version(node.version())
         .input(PortSpec::new(SIGNAL, SIGNAL))
         .output(PortSpec::new(SIGNAL, SIGNAL));
     for (name, value) in op_params(node).1 {
@@ -244,6 +245,7 @@ mod tests {
         assert!(r.params.iter().all(|p| p.name.contains("__")), "{:?}", r.params);
         let iir = c.get("iir").expect("iir");
         assert_eq!(iir.family, "Filter");
+        assert_eq!(iir.version, template("iir", &[]).unwrap().version());
         let band = iir.params.iter().find(|p| p.name == "band").unwrap();
         assert!(matches!(&band.kind, ParamKind::Choice { options } if options.contains(&"bandstop".to_string())));
         assert!(iir.params.iter().any(|p| p.name == "low_hz"));

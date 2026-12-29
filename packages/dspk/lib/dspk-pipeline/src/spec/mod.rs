@@ -254,6 +254,40 @@ pub enum Node {
     },
 }
 
+impl Node {
+    /// The version of the op's numbers. Raise an op's number when the same input and parameters
+    /// give other numbers (its stage in `dspk-ops` included): the overviews, tiles and results
+    /// kept from before then no longer match. A script's own code is not in it.
+    pub fn version(&self) -> u32 {
+        match self {
+            Node::Read { .. } => 1,
+            Node::Write { .. } => 1,
+            Node::Scale { .. } => 1,
+            Node::SubtractBaseline { .. } => 1,
+            Node::Clamp { .. } => 1,
+            Node::Rectify {} => 1,
+            Node::Square {} => 1,
+            Node::Sqrt {} => 1,
+            Node::Log10 {} => 1,
+            Node::Laplacian { .. } => 1,
+            Node::Whiten { .. } => 1,
+            Node::Iir { .. } => 1,
+            Node::Notch { .. } => 1,
+            Node::Sos { .. } => 1,
+            Node::Fir { .. } => 1,
+            Node::Resample { .. } => 1,
+            Node::Remap { .. } => 1,
+            Node::Car {} => 1,
+            Node::Cmr {} => 1,
+            Node::GaussianSmooth { .. } => 1,
+            Node::Median { .. } => 1,
+            Node::TeagerKaiser { .. } => 1,
+            Node::Crossings { .. } => 1,
+            Node::Script { .. } => 1,
+        }
+    }
+}
+
 /// Which way a `crossings` node's signal goes past its level: `rising` (up through a level above
 /// the baseline), `falling` (down through a level below it) or `both` (past `+|level|` upwards or
 /// `−|level|` downwards; an event's sign is its peak's).

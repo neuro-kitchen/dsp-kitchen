@@ -1,10 +1,11 @@
 //! The chains made for a recording's views, kept so views share what they have in common.
 //!
-//! A chain's **key** is its source and channels, then each step's key (the node as JSON): the same
-//! chain asked again is the one kept. Every chain runs whole, as one flat chain (its device memory
-//! does not grow with the number of ops). What chains share is their input: every chain of a
-//! recording reads its windows through one [`InputCache`], so an edited chain over the window
-//! already on screen does not read and upload it again.
+//! A chain's **key** is its source and channels, then each step's key ([`crate::chain::step_key`]:
+//! the op's version and the node as JSON): the same chain asked again is the one kept. Every chain
+//! runs whole, as one flat chain (its device memory does not grow with the number of ops). What
+//! chains share is their input: every chain of a recording reads its windows through one
+//! [`InputCache`], so an edited chain over the window already on screen does not read and upload it
+//! again.
 //!
 //! [`ProcessedChains::signal_editing`] can keep the chain up to the step being edited as a chain
 //! of its own ([`ProcessedSignal::after`]), so each new value of the step reruns only from there.
@@ -285,8 +286,7 @@ impl ProcessedChains {
     ) -> Result<(Vec<String>, Vec<Stage>), FitJob> {
         let group = plan.group.clone();
         let mut stages: Vec<Stage> = plan.steps.iter().map(|(_, st)| st.clone()).collect();
-        let mut key = vec![format!("{source_key}|{group:?}")];
-        key.extend(plan.steps.iter().map(|(k, _)| k.clone()));
+        let key = chain_key(source_key, plan);
         for (at, fit) in &plan.fits {
             let up_to = key[..at + 2].join("\n");
             match lock(&self.fitted).get(&up_to) {
@@ -427,9 +427,7 @@ impl ProcessedChains {
             if n.is_empty() { "main" } else { n }
         };
         let drv_id = self.recording_path.as_ref().map(|_| {
-            let mut key = vec![format!("{source_key}|{:?}", plan.group)];
-            key.extend(plan.steps.iter().map(|(k, _)| k.clone()));
-            let sig = chain_signature(&key);
+            let sig = chain_signature(&chain_key(source_key, &plan));
             format!(
                 "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
                 sig[0], sig[1], sig[2], sig[3], sig[4], sig[5], sig[6], sig[7]
@@ -494,7 +492,15 @@ impl ProcessedChains {
     }
 }
 
-/// Canonical 32-byte SHA-256 signature of a chain key (source, channels, and ordered op specs).
+/// A chain's key: its source and the channels it reads, then each step's key.
+fn chain_key(source_key: &str, plan: &ViewPlan) -> Vec<String> {
+    let mut key = vec![format!("{source_key}|{:?}", plan.group)];
+    key.extend(plan.steps.iter().map(|(k, _)| k.clone()));
+    key
+}
+
+/// Canonical 32-byte SHA-256 signature of a chain key (source, channels, and each step's key, which
+/// holds its op's version): what the overviews and tiles on disk are matched by.
 fn chain_signature(key: &[String]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     for part in key {
@@ -502,4 +508,35 @@ fn chain_signature(key: &[String]) -> [u8; 32] {
         hasher.update(part.as_bytes());
     }
     hasher.finalize().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Node;
+    use crate::chain::step_key_at;
+
+    fn nodes() -> Vec<Node> {
+        [r#"{"op": "car"}"#, r#"{"op": "iir", "band": "highpass", "cutoff": [300.0]}"#]
+            .map(|json| serde_json::from_str(json).unwrap())
+            .to_vec()
+    }
+
+    /// The key of the chain a view plans of `nodes` over two channels.
+    fn key(nodes: &[Node]) -> Vec<String> {
+        let plan = view_plan(&nodes.iter().collect::<Vec<_>>(), vec![0, 1], Path::new("")).unwrap();
+        chain_key("main", &plan)
+    }
+
+    #[test]
+    fn the_signature_on_disk_follows_the_ops_versions() {
+        let filter = nodes()[1].clone();
+        let now = key(&nodes());
+        assert_eq!(chain_signature(&now), chain_signature(&key(&nodes())), "the same chain");
+        assert_eq!(now[2], step_key_at(&filter, filter.version()));
+        let mut raised = now.clone();
+        raised[2] = step_key_at(&filter, filter.version() + 1);
+        assert_ne!(chain_signature(&now), chain_signature(&raised), "a filter whose numbers changed");
+        assert_ne!(chain_signature(&now), chain_signature(&key(&nodes()[..1])));
+    }
 }

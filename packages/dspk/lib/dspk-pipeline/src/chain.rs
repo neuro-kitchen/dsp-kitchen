@@ -61,6 +61,17 @@ pub fn op_name(node: &Node) -> String {
         .unwrap_or_default()
 }
 
+/// What identifies `node` as a step: its op's version ([`Node::version`]) and the node as JSON,
+/// defaults written out. Chains, whitening fits, and the overviews and tiles on disk are kept by it.
+pub fn step_key(node: &Node) -> String {
+    step_key_at(node, node.version())
+}
+
+/// [`step_key`] with the op at `version`.
+pub(crate) fn step_key_at(node: &Node, version: u32) -> String {
+    format!("v{version} {}", serde_json::to_string(node).unwrap_or_default())
+}
+
 /// When `node`'s output is known, and why when it is not live.
 pub fn timing(node: &Node) -> (Timing, &'static str) {
     let filter = |mode: &Mode| match mode {
@@ -186,7 +197,7 @@ pub struct PlannedStep {
     /// The node's id in the chain.
     pub id: String,
     pub op: String,
-    /// The node as JSON: identifies the step (two chains with the same keys share the prefix).
+    /// Identifies the step ([`step_key`]): two chains with the same keys share the prefix.
     pub key: String,
     pub step: Step,
     /// Channels after it.
@@ -283,7 +294,7 @@ pub(crate) fn plan_chain_all(
     for (i, (id, node)) in nodes.iter().enumerate() {
         let op = op_name(node);
         let refuse = |reason: String| Refusal { node: id.clone(), op: op.clone(), reason };
-        let key = serde_json::to_string(node).unwrap_or_default();
+        let key = step_key(node);
         if purpose == Purpose::Live {
             let (t, why) = timing(node);
             // Ops with a bounded history or look-ahead run with the samples carried between
@@ -537,6 +548,19 @@ mod tests {
         // Live: Teager–Kaiser runs one sample late
         let live = plan_chain(&chain(&[CAR, TK]), &[0, 1], Purpose::Live, None).unwrap();
         assert_eq!(live.delay, 1);
+    }
+
+    #[test]
+    fn a_steps_key_is_its_node_and_its_ops_version() {
+        // The node's id is not in it; a default left out or written is the same step
+        let written = r#"{"op": "scale", "alpha": 2.0, "beta": 0.0}"#;
+        let a = plan_chain(&chain(&[r#"{"op": "scale", "alpha": 2.0}"#]), &[0, 1], Purpose::View, None).unwrap();
+        let b = plan_chain(&[("other".into(), node(written))], &[0, 1], Purpose::View, None).unwrap();
+        assert_eq!(a.steps[0].key, b.steps[0].key);
+        let scale = node(written);
+        assert_eq!(a.steps[0].key, step_key_at(&scale, scale.version()));
+        assert_ne!(a.steps[0].key, step_key_at(&scale, scale.version() + 1));
+        assert_ne!(a.steps[0].key, step_key(&node(r#"{"op": "scale", "alpha": 3.0}"#)));
     }
 
     #[test]
