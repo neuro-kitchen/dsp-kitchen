@@ -14,6 +14,11 @@ version number.
   compared bit for bit between the desktop, QUIC and a page (`dspk-stream`, `view_three_ways`).
   GitHub runs both, with curation, metrics and the headless app, on every pull request that touches Rust.
 - Each pipeline op has a version (`Node::version`), raised when its numbers change.
+- **A sorting's curation is a document of kitchen's core API** (`dspk_electrophysiology::curation`,
+  `Curations`): edits are checked, applied together or not at all, undone whoever made them, and
+  saved only over the file that was read. Six described calls (`curation.units`, `curation.unit`,
+  `curation.views`, `curation.channel`, `curation.split`, `curation.files`) read it. The app and the
+  page do not use it yet.
 - `dspk serve --view-cache-gib` (10 by default): the processed views a server keeps on disk stay
   within this size; the ones used longest ago go first, never one that is open.
 

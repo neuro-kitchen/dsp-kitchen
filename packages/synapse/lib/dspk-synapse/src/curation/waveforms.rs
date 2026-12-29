@@ -169,7 +169,7 @@ impl Snippets {
 }
 
 /// Snippets' mean and first two principal components: what [`Snippets::pca_basis`] found.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct PcaBasis {
     pub mean: Vec<f64>,
     pub pc1: Vec<f64>,

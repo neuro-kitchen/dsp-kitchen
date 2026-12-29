@@ -11,6 +11,7 @@ use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
 pub mod amplitudes;
+pub mod ledger;
 pub mod phy;
 mod recompute;
 pub mod similarity;
@@ -19,6 +20,7 @@ pub mod split;
 pub mod unit_stats;
 pub mod waveforms;
 
+pub use ledger::UnitLedger;
 pub use similarity::{SIMILARITY_LAG, similar};
 pub use sorting::SortingData;
 pub use unit_stats::UnitPoint;

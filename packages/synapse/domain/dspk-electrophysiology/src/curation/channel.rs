@@ -34,14 +34,14 @@ pub struct ChannelCall {
 }
 
 /// A unit's waveform on the channel; empty when no spike of it was read.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct UnitWave {
     pub unit: usize,
     pub mean: Vec<f32>,
     pub sd: Vec<f32>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ChannelUnits {
     /// One per unit asked for, in that order.
     pub waves: Vec<UnitWave>,

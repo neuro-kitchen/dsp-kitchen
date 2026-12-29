@@ -14,7 +14,7 @@ use dspk_synapse::curation::sorting::{SortingData, autocorrelogram, compute_isi_
 use dspk_synapse::curation::waveforms::{Snippets, Windows};
 
 /// A view of Curation (how the app shows it, title and icon, is the app's).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
     Table,
@@ -138,7 +138,7 @@ pub struct Views {
 
 /// How the features view projects a spike: its channel (the signal's numbering), the snippet's
 /// samples around the spike, and the PCA basis.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct FeatureBasis {
     pub channel: usize,
     pub before: u64,

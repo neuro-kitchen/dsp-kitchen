@@ -19,6 +19,9 @@ dspk-ops.workspace = true
 kitchen-dataframe.workspace = true
 # The Curation charts as data (kitchen-plot's model and builders; no drawing here)
 kitchen-plot.workspace = true
+# The runtime API: a curation as a document, its calls and their schemas
+kitchen-client.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

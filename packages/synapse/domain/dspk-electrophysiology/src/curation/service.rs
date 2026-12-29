@@ -47,7 +47,7 @@ pub struct FilesCall {
 }
 
 /// A sorting's files: path inside the store, size in bytes.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SortingFiles {
     pub files: Vec<(String, u64)>,
 }
@@ -97,7 +97,7 @@ pub struct Units {
 }
 
 /// One unit. A metric the sorting does not have is `null` in JSON.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct UnitRow {
     pub unit: usize,
     pub label: String,
@@ -324,7 +324,11 @@ impl Service {
 
     /// The windows of `recording` over `span` (the sorting's), read once (until another recording
     /// or sorting is asked about).
-    fn windows(&self, recording: &Arc<dyn RecordingSource>, span: Option<std::ops::Range<u64>>) -> Arc<Windows> {
+    pub(super) fn windows(
+        &self,
+        recording: &Arc<dyn RecordingSource>,
+        span: Option<std::ops::Range<u64>>,
+    ) -> Arc<Windows> {
         let mut cache = self.windows.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(c) = cache.as_ref() {
             if std::ptr::addr_eq(c.recording.as_ptr(), Arc::as_ptr(recording)) && c.span == span {
@@ -340,7 +344,7 @@ impl Service {
 }
 
 /// The rows of `sorting`, which `ops` were applied to.
-fn units_of(
+pub(super) fn units_of(
     sorting: &SortingData,
     ops: Vec<CurationOp>,
     column: &str,
