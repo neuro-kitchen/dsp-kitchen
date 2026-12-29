@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod amplitudes;
 pub mod phy;
+mod recompute;
 pub mod similarity;
 pub mod sorting;
 pub mod split;
@@ -246,7 +247,8 @@ pub fn next_unit_id(sorting: &SortingData) -> usize {
 }
 
 /// `base` with `ops` applied: labels set; merged units emptied (kept as rows, so unit indices and
-/// colours stay put) and their spikes given to the new unit appended at the end.
+/// colours stay put) and their spikes given to the new unit appended at the end. Units whose spikes
+/// changed get their numbers computed again, once, after the last edit; SNR and score become NaN.
 pub fn apply(base: &SortingData, ops: &[CurationOp]) -> SortingData {
     let mut s = base.clone();
     // Per merged unit (its index): the units merged into it (indices); each spike's own unit is
@@ -343,6 +345,7 @@ pub fn apply(base: &SortingData, ops: &[CurationOp]) -> SortingData {
         }
     }
     s.index_units();
+    recompute::recompute_changed(base, &mut s);
     s
 }
 

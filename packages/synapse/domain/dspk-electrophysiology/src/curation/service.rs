@@ -512,7 +512,7 @@ mod tests {
     }
 
     /// `units` answers the table as curated: the edits sent, or else the saved ones; filtered,
-    /// sorted, and with the id a merge may take.
+    /// sorted, and with the id a merge may take. A merged unit's numbers are its own.
     #[test]
     fn units_follow_the_edits() {
         let dir = std::env::temp_dir().join(format!("dspk_curation_units_{}.sorting.zarr", std::process::id()));
@@ -537,6 +537,10 @@ mod tests {
         let merged = ask(&format!(r#"{{"path": "", "ops": {edits}}}"#));
         assert_eq!((ids(&merged), merged.next_id), (vec![2, 3], 4));
         assert_eq!(merged.units[1].spikes, 5);
+        // One second of recording: the rate is that of the merged spikes; SNR and score are unknown
+        assert_eq!((merged.units[1].rate, merged.units[1].snr, merged.units[1].score), (Some(5.0), None, None));
+        assert_eq!((merged.units[0].rate, merged.units[0].snr), (all.units[2].rate, all.units[2].snr));
+        assert!(merged.units[0].snr.is_some(), "a unit not merged keeps its SNR");
         let good = ask(&format!(r#"{{"path": "", "ops": {edits}, "label": "good"}}"#));
         assert_eq!((ids(&good), good.total), (vec![3], 2));
 

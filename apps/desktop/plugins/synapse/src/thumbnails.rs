@@ -1,7 +1,8 @@
 //! Row thumbnail provider for dsp-kitchen's curation units table: renders off the UI thread in
 //! three styles:
 //! - `template`: mean waveform on the peak channel
-//! - `template_sem`: mean waveform with SEM error bars (as the sorting view draws it)
+//! - `template_sem`: mean waveform with SEM error bars (as the sorting view draws it); without bars
+//!   when the unit's SNR is unknown
 //! - `peak_channels`: stacked traces of the channels around the peak
 
 use std::sync::Arc;
@@ -60,12 +61,15 @@ impl ThumbnailProvider for UnitThumbnails {
                 let max_abs = trace.iter().fold(0.0f32, |m, &v| m.max(v.abs())).max(1e-6);
                 // Estimate SEM from peak SNR and spike count (matches sorting view error-bar scale)
                 let n_spikes = (unit.info.num_spikes.max(1) as f32).sqrt();
-                let snr = unit.info.snr.max(0.5);
-                let sem = (max_abs / snr / n_spikes).clamp(max_abs * 0.04, max_abs * 0.35);
-                let scale = max_abs + sem;
+                let snr = unit.info.snr;
+                let bar = |snr: f32| (max_abs / snr.max(0.5) / n_spikes).clamp(max_abs * 0.04, max_abs * 0.35);
+                let sem = snr.is_finite().then(|| bar(snr));
+                let scale = max_abs + sem.unwrap_or(0.0);
                 let cy = h as f32 * 0.5;
                 let amp = (h as f32 * 0.42) / scale;
-                image.sem_bars(trace, sem, cy, amp, [rgb[0], rgb[1], rgb[2], 105]);
+                if let Some(sem) = sem {
+                    image.sem_bars(trace, sem, cy, amp, [rgb[0], rgb[1], rgb[2], 105]);
+                }
                 image.trace(trace, cy, amp, [rgb[0], rgb[1], rgb[2], 255]);
             }
             _ => {

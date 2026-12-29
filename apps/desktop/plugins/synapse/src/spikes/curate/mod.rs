@@ -193,10 +193,12 @@ impl CurationWorkspace {
                 let _ = me.update(cx, |w, cx| w.pick_unit(u, add, cx));
             }))
         });
-        let table = cx.new(|_| {
-            TableView::new("curation-units")
+        let table = cx.new(|cx| {
+            let mut t = TableView::new("curation-units")
                 .with_options(table::units_options())
-                .with_colorizer(Arc::new(table::UnitColorizer))
+                .with_colorizer(Arc::new(table::UnitColorizer));
+            t.set_spec(table::units_spec(), cx);
+            t
         });
         let mut subs = vec![cx.subscribe(&store, |this, _, e: &AppEvent, cx| match e {
             AppEvent::Document(_) | AppEvent::RecordingChanged | AppEvent::PaletteChanged => {

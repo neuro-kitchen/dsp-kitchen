@@ -75,6 +75,11 @@ pub struct SortingData {
     pub path: PathBuf,
     pub sorter: String,
     pub sample_rate: f64,
+    /// Length of the part of the recording that was sorted (samples).
+    pub total_samples: u64,
+    /// Where that part starts in the recording (samples): [`Self::times`] count from the
+    /// recording's start.
+    pub start_sample: u64,
     /// Spike times (samples), ascending, and the unit index (into `units`) of each; spikes of
     /// clusters the manifest does not list are `None` (drawn as unsorted).
     pub times: Vec<u64>,
@@ -103,6 +108,7 @@ impl SortingData {
         let offset = start_sec(path).map_or(0, |s| (s * data.sample_rate).round().max(0.0) as u64);
         if offset > 0 {
             data.times.iter_mut().for_each(|t| *t += offset);
+            data.start_sample = offset;
         }
         Ok(data)
     }
@@ -195,6 +201,7 @@ impl SortingData {
         let channels = store.templates_mean.as_ref().and_then(|t| t.shape.get(1).copied());
         let path = path.to_path_buf();
         let sorter = m.sorter_name.clone();
+        let total_samples = m.total_samples;
         let mut positions: Vec<Option<(f32, f32)>> = Vec::new();
         if let Some(p) = &m.probe {
             for site in p.sites() {
@@ -212,6 +219,8 @@ impl SortingData {
             path,
             sorter,
             sample_rate: rate,
+            total_samples,
+            start_sample: 0,
             times,
             unit_of,
             amplitudes,
@@ -452,6 +461,8 @@ pub mod testing {
             path: "/x.sorting.zarr".into(),
             sorter: "test".into(),
             sample_rate: 1000.0,
+            total_samples: t,
+            start_sample: 0,
             times,
             unit_of,
             amplitudes: Vec::new(),

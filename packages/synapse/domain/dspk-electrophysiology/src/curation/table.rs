@@ -143,6 +143,8 @@ mod tests {
             path: "/x".into(),
             sorter: "t".into(),
             sample_rate: 1000.0,
+            total_samples: 1000,
+            start_sample: 0,
             times: Vec::new(),
             unit_of: Vec::new(),
             amplitudes: Vec::new(),

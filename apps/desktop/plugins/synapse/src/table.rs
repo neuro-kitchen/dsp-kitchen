@@ -42,6 +42,11 @@ pub fn units_options() -> TableOptions {
     TableOptions::default().selection(Selection::Multiple).toolbar(Toolbar::new(LABEL).all("All labels").noun("units"))
 }
 
+/// An unknown number (SNR and score after a merge or a split) shows an en dash.
+pub fn units_spec() -> TableSpec {
+    TableSpec { missing_text: "–".into(), ..TableSpec::default() }
+}
+
 /// The channels with units, one per row: each channel and its largest unit.
 pub fn channels(sorting: &SortingData) -> (Arc<TableData>, Vec<(usize, usize)>) {
     let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();

@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// `value` with `decimals`; an en dash when it is unknown.
+fn known(value: f64, decimals: usize) -> String {
+    if value.is_finite() { format!("{value:.decimals$}") } else { "–".into() }
+}
+
 impl SortingWorkspace {
     pub(in crate::spikes::sort) fn units(
         &self,
@@ -38,10 +43,10 @@ impl SortingWorkspace {
                 )
                 .child(img(image.clone()).w(px(CARD_W)).h(px(CARD_IMG_H)))
                 .child(h_flex().h(px(22.)).px_2().text_xs().text_color(muted).child(format!(
-                    "spikes {} · {:.2} Hz · SNR {}",
+                    "spikes {} · {} Hz · SNR {}",
                     info.num_spikes,
-                    info.firing_rate_hz,
-                    if info.snr.is_finite() { format!("{:.1}", info.snr) } else { "—".into() }
+                    known(info.firing_rate_hz, 2),
+                    known(info.snr as f64, 1)
                 )))
         });
         let title = match channel {
