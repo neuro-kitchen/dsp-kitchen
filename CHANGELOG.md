@@ -43,6 +43,9 @@ version number.
 - A run says "unsaved" when edits already saved were undone.
 - **Ctrl+Z in Curation undid the project's last change**, not the curation's: it could close the sorting.
 - Curation's plots were empty until the first click, and the keyboard did nothing after a view closed.
+- **A page that came back used the WebSocket, never QUIC**: only the visit that paired asked at the right
+  address, later ones were told "not found" and fell back without a word.
+- The File menu had Quit twice.
 - A snapshot image could have blank columns while the overview was still being built.
 - **An output written again in its place showed the old signal**, from the copy kept open or from an
   overview made while it was being written.

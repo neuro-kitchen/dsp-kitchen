@@ -312,6 +312,8 @@ pub async fn connect_best(
     info: Option<&kitchen_network::pair::ServeInfo>,
     hello: Hello,
 ) -> StreamResult<(Arc<WebLink>, Option<String>)> {
+    // Before the path is asked for: it is the service's name
+    crate::init();
     let shim = web_sys::window()
         .and_then(|w| js_sys::Reflect::get(&w, &"kitchenTransport".into()).ok())
         .filter(|t| !t.is_undefined());

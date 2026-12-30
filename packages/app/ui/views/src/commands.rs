@@ -568,10 +568,8 @@ pub fn app_menu(cx: &App) -> Vec<MenuItem> {
         MenuItem::command("file.tune"),
         MenuItem::provided("file.recent"),
         MenuItem::Separator,
+        // Settings and Quit (Ctrl+Q) come after these: the frame's
         MenuItem::command("file.close_recording"),
-        MenuItem::Separator,
-        // Quit is the shell's (Ctrl+Q)
-        MenuItem::command("shell.quit"),
     ]);
     items
 }
