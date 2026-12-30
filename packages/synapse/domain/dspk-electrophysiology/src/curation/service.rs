@@ -317,7 +317,7 @@ impl Service {
                 return Ok(s.clone());
             }
         }
-        let s = Arc::new(SortingData::load(path)?);
+        let s = Arc::new(super::labels::read(SortingData::load(path)?));
         self.sortings.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), (stamp, s.clone()));
         Ok(s)
     }
@@ -549,10 +549,12 @@ mod tests {
         assert_eq!((ids(&good), good.total), (vec![3], 2));
 
         let mut log = Curation::default();
-        log.push(CurationOp::Label { units: vec![2], label: "noise".into() });
+        log.push(CurationOp::Label { units: vec![2], label: "mua".into() });
         log.save(&dir).unwrap();
-        assert_eq!(ask(r#"{"path": "", "label": "noise"}"#).ops, log.ops, "the saved edits");
-        assert_eq!(ids(&ask(r#"{"path": "", "ops": [], "label": "noise"}"#)), Vec::<usize>::new(), "none sent");
+        assert_eq!(ask(r#"{"path": "", "label": "mua"}"#).ops, log.ops, "the saved edits");
+        assert_eq!(ids(&ask(r#"{"path": "", "ops": [], "label": "mua"}"#)), Vec::<usize>::new(), "none sent");
+        // The sorter's own label, as curation names it
+        assert_eq!(ids(&ask(r#"{"path": "", "ops": [], "label": "noise"}"#)), [0, 2]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

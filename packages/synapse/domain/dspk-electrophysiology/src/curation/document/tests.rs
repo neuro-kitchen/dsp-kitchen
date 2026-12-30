@@ -206,7 +206,7 @@ fn the_file_is_the_logs_own() {
     log.push(CurationOp::Label { units: vec![4], label: "good".into() });
     log.save(&folder.0).unwrap();
     let (_curations, document) = open(&folder);
-    assert_eq!(body(&*document).labels.get("good"), Some(&1));
+    assert_eq!(body(&*document).labels.get("good"), Some(&2), "unit 4, and unit 2 as the sorter labelled it");
 }
 
 /// Something else saved meanwhile: the save is refused, neither side's edits are lost.
@@ -246,6 +246,67 @@ fn a_curation_is_not_saved_into_another_sorting() {
     write_sorting(&folder.0, 1);
     assert!(matches!(document.save(), Err(RuntimeError::Conflict(_))));
     assert!(!folder.0.join(CURATION_FILE).exists() && document.unsaved());
+}
+
+#[test]
+fn a_discard_goes_back_to_the_file() {
+    let folder = Folder::new("discard");
+    let (curations, mut document) = open(&folder);
+    document.apply(&ana(), &edits(r#"{"op": "label", "units": [2], "label": "noise"}"#)).unwrap();
+    document.save().unwrap();
+    document.apply(&agent(), &edits(MERGE)).unwrap();
+    document.discard().unwrap();
+    assert!(!document.unsaved() && body(&*document).edits.len() == 1, "the edit that was saved stays");
+    assert_eq!(units(&curations, &folder), [0, 1, 2]);
+    assert_eq!(document.apply(&ana(), &edits(MERGE)).unwrap(), [json!({"unit": 4})], "3 was given already");
+
+    // The way out of a refused save: their file is what one goes on from
+    let mut other = Curation::default();
+    other.push(CurationOp::Label { units: vec![0], label: "mua".into() });
+    other.save(&folder.0).unwrap();
+    assert!(document.save().is_err());
+    document.discard().unwrap();
+    assert_eq!(body(&*document).labels.get("mua"), Some(&1));
+    document.apply(&ana(), &edits(MERGE)).unwrap();
+    document.save().unwrap();
+    assert_eq!(Curation::load(&folder.0).unwrap().ops.len(), 2);
+
+    // Another sorting in its place: its units are not these
+    std::fs::remove_dir_all(&folder.0).unwrap();
+    write_sorting(&folder.0, 1);
+    document.apply(&ana(), &edits(r#"{"op": "label", "units": [2], "label": "good"}"#)).unwrap();
+    assert!(matches!(document.save(), Err(RuntimeError::Conflict(_))));
+    document.discard().unwrap();
+    assert!(!document.unsaved() && body(&*document).edits.is_empty());
+    assert_eq!(units(&curations, &folder), [0, 1, 2, 3], "the sorting that is there now");
+    assert_eq!(curations.paths().len(), 1);
+}
+
+/// The sorters' own labels are read as curation's, and an edit that uses one is kept as curation's.
+#[test]
+fn the_sorters_labels_are_curations() {
+    let folder = Folder::new("labels");
+    let (_curations, mut document) = open(&folder);
+    assert_eq!(body(&*document).labels.keys().collect::<Vec<_>>(), ["good"], "stored as SingleUnit");
+    document.apply(&ana(), &edits(r#"{"op": "label", "units": [1], "label": "MultiUnit"}"#)).unwrap();
+    assert_eq!(body(&*document).labels.get("mua"), Some(&1));
+}
+
+/// A page that runs alone: the sorting is in its memory, and so is what it saved.
+#[test]
+fn a_sorting_in_memory_is_curated_without_a_disk() {
+    let base = Arc::new(dspk_synapse::curation::sorting::testing::sorting_of_units(&[(0, 0, 3), (1, 0, 2)]));
+    let (curations, path) = (Curations::default(), Path::new("picked.sorting.zarr"));
+    curations.hand(path, base, Curation::default());
+    let mut document = curations.kind().open(path).unwrap();
+    document.apply(&ana(), &edits(MERGE)).unwrap();
+    document.save().unwrap();
+    assert!(!document.unsaved() && !path.exists());
+    document.apply(&ana(), &edits(r#"{"op": "label", "units": [2], "label": "good"}"#)).unwrap();
+    document.discard().unwrap();
+    assert_eq!(curations.get(path).unwrap().now().log().file().ops.len(), 1, "back to what was saved");
+    drop(document);
+    assert_eq!(body(&*curations.kind().open(path).unwrap()).edits.len(), 1, "and opened again as saved");
 }
 
 #[test]

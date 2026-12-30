@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use dspk::io::form::Form;
 use dspk_ops::base::{DspError, DspResult};
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,9 @@ pub use waveforms::{Snippets, Windows};
 pub const CURATION_FILE: &str = "dspk-curation.json";
 /// Format version of the log.
 pub const CURATION_VERSION: u32 = 1;
+/// The form of the log's file: older ones are read by its steps, newer ones refused.
+pub const CURATION_FORM: Form =
+    Form { what: "a curation", field: "dspk_curation", version: CURATION_VERSION, steps: &[] };
 /// Phy's labels, in menu order.
 pub const LABELS: [&str; 4] = ["good", "mua", "noise", "unsorted"];
 
@@ -129,6 +133,19 @@ pub struct CurationFile {
     pub undone: Vec<LoggedEdit>,
 }
 
+impl CurationFile {
+    /// The log in `text`, of this form or an older one.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be read: a newer program made it, or it is no curation.
+    pub fn from_json(text: &str) -> Result<Self, String> {
+        let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        CURATION_FORM.upgrade(&mut value).map_err(|e| e.to_string())?;
+        serde_json::from_value(value).map_err(|e| e.to_string())
+    }
+}
+
 /// A sorting's log: the edits applied (and when, where, by whom: `meta`, one per edit), the ones
 /// undone (redo), and how many were saved.
 #[derive(Debug, Clone, Default)]
@@ -147,16 +164,8 @@ impl Curation {
             return Ok(Self::default());
         }
         let text = std::fs::read_to_string(&path).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
-        let file: CurationFile =
-            serde_json::from_str(&text).map_err(|e| DspError::UnsupportedFormat(format!("{}: {e}", path.display())))?;
-        if file.dspk_curation != CURATION_VERSION {
-            return Err(DspError::UnsupportedFormat(format!(
-                "{}: curation version {} (this version reads {CURATION_VERSION})",
-                path.display(),
-                file.dspk_curation
-            )));
-        }
-        Ok(Self::from_file(file))
+        let file = CurationFile::from_json(&text);
+        Ok(Self::from_file(file.map_err(|why| DspError::UnsupportedFormat(format!("{}: {why}", path.display())))?))
     }
 
     /// The log a file holds, saved as it is.
@@ -184,9 +193,11 @@ impl Curation {
         (0..self.ops.len()).map(|i| self.meta.get(i).unwrap_or(&NONE))
     }
 
-    /// Writes the log into `store` (through a temporary file).
+    /// Writes the log into `store` (through a temporary file); never over one a newer program made.
     pub fn save(&mut self, store: &Path) -> DspResult<PathBuf> {
         let path = store.join(CURATION_FILE);
+        let newer = |e| DspError::UnsupportedFormat(format!("{}: {e}", path.display()));
+        CURATION_FORM.may_replace(&path).map_err(newer)?;
         let file = self.file();
         let tmp = store.join(format!("{CURATION_FILE}.tmp"));
         let io = |p: &Path, e: std::io::Error| DspError::Io(format!("{}: {e}", p.display()));
@@ -450,6 +461,30 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The file as dspk 0.0.17 wrote it: read, it gives the same edits; written again, the same file.
+    #[test]
+    fn test_a_log_of_0_0_17_is_read_and_a_newer_one_is_not_written_over() {
+        let old = include_str!("../../tests/fixtures/v0.0.17/dspk-curation.json");
+        let value = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        let dir = store("forms");
+        std::fs::write(dir.join(CURATION_FILE), old).unwrap();
+        let mut log = Curation::load(&dir).unwrap();
+        assert_eq!((log.ops.len(), log.undone.len(), log.dirty()), (4, 1, false));
+        assert_eq!(log.ops[1], CurationOp::Merge { units: vec![0, 1], into: 3 });
+        let again = serde_json::to_value(log.file()).unwrap();
+        for part in ["dspk_curation", "ops", "undone"] {
+            assert_eq!(again[part], value(old)[part], "{part}");
+        }
+
+        let newer = old.replacen("\"dspk_curation\": 1", "\"dspk_curation\": 2", 1);
+        std::fs::write(dir.join(CURATION_FILE), &newer).unwrap();
+        let why = Curation::load(&dir).unwrap_err().to_string();
+        assert!(why.contains("update dspk"), "{why}");
+        assert!(log.save(&dir).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join(CURATION_FILE)).unwrap(), newer);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A merge taken apart gives back its units with the spikes and labels they had; spikes split

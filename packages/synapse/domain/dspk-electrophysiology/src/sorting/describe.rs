@@ -71,6 +71,75 @@ impl ParamKind {
     }
 }
 
+impl Param {
+    /// `value` as the program's flag takes it.
+    ///
+    /// # Errors
+    ///
+    /// What the parameter takes, for a value it does not.
+    pub fn text_of(&self, value: &serde_json::Value) -> Result<String, String> {
+        use serde_json::Value;
+        let one = |v: &Value| match v {
+            Value::Bool(_) | Value::Number(_) => Some(v.to_string()),
+            Value::String(s) => Some(s.trim().to_string()),
+            _ => None,
+        };
+        let text = match value {
+            Value::Array(items) => items.iter().map(one).collect::<Option<Vec<_>>>().map(|v| v.join(",")),
+            v => one(v),
+        };
+        let refused = |takes: &str| format!("{} is {takes} (got {value})", self.name);
+        let text = text.filter(|t| !t.is_empty()).ok_or_else(|| refused("a value"))?;
+        let number = |t: &str| t.parse::<f64>().is_ok_and(f64::is_finite);
+        match self.kind {
+            ParamKind::Choice if !text.split(',').all(|t| self.choices.iter().any(|c| c == t)) => {
+                Err(refused(&format!("one of {}", self.choices.join(", "))))
+            }
+            ParamKind::Switch if text != "true" && text != "false" => Err(refused("true or false")),
+            ParamKind::Int if text.parse::<i64>().is_err() => Err(refused("a whole number")),
+            ParamKind::Float if !number(&text) => Err(refused("a number")),
+            // An argument of its own, never a flag of the program
+            ParamKind::List | ParamKind::Auto | ParamKind::Text
+                if text.split(',').any(|t| t.starts_with('-') && !number(t)) =>
+            {
+                Err(refused("a value that does not begin with a dash"))
+            }
+            _ => Ok(text),
+        }
+    }
+
+    /// What it takes, as JSON Schema.
+    pub fn schema(&self) -> serde_json::Value {
+        use serde_json::json;
+        let mut schema = match self.kind {
+            ParamKind::Choice => json!({ "enum": self.choices }),
+            ParamKind::Switch => json!({ "type": "boolean" }),
+            ParamKind::Int => json!({ "type": "integer" }),
+            ParamKind::Float => json!({ "type": "number" }),
+            ParamKind::List => json!({ "type": "array" }),
+            ParamKind::Auto => json!({ "type": ["number", "string"] }),
+            ParamKind::Text => json!({ "type": "string" }),
+        };
+        schema["description"] = self.help.clone().into();
+        if !self.default.is_empty() {
+            // As its kind writes it: `9`, not `"9"`
+            schema["default"] = match self.kind {
+                ParamKind::Switch | ParamKind::Int | ParamKind::Float => {
+                    serde_json::from_str(&self.default).unwrap_or_else(|_| self.default.clone().into())
+                }
+                ParamKind::List => self
+                    .default
+                    .split(',')
+                    .map(|v| serde_json::from_str(v).unwrap_or_else(|_| v.into()))
+                    .collect::<Vec<serde_json::Value>>()
+                    .into(),
+                _ => self.default.clone().into(),
+            };
+        }
+        schema
+    }
+}
+
 /// A sorter and its parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SorterInfo {
@@ -219,5 +288,25 @@ mod tests {
         let v = serde_json::json!({"interface": 1, "sorters": [{"name": "x", "input": "processed"}]});
         assert!(!parse_describe(PathBuf::from("p"), &v).unwrap().sorters[0].raw_input);
         assert!(parse_describe(PathBuf::from("p"), &serde_json::json!({"interface": 2})).is_err());
+    }
+
+    #[test]
+    fn a_value_is_what_its_parameter_takes() {
+        use serde_json::json;
+        let v = json!({"interface": 1, "sorters": [{"name": "x", "parameters": [
+            {"name": "th", "default": 9.0}, {"name": "nt", "default": 61}, {"name": "mode", "choices": ["a", "b"]},
+            {"name": "car", "default": true}, {"name": "bands", "default": [1, 2], "list": true},
+            {"name": "map", "default": null}]}]});
+        let params = parse_describe(PathBuf::from("p"), &v).unwrap().sorters.remove(0).params;
+        let read = |i: usize, value: serde_json::Value| params[i].text_of(&value);
+        assert_eq!((read(0, json!(8)), read(0, json!("7.5"))), (Ok("8".into()), Ok("7.5".into())));
+        assert_eq!(read(1, json!(8.5)).unwrap_err(), "nt is a whole number (got 8.5)");
+        assert_eq!(read(2, json!("c")).unwrap_err(), "mode is one of a, b (got \"c\")");
+        assert_eq!((read(3, json!(false)), read(4, json!([3, 4]))), (Ok("false".into()), Ok("3,4".into())));
+        assert_eq!(read(5, json!(-3)), Ok("-3".into()));
+        assert!(read(5, json!("--output")).is_err(), "never a flag");
+        let schema: Vec<_> = params.iter().map(super::Param::schema).collect();
+        assert_eq!((&schema[1]["type"], &schema[1]["default"]), (&json!("integer"), &json!(61)));
+        assert_eq!((&schema[2]["enum"], &schema[4]["default"]), (&json!(["a", "b"]), &json!([1, 2])));
     }
 }

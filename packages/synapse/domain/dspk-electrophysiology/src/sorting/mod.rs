@@ -10,8 +10,12 @@
 //! - [`progress`]: the program's lines read back ([`SortProgress`]);
 //! - [`mod@launch`]: runs a request to its end, with progress and one way to cancel;
 //! - [`record`]: what a run was asked to do, kept in its sorting (`dspk-run.json`);
+//! - `calls` (not in a browser): all of it as calls of the core, a sort as one of its runs;
 //! - [`presets`]: named sets of a sorter's changed parameters.
 
+// Calls of the core: a folder on disk
+#[cfg(not(target_family = "wasm"))]
+pub mod calls;
 pub mod command;
 pub mod describe;
 pub mod launch;

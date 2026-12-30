@@ -1,0 +1,46 @@
+{
+  "changed": {
+    "th_learned": "8"
+  },
+  "device": "GPU · CUDA",
+  "dspk_run": 1,
+  "id": "2026-12-08T14:17:00Z",
+  "input": "raw",
+  "parameters": [
+    {
+      "changed": true,
+      "default": "9",
+      "name": "th_learned",
+      "value": "8"
+    },
+    {
+      "changed": false,
+      "default": "61",
+      "name": "nt",
+      "value": "61"
+    }
+  ],
+  "part": {
+    "end_sec": 60.0,
+    "start_sec": 0.0
+  },
+  "probe": "From the recording",
+  "program": {
+    "bytes": 1000,
+    "path": "/programs/dspk-sort-kilosort",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "programs": {
+    "paths": [
+      "/programs/dspk-sort-kilosort"
+    ],
+    "version": "0.0.17"
+  },
+  "recording": {
+    "bytes": 2000,
+    "path": "/data/rec.bin",
+    "quick_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "source": "main"
+  },
+  "sorter": "kilosort4"
+}

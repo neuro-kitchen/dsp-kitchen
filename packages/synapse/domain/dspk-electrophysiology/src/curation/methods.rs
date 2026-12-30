@@ -45,6 +45,26 @@ pub trait Host: Send + Sync {
     /// The recording the sorting in the folder `sorting` was made from, read through `processing`
     /// (pipeline nodes in JSON, in order; none: as stored).
     fn recording(&self, sorting: &Path, processing: &[String]) -> Reply<Arc<dyn RecordingSource>>;
+
+    /// The recording a caller names (`path`, and `source` of its signals, `""` its default), read as
+    /// [`Self::recording`] reads one.
+    fn named_recording(&self, path: &str, source: &str, processing: &[String]) -> Reply<Arc<dyn RecordingSource>> {
+        let _ = (source, processing);
+        Err(RuntimeError::Unsupported(format!("{path}: here a sorting's own recording is read; leave `recording` out")))
+    }
+}
+
+/// The recording a call reads: the one it names, else the sorting's.
+fn read_from(
+    host: &dyn Host,
+    sorting: &Path,
+    (recording, source): (&Option<String>, &Option<String>),
+    processing: &[String],
+) -> Reply<Arc<dyn RecordingSource>> {
+    match recording {
+        Some(path) => host.named_recording(path, source.as_deref().unwrap_or_default(), processing),
+        None => host.recording(sorting, processing),
+    }
 }
 
 /// `curation.units`: rows of the unit table.
@@ -153,6 +173,12 @@ struct ViewsAsk {
     /// Processing applied to the recording first: pipeline nodes in JSON, in order.
     #[serde(default)]
     processing: Vec<String>,
+    /// The recording to read, as a path; the one the sorting was made from when left out.
+    #[serde(default)]
+    recording: Option<String>,
+    /// Which of its signals (a file with several); its default when left out.
+    #[serde(default)]
+    source: Option<String>,
 }
 
 /// The answer to `curation.views`.
@@ -180,6 +206,12 @@ struct ChannelAsk {
     /// As `curation.views`.
     #[serde(default)]
     processing: Vec<String>,
+    /// The recording to read, as a path; the one the sorting was made from when left out.
+    #[serde(default)]
+    recording: Option<String>,
+    /// Which of its signals (a file with several); its default when left out.
+    #[serde(default)]
+    source: Option<String>,
 }
 
 /// `curation.split`: the spikes a lasso holds.
@@ -196,6 +228,12 @@ struct SplitAsk {
     /// As `curation.views`: the signal the features were read from.
     #[serde(default)]
     processing: Vec<String>,
+    /// The recording to read, as a path; the one the sorting was made from when left out.
+    #[serde(default)]
+    recording: Option<String>,
+    /// Which of its signals (a file with several); its default when left out.
+    #[serde(default)]
+    source: Option<String>,
 }
 
 /// The answer to `curation.split`: what the edit `split` takes.
@@ -210,6 +248,26 @@ pub struct SplitSpikes {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct FilesAsk {}
+
+/// `curation.log`: nothing more to say.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct LogAsk {}
+
+/// The schema of `curation.log`'s answer: the curation file
+/// ([`dspk_synapse::curation::CurationFile`]).
+fn log_file() -> Value {
+    let edits = |what: &str| json!({ "type": "array", "items": { "type": "object" }, "description": what });
+    json!({
+        "type": "object",
+        "properties": {
+            "dspk_curation": { "type": "integer", "description": "The version of the format." },
+            "ops": edits("The edits made, in order, each with who made it and when."),
+            "undone": edits("The edits undone that can be put back, the last undone first."),
+        },
+        "required": ["dspk_curation", "ops"],
+    })
+}
 
 /// The schema of a call's body: `T`, and the document it is about.
 fn takes<T: JsonSchema>() -> Value {
@@ -262,6 +320,7 @@ impl Curations {
             name: name.into(),
             summary: summary.into(),
             changes: false,
+            starts_run: false,
             takes,
             gives,
         };
@@ -302,6 +361,13 @@ impl Curations {
                 takes::<FilesAsk>(),
                 schema_of::<SortingFiles>(),
             ),
+            method(
+                "curation.log",
+                "The whole log of an open curation, as its file has it: every edit with the spikes a split names. \
+                 The document's body (`doc.get`) says the same without the spikes, and is enough to follow the work",
+                takes::<LogAsk>(),
+                log_file(),
+            ),
         ]
     }
 
@@ -327,6 +393,10 @@ impl Curations {
                 let FilesAsk {} = read("curation.files", body)?;
                 answer(&files_of(open.path()).map_err(failed)?)
             },
+            "curation.log" => |_, open, body, _| {
+                let LogAsk {} = read("curation.log", body)?;
+                answer(&open.now().log().file())
+            },
             _ => return Err(RuntimeError::NotFound(format!("no call {method} of a curation (see `methods`)"))),
         };
         let (which, body) = which(body)?;
@@ -348,7 +418,7 @@ impl Curations {
         }
         let sorting = open.now().sorting();
         let units = indices(&sorting, &ask.units)?;
-        let recording = host.recording(open.path(), &ask.processing)?;
+        let recording = read_from(host, open.path(), (&ask.recording, &ask.source), &ask.processing)?;
         let info = recording.info();
         let extent = &sorting.units[units[0]].extent.channels;
         let request = ViewsRequest {
@@ -371,7 +441,7 @@ impl Curations {
     fn channel(&self, open: &OpenCuration, ask: ChannelAsk, host: &dyn Host) -> Reply<ChannelUnits> {
         let sorting = open.now().sorting();
         let units = indices(&sorting, &ask.units)?;
-        let recording = host.recording(open.path(), &ask.processing)?;
+        let recording = read_from(host, open.path(), (&ask.recording, &ask.source), &ask.processing)?;
         let channel = channel_of(&sorting, units[0], ask.channel, recording.info().channels.len())?;
         let request = ChannelRequest { units, channel, spikes_per_unit: ask.spikes_per_unit };
         let windows = self.service.windows(&recording, sorting.span());
@@ -463,7 +533,7 @@ fn split_off(open: &OpenCuration, ask: SplitAsk, host: &dyn Host) -> Reply<Split
                     "`features` is not one `curation.views` answered: `before` + `after` is not its length".into(),
                 ));
             }
-            let recording = host.recording(open.path(), &ask.processing)?;
+            let recording = read_from(host, open.path(), (&ask.recording, &ask.source), &ask.processing)?;
             split::spikes_in_feature_polygon(
                 &sorting,
                 unit,

@@ -82,10 +82,13 @@ pub fn run_time(run: &Path, other: &Path) -> Option<String> {
 
 /// `rec.bin` → `rec.<sorter>.sorting.zarr`.
 fn sorting_name(recording: &Path, sorter: &str) -> String {
+    format!("{}.{sorter}.sorting.zarr", stem_of(recording))
+}
+
+/// What the runs of `recording` are named after: `rec.nwb.zarr` → `rec`.
+pub fn stem_of(recording: &Path) -> String {
     let name = recording.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    let stem =
-        name.trim_end_matches(".zarr").trim_end_matches(".bin").trim_end_matches(".cbin").trim_end_matches(".nwb");
-    format!("{stem}.{sorter}.sorting.zarr")
+    name.trim_end_matches(".zarr").trim_end_matches(".bin").trim_end_matches(".cbin").trim_end_matches(".nwb").into()
 }
 
 /// The latest earlier run named as `base`: one of `listed` (the runs an interface knows), or a

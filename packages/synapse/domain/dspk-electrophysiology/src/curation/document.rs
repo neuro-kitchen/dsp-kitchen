@@ -22,6 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::labels;
 use super::open::{Curations, OpenCuration};
 
 /// The kind's name in `doc.open`.
@@ -55,7 +56,7 @@ impl CurationEdit {
     /// The edit as the log keeps it; a unit it makes has the id `into`.
     fn into_op(self, into: usize) -> CurationOp {
         match self {
-            Self::Label { units, label } => CurationOp::Label { units, label },
+            Self::Label { units, label } => CurationOp::Label { units, label: labels::label(&label).to_string() },
             Self::Merge { units } => CurationOp::Merge { units, into },
             Self::Split { unit, spikes } => CurationOp::Split { unit, spikes, into },
             Self::Unmerge { unit } => CurationOp::Unmerge { unit },
@@ -187,6 +188,8 @@ pub struct CurationDocument {
     file: Option<Vec<u8>>,
     /// The sorting's own description when it was read.
     manifest: Option<Vec<u8>>,
+    /// The sorting is in memory ([`Curations::hand`]): nothing is on a disk.
+    in_memory: bool,
 }
 
 /// The bytes of the file at `path`; `None` when there is none.
@@ -202,38 +205,71 @@ fn manifest_of(store: &Path) -> PathBuf {
     store.join("zarr.json")
 }
 
+/// Past every unit id `log` gave, also to the units it can still put back.
+fn past_given(log: &Curation, ledger: &UnitLedger) -> usize {
+    let given = log.undone.iter().filter_map(|(op, _)| match op {
+        CurationOp::Merge { into, .. } | CurationOp::Split { into, .. } => Some(into.saturating_add(1)),
+        _ => None,
+    });
+    given.fold(ledger.next_id(), usize::max)
+}
+
 impl CurationDocument {
     fn open(curations: &Curations, path: &Path) -> Reply<Self> {
+        if let Some(handed) = curations.handed(path) {
+            return Ok(Self::of(curations, path, handed.sorting, handed.log, None));
+        }
         if !path.is_dir() {
             return Err(RuntimeError::NotFound(format!("{}: there is no sorting folder here", path.display())));
         }
         // Read before what is made of them: written meanwhile, a save says so
         let manifest = read_if_there(&manifest_of(path))?;
         let file = read_if_there(&path.join(CURATION_FILE))?;
-        let base = Arc::new(SortingData::load(path).map_err(failed)?);
+        let base = Arc::new(labels::read(SortingData::load(path).map_err(failed)?));
         let log = Curation::load(path).map_err(failed)?;
+        Ok(Self::of(curations, path, base, log, Some((file, manifest))))
+    }
+
+    /// `disk`: the curation file and the sorting's description as they were read; `None` for a
+    /// sorting in memory.
+    fn of(
+        curations: &Curations,
+        path: &Path,
+        base: Arc<SortingData>,
+        log: Curation,
+        disk: Option<(Option<Vec<u8>>, Option<Vec<u8>>)>,
+    ) -> Self {
+        let in_memory = disk.is_none();
+        let (file, manifest) = disk.unwrap_or_default();
         let ledger = UnitLedger::new(&base, &log.ops);
-        let given = log.undone.iter().filter_map(|(op, _)| match op {
-            CurationOp::Merge { into, .. } | CurationOp::Split { into, .. } => Some(into.saturating_add(1)),
-            _ => None,
-        });
-        Ok(Self {
+        Self {
             curations: curations.clone(),
-            open: curations.add(path, base, &log.ops),
-            next_id: given.fold(ledger.next_id(), usize::max),
+            open: curations.add(path, base, &log),
+            next_id: past_given(&log, &ledger),
             groups: vec![1; log.ops.len()],
             undone: vec![1; log.undone.len()],
             log,
             ledger,
             file,
             manifest,
-        })
+            in_memory,
+        }
     }
 
     /// The units and the curated sorting follow the log, after an undo or a redo.
     fn follow_log(&mut self) {
         self.ledger = UnitLedger::new(self.open.base(), &self.log.ops);
-        self.open.set(&self.log.ops);
+        self.open.set(&self.log);
+    }
+
+    /// Goes on from `log`, as saved: nobody's unsaved edits are left.
+    fn go_back_to(&mut self, log: Curation) {
+        self.groups = vec![1; log.ops.len()];
+        self.undone = vec![1; log.undone.len()];
+        self.log = log;
+        self.follow_log();
+        // Ids given to units thrown away are not given again
+        self.next_id = self.next_id.max(past_given(&self.log, &self.ledger));
     }
 }
 
@@ -299,7 +335,7 @@ impl Document for CurationDocument {
             self.log.push_with(op, meta.clone());
         }
         (self.ledger, self.next_id) = (ledger, next_id);
-        self.open.set(&self.log.ops);
+        self.open.set(&self.log);
         Ok(made)
     }
 
@@ -333,6 +369,11 @@ impl Document for CurationDocument {
 
     fn save(&mut self) -> Reply<()> {
         let store = self.open.path();
+        if self.in_memory {
+            self.log.saved = self.log.ops.len();
+            self.curations.keep(store, &self.log);
+            return Ok(());
+        }
         let path = store.join(CURATION_FILE);
         let io = |p: &Path, e: std::io::Error| RuntimeError::Io(format!("{}: {e}", p.display()));
         if read_if_there(&manifest_of(store))? != self.manifest {
@@ -352,13 +393,33 @@ impl Document for CurationDocument {
             let _ = std::fs::remove_file(&tmp);
             return Err(RuntimeError::Conflict(format!(
                 "{} was changed by something else since it was read. Nothing was saved, and the edits are still \
-                 here: move that file away and save again to keep them",
+                 here: move that file away and save again to keep them, or discard them to go on from that file",
                 path.display()
             )));
         }
         std::fs::rename(&tmp, &path).map_err(|e| io(&path, e))?;
         self.file = Some(text);
         self.log.saved = self.log.ops.len();
+        Ok(())
+    }
+
+    fn discard(&mut self) -> Reply<()> {
+        let store = self.open.path().to_path_buf();
+        if self.in_memory {
+            let log = self.curations.handed(&store).map(|h| h.log).unwrap_or_default();
+            self.go_back_to(log);
+            return Ok(());
+        }
+        if read_if_there(&manifest_of(&store))? != self.manifest {
+            // Another sorting in its place: read as one that is opened now
+            *self = Self::open(&self.curations, &store)?;
+            return Ok(());
+        }
+        // Read before what is made of it: written meanwhile, a save says so
+        let file = read_if_there(&store.join(CURATION_FILE))?;
+        let log = Curation::load(&store).map_err(failed)?;
+        self.file = file;
+        self.go_back_to(log);
         Ok(())
     }
 }

@@ -21,12 +21,17 @@
 //! The curated sorting is computed by the first who asks for it after a change, once, and shared.
 //! Nobody else waits for that: not an edit, not a reader of the document's body, not another
 //! sorting's reader.
+//!
+//! Two kinds of program have no sorting on a disk of theirs. A page that picked a folder has it in
+//! memory: it hands it over ([`Curations::hand`]), and its document is opened from that. A page that
+//! a server serves has the document there: it follows it ([`Curations::follow`]), so that what draws
+//! finds the curated sorting in the same place on every target.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use dspk_synapse::curation::{CurationOp, SortingData, apply};
+use dspk_synapse::curation::{Curation, CurationOp, SortingData, apply};
 
 use super::service::Service;
 
@@ -34,8 +39,37 @@ use super::service::Service;
 #[derive(Clone, Default)]
 pub struct Curations {
     open: Arc<Mutex<HashMap<PathBuf, Vec<Arc<OpenCuration>>>>>,
+    /// The sortings in memory, by the path they are opened with.
+    handed: Arc<Mutex<HashMap<PathBuf, Handed>>>,
     /// The recording's windows the views read, kept as the service keeps them.
     pub(super) service: Arc<Service>,
+}
+
+/// A sorting in memory, and its log as last saved.
+#[derive(Clone)]
+pub(super) struct Handed {
+    pub(super) sorting: Arc<SortingData>,
+    pub(super) log: Curation,
+}
+
+/// A curation whose document is somewhere else, as this program last heard of it. Dropped, it is no
+/// longer open here.
+pub struct Following {
+    curations: Curations,
+    open: Arc<OpenCuration>,
+}
+
+impl Following {
+    /// The log is now `log`.
+    pub fn set(&self, log: &Curation) {
+        self.open.set(log);
+    }
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        self.curations.remove(&self.open);
+    }
 }
 
 /// An open curation: the sorting as the sorter left it, and as curated now.
@@ -49,7 +83,7 @@ pub struct OpenCuration {
 #[derive(Clone)]
 pub struct Curated {
     base: Arc<SortingData>,
-    edits: Arc<[CurationOp]>,
+    log: Arc<Curation>,
     change: u64,
     sorting: Arc<OnceLock<Arc<SortingData>>>,
 }
@@ -77,8 +111,31 @@ impl Curations {
         paths
     }
 
-    pub(super) fn add(&self, path: &Path, base: Arc<SortingData>, edits: &[CurationOp]) -> Arc<OpenCuration> {
-        let now = Mutex::new(Curated::new(base.clone(), edits, 0));
+    /// Hands over a sorting that is in memory: `doc.open` of `path` opens it, with the edits of
+    /// `log`. A save keeps the log here, and [`Curated::log`] gives it for a file.
+    pub fn hand(&self, path: &Path, sorting: Arc<SortingData>, log: Curation) {
+        lock(&self.handed).insert(key(path), Handed { sorting, log });
+    }
+
+    pub(super) fn handed(&self, path: &Path) -> Option<Handed> {
+        lock(&self.handed).get(&key(path)).cloned()
+    }
+
+    /// The log of the sorting handed over at `path` is saved: a discard goes back to it.
+    pub(super) fn keep(&self, path: &Path, log: &Curation) {
+        if let Some(handed) = lock(&self.handed).get_mut(&key(path)) {
+            handed.log = log.clone();
+        }
+    }
+
+    /// Shows the curation of `path`, whose document another program has, with its log as it is
+    /// there now.
+    pub fn follow(&self, path: &Path, base: Arc<SortingData>, log: &Curation) -> Following {
+        Following { curations: self.clone(), open: self.add(path, base, log) }
+    }
+
+    pub(super) fn add(&self, path: &Path, base: Arc<SortingData>, log: &Curation) -> Arc<OpenCuration> {
+        let now = Mutex::new(Curated::new(base.clone(), log, 0));
         let opened = Arc::new(OpenCuration { path: path.to_path_buf(), base, now });
         lock(&self.open).entry(key(path)).or_default().push(opened.clone());
         opened
@@ -109,23 +166,23 @@ impl OpenCuration {
         lock(&self.now).clone()
     }
 
-    /// The edits are now `edits`.
-    pub(super) fn set(&self, edits: &[CurationOp]) {
+    /// The log is now `log`.
+    pub(super) fn set(&self, log: &Curation) {
         let mut now = lock(&self.now);
-        *now = Curated::new(self.base.clone(), edits, now.change + 1);
+        *now = Curated::new(self.base.clone(), log, now.change + 1);
     }
 }
 
 impl Curated {
-    fn new(base: Arc<SortingData>, edits: &[CurationOp], change: u64) -> Self {
-        let sorting = if edits.is_empty() { OnceLock::from(base.clone()) } else { OnceLock::new() };
-        Self { base, edits: edits.into(), change, sorting: Arc::new(sorting) }
+    fn new(base: Arc<SortingData>, log: &Curation, change: u64) -> Self {
+        let sorting = if log.ops.is_empty() { OnceLock::from(base.clone()) } else { OnceLock::new() };
+        Self { base, log: Arc::new(log.clone()), change, sorting: Arc::new(sorting) }
     }
 
     /// The sorting with the edits applied. Computed on the first call after a change (off a UI
     /// thread: a large sorting takes a while), the same for every caller.
     pub fn sorting(&self) -> Arc<SortingData> {
-        self.sorting.get_or_init(|| Arc::new(apply(&self.base, &self.edits))).clone()
+        self.sorting.get_or_init(|| Arc::new(apply(&self.base, &self.log.ops))).clone()
     }
 
     /// [`Self::sorting`] when somebody computed it already.
@@ -135,7 +192,12 @@ impl Curated {
 
     /// The edits applied, in order.
     pub fn edits(&self) -> &[CurationOp] {
-        &self.edits
+        &self.log.ops
+    }
+
+    /// The whole log: the edits with who made them and when, and those undone.
+    pub fn log(&self) -> &Curation {
+        &self.log
     }
 
     /// One more with every change since the document was opened: what a program compares to know
@@ -150,8 +212,12 @@ mod tests {
     use super::*;
     use dspk_synapse::curation::sorting::testing::sorting_of_units;
 
-    fn label(unit: usize) -> CurationOp {
-        CurationOp::Label { units: vec![unit], label: "good".into() }
+    fn labelled(units: &[usize]) -> Curation {
+        let mut log = Curation::default();
+        for &unit in units {
+            log.push(CurationOp::Label { units: vec![unit], label: "good".into() });
+        }
+        log
     }
 
     #[test]
@@ -159,17 +225,17 @@ mod tests {
         let base = Arc::new(sorting_of_units(&[(5, 0, 3), (6, 0, 2)]));
         let curations = Curations::default();
         let path = Path::new("/nowhere/a.sorting.zarr");
-        let open = curations.add(path, base.clone(), &[]);
+        let open = curations.add(path, base.clone(), &labelled(&[]));
         assert!(Arc::ptr_eq(&open.now().sorting(), &base), "no edits: the sorting itself");
 
-        open.set(&[label(5)]);
+        open.set(&labelled(&[5]));
         let before = open.now();
         assert!(before.ready().is_none(), "nobody asked yet");
         let sorting = before.sorting();
         assert!(Arc::ptr_eq(&sorting, &open.now().sorting()), "once, for everybody");
         assert_eq!(sorting.units[0].info.quality_label, "good");
 
-        open.set(&[label(5), label(6)]);
+        open.set(&labelled(&[5, 6]));
         assert!(Arc::ptr_eq(&before.sorting(), &sorting), "a moment stays as it was");
         assert_eq!((before.change(), open.now().change(), open.now().edits().len()), (1, 2, 2));
         assert_eq!(open.now().sorting().units[1].info.quality_label, "good");
@@ -181,13 +247,27 @@ mod tests {
     fn a_curation_is_found_while_it_is_open() {
         let base = Arc::new(sorting_of_units(&[(5, 0, 3)]));
         let (curations, path) = (Curations::default(), Path::new("/nowhere/b.sorting.zarr"));
-        let first = curations.add(path, base.clone(), &[]);
-        let second = curations.clone().add(path, base, &[]);
+        let first = curations.add(path, base.clone(), &labelled(&[]));
+        let second = curations.clone().add(path, base, &labelled(&[]));
         assert!(Arc::ptr_eq(&curations.get(path).unwrap(), &second));
         curations.remove(&second);
         assert!(Arc::ptr_eq(&curations.get(path).unwrap(), &first));
         assert_eq!(curations.paths(), [path]);
         curations.remove(&first);
         assert!(curations.get(path).is_none() && curations.paths().is_empty());
+    }
+
+    /// What a page does with a document on its server: the log as it hears of it, drawn from here.
+    #[test]
+    fn a_curation_elsewhere_is_followed() {
+        let base = Arc::new(sorting_of_units(&[(5, 0, 3), (6, 0, 2)]));
+        let (curations, path) = (Curations::default(), Path::new("rec/c.sorting.zarr"));
+        let following = curations.follow(path, base, &labelled(&[]));
+        let open = curations.get(path).unwrap();
+        following.set(&labelled(&[6]));
+        assert_eq!(open.now().sorting().units[1].info.quality_label, "good");
+        assert_eq!((open.now().log().ops.len(), open.now().change()), (1, 1));
+        drop(following);
+        assert!(curations.get(path).is_none());
     }
 }

@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use dspk_session::form::Form;
 use serde_json::{Value, json};
 
 use super::describe::Described;
@@ -13,6 +14,11 @@ use super::request::{Parameter, SortInput, SortRequest};
 
 /// The file in a `.sorting.zarr` folder.
 pub const FILE: &str = "dspk-run.json";
+
+/// The form of the record, and its field.
+pub const RUN_VERSION: u32 = 1;
+const VERSION_FIELD: &str = "dspk_run";
+const RUN_FORM: Form = Form { what: "a run's record", field: VERSION_FIELD, version: RUN_VERSION, steps: &[] };
 
 /// One parameter as the run had it.
 pub struct ParamValue {
@@ -40,6 +46,8 @@ pub struct RunRecord {
     pub duration_sec: Option<f64>,
     pub probe: String,
     pub raw_input: bool,
+    /// The processed copy it read, when it did not read the recording as stored.
+    pub processed: Option<PathBuf>,
     pub device: String,
     pub params: Vec<ParamValue>,
 }
@@ -69,6 +77,10 @@ impl RunRecord {
             duration_sec: request.duration_sec,
             probe: request.probe_label().to_string(),
             raw_input: request.input == SortInput::Raw,
+            processed: match &request.input {
+                SortInput::Raw => None,
+                SortInput::Processed(copy) => Some(copy.clone()),
+            },
             device,
             params: params
                 .iter()
@@ -90,7 +102,7 @@ impl RunRecord {
     pub fn to_json(&self) -> Value {
         let when = dspk_ops::base::time::wall::rfc3339_utc(self.started_unix);
         json!({
-            "dspk_run": 1,
+            VERSION_FIELD: RUN_VERSION,
             "id": when,
             "sorter": self.sorter,
             "programs": { "version": self.programs_version, "paths": self.programs },
@@ -111,6 +123,7 @@ impl RunRecord {
             },
             "probe": self.probe,
             "input": if self.raw_input { "raw" } else { "processed" },
+            "steps": self.processed.as_deref().map(steps_of),
             "device": self.device,
             "changed": self.params.iter().filter(|p| p.changed).map(|p| (p.name.clone(), Value::from(p.value.clone()))).collect::<serde_json::Map<_, _>>(),
             "parameters": self.params.iter().map(|p| json!({
@@ -124,6 +137,7 @@ impl RunRecord {
         if !sorting.is_dir() {
             return Ok(());
         }
+        RUN_FORM.may_replace(&sorting.join(FILE)).map_err(std::io::Error::other)?;
         let text = serde_json::to_string_pretty(&self.to_json()).map_err(std::io::Error::other)?;
         std::fs::write(sorting.join(FILE), text + "\n")
     }
@@ -148,10 +162,43 @@ impl RunRecord {
     }
 }
 
+/// The steps of the processed copy `written`, each with the version it was computed with.
+#[cfg(not(target_family = "wasm"))]
+fn steps_of(written: &Path) -> Vec<Value> {
+    dspk_session::results::steps_of(written)
+}
+
+/// Nothing is sorted in a browser.
+#[cfg(target_family = "wasm")]
+fn steps_of(_: &Path) -> Vec<Value> {
+    Vec::new()
+}
+
+/// The record in `text`, of this form or an older one; `None`: a newer program's (told in the log:
+/// its fields would be misread), or no record.
+pub fn parse(text: &str) -> Option<Value> {
+    let mut record: Value = serde_json::from_str(text).ok()?;
+    // One that says no form was written by hand or by another tool, in the first one
+    record.as_object_mut()?.entry(VERSION_FIELD).or_insert(json!(1));
+    match RUN_FORM.upgrade(&mut record) {
+        Ok(()) => Some(record),
+        Err(e) => {
+            tracing::warn!("{e}");
+            None
+        }
+    }
+}
+
 /// The recording run `sorting` was made from, as its record names it.
 pub fn recording(sorting: &Path) -> Option<PathBuf> {
-    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    let v = parse(&read(sorting)?)?;
     v.pointer("/recording/path")?.as_str().map(PathBuf::from)
+}
+
+/// Which signal of the recording run `sorting` read, when its record names one.
+pub fn source(sorting: &Path) -> Option<String> {
+    let v = parse(&read(sorting)?)?;
+    v.pointer("/recording/source")?.as_str().map(str::to_string)
 }
 
 /// The record kept in `sorting`, as text (none: a run made before records, or elsewhere).
@@ -161,7 +208,7 @@ pub fn read(sorting: &Path) -> Option<String> {
 
 /// The sorter of the record in `sorting`.
 pub fn sorter(sorting: &Path) -> Option<String> {
-    let v: Value = serde_json::from_str(&read(sorting)?).ok()?;
+    let v = parse(&read(sorting)?)?;
     v["sorter"].as_str().map(str::to_string)
 }
 
@@ -172,7 +219,7 @@ pub fn changed(sorting: &Path) -> Option<Vec<(String, String)>> {
 
 /// The changed parameters of `record` (a record's text): (name, value).
 pub fn changed_in(record: &str) -> Option<Vec<(String, String)>> {
-    let v: Value = serde_json::from_str(record).ok()?;
+    let v = parse(record)?;
     Some(
         v["changed"]
             .as_object()?
@@ -185,7 +232,7 @@ pub fn changed_in(record: &str) -> Option<Vec<(String, String)>> {
 /// How the records of runs `a` and `b` differ: (what, a's, b's) for the sorter, part, probe,
 /// input, device and every parameter whose value differs (none: either has no record).
 pub fn differences(a: &Path, b: &Path) -> Option<Vec<(String, String, String)>> {
-    let read = |p: &Path| serde_json::from_str::<Value>(&read(p)?).ok();
+    let read = |p: &Path| parse(&read(p)?);
     let (a, b) = (read(a)?, read(b)?);
     let text = |v: &Value| match v {
         Value::Null => "—".to_string(),
@@ -271,6 +318,7 @@ mod tests {
             duration_sec: Some(60.0),
             probe: "From the recording".into(),
             raw_input: true,
+            processed: None,
             device: "GPU · CUDA".into(),
             params: vec![
                 ParamValue { name: "th_learned".into(), value: "8".into(), default: "9".into(), changed: true },
@@ -300,6 +348,38 @@ mod tests {
                 ("th_learned".to_string(), "8".into(), "7".into())
             ]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_of_0_0_17_is_read_and_a_newer_one_is_left_alone() {
+        let old = include_str!("../../tests/data/v0.0.17/dspk-run.json");
+        let dir = std::env::temp_dir().join(format!("dspk_run_forms_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), old).unwrap();
+        assert_eq!(recording(&dir), Some(PathBuf::from("/data/rec.bin")));
+        assert_eq!((source(&dir).as_deref(), sorter(&dir).as_deref()), (Some("main"), Some("kilosort4")));
+        assert_eq!(changed(&dir).unwrap(), [("th_learned".to_string(), "8".to_string())]);
+        assert_eq!(parse(old).unwrap(), serde_json::from_str::<Value>(old).unwrap(), "nothing to change");
+
+        let newer = old.replacen("\"dspk_run\": 1", "\"dspk_run\": 2", 1);
+        std::fs::write(dir.join(FILE), &newer).unwrap();
+        assert_eq!((recording(&dir), changed(&dir)), (None, None));
+        let request = SortRequest {
+            sorter: "kilosort4".into(),
+            recording: "/data/rec.bin".into(),
+            source: None,
+            input: SortInput::Raw,
+            start_sec: None,
+            duration_sec: None,
+            probe: None,
+            parameters: Vec::new(),
+            output: dir.clone(),
+        };
+        let described = serde_json::json!({"interface": 1, "version": "0.0.18", "sorters": []});
+        let described = crate::sorting::describe::parse_describe(PathBuf::from("/p/sorter"), &described).unwrap();
+        assert!(RunRecord::of(&request, &described, 0, "CPU".into()).write(&dir).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), newer);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

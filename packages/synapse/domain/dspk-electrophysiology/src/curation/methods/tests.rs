@@ -1,5 +1,5 @@
 use dspk_ops::base::DspResult;
-use dspk_synapse::curation::CurationOp;
+use dspk_synapse::curation::{CurationFile, CurationOp};
 use kitchen_client::{Document, Kind};
 
 use super::super::service::{self, Service};
@@ -26,6 +26,10 @@ impl Host for OneSorting {
 
     fn recording(&self, _: &Path, _: &[String]) -> Reply<Arc<dyn RecordingSource>> {
         Ok(self.recording.clone())
+    }
+
+    fn named_recording(&self, path: &str, _: &str, _: &[String]) -> Reply<Arc<dyn RecordingSource>> {
+        if path == "rec.bin" { Ok(self.recording.clone()) } else { Err(RuntimeError::NotFound(path.into())) }
     }
 }
 
@@ -99,12 +103,14 @@ fn units_are_those_of_the_service_for_the_same_edits() {
 #[test]
 fn units_come_a_page_at_a_time() {
     let mut open = opened("pages");
-    open.apply(r#"{"op": "label", "units": [0, 2], "label": "good"}"#);
+    open.apply(r#"{"op": "label", "units": [0, 2], "label": "noise"}"#);
     let ids = |page: &UnitsPage| page.units.iter().map(|r| r.unit).collect::<Vec<_>>();
     let page: UnitsPage = open.answer("curation.units", json!({"offset": 1, "limit": 1}));
     assert_eq!((ids(&page), page.kept, page.total), (vec![1], 3, 3));
-    let page: UnitsPage = open.answer("curation.units", json!({"offset": 1, "label": "good"}));
+    let page: UnitsPage = open.answer("curation.units", json!({"offset": 1, "label": "noise"}));
     assert_eq!((ids(&page), page.kept, page.total), (vec![2], 2, 3));
+    let good: UnitsPage = open.answer("curation.units", json!({"label": "good"}));
+    assert_eq!(ids(&good), [1], "the sorter wrote SingleUnit");
     let page: UnitsPage = open.answer("curation.units", json!({"offset": 9}));
     assert_eq!((ids(&page), page.kept), (vec![], 3));
 }
@@ -166,6 +172,27 @@ fn a_lasso_on_the_features_gives_an_edit() {
     assert_eq!(part.row.spikes, 4);
 }
 
+/// The whole log, spikes too: what a page that draws the curation itself reads after a change.
+#[test]
+fn the_log_is_told_whole() {
+    let mut open = opened("log");
+    open.apply(EDITS);
+    let file: CurationFile = open.answer("curation.log", json!({}));
+    let ops: Vec<CurationOp> = file.ops.into_iter().map(|e| e.op).collect();
+    assert_eq!(ops, open.curations.get(&open.folder.0).unwrap().now().edits());
+    assert!(matches!(&ops[2], CurationOp::Split { spikes, .. } if spikes == &[1000, 1400]));
+}
+
+/// The recording whoever asks has open is read when they name it.
+#[test]
+fn a_named_recording_is_read() {
+    let open = opened("recording");
+    let ask =
+        |recording: &str| open.ask("curation.channel", json!({"units": [0], "channel": 0, "recording": recording}));
+    assert!(ask("rec.bin").is_ok());
+    assert!(matches!(ask("other.bin"), Err(RuntimeError::NotFound(_))));
+}
+
 #[test]
 fn a_call_names_an_open_document_by_id_or_path() {
     let open = opened("named");
@@ -200,7 +227,7 @@ fn a_call_names_an_open_document_by_id_or_path() {
 fn the_methods_describe_themselves() {
     let open = opened("methods");
     let methods = open.curations.methods();
-    assert_eq!(methods.len(), 6);
+    assert_eq!(methods.len(), 7);
     for method in methods {
         assert!(!method.changes && !method.summary.is_empty(), "{}", method.name);
         for name in ["doc", "path"] {

@@ -1,0 +1,1522 @@
+{
+  "calls": {
+    "curation.units": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "descending": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/UnitRow"
+            }
+          }
+        },
+        "required": [
+          "labels",
+          "total",
+          "kept",
+          "units"
+        ],
+        "$defs": {
+          "UnitRow": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "label": {
+                "type": "string"
+              },
+              "spikes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "snr": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "isi": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "presence": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "amp_cut": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "unit",
+              "label",
+              "spikes"
+            ]
+          }
+        }
+      }
+    },
+    "curation.unit": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "similar": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "unit"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "$ref": "#/$defs/UnitRow"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "channel": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "position": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "merged_from": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "similar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SimilarUnit"
+            }
+          }
+        },
+        "required": [
+          "row",
+          "index",
+          "channel",
+          "channels",
+          "merged_from",
+          "similar"
+        ],
+        "$defs": {
+          "UnitRow": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "label": {
+                "type": "string"
+              },
+              "spikes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "snr": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "isi": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "presence": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "amp_cut": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "unit",
+              "label",
+              "spikes"
+            ]
+          },
+          "SimilarUnit": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "similarity": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "unit",
+              "similarity"
+            ]
+          }
+        }
+      }
+    },
+    "curation.views": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "wanted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ViewKind"
+            }
+          },
+          "spikes_per_unit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "channel": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "grid_channels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "processing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recording": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "units",
+          "wanted"
+        ],
+        "$defs": {
+          "ViewKind": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "table",
+                  "waveforms",
+                  "features",
+                  "acg",
+                  "isi",
+                  "amplitude",
+                  "template",
+                  "similarity",
+                  "correlograms",
+                  "templates",
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "feature_grid"
+              },
+              {
+                "type": "string",
+                "const": "template_features"
+              },
+              {
+                "type": "string",
+                "const": "firing_rate"
+              },
+              {
+                "type": "string",
+                "const": "amplitude_hist"
+              },
+              {
+                "type": "string",
+                "const": "unit_scatter"
+              }
+            ]
+          }
+        }
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "charts": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/ViewKind"
+                },
+                true
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "features": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FeatureBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "charts"
+        ],
+        "$defs": {
+          "ViewKind": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "table",
+                  "waveforms",
+                  "features",
+                  "acg",
+                  "isi",
+                  "amplitude",
+                  "template",
+                  "similarity",
+                  "correlograms",
+                  "templates",
+                  "probe"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "feature_grid"
+              },
+              {
+                "type": "string",
+                "const": "template_features"
+              },
+              {
+                "type": "string",
+                "const": "firing_rate"
+              },
+              {
+                "type": "string",
+                "const": "amplitude_hist"
+              },
+              {
+                "type": "string",
+                "const": "unit_scatter"
+              }
+            ]
+          },
+          "FeatureBasis": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "before": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "after": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "basis": {
+                "$ref": "#/$defs/PcaBasis"
+              }
+            },
+            "required": [
+              "channel",
+              "before",
+              "after",
+              "basis"
+            ]
+          },
+          "PcaBasis": {
+            "type": "object",
+            "properties": {
+              "mean": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "pc1": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "pc2": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "mean",
+              "pc1",
+              "pc2"
+            ]
+          }
+        }
+      }
+    },
+    "curation.channel": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "channel": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "spikes_per_unit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "processing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recording": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "units"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "waves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/UnitWave"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "waves",
+          "points",
+          "labels"
+        ],
+        "$defs": {
+          "UnitWave": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mean": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "sd": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "mean",
+              "sd"
+            ]
+          }
+        }
+      }
+    },
+    "curation.split": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "features": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FeatureBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "processing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recording": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "unit",
+          "polygon"
+        ],
+        "$defs": {
+          "FeatureBasis": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "before": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "after": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "basis": {
+                "$ref": "#/$defs/PcaBasis"
+              }
+            },
+            "required": [
+              "channel",
+              "before",
+              "after",
+              "basis"
+            ]
+          },
+          "PcaBasis": {
+            "type": "object",
+            "properties": {
+              "mean": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "pc1": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "pc2": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "mean",
+              "pc1",
+              "pc2"
+            ]
+          }
+        }
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "spikes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "unit",
+          "spikes"
+        ]
+      }
+    },
+    "curation.files": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "files"
+        ]
+      }
+    },
+    "curation.log": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "doc": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "dspk_curation": {
+            "type": "integer"
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "undone": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "dspk_curation",
+          "ops"
+        ]
+      }
+    },
+    "sorting.sorters": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "sorters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SorterEntry"
+            }
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sorters",
+          "probes"
+        ],
+        "$defs": {
+          "SorterEntry": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "installed": {
+                "type": "boolean"
+              },
+              "about": {
+                "type": "string"
+              },
+              "citation": {
+                "type": "string"
+              },
+              "license": {
+                "type": "string"
+              },
+              "reads": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "installed",
+              "about",
+              "citation",
+              "license",
+              "parameters"
+            ]
+          }
+        }
+      }
+    },
+    "sorting.start": {
+      "changes": true,
+      "starts_run": true,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "sorter": {
+            "type": "string"
+          },
+          "doc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recording": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "probe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "duration_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "again": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "sorter"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "sorting": {
+            "type": "string"
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "spikes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sorting",
+          "units",
+          "spikes",
+          "seconds"
+        ]
+      }
+    },
+    "sorting.list": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "recording": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "sortings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SortingEntry"
+            }
+          }
+        },
+        "required": [
+          "sortings"
+        ],
+        "$defs": {
+          "SortingEntry": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "started": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sorter": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "recording": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "part": {},
+              "input": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "changed": {},
+              "curated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path",
+              "part",
+              "changed",
+              "curated"
+            ]
+          }
+        }
+      }
+    },
+    "sorting.compare": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "tolerance_ms": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "a",
+          "b"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "$ref": "#/$defs/Compared"
+          },
+          "b": {
+            "$ref": "#/$defs/Compared"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/UnitMatch"
+            }
+          },
+          "agreeing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Difference"
+            }
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "matches",
+          "agreeing",
+          "settings"
+        ],
+        "$defs": {
+          "Compared": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "units": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "spikes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "path",
+              "units",
+              "spikes"
+            ]
+          },
+          "UnitMatch": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "agreement": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "agreement"
+            ]
+          },
+          "Difference": {
+            "type": "object",
+            "properties": {
+              "what": {
+                "type": "string"
+              },
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "what",
+              "a",
+              "b"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "documents": {
+    "curation": {
+      "edit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "label"
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "units",
+              "label"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "merge"
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "units"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "split"
+              },
+              "unit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "spikes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "unit",
+              "spikes"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "unmerge"
+              },
+              "unit": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "unit"
+            ]
+          }
+        ]
+      },
+      "body": {
+        "type": "object",
+        "properties": {
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MadeEdit"
+            }
+          },
+          "undone": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "spikes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "next_id": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "edits",
+          "undone",
+          "units",
+          "spikes",
+          "labels",
+          "next_id"
+        ],
+        "$defs": {
+          "MadeEdit": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "via": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "group": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "label"
+                  },
+                  "units": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "units",
+                  "label"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "merge"
+                  },
+                  "units": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "into": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "op",
+                  "units",
+                  "into"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "split"
+                  },
+                  "unit": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "spikes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "into": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "op",
+                  "unit",
+                  "spikes",
+                  "into"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "unmerge"
+                  },
+                  "unit": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "op",
+                  "unit"
+                ]
+              }
+            ],
+            "required": [
+              "group"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

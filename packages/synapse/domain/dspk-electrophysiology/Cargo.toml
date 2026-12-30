@@ -35,7 +35,15 @@ dspk-hub.workspace = true
 # The sorter programs' table (which program runs which sorter)
 dspk-sorter-cli.workspace = true
 anyhow.workspace = true
+# The core `plug` registers to (a folder on disk)
+dspk-core.workspace = true
+dspk = { workspace = true, features = ["zarr"] }
+kitchen-contract.workspace = true
 
 [dev-dependencies]
 dspk-synapse = { workspace = true, features = ["cpu"] }
 neuro-io.workspace = true
+
+# A view written on the CPU, in the tests of `sorting::calls`
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+dspk-core = { workspace = true, features = ["cpu"] }

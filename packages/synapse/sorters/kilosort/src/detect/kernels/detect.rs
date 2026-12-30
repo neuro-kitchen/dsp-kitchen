@@ -581,12 +581,12 @@ mod tests {
         let mut b_tie = vec![0.0f32; channels * n_templates * 4];
         let mut w_tie = vec![0.0f32; n_sizes * n_chans * n_centres];
         for t in 0..4 {
-            b_tie[(0 * n_templates + 0) * 4 + t] = 1.0; // ch=0, k=0
-            b_tie[(1 * n_templates + 1) * 4 + t] = 2.0; // ch=1, k=1
+            b_tie[t] = 1.0; // ch=0, k=0
+            b_tie[(n_templates + 1) * 4 + t] = 2.0; // ch=1, k=1
         }
         for centre in 0..n_centres {
-            w_tie[(0 * n_chans + 1) * n_centres + centre] = 0.5; // s=0, c=1
-            w_tie[(1 * n_chans + 0) * n_centres + centre] = 1.0; // s=1, c=0
+            w_tie[n_centres + centre] = 0.5; // s=0, c=1
+            w_tie[n_chans * n_centres + centre] = 1.0; // s=1, c=0
         }
         let mut ic_tie = vec![2u32; n_chans * n_centres];
         for centre in 0..n_centres {

@@ -1,0 +1,53 @@
+{
+  "dspk_curation": 1,
+  "saved_at": "2026-12-08T14:17:00Z",
+  "written_by": "dspk-synapse 0.0.17",
+  "ops": [
+    {
+      "op": "label",
+      "units": [
+        2
+      ],
+      "label": "good",
+      "at": "2026-12-08T14:10:00Z",
+      "via": "desktop"
+    },
+    {
+      "op": "merge",
+      "units": [
+        0,
+        1
+      ],
+      "into": 3,
+      "at": "2026-12-08T14:11:00Z",
+      "via": "page",
+      "by": "ana"
+    },
+    {
+      "op": "split",
+      "unit": 3,
+      "spikes": [
+        1000,
+        1400
+      ],
+      "into": 4,
+      "at": "2026-12-08T14:12:00Z",
+      "via": "desktop"
+    },
+    {
+      "op": "unmerge",
+      "unit": 3
+    }
+  ],
+  "undone": [
+    {
+      "op": "label",
+      "units": [
+        4
+      ],
+      "label": "noise",
+      "at": "2026-12-08T14:13:00Z",
+      "via": "desktop"
+    }
+  ]
+}
