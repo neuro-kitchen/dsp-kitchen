@@ -1,0 +1,3903 @@
+{
+  "calls": {
+    "session.write": {
+      "changes": true,
+      "starts_run": true,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "doc": {
+            "type": "string"
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replace": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "doc"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "written": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/WrittenFile"
+            }
+          },
+          "computed_on": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "written",
+          "computed_on"
+        ],
+        "$defs": {
+          "WrittenFile": {
+            "type": "object",
+            "properties": {
+              "output": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "output",
+              "path",
+              "kind"
+            ]
+          }
+        }
+      }
+    },
+    "recording.convert": {
+      "changes": true,
+      "starts_run": true,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "recording": {
+            "type": "string"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "recording"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    "recording.info": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "info": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "session.updates": {
+      "changes": false,
+      "starts_run": false,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "doc": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "doc"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Update"
+            }
+          }
+        },
+        "required": [
+          "updates"
+        ],
+        "$defs": {
+          "Update": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "type": "string"
+              },
+              "views": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "recipe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "op": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "newest": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "changed": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "step",
+              "views",
+              "op",
+              "pinned",
+              "newest",
+              "changed"
+            ]
+          }
+        }
+      }
+    },
+    "session.compare_version": {
+      "changes": false,
+      "starts_run": true,
+      "takes": {
+        "type": "object",
+        "properties": {
+          "doc": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "view": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "end_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "channels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "doc",
+          "step"
+        ]
+      },
+      "gives": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "other": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed": {
+            "type": "string"
+          },
+          "start_sec": {
+            "type": "number"
+          },
+          "end_sec": {
+            "type": "number"
+          },
+          "sample_rate_hz": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "largest": {
+            "type": "number"
+          },
+          "largest_at": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Place"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rms": {
+            "type": "number"
+          },
+          "signal_rms": {
+            "type": "number"
+          },
+          "relative": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "not_finite": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ComparedChannel"
+            }
+          }
+        },
+        "required": [
+          "step",
+          "view",
+          "op",
+          "pinned",
+          "other",
+          "changed",
+          "start_sec",
+          "end_sec",
+          "sample_rate_hz",
+          "unit",
+          "largest",
+          "rms",
+          "signal_rms",
+          "not_finite",
+          "channels"
+        ],
+        "$defs": {
+          "Place": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sec": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "channel",
+              "sec"
+            ]
+          },
+          "ComparedChannel": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pinned": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "other": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "difference": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            },
+            "required": [
+              "channel",
+              "pinned",
+              "other",
+              "difference"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "documents": {
+    "session": {
+      "edit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "open_view"
+              },
+              "recording": {
+                "$ref": "#/$defs/RecordingRef"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "recording"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "copy_view"
+              },
+              "view": {
+                "type": "string"
+              },
+              "channels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "close_view"
+              },
+              "view": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "rename_view"
+              },
+              "view": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "select_view"
+              },
+              "view": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "add_op"
+              },
+              "view": {
+                "type": "string"
+              },
+              "node": {
+                "$ref": "#/$defs/Node"
+              },
+              "index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "node"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "add_step"
+              },
+              "view": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/ParamValue"
+                }
+              },
+              "index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "op"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_step"
+              },
+              "view": {
+                "type": "string"
+              },
+              "step": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/ParamValue"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "step",
+              "params"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_op"
+              },
+              "view": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "node": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "op",
+              "node"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "enable_op"
+              },
+              "view": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "op",
+              "enabled"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "remove_op"
+              },
+              "view": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "op"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "take_version"
+              },
+              "step": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "step"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "move_op"
+              },
+              "view": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "op",
+              "index"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_display"
+              },
+              "view": {
+                "type": "string"
+              },
+              "display": {
+                "$ref": "#/$defs/DisplayDoc"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "display"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_plugin_data"
+              },
+              "view": {
+                "type": "string"
+              },
+              "plugin": {
+                "type": "string"
+              },
+              "data": true
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "view",
+              "plugin",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "add_node"
+              },
+              "kind": {
+                "$ref": "#/$defs/NodeKind"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_graph"
+              },
+              "graph": {
+                "$ref": "#/$defs/GraphDoc"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "graph"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "remove_nodes"
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "nodes"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "move_nodes"
+              },
+              "moves": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeMove"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "moves"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "connect"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "from",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "disconnect"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_node"
+              },
+              "id": {
+                "type": "string"
+              },
+              "node": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id",
+              "node"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "enable_node"
+              },
+              "id": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id",
+              "enabled"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_source"
+              },
+              "id": {
+                "type": "string"
+              },
+              "recording": {
+                "$ref": "#/$defs/RecordingRef"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id",
+              "recording"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "add_recipe"
+              },
+              "recipe": {
+                "$ref": "#/$defs/RecipeDoc"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "recipe"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "make_recipe"
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "name": {
+                "type": "string"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "nodes",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_recipe_override"
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "value": true
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id",
+              "key",
+              "value"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_recipe_op"
+              },
+              "recipe": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "node": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "recipe",
+              "op",
+              "node"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_recipe_info"
+              },
+              "recipe": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "recipe",
+              "name",
+              "labels",
+              "description"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "ungroup"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_epoch"
+              },
+              "epoch": {
+                "$ref": "#/$defs/EpochDoc"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "epoch"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "remove_epoch"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_epochs"
+              },
+              "epochs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EpochDoc"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "epochs"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_event_set"
+              },
+              "set": {
+                "$ref": "#/$defs/EventSetDoc"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "set"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "remove_event_set"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "place_recording"
+              },
+              "path": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_sec": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "path",
+              "start_sec"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "unplace_recording"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "path"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "keep_original"
+              },
+              "name": {
+                "type": "string"
+              },
+              "keep": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "name",
+              "keep"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "set_video"
+              },
+              "name": {
+                "type": "string"
+              },
+              "display": true
+            },
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "name",
+              "display"
+            ]
+          }
+        ],
+        "$defs": {
+          "RecordingRef": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "start_sec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "end_sec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ]
+          },
+          "Node": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "read"
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "inputs": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/$defs/Input"
+                    }
+                  },
+                  "source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "channels": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "start": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "stop": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "write"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "$ref": "#/$defs/OutputFormat"
+                  },
+                  "compression": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Compression"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "chunk_samples": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "parallel": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "path"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "scale"
+                  },
+                  "alpha": {
+                    "type": "number"
+                  },
+                  "beta": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "alpha"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "subtract_baseline"
+                  },
+                  "baseline": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "baseline"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "clamp"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "min",
+                  "max"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "rectify"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "square"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "sqrt"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "log10"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "laplacian"
+                  },
+                  "grid": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "grid"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "whiten"
+                  },
+                  "epsilon": {
+                    "type": "number"
+                  },
+                  "fit_s": {
+                    "type": "number"
+                  },
+                  "chunks": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "iir"
+                  },
+                  "band": {
+                    "$ref": "#/$defs/Band"
+                  },
+                  "cutoff": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "order": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "design": {
+                    "$ref": "#/$defs/Design"
+                  },
+                  "ripple_db": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "$ref": "#/$defs/Mode"
+                  },
+                  "start": {
+                    "$ref": "#/$defs/Start"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "band",
+                  "cutoff"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "notch"
+                  },
+                  "freq": {
+                    "type": "number"
+                  },
+                  "q": {
+                    "type": "number"
+                  },
+                  "mode": {
+                    "$ref": "#/$defs/Mode"
+                  },
+                  "start": {
+                    "$ref": "#/$defs/Start"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "freq",
+                  "q"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "sos"
+                  },
+                  "sections": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 6,
+                      "maxItems": 6
+                    }
+                  },
+                  "mode": {
+                    "$ref": "#/$defs/Mode"
+                  },
+                  "start": {
+                    "$ref": "#/$defs/Start"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "sections"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "fir"
+                  },
+                  "taps": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "centered": {
+                    "type": "boolean"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "taps"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "resample"
+                  },
+                  "up": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "down": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "beta": {
+                    "type": "number"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "up",
+                  "down"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remap"
+                  },
+                  "base": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "pairs": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/ChannelPair"
+                    }
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "car"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "cmr"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "gaussian_smooth"
+                  },
+                  "sigma_samples": {
+                    "type": "number"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "sigma_samples"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "median"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "width"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "teager_kaiser"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "crossings"
+                  },
+                  "level": {
+                    "type": "number"
+                  },
+                  "release": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "direction": {
+                    "$ref": "#/$defs/Direction"
+                  },
+                  "min_duration_ms": {
+                    "type": "number"
+                  },
+                  "refractory_ms": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "level"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "script"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "path"
+                ]
+              }
+            ]
+          },
+          "Input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "merge": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/MergePart"
+                    }
+                  }
+                },
+                "required": [
+                  "merge"
+                ]
+              }
+            ]
+          },
+          "MergePart": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ]
+          },
+          "OutputFormat": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "raw"
+              },
+              {
+                "type": "string",
+                "const": "zarr"
+              },
+              {
+                "type": "string",
+                "const": "events"
+              }
+            ]
+          },
+          "Compression": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "codec": {
+                    "type": "string",
+                    "const": "none"
+                  }
+                },
+                "required": [
+                  "codec"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "codec": {
+                    "type": "string",
+                    "const": "zstd"
+                  },
+                  "level": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "codec"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "codec": {
+                    "type": "string",
+                    "const": "blosc_lz4"
+                  },
+                  "level": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "codec"
+                ]
+              }
+            ]
+          },
+          "Band": {
+            "type": "string",
+            "enum": [
+              "lowpass",
+              "highpass",
+              "bandpass",
+              "bandstop"
+            ]
+          },
+          "Design": {
+            "type": "string",
+            "enum": [
+              "butterworth",
+              "chebyshev1",
+              "bessel"
+            ]
+          },
+          "Mode": {
+            "type": "string",
+            "enum": [
+              "forward_backward",
+              "forward"
+            ]
+          },
+          "Start": {
+            "type": "string",
+            "enum": [
+              "rest",
+              "steady_state"
+            ]
+          },
+          "Edge": {
+            "type": "string",
+            "enum": [
+              "zeros",
+              "odd",
+              "reflect",
+              "nearest"
+            ]
+          },
+          "ChannelPair": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "Direction": {
+            "type": "string",
+            "enum": [
+              "rising",
+              "falling",
+              "both"
+            ]
+          },
+          "ParamValue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "DisplayDoc": {
+            "type": "object",
+            "properties": {
+              "show": {
+                "$ref": "#/$defs/Show"
+              },
+              "gain": {
+                "type": "number"
+              },
+              "lanes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "window": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "layout": {
+                "$ref": "#/$defs/ViewLayout"
+              },
+              "epochs_window": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "epochs_from": {
+                "$ref": "#/$defs/EpochsFrom"
+              }
+            },
+            "additionalProperties": false
+          },
+          "Show": {
+            "type": "string",
+            "enum": [
+              "processed",
+              "raw"
+            ]
+          },
+          "ViewLayout": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "stream"
+              },
+              {
+                "type": "string",
+                "const": "epochs"
+              }
+            ]
+          },
+          "EpochsFrom": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "string",
+                "const": "live"
+              },
+              {
+                "type": "string",
+                "const": "saved"
+              }
+            ]
+          },
+          "NodeKind": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "source"
+                  },
+                  "recording": {
+                    "$ref": "#/$defs/RecordingRef"
+                  }
+                },
+                "required": [
+                  "type",
+                  "recording"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "op"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "node": {
+                    "$ref": "#/$defs/Node"
+                  }
+                },
+                "required": [
+                  "type",
+                  "node"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "view"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "drv_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "display": {
+                    "$ref": "#/$defs/DisplayDoc"
+                  },
+                  "plugins": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "write"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "recipe"
+                  },
+                  "recipe": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "overrides": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "recipe"
+                ]
+              }
+            ]
+          },
+          "GraphDoc": {
+            "type": "object",
+            "properties": {
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/GraphNode"
+                }
+              },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EdgeDoc"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "GraphNode": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "kind": {
+                "$ref": "#/$defs/NodeKind"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind"
+            ]
+          },
+          "EdgeDoc": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "NodeMove": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y"
+            ]
+          },
+          "RecipeDoc": {
+            "type": "object",
+            "properties": {
+              "dspk_recipe": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": {
+                "type": "string"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "input": {
+                "$ref": "#/$defs/PortKind"
+              },
+              "output": {
+                "$ref": "#/$defs/PortKind"
+              },
+              "ops": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OpDoc"
+                }
+              },
+              "exposed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dspk": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "dspk_recipe",
+              "name",
+              "ops"
+            ]
+          },
+          "PortKind": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "signal"
+              },
+              {
+                "type": "string",
+                "const": "events"
+              },
+              {
+                "type": "string",
+                "const": "sorting"
+              }
+            ]
+          },
+          "OpDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "node": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "node"
+            ]
+          },
+          "EpochDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "recording": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "start_sec": {
+                "type": "number"
+              },
+              "end_sec": {
+                "type": "number"
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "recording",
+              "start_sec",
+              "end_sec"
+            ]
+          },
+          "EventSetDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "recording": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "table": {
+                "type": "string"
+              },
+              "hue": {
+                "type": "number"
+              },
+              "tick_height": {
+                "type": "number"
+              },
+              "tick_width": {
+                "type": "number"
+              },
+              "show_offsets": {
+                "type": "boolean"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "recording",
+              "name",
+              "table"
+            ]
+          }
+        }
+      },
+      "body": {
+        "type": "object",
+        "properties": {
+          "dspk_session": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "graph": {
+            "$ref": "#/$defs/GraphDoc"
+          },
+          "recipes": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/RecipeDoc"
+            }
+          },
+          "epochs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/EpochDoc"
+            }
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Placement"
+            }
+          },
+          "event_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/EventSetDoc"
+            }
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ViewDoc"
+            }
+          },
+          "active_view": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keep_original": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "videos": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dspk_session"
+        ],
+        "$defs": {
+          "GraphDoc": {
+            "type": "object",
+            "properties": {
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/GraphNode"
+                }
+              },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EdgeDoc"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "GraphNode": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "kind": {
+                "$ref": "#/$defs/NodeKind"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind"
+            ]
+          },
+          "NodeKind": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "source"
+                  },
+                  "recording": {
+                    "$ref": "#/$defs/RecordingRef"
+                  }
+                },
+                "required": [
+                  "type",
+                  "recording"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "op"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "node": {
+                    "$ref": "#/$defs/Node"
+                  }
+                },
+                "required": [
+                  "type",
+                  "node"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "view"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "drv_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "display": {
+                    "$ref": "#/$defs/DisplayDoc"
+                  },
+                  "plugins": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "write"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "recipe"
+                  },
+                  "recipe": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "overrides": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "recipe"
+                ]
+              }
+            ]
+          },
+          "RecordingRef": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "start_sec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "end_sec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ]
+          },
+          "Node": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "read"
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "inputs": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/$defs/Input"
+                    }
+                  },
+                  "source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "channels": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "start": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "stop": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "write"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "$ref": "#/$defs/OutputFormat"
+                  },
+                  "compression": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Compression"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "chunk_samples": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "parallel": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "path"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "scale"
+                  },
+                  "alpha": {
+                    "type": "number"
+                  },
+                  "beta": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "alpha"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "subtract_baseline"
+                  },
+                  "baseline": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "baseline"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "clamp"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "min",
+                  "max"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "rectify"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "square"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "sqrt"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "log10"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "laplacian"
+                  },
+                  "grid": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "grid"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "whiten"
+                  },
+                  "epsilon": {
+                    "type": "number"
+                  },
+                  "fit_s": {
+                    "type": "number"
+                  },
+                  "chunks": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "iir"
+                  },
+                  "band": {
+                    "$ref": "#/$defs/Band"
+                  },
+                  "cutoff": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "order": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "design": {
+                    "$ref": "#/$defs/Design"
+                  },
+                  "ripple_db": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "$ref": "#/$defs/Mode"
+                  },
+                  "start": {
+                    "$ref": "#/$defs/Start"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "band",
+                  "cutoff"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "notch"
+                  },
+                  "freq": {
+                    "type": "number"
+                  },
+                  "q": {
+                    "type": "number"
+                  },
+                  "mode": {
+                    "$ref": "#/$defs/Mode"
+                  },
+                  "start": {
+                    "$ref": "#/$defs/Start"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "freq",
+                  "q"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "sos"
+                  },
+                  "sections": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 6,
+                      "maxItems": 6
+                    }
+                  },
+                  "mode": {
+                    "$ref": "#/$defs/Mode"
+                  },
+                  "start": {
+                    "$ref": "#/$defs/Start"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "sections"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "fir"
+                  },
+                  "taps": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "centered": {
+                    "type": "boolean"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "taps"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "resample"
+                  },
+                  "up": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "down": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "beta": {
+                    "type": "number"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "up",
+                  "down"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remap"
+                  },
+                  "base": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "pairs": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/ChannelPair"
+                    }
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "car"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "cmr"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "gaussian_smooth"
+                  },
+                  "sigma_samples": {
+                    "type": "number"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "sigma_samples"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "median"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "width"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "teager_kaiser"
+                  },
+                  "edge": {
+                    "$ref": "#/$defs/Edge"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "crossings"
+                  },
+                  "level": {
+                    "type": "number"
+                  },
+                  "release": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "direction": {
+                    "$ref": "#/$defs/Direction"
+                  },
+                  "min_duration_ms": {
+                    "type": "number"
+                  },
+                  "refractory_ms": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "level"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "script"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "path"
+                ]
+              }
+            ]
+          },
+          "Input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "merge": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/MergePart"
+                    }
+                  }
+                },
+                "required": [
+                  "merge"
+                ]
+              }
+            ]
+          },
+          "MergePart": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ]
+          },
+          "OutputFormat": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "raw"
+              },
+              {
+                "type": "string",
+                "const": "zarr"
+              },
+              {
+                "type": "string",
+                "const": "events"
+              }
+            ]
+          },
+          "Compression": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "codec": {
+                    "type": "string",
+                    "const": "none"
+                  }
+                },
+                "required": [
+                  "codec"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "codec": {
+                    "type": "string",
+                    "const": "zstd"
+                  },
+                  "level": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "codec"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "codec": {
+                    "type": "string",
+                    "const": "blosc_lz4"
+                  },
+                  "level": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "codec"
+                ]
+              }
+            ]
+          },
+          "Band": {
+            "type": "string",
+            "enum": [
+              "lowpass",
+              "highpass",
+              "bandpass",
+              "bandstop"
+            ]
+          },
+          "Design": {
+            "type": "string",
+            "enum": [
+              "butterworth",
+              "chebyshev1",
+              "bessel"
+            ]
+          },
+          "Mode": {
+            "type": "string",
+            "enum": [
+              "forward_backward",
+              "forward"
+            ]
+          },
+          "Start": {
+            "type": "string",
+            "enum": [
+              "rest",
+              "steady_state"
+            ]
+          },
+          "Edge": {
+            "type": "string",
+            "enum": [
+              "zeros",
+              "odd",
+              "reflect",
+              "nearest"
+            ]
+          },
+          "ChannelPair": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "Direction": {
+            "type": "string",
+            "enum": [
+              "rising",
+              "falling",
+              "both"
+            ]
+          },
+          "DisplayDoc": {
+            "type": "object",
+            "properties": {
+              "show": {
+                "$ref": "#/$defs/Show"
+              },
+              "gain": {
+                "type": "number"
+              },
+              "lanes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "window": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "layout": {
+                "$ref": "#/$defs/ViewLayout"
+              },
+              "epochs_window": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "epochs_from": {
+                "$ref": "#/$defs/EpochsFrom"
+              }
+            },
+            "additionalProperties": false
+          },
+          "Show": {
+            "type": "string",
+            "enum": [
+              "processed",
+              "raw"
+            ]
+          },
+          "ViewLayout": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "stream"
+              },
+              {
+                "type": "string",
+                "const": "epochs"
+              }
+            ]
+          },
+          "EpochsFrom": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "string",
+                "const": "live"
+              },
+              {
+                "type": "string",
+                "const": "saved"
+              }
+            ]
+          },
+          "EdgeDoc": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "RecipeDoc": {
+            "type": "object",
+            "properties": {
+              "dspk_recipe": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": {
+                "type": "string"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "input": {
+                "$ref": "#/$defs/PortKind"
+              },
+              "output": {
+                "$ref": "#/$defs/PortKind"
+              },
+              "ops": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OpDoc"
+                }
+              },
+              "exposed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dspk": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "dspk_recipe",
+              "name",
+              "ops"
+            ]
+          },
+          "PortKind": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "signal"
+              },
+              {
+                "type": "string",
+                "const": "events"
+              },
+              {
+                "type": "string",
+                "const": "sorting"
+              }
+            ]
+          },
+          "OpDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "node": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "node"
+            ]
+          },
+          "EpochDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "recording": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "start_sec": {
+                "type": "number"
+              },
+              "end_sec": {
+                "type": "number"
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "recording",
+              "start_sec",
+              "end_sec"
+            ]
+          },
+          "Placement": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_sec": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "start_sec"
+            ]
+          },
+          "EventSetDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "recording": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "table": {
+                "type": "string"
+              },
+              "hue": {
+                "type": "number"
+              },
+              "tick_height": {
+                "type": "number"
+              },
+              "tick_width": {
+                "type": "number"
+              },
+              "show_offsets": {
+                "type": "boolean"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "recording",
+              "name",
+              "table"
+            ]
+          },
+          "ViewDoc": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "drv_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "recording": {
+                "$ref": "#/$defs/RecordingRef"
+              },
+              "ops": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OpDoc"
+                }
+              },
+              "display": {
+                "$ref": "#/$defs/DisplayDoc"
+              },
+              "plugins": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "recording"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

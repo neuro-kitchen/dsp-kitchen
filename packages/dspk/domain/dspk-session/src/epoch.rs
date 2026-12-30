@@ -21,10 +21,13 @@ pub const EPOCH_KINDS: [(&str, f32); 6] = [
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EpochDoc {
-    /// Unique in the session (`e1`, `e2`, …).
+    /// Unique in the session (`e1`, `e2`, …); empty for a new one: it is given.
+    #[serde(default)]
     pub id: String,
     /// The recording it marks.
     pub recording: PathBuf,
+    /// Empty: named after its type.
+    #[serde(default)]
     pub name: String,
     /// One of [`EPOCH_KINDS`] or the user's own.
     #[serde(default = "other")]
@@ -46,6 +49,36 @@ impl EpochDoc {
     }
 }
 
+/// Those of `found` (saved beside a recording, or in its file) that `have` lacks: another span of
+/// its recording. Each has an id nothing in `have` has.
+pub fn lacking(have: &[EpochDoc], found: Vec<EpochDoc>) -> Vec<EpochDoc> {
+    let same = |a: &EpochDoc, b: &EpochDoc| {
+        a.recording == b.recording && (a.start_sec - b.start_sec).abs() < 1e-9 && (a.end_sec - b.end_sec).abs() < 1e-9
+    };
+    let mut new: Vec<EpochDoc> = Vec::new();
+    for mut e in found {
+        if have.iter().chain(&new).any(|d| same(d, &e)) {
+            continue;
+        }
+        if have.iter().chain(&new).any(|d| d.id == e.id) {
+            e.id.clear();
+        }
+        new.push(e);
+    }
+    // Ids for the ones without, unique among the new ones too
+    let mut next = 1;
+    for i in 0..new.len() {
+        if !new[i].id.is_empty() {
+            continue;
+        }
+        while have.iter().chain(&new).any(|d| d.id == format!("e{next}")) {
+            next += 1;
+        }
+        new[i].id = format!("e{next}");
+    }
+    new
+}
+
 /// The hue of an epoch type (unknown types: a hue from their name).
 pub fn kind_hue(kind: &str) -> f32 {
     EPOCH_KINDS.iter().find(|(k, _)| *k == kind).map_or_else(
@@ -60,7 +93,8 @@ pub fn kind_hue(kind: &str) -> f32 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EventSetDoc {
-    /// Unique in the session (`ev1`, `ev2`, …).
+    /// Unique in the session (`ev1`, `ev2`, …); empty for a new one: it is given.
+    #[serde(default)]
     pub id: String,
     /// The recording the events are on.
     pub recording: PathBuf,
@@ -126,4 +160,30 @@ pub struct Placement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub start_sec: f64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn epoch(id: &str, start_sec: f64) -> EpochDoc {
+        EpochDoc {
+            id: id.into(),
+            recording: "rec.bin".into(),
+            name: String::new(),
+            kind: other(),
+            start_sec,
+            end_sec: start_sec + 1.0,
+            notes: String::new(),
+        }
+    }
+
+    #[test]
+    fn what_was_saved_is_taken_once_and_under_a_free_id() {
+        let have = [epoch("e1", 0.0), epoch("e3", 5.0)];
+        // The same span, a taken id, no id, an id of its own that a fresh one would take
+        let found = vec![epoch("e9", 0.0), epoch("e1", 2.0), epoch("", 3.0), epoch("e2", 4.0)];
+        let new: Vec<(String, f64)> = lacking(&have, found).into_iter().map(|e| (e.id, e.start_sec)).collect();
+        assert_eq!(new, [("e4".to_string(), 2.0), ("e5".to_string(), 3.0), ("e2".to_string(), 4.0)]);
+    }
 }

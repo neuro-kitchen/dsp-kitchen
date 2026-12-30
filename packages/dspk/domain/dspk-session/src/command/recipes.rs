@@ -7,11 +7,12 @@ use crate::graph::{COLUMN, GraphNode, NodeKind};
 use crate::recipe::RecipeDoc;
 use crate::session::SessionDoc;
 
-pub(super) fn add_recipe(doc: &mut SessionDoc, recipe: RecipeDoc) -> Result<Changed, CommandError> {
+pub(super) fn add_recipe(doc: &mut SessionDoc, mut recipe: RecipeDoc) -> Result<Changed, CommandError> {
     if recipe.name.trim().is_empty() {
         return Err(CommandError::Invalid("a recipe needs a name".into()));
     }
-    for op in &recipe.ops {
+    for op in &mut recipe.ops {
+        op.node.pin_newest();
         check_processing(&op.node)?;
     }
     doc.recipes.insert(recipe.name.clone(), recipe);
@@ -78,6 +79,11 @@ pub(super) fn set_recipe_override(
         NodeKind::Recipe { recipe, .. } => recipe.clone(),
         _ => return Err(CommandError::Invalid(format!("{id} is not a recipe"))),
     };
+    if key.ends_with(".version") {
+        return Err(CommandError::Invalid(format!(
+            "{key} is not a parameter: another version is taken by take_version"
+        )));
+    }
     let def = recipe_of(doc, &recipe)?.clone();
     let Some(NodeKind::Recipe { overrides, .. }) = doc.graph.node_mut(&id).map(|n| &mut n.kind) else { unreachable!() };
     if value.is_null() {
@@ -96,7 +102,7 @@ pub(super) fn set_recipe_op(
     doc: &mut SessionDoc,
     recipe: String,
     op: String,
-    n: Node,
+    mut n: Node,
 ) -> Result<Changed, CommandError> {
     check_processing(&n)?;
     let def = doc.recipes.get_mut(&recipe).ok_or_else(|| no_recipe(&recipe))?;
@@ -105,6 +111,7 @@ pub(super) fn set_recipe_op(
         .iter_mut()
         .find(|o| o.id == op)
         .ok_or_else(|| CommandError::Invalid(format!("recipe {recipe:?} has no op {op:?}")))?;
+    crate::versions::pin_as(&mut n, Some(&slot.node));
     slot.node = n;
     def.version += 1;
     Ok(Changed::Graph)

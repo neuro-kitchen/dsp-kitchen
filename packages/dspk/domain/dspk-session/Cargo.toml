@@ -18,6 +18,8 @@ wgpu = ["dspk/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu"]
 cpu = ["dspk/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu"]
 cuda = ["dspk/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda"]
 hip = ["dspk/hip", "dspk-ops/hip", "dspk-pipeline/hip"]
+# The op with two versions of dspk-pipeline's tests (`tests/versions.rs`); never in a program
+test-ops = ["dspk-pipeline/test-ops"]
 
 [dependencies]
 # A view's processing is a chain of dspk-pipeline nodes; the graph compiles to pipeline specs
@@ -27,15 +29,22 @@ dspk-pipeline.workspace = true
 kitchen-contract.workspace = true
 # The event rows a `crossings` chain writes (the layout of an event set)
 dspk-ops.workspace = true
+# The project folder: where results go, and the file that lists them
+kitchen-services.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 
 # Zarr stores are files on disk: not in a browser (`target_family = "wasm"`), where there is no
 # file system
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["zarr"] }
 zarrs = { workspace = true, features = ["filesystem"] }
-# Epochs in a recording dspk converted: NWB's /intervals/epochs
-neuro-io = { workspace = true, features = ["nwb"] }
+# Recordings converted to NWB Zarr, and epochs in one dspk converted: NWB's /intervals/epochs
+neuro-io = { workspace = true, features = ["raw", "spikeglx", "nwb", "zarr"] }
+
+[[test]]
+name = "versions"
+required-features = ["test-ops"]

@@ -61,6 +61,10 @@ pub mod events {
 
     pub use crate::derived_names::Event;
 
+    pub fn tables(_recording: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     pub fn read(_dir: &Path) -> DspResult<Vec<Event>> {
         Ok(Vec::new())
     }

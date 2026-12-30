@@ -4,11 +4,20 @@
 //! `peak_sample`, `peak_value`; the sample rate and channel names as attributes). The app reads
 //! the events in seconds, to draw them and align to them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use dspk_ops::base::{DspError, DspResult};
 
 pub use crate::derived_names::Event;
+
+/// The event sets saved beside `recording`, by name.
+pub fn tables(recording: &Path) -> Vec<PathBuf> {
+    let mut tables: Vec<PathBuf> = std::fs::read_dir(super::events_dir(recording))
+        .map(|dir| dir.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.join("zarr.json").exists()).collect())
+        .unwrap_or_default();
+    tables.sort();
+    tables
+}
 
 /// The events of the group at `dir`, by onset.
 pub fn read(dir: &Path) -> DspResult<Vec<Event>> {

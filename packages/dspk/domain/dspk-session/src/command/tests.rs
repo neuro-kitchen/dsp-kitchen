@@ -388,3 +388,65 @@ fn test_an_output_removed_then_reconnected_is_the_active_view() {
     assert_eq!(d.views.len(), 1);
     assert_eq!(d.active().map(|v| v.id.as_str()), Some(id.as_str()));
 }
+
+#[test]
+fn what_is_kept_for_the_projects_files_is_set_and_forgotten() {
+    let mut doc = SessionDoc::default();
+    let mut run = |json: &str| apply(&mut doc, serde_json::from_str(json).unwrap()).map(|c| (c, doc.clone()));
+    let (changed, doc) = run(r#"{"command":"keep_original","name":"rec.bin","keep":true}"#).unwrap();
+    assert_eq!((changed, doc.keep_original), (Changed::Files, vec!["rec.bin".to_string()]));
+    let (_, doc) = run(r#"{"command":"keep_original","name":"rec.bin","keep":false}"#).unwrap();
+    assert!(doc.keep_original.is_empty());
+    let (_, doc) = run(r#"{"command":"set_video","name":"a.mp4","display":{"zoom":2}}"#).unwrap();
+    assert_eq!(doc.videos["a.mp4"]["zoom"], 2);
+    let (_, doc) = run(r#"{"command":"set_video","name":"a.mp4","display":null}"#).unwrap();
+    assert!(doc.videos.is_empty());
+}
+
+#[test]
+fn a_command_says_every_file_it_names() {
+    let paths = |json: &str| {
+        let mut command: SessionCommand = serde_json::from_str(json).unwrap();
+        command.paths_mut().into_iter().map(|p| p.display().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(paths(r#"{"command":"open_view","recording":{"path":"rec.bin"}}"#), ["rec.bin"]);
+    let script = r#"{"command":"add_op","view":"v1","node":{"op":"script","path":"clip.py"}}"#;
+    assert_eq!(paths(script), ["clip.py"]);
+    let set = r#"{"command":"set_event_set","set":{"id":"","recording":"a.bin","name":"x","table":"t"}}"#;
+    assert_eq!(paths(set), ["a.bin", "t"]);
+    assert!(paths(r#"{"command":"close_view","view":"v1"}"#).is_empty());
+}
+
+#[test]
+fn steps_are_added_and_set_by_the_catalogs_names() {
+    let mut doc = opened();
+    let view = doc.views[0].id.clone();
+    let mut run = |json: serde_json::Value| apply(&mut doc, serde_json::from_value(json).unwrap()).map(|_| doc.clone());
+    let params = serde_json::json!({ "band": "highpass", "cutoff_hz": 250 });
+    let added = run(serde_json::json!({ "command": "add_step", "view": view, "op": "iir", "params": params })).unwrap();
+    let Node::Iir { band: Band::Highpass, cutoff, order, .. } = &added.views[0].ops[0].node else {
+        panic!("{:?}", added.views[0].ops)
+    };
+    assert_eq!((cutoff.as_slice(), added.views[0].ops[0].id.as_str()), ([250.0].as_slice(), "iir"));
+    let order = *order;
+    let set =
+        serde_json::json!({ "command": "set_step", "view": view, "step": "iir", "params": { "cutoff_hz": 300.0 } });
+    let doc_now = run(set).unwrap();
+    assert!(
+        matches!(&doc_now.views[0].ops[0].node, Node::Iir { cutoff, order: o, .. } if cutoff == &[300.0] && *o == order)
+    );
+    let wrong = serde_json::json!({ "command": "add_step", "view": view, "op": "notch", "params": { "hum": 50 } });
+    let why = run(wrong).unwrap_err().to_string();
+    assert!(why.starts_with("notch: ") && why.contains("Its parameters: "), "{why}");
+    assert!(run(serde_json::json!({ "command": "add_step", "view": view, "op": "reverb" })).is_err());
+
+    // A recipe is one step of the chain, its values set by the names `ops` gives them
+    let recipe = crate::recipe::builtin().into_iter().find(|r| !r.ops.is_empty()).unwrap();
+    let op = format!("recipe:{}", recipe.name);
+    let step = serde_json::json!({ "command": "add_step", "view": view, "op": op, "id": "whole", "index": 0 });
+    assert!(run(step.clone()).unwrap_err().to_string().contains("add_recipe"));
+    run(serde_json::json!({ "command": "add_recipe", "recipe": recipe })).unwrap();
+    let with = run(step).unwrap();
+    assert_eq!(with.views[0].ops.len(), recipe.ops.len() + 1);
+    assert!(with.views[0].ops[0].id.starts_with("whole."), "{:?}", with.views[0].ops[0].id);
+}

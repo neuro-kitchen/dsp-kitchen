@@ -17,7 +17,7 @@
 //! | Graph node | Pipeline |
 //! |---|---|
 //! | Source | `sources[id] = "signal"`, placed in `layout.sources` |
-//! | Op | `nodes[id] = {op: <dspk op>, params, enabled, at}`; port `signal` in and out |
+//! | Op | `nodes[id] = {op: <dspk op>, params, version, enabled, at}`; port `signal` in and out |
 //! | Recipe use | `nodes[id] = {op: "recipe:<name>", params: overrides as `<op>__<key>`}` |
 //! | View | output `view:<id>` (shown, not written) |
 //! | Write | output `<id>` (written) |
@@ -76,8 +76,9 @@ pub fn to_pipeline(graph: &GraphDoc) -> Pipeline {
             }
             NodeKind::Op { enabled, node } => {
                 let (op, params) = op_params(node);
-                p.nodes
-                    .insert(n.id.clone(), KNode { op, params, enabled: *enabled, label: None, at: Some([n.x, n.y]) });
+                let version = (node.versions().len() > 1).then(|| node.version());
+                let at = Some([n.x, n.y]);
+                p.nodes.insert(n.id.clone(), KNode { op, params, version, enabled: *enabled, label: None, at });
             }
             NodeKind::Recipe { recipe, enabled, overrides } => {
                 let params = overrides.iter().filter_map(|(k, v)| Some((recipe_param(k), scalar(v)?))).collect();
@@ -86,6 +87,7 @@ pub fn to_pipeline(graph: &GraphDoc) -> Pipeline {
                     KNode {
                         op: format!("{RECIPE_PREFIX}{recipe}"),
                         params,
+                        version: None,
                         enabled: *enabled,
                         label: None,
                         at: Some([n.x, n.y]),
@@ -173,7 +175,8 @@ pub fn rename_apart(pipeline: &Pipeline, taken: &BTreeSet<String>) -> (Pipeline,
 
 /// The graph `pipeline` describes, `base` giving what a pipeline does not hold (recordings, view
 /// displays, tables, node values not shown as parameters). `template(op)` is a new op's node
-/// (the catalog's), for nodes that are not in `base`. Each node that cannot be made is reported
+/// (the catalog's, so with its newest version), for nodes that are not in `base`; a version the
+/// pipeline says is the one the node gets. Each node that cannot be made is reported
 /// and left out.
 pub fn to_graph(
     pipeline: &Pipeline,
@@ -212,7 +215,12 @@ pub fn to_graph(
                 _ => template(&k.op),
             };
             match start {
-                Some(node) => with_params(&node, &k.params).map(|node| NodeKind::Op { enabled: k.enabled, node }),
+                Some(node) => with_params(&node, &k.params).and_then(|mut node| {
+                    if let Some(version) = k.version {
+                        node.take_version(version)?;
+                    }
+                    Ok(NodeKind::Op { enabled: k.enabled, node })
+                }),
                 None => Err(format!("no operation {:?}", k.op)),
             }
         };
@@ -287,6 +295,10 @@ fn endpoint(graph: &GraphDoc, id: &str) -> Endpoint {
 /// A dspk node's op id and its parameters, flattened.
 pub fn op_params(node: &Node) -> (String, BTreeMap<String, ParamValue>) {
     let Ok(Value::Object(mut map)) = serde_json::to_value(node) else { return (String::new(), BTreeMap::new()) };
+    if !matches!(node, Node::Script { .. }) {
+        // Which version made the numbers is not a parameter: it is taken on its own
+        map.remove("version");
+    }
     let tag = map.remove("op").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
     let mut params = BTreeMap::new();
     let mut put = |k: &str, v: &Value| {
@@ -333,6 +345,9 @@ pub fn with_params(node: &Node, params: &BTreeMap<String, ParamValue>) -> Result
         Ok(Value::Object(m)) => m,
         _ => return Err("not an operation".into()),
     };
+    if params.contains_key("version") {
+        return Err("`version` is not a parameter: take one with take_version".into());
+    }
     let op = map.get("op").and_then(Value::as_str).unwrap_or_default().to_string();
     let get = |k: &str| params.get(k).map(ParamValue::to_json);
     for (k, v) in params {

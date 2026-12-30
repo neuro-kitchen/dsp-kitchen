@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use dspk::io::form::{Form, FormError};
 use dspk_pipeline::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,8 +19,10 @@ use serde_json::{Value, json};
 
 use crate::session::OpDoc;
 
-/// The recipe file version this app reads and writes (`dspk_recipe` field).
+/// The form of a recipe's file as this app writes it (`dspk_recipe` field).
 pub const RECIPE_VERSION: u32 = 1;
+/// The form of a recipe's file: older ones are read by its steps, newer ones refused.
+pub const RECIPE_FORM: Form = Form { what: "a recipe", field: "dspk_recipe", version: RECIPE_VERSION, steps: &[] };
 /// File name suffix of a recipe in the library.
 pub const RECIPE_SUFFIX: &str = ".recipe.json";
 
@@ -74,8 +77,9 @@ fn one() -> u32 {
 pub enum RecipeError {
     #[error("recipe {0}: {1}")]
     Parse(String, String),
-    #[error("recipe {0}: version {1} is not supported (this app reads version {RECIPE_VERSION})")]
-    Version(String, u32),
+    /// Made by a newer program, in a form this one does not know.
+    #[error("{0}")]
+    Newer(FormError),
     #[error("{0}")]
     Io(String),
 }
@@ -113,10 +117,15 @@ impl RecipeDoc {
     }
 
     pub fn from_json(text: &str) -> Result<Self, RecipeError> {
-        let r: Self = serde_json::from_str(text).map_err(|e| RecipeError::Parse("?".into(), e.to_string()))?;
-        if r.dspk_recipe != RECIPE_VERSION {
-            return Err(RecipeError::Version(r.name, r.dspk_recipe));
-        }
+        let parse = |why: String| RecipeError::Parse("?".into(), why);
+        let mut value: Value = serde_json::from_str(text).map_err(|e| parse(e.to_string()))?;
+        RECIPE_FORM.upgrade(&mut value).map_err(|e| match e {
+            FormError::Newer { .. } => RecipeError::Newer(e),
+            FormError::Invalid(why) => parse(why),
+        })?;
+        dspk_pipeline::check_pins(&mut value).map_err(parse)?;
+        let mut r: Self = serde_json::from_value(value).map_err(|e| parse(e.to_string()))?;
+        crate::versions::pin_recipe(&mut r);
         Ok(r)
     }
 
@@ -178,10 +187,10 @@ pub fn library(dir: &Path) -> (Vec<RecipeDoc>, Vec<String>) {
 
 /// Recipes that come with the app.
 pub fn builtin() -> Vec<RecipeDoc> {
-    let op = |id: &str, node: Value| OpDoc {
-        id: id.into(),
-        enabled: true,
-        node: serde_json::from_value(node).expect("built-in recipe ops are valid"),
+    let op = |id: &str, node: Value| {
+        let mut node: Node = serde_json::from_value(node).expect("built-in recipe ops are valid");
+        node.pin_newest();
+        OpDoc { id: id.into(), enabled: true, node }
     };
     let mut spike = RecipeDoc::new(
         "Spike band",
@@ -254,7 +263,12 @@ pub fn builtin() -> Vec<RecipeDoc> {
         ],
     );
     onsets.description = "The linear envelope, then its crossings of a level: contractions as events (set the level with the ruler on the traces; a Write saves them).".into();
-    vec![spike, lfp, emg, rectified, rms, mains, onsets]
+    let mut all = vec![spike, lfp, emg, rectified, rms, mains, onsets];
+    for recipe in &mut all {
+        // A new version of one of its operations is a new version of it: a run of it is not reused
+        recipe.version += recipe.ops.iter().map(|op| op.node.version() - 1).sum::<u32>();
+    }
+    all
 }
 
 #[cfg(test)]

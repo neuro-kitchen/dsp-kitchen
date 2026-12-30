@@ -14,6 +14,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use dspk::io::form::{Form, FormError};
 use dspk_pipeline::{Node, OutputFormat, PipelineSpec, SPEC_VERSION};
 
 use crate::epoch::{EpochDoc, EventSetDoc, Placement};
@@ -21,8 +22,11 @@ use crate::graph::{GraphDoc, Recipes};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The document version this app reads and writes (`dspk_session` field).
+/// The document's form as this app writes it (`dspk_session` field).
 pub const SESSION_VERSION: u32 = 1;
+
+/// The form of a session's file: older ones are read by its steps, newer ones refused.
+pub const SESSION_FORM: Form = Form { what: "a session", field: "dspk_session", version: SESSION_VERSION, steps: &[] };
 
 /// The whole session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -240,23 +244,26 @@ pub enum Show {
 pub enum SessionError {
     #[error("session document: {0}")]
     Parse(String),
-    #[error("session document version {0} is not supported (this app reads version {SESSION_VERSION})")]
-    Version(u32),
+    /// Made by a newer program, in a form this one does not know.
+    #[error("{0}")]
+    Newer(FormError),
     #[error("{0}")]
     Io(String),
 }
 
 impl SessionDoc {
     pub fn from_json(text: &str) -> Result<Self, SessionError> {
-        serde_json::from_str::<Self>(text).map_err(|e| SessionError::Parse(e.to_string()))?.checked()
-    }
-
-    fn checked(mut self) -> Result<Self, SessionError> {
-        if self.dspk_session != SESSION_VERSION {
-            return Err(SessionError::Version(self.dspk_session));
-        }
-        self.normalize();
-        Ok(self)
+        let parse = |e: serde_json::Error| SessionError::Parse(e.to_string());
+        let mut value: serde_json::Value = serde_json::from_str(text).map_err(parse)?;
+        SESSION_FORM.upgrade(&mut value).map_err(|e| match e {
+            FormError::Newer { .. } => SessionError::Newer(e),
+            FormError::Invalid(why) => SessionError::Parse(why),
+        })?;
+        dspk_pipeline::check_pins(&mut value).map_err(SessionError::Parse)?;
+        let mut doc: Self = serde_json::from_value(value).map_err(parse)?;
+        crate::versions::pin_read(&mut doc);
+        doc.normalize();
+        Ok(doc)
     }
 
     /// A graph for a document with views only, then the views from the graph.
@@ -293,8 +300,10 @@ impl SessionDoc {
         serde_json::to_string_pretty(self).expect("a session always serializes")
     }
 
-    /// Writes the canonical JSON (through a temporary file, so a reader never sees half of it).
+    /// Writes the canonical JSON (through a temporary file, so a reader never sees half of it). A
+    /// session made by a newer program is not written over.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        SESSION_FORM.may_replace(path).map_err(std::io::Error::other)?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -386,32 +395,7 @@ pub fn op_family(node: &Node) -> &'static str {
 
 /// The spec name of a node (`iir`, `cmr`, …).
 pub fn op_name(node: &Node) -> &'static str {
-    match node {
-        Node::Read { .. } => "read",
-        Node::Write { .. } => "write",
-        Node::Scale { .. } => "scale",
-        Node::SubtractBaseline { .. } => "subtract_baseline",
-        Node::Clamp { .. } => "clamp",
-        Node::Iir { .. } => "iir",
-        Node::Notch { .. } => "notch",
-        Node::Sos { .. } => "sos",
-        Node::Fir { .. } => "fir",
-        Node::Resample { .. } => "resample",
-        Node::Remap { .. } => "remap",
-        Node::Car {} => "car",
-        Node::Cmr {} => "cmr",
-        Node::GaussianSmooth { .. } => "gaussian_smooth",
-        Node::Median { .. } => "median",
-        Node::TeagerKaiser { .. } => "teager_kaiser",
-        Node::Rectify {} => "rectify",
-        Node::Square {} => "square",
-        Node::Sqrt {} => "sqrt",
-        Node::Log10 {} => "log10",
-        Node::Laplacian { .. } => "laplacian",
-        Node::Whiten { .. } => "whiten",
-        Node::Crossings { .. } => "crossings",
-        Node::Script { .. } => "script",
-    }
+    node.op_name()
 }
 
 fn fresh_id(prefix: &str, taken: impl Fn(&str) -> bool) -> String {
@@ -477,7 +461,9 @@ mod tests {
 
     #[test]
     fn test_unknown_version_and_fields_fail() {
-        assert!(matches!(SessionDoc::from_json(r#"{"dspk_session": 2}"#), Err(SessionError::Version(2))));
+        let newer = SessionDoc::from_json(r#"{"dspk_session": 2}"#).unwrap_err();
+        assert!(matches!(newer, SessionError::Newer(_)) && newer.to_string().contains("update dspk"), "{newer}");
+        assert!(SessionDoc::from_json("{}").unwrap_err().to_string().contains("not a session"));
         assert!(SessionDoc::from_json(r#"{"dspk_session": 1, "viewz": []}"#).is_err());
     }
 

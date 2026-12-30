@@ -1,0 +1,48 @@
+{
+  "dspk_recipe": 1,
+  "name": "EMG envelope",
+  "version": 2,
+  "description": "High-pass, rectify, smooth.",
+  "labels": [
+    "emg"
+  ],
+  "input": "signal",
+  "output": "signal",
+  "ops": [
+    {
+      "id": "hp",
+      "enabled": true,
+      "node": {
+        "op": "iir",
+        "band": "highpass",
+        "cutoff": [
+          20.0
+        ],
+        "order": 4,
+        "design": "butterworth",
+        "mode": "forward_backward",
+        "start": "rest"
+      }
+    },
+    {
+      "id": "rectify",
+      "enabled": true,
+      "node": {
+        "op": "rectify"
+      }
+    },
+    {
+      "id": "smooth",
+      "enabled": true,
+      "node": {
+        "op": "gaussian_smooth",
+        "sigma_samples": 8.0,
+        "edge": "reflect"
+      }
+    }
+  ],
+  "exposed": [
+    "hp.order"
+  ],
+  "dspk": "0.0.17"
+}

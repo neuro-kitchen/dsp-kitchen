@@ -5,10 +5,11 @@ use dspk_pipeline::Node;
 use super::{Changed, CommandError, NodeMove, check_channels, check_processing, free_id, node, source_id};
 use crate::graph::{GraphDoc, GraphNode, NodeKind};
 use crate::session::{RecordingRef, SessionDoc};
+use crate::versions::{pin_as, pin_graph};
 
 pub(super) fn add_node(
     doc: &mut SessionDoc,
-    kind: NodeKind,
+    mut kind: NodeKind,
     x: f32,
     y: f32,
     id: Option<String>,
@@ -24,6 +25,9 @@ pub(super) fn add_node(
             NodeKind::Recipe { recipe, .. } => doc.graph.fresh_id(&crate::recipe::file_stem(recipe).replace('-', "_")),
         },
     };
+    if let NodeKind::Op { node, .. } = &mut kind {
+        node.pin_newest();
+    }
     match &kind {
         NodeKind::Op { node, .. } => check_processing(node)?,
         NodeKind::Recipe { recipe, .. } if !doc.recipes.contains_key(recipe) => {
@@ -39,8 +43,9 @@ pub(super) fn add_node(
     Ok(Changed::Graph)
 }
 
-pub(super) fn set_graph(doc: &mut SessionDoc, graph: GraphDoc) -> Result<Changed, CommandError> {
+pub(super) fn set_graph(doc: &mut SessionDoc, mut graph: GraphDoc) -> Result<Changed, CommandError> {
     check_graph(&graph, &doc.recipes)?;
+    pin_graph(&mut graph, &doc.graph);
     doc.graph = graph;
     Ok(Changed::Graph)
 }
@@ -77,12 +82,46 @@ pub(super) fn disconnect(doc: &mut SessionDoc, to: String) -> Result<Changed, Co
     Ok(Changed::Graph)
 }
 
-pub(super) fn set_node(doc: &mut SessionDoc, id: String, n: Node) -> Result<Changed, CommandError> {
+pub(super) fn set_node(doc: &mut SessionDoc, id: String, mut n: Node) -> Result<Changed, CommandError> {
     check_processing(&n)?;
     match &mut doc.graph.node_mut(&id).ok_or_else(|| CommandError::NoNode(id.clone()))?.kind {
-        NodeKind::Op { node, .. } => *node = n,
+        NodeKind::Op { node, .. } => {
+            pin_as(&mut n, Some(&*node));
+            *node = n;
+        }
         _ => return Err(CommandError::Invalid(format!("{id} is not an op"))),
     }
+    Ok(Changed::Graph)
+}
+
+pub(super) fn take_version(doc: &mut SessionDoc, step: String, version: Option<u32>) -> Result<Changed, CommandError> {
+    let take = |node: &mut Node| -> Result<(), CommandError> {
+        let mut taken = node.clone();
+        taken.take_version(version.unwrap_or_else(|| node.newest())).map_err(CommandError::Invalid)?;
+        check_processing(&taken)?;
+        *node = taken;
+        Ok(())
+    };
+    if let Some(n) = doc.graph.node_mut(&step) {
+        return match &mut n.kind {
+            NodeKind::Op { node, .. } => take(node).map(|()| Changed::Graph),
+            NodeKind::Recipe { .. } => {
+                Err(CommandError::Invalid(format!("{step} is a recipe: name one of its operations, `{step}.<op>`")))
+            }
+            _ => Err(CommandError::Invalid(format!("{step} is not an op"))),
+        };
+    }
+    // An operation of a recipe's use
+    let of_use = step.split_once('.').and_then(|(used, op)| match &doc.graph.node(used)?.kind {
+        NodeKind::Recipe { recipe, .. } => Some((recipe.clone(), op)),
+        _ => None,
+    });
+    let none = || CommandError::NoNode(step.clone());
+    let (name, op) = of_use.ok_or_else(none)?;
+    let recipe = doc.recipes.get_mut(&name).ok_or_else(none)?;
+    let slot = recipe.ops.iter_mut().find(|o| o.id == op).ok_or_else(none)?;
+    take(&mut slot.node)?;
+    recipe.version += 1;
     Ok(Changed::Graph)
 }
 

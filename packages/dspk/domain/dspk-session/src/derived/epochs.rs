@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use dspk::io::container::zarr::{
     has_array, open_rw_store, read_array, read_node_attributes, write_array_f64, write_group,
 };
+use dspk::io::form::Form;
 use dspk_ops::base::{DspError, DspResult};
 use neuro_io::nwb::{IntervalTable, read_interval_table, write_intervals};
 use serde_json::{Map, Value, json};
@@ -34,6 +35,7 @@ pub fn nwb_epochs_are_dspks(nwb: &Path) -> bool {
 
 /// Format version written in the root attributes.
 pub const EPOCHS_VERSION: u32 = 1;
+const EPOCHS_FORM: Form = Form { what: "epochs", field: "dspk_epochs", version: EPOCHS_VERSION, steps: &[] };
 
 /// Saves `recording`'s epochs (all of them) in `home`, replacing what is there. Returns the store
 /// written.
@@ -97,6 +99,7 @@ fn load_nwb(recording: &Path, start_sec: f64) -> DspResult<Option<Vec<EpochDoc>>
 /// `epochs` as the `epochs` group of `recording`'s derived store.
 fn save_derived(recording: &Path, epochs: &[EpochDoc]) -> DspResult<PathBuf> {
     let dir = super::ensure(recording, &[])?;
+    super::check_form(&dir, "/epochs", &EPOCHS_FORM)?;
     let group = dir.join("epochs");
     if group.exists() {
         std::fs::remove_dir_all(&group)
@@ -145,6 +148,7 @@ pub fn load(recording: &Path, home: Home) -> DspResult<Vec<EpochDoc>> {
     if !has_array(&dir, "/epochs/start_s") {
         return Ok(Vec::new());
     }
+    super::check_form(&dir, "/epochs", &EPOCHS_FORM)?;
     let attrs = read_node_attributes(&dir, "/epochs").unwrap_or_default();
     let text = |key: &str, i: usize| {
         attrs.get(key).and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -165,6 +169,37 @@ pub fn load(recording: &Path, home: Home) -> DspResult<Vec<EpochDoc>> {
             notes: text("notes", i),
         })
         .collect())
+}
+
+/// The spans the recording file holds itself (an NWB Zarr's `/intervals`: trials, stimuli), as
+/// epochs of its own seconds; dspk's own there are read by [`load`]. `start_sec`: the recording's
+/// start in seconds of the file's session.
+pub fn of_file(recording: &Path, start_sec: f64) -> Vec<EpochDoc> {
+    let intervals = neuro_io::nwb::read::intervals::read_intervals(recording).unwrap_or_else(|e| {
+        tracing::warn!("NWB intervals of {}: {e}", recording.display());
+        Vec::new()
+    });
+    if intervals.is_empty() {
+        return Vec::new();
+    }
+    let dspks = nwb_epochs_are_dspks(recording);
+    intervals
+        .into_iter()
+        .filter(|i| !(dspks && i.table == NWB_TABLE) && i.stop_sec > start_sec)
+        .map(|i| {
+            // `epochs`: epoch, `trials`: trial. The type; named after the table and row
+            let kind = i.table.strip_suffix('s').unwrap_or(&i.table).to_string();
+            EpochDoc {
+                id: String::new(),
+                recording: recording.to_path_buf(),
+                name: format!("{kind} {}", i.row + 1),
+                kind,
+                start_sec: (i.start_sec - start_sec).max(0.0),
+                end_sec: i.stop_sec - start_sec,
+                notes: format!("NWB /intervals/{} row {}", i.table, i.row),
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -10,11 +10,16 @@
 //! records its result with a command (e.g. a sort: [`SessionCommand::SetPluginData`]).
 
 mod graph;
+mod paths;
 mod recipes;
+mod steps;
 mod timeline;
 mod views;
 
+use std::collections::BTreeMap;
+
 use dspk_pipeline::Node;
+use kitchen_contract::ParamValue;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +67,26 @@ pub enum SessionCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
+    /// Adds operation `op` of the catalog (`ops`: `iir`, `car`, `recipe:<name>`) at `index`
+    /// (default: the end) of a view's chain, with `params` as the catalog names them; those left
+    /// out have their defaults.
+    AddStep {
+        view: String,
+        op: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        params: BTreeMap<String, ParamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
+    /// Sets `params` of the step `step` of a view's chain, as the catalog names them; the others
+    /// stay.
+    SetStep {
+        view: String,
+        step: String,
+        params: BTreeMap<String, ParamValue>,
+    },
     /// Replaces an op's parameters (the node may not change kind to `read` / `write`).
     SetOp {
         view: String,
@@ -77,6 +102,15 @@ pub enum SessionCommand {
     RemoveOp {
         view: String,
         op: String,
+    },
+    /// Makes a step compute with another version of its operation (default: the newest); its
+    /// parameters stay. `step` as its view's `ops` names it, or a node of the graph; the operation
+    /// of a recipe's use (`<step>.<op>`) changes in the recipe, so in every use. Undone like any
+    /// other edit.
+    TakeVersion {
+        step: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<u32>,
     },
     /// Moves an op to `index` in the view's chain (an op other chains share stays put).
     MoveOp {
@@ -208,6 +242,17 @@ pub enum SessionCommand {
     UnplaceRecording {
         path: std::path::PathBuf,
     },
+    /// Whether the recording file `name` (in the project folder) is kept as it is: dspk then does
+    /// not offer to convert it.
+    KeepOriginal {
+        name: String,
+        keep: bool,
+    },
+    /// How the video file `name` (in the project folder) is shown; `null` forgets it.
+    SetVideo {
+        name: String,
+        display: serde_json::Value,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -233,6 +278,8 @@ pub enum Changed {
     Graph,
     /// Epochs or placements.
     Timeline,
+    /// What the session keeps for files of the project: recordings left as they are, videos.
+    Files,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -265,9 +312,12 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
         C::RenameView { view, name } => views::rename_view(doc, view, name),
         C::SelectView { view } => views::select_view(doc, view),
         C::AddOp { view, node, index, id } => views::add_op(doc, view, node, index, id),
+        C::AddStep { view, op, params, index, id } => steps::add_step(doc, view, &op, params, index, id),
+        C::SetStep { view, step, params } => steps::set_step(doc, view, step, params),
         C::SetOp { view, op, node } => views::set_op(doc, view, op, node),
         C::EnableOp { view, op, enabled } => views::enable_op(doc, view, op, enabled),
         C::RemoveOp { view, op } => views::remove_op(doc, view, op),
+        C::TakeVersion { step, version } => graph::take_version(doc, step, version),
         C::MoveOp { view, op, index } => views::move_op(doc, view, op, index),
         C::SetDisplay { view, display } => views::set_display(doc, view, display),
         C::SetPluginData { view, plugin, data } => views::set_plugin_data(doc, view, plugin, data),
@@ -295,6 +345,21 @@ fn apply_graph(doc: &mut SessionDoc, cmd: SessionCommand) -> Result<Changed, Com
         C::PlaceRecording { path, source, start_sec } => timeline::place_recording(doc, path, source, start_sec),
         C::UnplaceRecording { path } => timeline::unplace_recording(doc, path),
         C::SetSource { id, recording } => graph::set_source(doc, id, recording),
+        C::KeepOriginal { name, keep } => {
+            doc.keep_original.retain(|n| *n != name);
+            if keep {
+                doc.keep_original.push(name);
+            }
+            Ok(Changed::Files)
+        }
+        C::SetVideo { name, display } => {
+            if display.is_null() {
+                doc.videos.remove(&name);
+            } else {
+                doc.videos.insert(name, display);
+            }
+            Ok(Changed::Files)
+        }
     }
 }
 

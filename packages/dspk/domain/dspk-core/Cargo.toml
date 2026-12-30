@@ -1,0 +1,41 @@
+[package]
+name = "dspk-core"
+description = "dspk's core with no window: the work on a folder (its documents, its recordings, the calls of the plugs registered to it) behind kitchen's runtime API, for the desktop app, a server, an agent and a script alike"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+# Shipped as the app (binaries, the wheel, a release), not on crates.io (plan 52)
+publish = false
+
+[features]
+default = ["wgpu", "cuda", "cpu"]
+wgpu = ["dspk/wgpu", "dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-session/wgpu"]
+cpu = ["dspk/cpu", "dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-session/cpu"]
+cuda = ["dspk/cuda", "dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-session/cuda"]
+hip = ["dspk/hip", "dspk-ops/hip", "dspk-pipeline/hip", "dspk-session/hip"]
+# The op with two versions of dspk-pipeline's tests (`versions_tests`); never in a program
+test-ops = ["dspk-pipeline/test-ops", "dspk-session/test-ops"]
+
+# A folder on disk: not in a browser, where a page reaches a core through its server
+[dependencies]
+# The generic formats, and a recording as a view reads it
+dspk = { workspace = true, features = ["zarr", "view"] }
+dspk-ops.workspace = true
+# Processing applied before a plug reads a recording
+dspk-pipeline.workspace = true
+# The session document and its commands, the operations as a catalog, how a view is written
+dspk-session.workspace = true
+# The project folder: `.dspk/`, `results/`, the file that lists them
+kitchen-services.workspace = true
+# The runtime API: `Local`, the documents, the traits an app implements
+kitchen-client.workspace = true
+kitchen-contract.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

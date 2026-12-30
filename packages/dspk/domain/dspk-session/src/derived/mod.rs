@@ -20,8 +20,9 @@ pub mod session_meta;
 
 use std::path::{Path, PathBuf};
 
-use dspk::io::container::zarr::{open_rw_store, read_node_json, write_group};
-use dspk_ops::base::DspResult;
+use dspk::io::container::zarr::{open_rw_store, read_node_attributes, read_node_json, write_group};
+use dspk::io::form::{Form, FormError};
+use dspk_ops::base::{DspError, DspResult};
 use serde_json::{Map, json};
 
 pub use crate::derived_names::{derived_store, events_dir, events_group, stem};
@@ -29,9 +30,22 @@ pub use crate::derived_names::{derived_store, events_dir, events_group, stem};
 /// Format version of the store (`dspk_derived` attribute).
 pub const DERIVED_VERSION: u32 = 1;
 
+/// The form of the store's root.
+const DERIVED_FORM: Form =
+    Form { what: "a recording's derived store", field: "dspk_derived", version: DERIVED_VERSION, steps: &[] };
+
+/// Refuses the group `group` of the store `dir` when a newer dspk wrote it, in a form this one would
+/// misread or lose.
+pub(crate) fn check_form(dir: &Path, group: &str, form: &Form) -> DspResult<()> {
+    let attributes = read_node_attributes(dir, group).unwrap_or_default();
+    let told = |e: FormError| DspError::UnsupportedFormat(format!("{}: {e}", crate::paths::short_path(dir)));
+    form.check_attributes(&attributes).map_err(told)
+}
+
 /// Creates the store's root group (and `groups` under it, e.g. `"/events"`) when missing.
 pub fn ensure(recording: &Path, groups: &[&str]) -> DspResult<PathBuf> {
     let dir = derived_store(recording);
+    check_form(&dir, "/", &DERIVED_FORM)?;
     let store = open_rw_store(&dir)?;
     if read_node_json(&dir, "/").is_none() {
         let mut attrs = Map::new();

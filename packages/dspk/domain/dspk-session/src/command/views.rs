@@ -118,16 +118,28 @@ pub(super) fn select_view(doc: &mut SessionDoc, view: String) -> Result<Changed,
 pub(super) fn add_op(
     doc: &mut SessionDoc,
     view: String,
-    op: Node,
+    mut op: Node,
     index: Option<usize>,
     id: Option<String>,
 ) -> Result<Changed, CommandError> {
+    op.pin_newest();
     check_processing(&op)?;
-    let path = view_path(doc, &view)?;
     let id = match id {
         Some(id) => free_id(doc, "op", id)?,
         None => doc.new_op_id(&op),
     };
+    put_in_chain(doc, view, NodeKind::Op { enabled: true, node: op }, index, id)
+}
+
+/// Puts a new node `id` at `index` (default: the end) of `view`'s chain.
+pub(super) fn put_in_chain(
+    doc: &mut SessionDoc,
+    view: String,
+    kind: NodeKind,
+    index: Option<usize>,
+    id: String,
+) -> Result<Changed, CommandError> {
+    let path = view_path(doc, &view)?;
     let ops = path.len() - 2;
     let at = index.unwrap_or(ops).min(ops);
     let (x, y) = node(doc, &path[at + 1]).map(|n| (n.x, n.y))?;
@@ -137,14 +149,15 @@ pub(super) fn add_op(
             n.x += COLUMN;
         }
     }
-    doc.graph.nodes.push(GraphNode { id: id.clone(), x, y, kind: NodeKind::Op { enabled: true, node: op } });
+    doc.graph.nodes.push(GraphNode { id: id.clone(), x, y, kind });
     doc.graph.splice(&path[at], &path[at + 1], &id);
     Ok(Changed::Ops(view))
 }
 
-pub(super) fn set_op(doc: &mut SessionDoc, view: String, op: String, n: Node) -> Result<Changed, CommandError> {
+pub(super) fn set_op(doc: &mut SessionDoc, view: String, op: String, mut n: Node) -> Result<Changed, CommandError> {
     check_processing(&n)?;
     if let NodeKind::Op { node, .. } = &mut chain_op(doc, &view, &op)?.kind {
+        crate::versions::pin_as(&mut n, Some(&*node));
         *node = n;
     }
     Ok(Changed::Ops(view))
