@@ -19,6 +19,8 @@ cuda = ["dspk/cuda"]
 hip = ["dspk/hip"]
 # Pipelines on a live source (`live`): the live rule and the block runner (dspk-stream's devices)
 live = ["dspk/live-source"]
+# An op with two versions (`test_gain`), for the tests of what a pin keeps: never in a program
+test-ops = []
 
 [dependencies]
 kitchen-threads.workspace = true

@@ -85,6 +85,34 @@ impl DrvCache {
         self.prune()
     }
 
+    /// Deletes the files that a session left beside `recording`: those named after a view of a
+    /// session (`<view>_drv_*`) that is not in `keep`, its views now. A chain known by its signature
+    /// alone (a server's, a core's) is not a session's: its files stay, for [`Self::prune`] to count.
+    /// Returns the bytes freed. A file still mapped is unlinked only, as its chain may be alive.
+    pub fn prune_session(recording: &Path, keep: &[String]) -> u64 {
+        // As the file of a view is named
+        let named = |view: &String| {
+            let path = dspk::view::drv_pyramid_path(recording, "main", view);
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            name.split_once("_drv_").map(|(id, _)| id.to_string())
+        };
+        let keep: BTreeSet<String> = keep.iter().filter_map(named).collect();
+        let Ok(entries) = std::fs::read_dir(dspk::view::cache_dir(recording).join("drv")) else { return 0 };
+        let mut freed = 0;
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some((id, _)) = name.split_once("_drv_") else { continue };
+            if keep.contains(id) || named_by_signature(&name) {
+                continue;
+            }
+            let bytes = entry.metadata().map_or(0, |m| m.len());
+            if std::fs::remove_file(entry.path()).is_ok() {
+                freed += bytes;
+            }
+        }
+        freed
+    }
+
     fn add_folder(&self, folder: &Path) {
         // One spelling per folder; one that does not exist holds nothing
         if let Ok(folder) = folder.canonicalize() {
@@ -309,6 +337,27 @@ mod tests {
         none.prune();
         assert!(!other.exists());
         assert!(desktop.exists() && raw.exists(), "a session's chain and the recording's overview stay");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_session_deletes_its_own_files_and_no_servers() {
+        let dir = std::env::temp_dir().join(format!("dspk-drv-session-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rec = dir.join("a.bin");
+        let overview = |id: &str| dspk::view::drv_pyramid_path(&rec, "main", id);
+        let (kept, gone) = (dspk::view::new_uuid(), dspk::view::new_uuid());
+        let server = overview(&signature_id(&[5; 32]));
+        for path in [&overview(&kept), &overview("view 2"), &overview(&gone), &server] {
+            write(path, 1024, 1);
+            write(&path.with_extension("tiles"), 1024, 1);
+        }
+        assert_eq!(DrvCache::prune_session(&rec, &[kept.clone(), "view 2".into()]), 2048);
+        for there in [overview(&kept), overview("view 2"), server] {
+            assert!(there.exists() && there.with_extension("tiles").exists(), "{}", there.display());
+        }
+        assert!(!overview(&gone).exists() && !overview(&gone).with_extension("tiles").exists());
+        assert_eq!(DrvCache::prune_session(&dir.join("none.bin"), &[]), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

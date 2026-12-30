@@ -150,13 +150,11 @@ pub struct PyramidIdentity {
 
 impl PyramidIdentity {
     /// Identity of source `source_id` of the recording at `path` with `source`'s shape. For a
-    /// folder store the modification time of its `zarr.json` is used when present.
+    /// folder store the time is that of its files ([`crate::io::written::written_at`]).
     pub fn of(path: &Path, source_id: &str, source: &dyn RecordingSource) -> DspResult<Self> {
-        let stamp =
-            if path.is_dir() && path.join("zarr.json").exists() { path.join("zarr.json") } else { path.to_path_buf() };
-        let meta = fs::metadata(&stamp).map_err(|e| DspError::Io(format!("{}: {e}", stamp.display())))?;
-        let mtime_ns =
-            meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+        let meta = fs::metadata(path).map_err(|e| DspError::Io(format!("{}: {e}", path.display())))?;
+        let written = crate::io::written::written_at(path);
+        let mtime_ns = written.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
         let info = source.info();
         Ok(Self {
             source_id: source_id.to_string(),

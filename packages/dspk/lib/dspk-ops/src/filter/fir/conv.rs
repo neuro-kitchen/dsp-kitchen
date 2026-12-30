@@ -20,6 +20,8 @@ use super::kernels::{
 };
 pub use super::prepared::PreparedFir;
 use crate::core::{DspFloat, EdgeMode, buffer};
+/// Versions of the `fir` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Edge handling of [`execute_fir`] matching `scipy.signal.lfilter` (zero history).
 pub const FIR_DEFAULT_EDGE: EdgeMode = EdgeMode::Zeros;

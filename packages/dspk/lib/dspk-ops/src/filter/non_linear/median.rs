@@ -6,6 +6,8 @@ use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
 
 use super::kernels::{median_filter_kernel, median_filter_vector_kernel, median_filter_vector_unaligned_kernel};
 use crate::core::{DspFloat, EdgeMode, buffer};
+/// Versions of the `median` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Samples on each side of the centre in the 9-point median window.
 pub const MEDIAN9_RADIUS: usize = 4;

@@ -12,6 +12,8 @@ pub use super::kernels::{
     common_median_vector_unaligned_kernel,
 };
 use crate::core::{DspFloat, buffer};
+/// Versions of the `cmr` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// How [`execute_common_median`] finds each sample's median over channels. All are exact and give
 /// the same output; which is faster depends on the device, so the autotuner picks.

@@ -331,6 +331,8 @@ fn zarr_output_matches_raw_and_provenance_is_written() {
         "{record}"
     );
     assert_eq!(record["samples"].as_u64(), Some(report.samples));
+    let steps = record["steps"].as_array().unwrap();
+    assert!(!steps.is_empty() && steps.iter().all(|s| s["version"] == 1 && s["op"].is_string()), "{record}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -26,3 +26,6 @@ pub use sparse::{
     execute_spatial_matrix_multiply,
 };
 pub use whitening::{DEFAULT_WHITENING_EPSILON, MIN_WHITENING_EPSILON, SpatialWhitening};
+
+/// Versions of the `whiten` op's numbers ([`crate::versions`]): how it is fitted and applied.
+pub const WHITEN_VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;

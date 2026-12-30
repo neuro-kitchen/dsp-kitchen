@@ -13,6 +13,8 @@ pub use super::common_median::{
 };
 pub use super::kernels::{direct_car_kernel, direct_car_vector_kernel, direct_car_vector_unaligned_kernel};
 use crate::core::{DspFloat, buffer};
+/// Versions of the `car` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// High-level host dispatcher for direct, single-pass Common Average Referencing (CAR).
 /// Computes and subtracts the common average directly in VRAM without auxiliary buffers, with the

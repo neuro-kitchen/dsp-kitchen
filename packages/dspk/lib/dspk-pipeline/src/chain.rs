@@ -56,32 +56,34 @@ pub enum Timing {
 
 /// The `op` name of a node (`iir`, `car`, …).
 pub fn op_name(node: &Node) -> String {
-    serde_json::to_value(node)
-        .ok()
-        .and_then(|v| v.get("op").and_then(Value::as_str).map(str::to_string))
-        .unwrap_or_default()
+    node.op_name().to_string()
 }
 
-/// What identifies `node` as a step: its op's version ([`Node::version`]), the node as JSON
+/// What identifies `node` as a step: the version it computes with ([`Node::version`]), the node as JSON
 /// (defaults written out) and, when it names a file (a script, a remap's channel map), the hash of
 /// that file's content, read from `base_dir` as a run reads it. Chains, whitening fits, and the
 /// overviews and tiles on disk are kept by it. A file that cannot be read adds nothing: whoever
 /// uses the file says why.
 pub fn step_key(node: &Node, base_dir: Option<&Path>) -> String {
     let key = step_key_at(node, node.version());
-    let file = match node {
-        Node::Script { path, .. } | Node::Remap { path: Some(path), .. } => path,
-        _ => return key,
-    };
-    match base_dir.and_then(|dir| std::fs::read(dir.join(file)).ok()) {
-        Some(content) => format!("{key} {}", kitchen_scripts::hash(&content)),
+    match file_hash(node, base_dir) {
+        Some(hash) => format!("{key} {hash}"),
         None => key,
     }
 }
 
+/// The hash of the content of the file `node` names (a script, a remap's channel map), read from
+/// `base_dir`; `None`: it names none, or it cannot be read.
+pub(crate) fn file_hash(node: &Node, base_dir: Option<&Path>) -> Option<String> {
+    let (Node::Script { path: file, .. } | Node::Remap { path: Some(file), .. }) = node else { return None };
+    let content = std::fs::read(base_dir?.join(file)).ok()?;
+    Some(kitchen_scripts::hash(&content))
+}
+
 /// [`step_key`] with the op at `version`, without the content of the file it names.
 pub(crate) fn step_key_at(node: &Node, version: u32) -> String {
-    format!("v{version} {}", serde_json::to_string(node).unwrap_or_default())
+    // The version once: a step that says none and one that says 1 are the same
+    format!("v{version} {}", serde_json::to_string(&node.unpinned()).unwrap_or_default())
 }
 
 /// When `node`'s output is known, and why when it is not live.
@@ -102,6 +104,8 @@ pub fn timing(node: &Node) -> (Timing, &'static str) {
         | Node::Sqrt {}
         | Node::Log10 {} => (Timing::Causal, ""),
         Node::Car {} | Node::Cmr {} | Node::Laplacian { .. } => (Timing::Causal, ""),
+        #[cfg(any(test, feature = "test-ops"))]
+        Node::TestGain { .. } => (Timing::Causal, ""),
         Node::Iir { mode, .. } | Node::Notch { mode, .. } | Node::Sos { mode, .. } => filter(mode),
         Node::Whiten { .. } => (
             Timing::Offline,
@@ -321,6 +325,10 @@ pub(crate) fn plan_chain_all(
         let refuse = |reason: String| Refusal { node: id.clone(), op: op.clone(), reason };
         // Only for the steps kept: it reads the file a node names
         let key = || step_key(node, base_dir);
+        if let Err(why) = node.check_version() {
+            refusals.push(refuse(why));
+            continue;
+        }
         if purpose == Purpose::Live {
             let (t, why) = timing(node);
             // Ops with a bounded history or look-ahead run with the samples carried between

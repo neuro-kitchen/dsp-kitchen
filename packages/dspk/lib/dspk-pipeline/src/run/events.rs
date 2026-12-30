@@ -146,6 +146,16 @@ pub fn events_frame(
 /// Format version of an events Zarr group (`dspk_events` attribute).
 pub const EVENTS_VERSION: u32 = 1;
 
+/// The form of an events group: older ones are read, newer ones refused and not written over.
+#[cfg(not(target_family = "wasm"))]
+const EVENTS_FORM: dspk::io::form::Form =
+    dspk::io::form::Form { what: "events", field: "dspk_events", version: EVENTS_VERSION, steps: &[] };
+
+#[cfg(not(target_family = "wasm"))]
+fn check_form(dir: &Path, attributes: &serde_json::Map<String, serde_json::Value>) -> Result<(), PipelineError> {
+    EVENTS_FORM.check_attributes(attributes).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))
+}
+
 /// Writes the events at `path`: a Zarr group when it ends in `.zarr` or lies inside a `.zarr`
 /// store (e.g. `rec.dspk.zarr/events/biceps`; see [`write_events_zarr`]), CSV when it ends in `.csv`, Parquet otherwise. Returns the bytes
 /// written (Zarr: the values).
@@ -196,6 +206,7 @@ pub fn write_events_zarr(
     };
     use serde_json::{Map, json};
     if dir.exists() {
+        check_form(dir, &dspk::io::container::zarr::read_node_attributes(dir, "/").unwrap_or_default())?;
         std::fs::remove_dir_all(dir).map_err(|e| PipelineError::Io(format!("{}: {e}", dir.display())))?;
     }
     let store = open_rw_store(dir)?;
@@ -265,6 +276,7 @@ pub fn read_events_zarr(
     if attrs.get("dspk_events").is_none() {
         return Err(PipelineError::Io(format!("{}: not an events group (no dspk_events attribute)", dir.display())));
     }
+    check_form(dir, &attrs)?;
     let rate = attrs.get("sample_rate_hz").and_then(|v| v.as_f64()).unwrap_or(1.0);
     let names: Vec<String> = attrs
         .get("channel_names")

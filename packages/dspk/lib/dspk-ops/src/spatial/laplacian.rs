@@ -1,5 +1,7 @@
 use crate::core::DspFloat;
 use cubecl::prelude::*;
+/// Versions of the `laplacian` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Distances below this (in the units of the positions) are raised to it, so coincident electrodes
 /// do not get infinite inverse-distance weights.

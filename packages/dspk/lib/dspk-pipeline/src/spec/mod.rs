@@ -252,41 +252,14 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         params: BTreeMap<String, serde_json::Value>,
     },
-}
-
-impl Node {
-    /// The version of the op's numbers. Raise an op's number when the same input and parameters
-    /// give other numbers (its stage in `dspk-ops` included): the overviews, tiles and results
-    /// kept from before then no longer match. The content of a file the node names (a script, a
-    /// channel map) is not in it: [`crate::chain::step_key`] adds it.
-    pub fn version(&self) -> u32 {
-        match self {
-            Node::Read { .. } => 1,
-            Node::Write { .. } => 1,
-            Node::Scale { .. } => 1,
-            Node::SubtractBaseline { .. } => 1,
-            Node::Clamp { .. } => 1,
-            Node::Rectify {} => 1,
-            Node::Square {} => 1,
-            Node::Sqrt {} => 1,
-            Node::Log10 {} => 1,
-            Node::Laplacian { .. } => 1,
-            Node::Whiten { .. } => 1,
-            Node::Iir { .. } => 1,
-            Node::Notch { .. } => 1,
-            Node::Sos { .. } => 1,
-            Node::Fir { .. } => 1,
-            Node::Resample { .. } => 1,
-            Node::Remap { .. } => 1,
-            Node::Car {} => 1,
-            Node::Cmr {} => 1,
-            Node::GaussianSmooth { .. } => 1,
-            Node::Median { .. } => 1,
-            Node::TeagerKaiser { .. } => 1,
-            Node::Crossings { .. } => 1,
-            Node::Script { .. } => 1,
-        }
-    }
+    /// `y = gain · x`, `y = gain² · x` from its version 2: an op with two versions, in tests only.
+    #[cfg(any(test, feature = "test-ops"))]
+    TestGain {
+        gain: f32,
+        /// The version it was made with ([`Node::version`]); left out: 1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<u32>,
+    },
 }
 
 /// Which way a `crossings` node's signal goes past its level: `rising` (up through a level above

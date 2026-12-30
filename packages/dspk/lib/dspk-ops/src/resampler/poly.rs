@@ -9,6 +9,8 @@ use cubecl::tune::{LocalTuner, Tunable, TunableSet, local_tuner};
 use super::design::{FirWindow, firwin};
 use super::kernels::{upfirdn_kernel, upfirdn_vector_kernel, upfirdn_vector_unaligned_kernel};
 use crate::core::{DspFloat, EdgeMode, buffer, cast_all};
+/// Versions of the `resample` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// `resample_poly`'s padding (`padtype="constant"`, zeros).
 pub const RESAMPLE_POLY_DEFAULT_EDGE: EdgeMode = EdgeMode::Zeros;

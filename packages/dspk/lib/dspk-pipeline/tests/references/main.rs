@@ -3,8 +3,10 @@
 //! runs through each case of [`cases`] on the CPU runtime, in windows, as a batch run does; a few
 //! sampled values and each channel's summary are compared within the case's tolerance.
 //!
-//! When a change of numbers is meant: raise the op's version (`Node::version`, src/spec/mod.rs), then
-//! write the values again and commit them:
+//! The values of a case never change: projects were made with them. When a change of numbers is meant,
+//! it is a new version of the op: add it to the op's `VERSIONS` (beside its code) with a sentence of
+//! what changed, keep the code of the version before (src/versions.rs says how a step chooses), add a
+//! case whose node says the new version, then write the new case's values and commit them:
 //!
 //! ```text
 //! DSPK_WRITE_REFERENCES=1 cargo test -p dspk-pipeline --test references
@@ -23,7 +25,7 @@ mod reference;
 use cases::{Case, FAMILIES, NO_CASE};
 use reference::{REWRITE, Reference};
 
-/// Set to `1`: the values are written instead of compared.
+/// Set to `1`: the values of cases that have none are written; the others are compared as always.
 const WRITE_ENV: &str = "DSPK_WRITE_REFERENCES";
 
 const RATE: f64 = 30_000.0;
@@ -125,42 +127,61 @@ fn read_events(path: &Path) -> Vec<Vec<f32>> {
     ]
 }
 
-/// Every case of `family` against `data/<family>.json`, or that file written.
+/// What to do about values that differ.
+const RULE: &str = "A move of code must keep them, and so must a faster variant. If the change of numbers is meant, \
+    the values here stay and the op gets a new version:\n  1. add it to the op's VERSIONS, beside its code in \
+    packages/dspk/lib/dspk-ops, with a sentence of what changed;\n  2. keep the code of the version before and \
+    choose by version (packages/dspk/lib/dspk-pipeline/src/versions.rs);\n  3. add a case with the new version to \
+    tests/references/cases.rs and write its values with";
+
+/// How the cases of `family` differ from their kept values `want`.
+fn differences(family: &str, got: &BTreeMap<String, Reference>, want: &BTreeMap<String, Reference>) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for (name, got) in got {
+        let Some(reference) = want.get(name) else {
+            wrong.push(format!("{name}: no reference values yet"));
+            continue;
+        };
+        let ops: Vec<&str> = reference.versions.keys().map(String::as_str).collect();
+        let case = cases_of(family).iter().find(|c| c.name == name).expect("a case that ran");
+        let differ = got.differences(reference, case.tolerance);
+        wrong.extend(differ.into_iter().map(|d| format!("{name} ({}): {d}", ops.join(", "))));
+    }
+    let gone = want.keys().filter(|k| !got.contains_key(*k));
+    wrong.extend(gone.map(|k| format!("{k}: in the file, no such case; an old version keeps its case")));
+    wrong
+}
+
+fn cases_of(family: &str) -> &'static [Case] {
+    FAMILIES.iter().find(|(name, _)| *name == family).expect("a family of cases.rs").1
+}
+
+/// Every case of `family` against `data/<family>.json`; asked to write, the cases that have no values
+/// there get them first.
 fn check(family: &str) {
-    let (_, cases) = FAMILIES.iter().find(|(name, _)| *name == family).expect("a family of cases.rs");
+    let cases = cases_of(family);
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/references/data").join(format!("{family}.json"));
     let got: BTreeMap<String, Reference> = cases.iter().map(|c| (c.name.to_string(), run(family, c))).collect();
     assert_eq!(got.len(), cases.len(), "{family}: two cases have one name");
+    let mut want: BTreeMap<String, Reference> = match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+        Err(e) => panic!("{}: {e}", path.display()),
+    };
     if std::env::var(WRITE_ENV).is_ok_and(|v| v == "1") {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, reference::to_text(&got)).unwrap();
-        eprintln!("written: {}", path.display());
-        return;
-    }
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{}: {e}\nNo reference values: write them with\n  {REWRITE}", path.display()));
-    let want: BTreeMap<String, Reference> =
-        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let mut wrong = Vec::new();
-    for case in *cases {
-        match want.get(case.name) {
-            Some(reference) => {
-                wrong.extend(got[case.name].differences(reference, case.tolerance).into_iter().map(|d| {
-                    let ops: Vec<&str> = reference.versions.keys().map(String::as_str).collect();
-                    format!("{} ({}): {d}", case.name, ops.join(", "))
-                }));
+        let new: Vec<&String> = got.keys().filter(|name| !want.contains_key(*name)).collect();
+        if !new.is_empty() {
+            eprintln!("{}: values written for {new:?}", path.display());
+            for (name, reference) in &got {
+                want.entry(name.clone()).or_insert_with(|| reference.clone());
             }
-            None => wrong.push(format!("{}: no reference values yet", case.name)),
+            let text = reference::to_text(&want);
+            std::fs::write(&path, &text).unwrap();
+            want = serde_json::from_str(&text).unwrap();
         }
     }
-    wrong.extend(want.keys().filter(|k| !got.contains_key(*k)).map(|k| format!("{k}: in the file, no such case")));
-    assert!(
-        wrong.is_empty(),
-        "{family}: not the reference values\n  {}\n\nA move of code must keep them. If the change of numbers is \
-         meant: raise the op's version (Node::version in packages/dspk/lib/dspk-pipeline/src/spec/mod.rs), then \
-         write the references again and commit them:\n  {REWRITE}",
-        wrong.join("\n  ")
-    );
+    let wrong = differences(family, &got, &want);
+    assert!(wrong.is_empty(), "{family}: not the reference values\n  {}\n\n{RULE}\n  {REWRITE}", wrong.join("\n  "));
 }
 
 #[test]
@@ -201,6 +222,57 @@ fn reference_resample() {
 #[test]
 fn reference_events() {
     check("events");
+}
+
+#[cfg(feature = "test-ops")]
+#[test]
+fn reference_test_ops() {
+    check("test_ops");
+}
+
+/// Numbers changed without a new version are refused, and the sentence says so; the values that were
+/// there are what they were.
+#[test]
+fn a_change_of_numbers_needs_a_new_version() {
+    let case = cases_of("pointwise").iter().find(|c| c.name == "scale").unwrap();
+    let was = BTreeMap::from([("scale".to_string(), run("changed", case))]);
+    assert!(differences("pointwise", &was, &was).is_empty());
+    let other = Case {
+        nodes: &[r#"{"op": "scale", "alpha": 0.196}"#],
+        read: case.read,
+        name: case.name,
+        write: case.write,
+        tolerance: case.tolerance,
+    };
+    let mut changed = run("changed_other", &other);
+    // As if the op's code had changed: the same nodes, other numbers
+    changed.set_chain_of(&was["scale"]);
+    let wrong = differences("pointwise", &BTreeMap::from([("scale".to_string(), changed)]), &was);
+    assert!(wrong.iter().any(|w| w.contains("values differ")), "{wrong:?}");
+    let gone = differences("pointwise", &BTreeMap::new(), &was);
+    assert!(gone[0].contains("an old version keeps its case"), "{gone:?}");
+}
+
+/// Every version of every op has a case: an old one keeps its numbers only when they are compared.
+#[test]
+fn reference_cases_cover_every_version() {
+    let mut covered: BTreeSet<(&str, u32)> = BTreeSet::new();
+    let mut ops: BTreeMap<&str, Node> = BTreeMap::new();
+    for node in FAMILIES.iter().flat_map(|(_, cases)| cases.iter()).flat_map(chain) {
+        let node: Node = serde_json::from_value(node).unwrap();
+        covered.insert((node.op_name(), node.version()));
+        ops.insert(node.op_name(), node);
+    }
+    let missing: Vec<String> = ops
+        .iter()
+        .flat_map(|(op, node)| node.versions().iter().map(move |v| (*op, v.version)))
+        .filter(|v| !covered.contains(v))
+        .map(|(op, version)| format!("version {version} of {op}"))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "without reference values: {missing:?}\nAdd a case per version to cases.rs\n  {REWRITE}"
+    );
 }
 
 /// Every op the spec knows (its JSON Schema lists them) has a case, or a reason for having none.

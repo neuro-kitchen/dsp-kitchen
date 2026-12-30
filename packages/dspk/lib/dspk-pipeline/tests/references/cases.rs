@@ -1,5 +1,6 @@
 //! The cases: each op of the spec with one or two usual settings, by family (one file of values
-//! each).
+//! each). An op with more versions has a case per version, its node saying which (`"version": 2`; one
+//! that says none is version 1).
 
 /// One chain and how far its values may be from the ones kept.
 pub struct Case {
@@ -55,6 +56,15 @@ pub const FAMILIES: &[(&str, &[Case])] = &[
     ("non_linear", NON_LINEAR),
     ("resample", RESAMPLE),
     ("events", CROSSINGS),
+    #[cfg(feature = "test-ops")]
+    ("test_ops", TEST_OPS),
+];
+
+/// The op with two versions: each keeps its numbers.
+#[cfg(feature = "test-ops")]
+const TEST_OPS: &[Case] = &[
+    case("version_1", &[r#"{"op": "test_gain", "gain": 0.5, "version": 1}"#], MOVED),
+    case("version_2", &[r#"{"op": "test_gain", "gain": 0.5, "version": 2}"#], MOVED),
 ];
 
 /// The two ends: channels and a range picked by the read, the Zarr write (the other cases write raw).

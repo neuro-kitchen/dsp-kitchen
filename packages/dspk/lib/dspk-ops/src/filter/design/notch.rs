@@ -2,6 +2,8 @@ use std::f64::consts::PI;
 
 use super::sos::{Section, Sos};
 use super::{OpsError, check_cutoff, check_sample_rate};
+/// Versions of the `notch` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Second-order IIR notch at `freq_hz` with quality factor `q` (`scipy.signal.iirnotch`):
 /// −3 dB bandwidth `freq_hz / q`, unity gain away from the notch.

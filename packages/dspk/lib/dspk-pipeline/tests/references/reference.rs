@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The command that writes the values.
+/// The command that writes the values of new cases (it never changes the ones there are).
 pub const REWRITE: &str = "DSPK_WRITE_REFERENCES=1 cargo test -p dspk-pipeline --test references";
 
 /// Over a whole channel: a change between the sampled values shows here.
@@ -74,6 +74,11 @@ impl Reference {
         }
     }
 
+    /// Says these values are of the nodes `other` ran.
+    pub fn set_chain_of(&mut self, other: &Self) {
+        self.chain = other.chain.clone();
+    }
+
     /// How these values differ from `want`, a line per channel at most: values further apart than
     /// `tolerance` times the channel's peak.
     pub fn differences(&self, want: &Self, tolerance: f64) -> Vec<String> {
@@ -90,7 +95,7 @@ impl Reference {
         for (op, version) in &self.versions {
             let written = want.versions.get(op);
             if written != Some(version) {
-                out.push(format!("{op} is at version {version}, the values were written at {written:?}: write them"));
+                out.push(format!("the case computes version {version} of {op}, its values are of {written:?}"));
             }
         }
         for (c, (a, b)) in self.summaries.iter().zip(&want.summaries).enumerate() {

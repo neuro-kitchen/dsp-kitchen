@@ -24,6 +24,8 @@ use serde::{Deserialize, Serialize};
 use super::info::RecordingInfo;
 use super::source::{RecordingSource, check_read, check_read_stored};
 use crate::base::error::{DspError, DspResult};
+/// Versions of the `remap` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Default of [`ChannelMap::base`]: channel numbers start at 0.
 pub const DEFAULT_CHANNEL_BASE: usize = 0;

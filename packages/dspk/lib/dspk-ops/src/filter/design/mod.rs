@@ -22,7 +22,7 @@ mod notch;
 mod sos;
 
 pub use butterworth::{bessel_sos, butterworth_sos, chebyshev1_sos};
-pub use notch::notch_sos;
+pub use notch::{VERSIONS as NOTCH_VERSIONS, notch_sos};
 pub use sos::{DEFAULT_SETTLING_TOLERANCE, Section, Sos};
 
 pub use crate::error::OpsError;

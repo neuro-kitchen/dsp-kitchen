@@ -32,3 +32,20 @@ pub use unpack::{
 };
 pub use windows::{bessel_i0, blackman_window, gaussian_window, hamming_window, hann_window, kaiser_window, sinc};
 pub use xcorr::{LagPeak, cross_correlation, lagged_dot, parabolic_vertex_offset, peak_lag};
+
+use crate::versions::{FIRST, OpVersion};
+
+/// Versions of the `scale` op's numbers ([`crate::versions`]).
+pub const SCALE_VERSIONS: &[OpVersion] = FIRST;
+/// Versions of the `subtract_baseline` op's numbers ([`crate::versions`]).
+pub const SUBTRACT_BASELINE_VERSIONS: &[OpVersion] = FIRST;
+/// Versions of the `clamp` op's numbers ([`crate::versions`]).
+pub const CLAMP_VERSIONS: &[OpVersion] = FIRST;
+/// Versions of the `rectify` op's numbers ([`crate::versions`]).
+pub const RECTIFY_VERSIONS: &[OpVersion] = FIRST;
+/// Versions of the `square` op's numbers ([`crate::versions`]).
+pub const SQUARE_VERSIONS: &[OpVersion] = FIRST;
+/// Versions of the `sqrt` op's numbers ([`crate::versions`]).
+pub const SQRT_VERSIONS: &[OpVersion] = FIRST;
+/// Versions of the `log10` op's numbers ([`crate::versions`]).
+pub const LOG10_VERSIONS: &[OpVersion] = FIRST;

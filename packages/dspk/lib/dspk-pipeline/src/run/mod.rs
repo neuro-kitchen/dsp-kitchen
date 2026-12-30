@@ -47,12 +47,11 @@ use shared::{
     write_raw_sidecar,
 };
 
-/// Appended to the output path for the canonical spec written next to it (provenance).
-pub const PROVENANCE_SUFFIX: &str = ".pipeline.json";
+pub use dspk::io::written::PROVENANCE_SUFFIX;
 
 /// Appended to the output path for the record of the run that wrote it (`<out>.run.json`): when it
-/// ran, what ran it, the inputs as they were (size, modified time: changed since?), what was
-/// written and how long it took. The spec beside it (`.pipeline.json`) stays the re-runnable part.
+/// ran, what ran it, the inputs as they were (size, modified time: changed since?), the version of
+/// each step's op, what was written and how long it took. The spec beside it (`.pipeline.json`) stays the re-runnable part.
 pub const RUN_SUFFIX: &str = ".run.json";
 
 /// Version of the run record (`dspk_run`).
@@ -168,8 +167,8 @@ pub fn run_with(
         let reports = execute_fanout(&ones, prepared, |windows_done, windows, bytes| {
             observe(&Progress { input: 0, inputs: 1, windows_done, windows, bytes })
         })?;
-        for (report, inputs) in reports.iter().zip(&paths) {
-            write_run_record(report, inputs, &started_at)?;
+        for ((report, inputs), one) in reports.iter().zip(&paths).zip(&ones) {
+            write_run_record(report, one, base_dir, inputs, &started_at)?;
         }
         return Ok(reports);
     }
@@ -183,14 +182,20 @@ pub fn run_with(
         let report = execute(one, prepared, |windows_done, windows, bytes| {
             observe(&Progress { input, inputs, windows_done, windows, bytes })
         })?;
-        write_run_record(&report, &paths, &started_at)?;
+        write_run_record(&report, one, base_dir, &paths, &started_at)?;
         reports.push(report);
     }
     Ok(reports)
 }
 
 /// Writes `<output>.run.json` for `report` (see [`RUN_SUFFIX`]).
-fn write_run_record(report: &RunReport, inputs: &[PathBuf], started_at: &str) -> Result<(), PipelineError> {
+fn write_run_record(
+    report: &RunReport,
+    spec: &PipelineSpec,
+    base_dir: &Path,
+    inputs: &[PathBuf],
+    started_at: &str,
+) -> Result<(), PipelineError> {
     use dspk_ops::base::time::wall::{file_time_rfc3339, now_rfc3339};
     let inputs: Vec<serde_json::Value> = inputs
         .iter()
@@ -201,6 +206,19 @@ fn write_run_record(report: &RunReport, inputs: &[PathBuf], started_at: &str) ->
                 "bytes": meta.as_ref().filter(|m| m.is_file()).map(|m| m.len()),
                 "modified": meta.and_then(|m| file_time_rfc3339(m.modified())),
             })
+        })
+        .collect();
+    // Each step with the version of its op that made the numbers, and the content of the file it names
+    let steps: Vec<serde_json::Value> = spec
+        .chain()?
+        .stages
+        .iter()
+        .map(|(id, node)| {
+            let mut step = serde_json::json!({ "node": id, "op": node.op_name(), "version": node.version() });
+            if let Some(hash) = crate::chain::file_hash(node, Some(base_dir)) {
+                step["file_hash"] = hash.into();
+            }
+            step
         })
         .collect();
     let file = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -217,6 +235,7 @@ fn write_run_record(report: &RunReport, inputs: &[PathBuf], started_at: &str) ->
         "inputs": inputs,
         "output": file(&report.output),
         "spec": file(&report.provenance),
+        "steps": steps,
         "channels": report.channels,
         "samples": report.samples,
         "sample_rate_hz": report.sample_rate_hz,

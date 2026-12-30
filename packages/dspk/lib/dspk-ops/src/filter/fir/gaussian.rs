@@ -2,6 +2,8 @@ use super::conv::execute_fir_centered;
 use crate::core::{DspFloat, EdgeMode, buffer, cast_f32};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+/// Versions of the `gaussian_smooth` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Edge handling of Gaussian smoothing, matching `scipy.ndimage.gaussian_filter1d` (`mode="reflect"`).
 pub const GAUSSIAN_DEFAULT_EDGE: EdgeMode = EdgeMode::Reflect;

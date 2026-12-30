@@ -22,17 +22,21 @@
 //! - [`chain`] plans a chain of nodes once for every use: a view's preview, a batch run, a live
 //!   device (`live`), each refusing only what it cannot run, with the reason. `view` (feature
 //!   `view`) is a view's processed signal: the desktop app, `dspk serve` and a browser page use it.
+//! - [`versions`]: a step keeps the version of its op it was made with, and goes on computing it.
+//! - [`ops`] lists the operations for whoever shows them: families, titles, presets, limits.
 
 pub mod chain;
 mod fit;
 #[cfg(all(feature = "live", not(target_family = "wasm")))]
 pub mod live;
+pub mod ops;
 mod prepare;
 mod run;
 #[cfg(not(target_family = "wasm"))]
 pub mod script;
 pub mod script_info;
 mod spec;
+pub mod versions;
 
 pub use fit::{WhitenFit, fit_whitening, unfitted_whitening};
 pub use prepare::{ExecutedMode, Plan, default_open, plan, plan_with};
@@ -48,6 +52,8 @@ pub use spec::{
     ExecMode, Execution, Input, MergePart, Mode, Node, OutputFormat, PipelineSpec, SPEC_VERSION, Start, Upload,
     WHITEN_DEFAULT_CHUNKS, WHITEN_DEFAULT_FIT_S,
 };
+
+pub use versions::{OpVersion, check_pins};
 
 /// Why a pipeline could not be read, checked or run.
 #[derive(Debug, thiserror::Error)]

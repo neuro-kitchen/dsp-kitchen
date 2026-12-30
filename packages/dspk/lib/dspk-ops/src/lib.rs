@@ -15,6 +15,7 @@
 //! | Peaks (`find_peaks`) | [`peaks`] | [`peaks::find_peak_candidates`] |
 //! | Threshold crossings as events (onset, offset, peak) | [`crossings`] | [`crossings::detect_crossings_on_device`] |
 //! | Resampling | [`resampler`] | [`resampler::execute_resample_poly`] |
+//! | What an op's numbers are called when they change | [`versions`] | [`versions::OpVersion`] |
 //! | Device buffers and shared kernels | [`core`] | [`core::buffer`] |
 //!
 //! Data is a `[channels, samples]` buffer, channel-major. Functions take a cubecl `Client`, from
@@ -41,6 +42,7 @@ pub mod resampler;
 pub mod spatial;
 pub mod stages;
 pub mod transform;
+pub mod versions;
 
 pub use error::{OpsError, OpsResult};
 pub use linalg::{FastIcaModel, IcaContrast, PcaModel, PpcaModel};

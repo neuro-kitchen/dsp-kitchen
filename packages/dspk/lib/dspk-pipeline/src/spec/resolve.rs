@@ -11,7 +11,14 @@ pub struct Chain<'a> {
 impl PipelineSpec {
     /// Parses JSON.
     pub fn from_json(text: &str) -> Result<Self, PipelineError> {
-        serde_json::from_str(text).map_err(|e| PipelineError::Parse(e.to_string()))
+        let error = match serde_json::from_str(text) {
+            Ok(spec) => return Ok(spec),
+            Err(e) => PipelineError::Parse(e.to_string()),
+        };
+        // One made by a newer dspk may name a version this one's nodes have no field for: say that
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(text) else { return Err(error) };
+        crate::check_pins(&mut value).map_err(PipelineError::Invalid)?;
+        serde_json::from_value(value).map_err(|_| error)
     }
 
     /// Parses TOML.
@@ -246,6 +253,8 @@ impl PipelineSpec {
                     .collect::<Vec<_>>()
                     .join("+");
                 let mut one = self.clone();
+                // What is written beside the output says every version, version 1 too
+                one.nodes.values_mut().for_each(Node::pin_first);
                 if let Some(Node::Read { path, inputs, source, .. }) = one.nodes.get_mut(&read_id) {
                     if input.merged {
                         (*path, *inputs, *source) = (None, Some(vec![Input::Merge { merge: input.parts }]), None);
@@ -339,8 +348,16 @@ impl Node {
         let filter = |design: FilterDesign, mode: Mode, start: Start| {
             Ok(Some(Stage::Filter(FilterSpec { design, mode: mode.into(), start: start.into() })))
         };
+        // The version the step was made with is one this dspk has the code of; an op with more than one
+        // chooses it here
+        self.check_version().map_err(PipelineError::Invalid)?;
         match self {
             Node::Read { .. } | Node::Write { .. } | Node::Script { .. } => Ok(None),
+            #[cfg(any(test, feature = "test-ops"))]
+            Node::TestGain { gain, .. } => {
+                let alpha = if self.version() == 1 { *gain } else { gain * gain };
+                Ok(Some(Stage::Scale { alpha, beta: 0.0 }))
+            }
             Node::Crossings { level, release, direction, min_duration_ms, refractory_ms } => {
                 if !level.is_finite() || release.is_some_and(|r| !r.is_finite()) {
                     return Err(PipelineError::Invalid("crossings: level and release must be finite".into()));

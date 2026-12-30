@@ -177,6 +177,7 @@ impl SignalBackend for LocalSignal {
         let end = end.min(self.source.info().samples);
         if start < end {
             self.pyramid.fill(self.source.as_ref(), start, end, RAW_BLOCK_VALUES, || false)?;
+            self.pyramid.wait(start, end)?;
         }
         Ok(())
     }

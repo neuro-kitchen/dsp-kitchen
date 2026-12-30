@@ -33,6 +33,9 @@ pub use builder::{OnProgress, Progress, PyramidBuilder};
 pub use layout::PAGE_SEC;
 pub use storage::{PyramidIdentity, cache_dir, drv_pyramid_path, new_uuid, prune_drv, pyramid_path, recording_uuid};
 
+/// How long [`Pyramid::wait`] waits, in milliseconds.
+const WAIT_MS: u32 = 30_000;
+
 /// Level-0 bucket (samples) of an in-memory pyramid. The pyramid holds about `4 / base` floats
 /// per sample, so 256 costs 1/64 of the recording as f32 (filled regions only).
 pub const MEMORY_BASE: u64 = 256;
@@ -305,6 +308,29 @@ impl Pyramid {
     /// Whether every page holding samples `start..end` is built.
     pub fn covers(&self, start: u64, end: u64) -> bool {
         self.pages_of(start, end).all(|p| self.page_ready(p))
+    }
+
+    /// Waits for the pages of samples `start..end` that another thread took ([`Self::fill`] leaves
+    /// them to it) and for the coarser buckets they complete. A page is taken with its samples
+    /// already read, so this is short; an error once it is not (its thread died).
+    pub fn wait(&self, start: u64, end: u64) -> DspResult<()> {
+        let pages = self.pages_of(start, end);
+        let l = &self.layout;
+        let built = || {
+            pages.clone().all(|p| self.page_ready(p))
+                && (l.page_level + 1..l.levels.len()).all(|k| {
+                    let span = 1u64 << (k - l.page_level);
+                    let last = if pages.end == l.pages { l.levels[k].buckets } else { pages.end / span };
+                    (pages.start.div_ceil(span)..last).all(|j| self.bucket_ready(k, j))
+                })
+        };
+        for _ in 0..WAIT_MS {
+            if built() {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Err(DspError::Io("the overview of the recording was not finished: open it again".into()))
     }
 
     /// Whether every bucket of every level is built.
@@ -753,6 +779,27 @@ mod tests {
         let started = Pyramid::in_memory(&rec, 16).unwrap();
         started.fill(&rec, 0, 100, 1 << 16, || false).unwrap();
         assert!(!started.restore(&bytes));
+    }
+
+    #[test]
+    fn waiting_covers_what_another_thread_is_building() {
+        let data: Vec<f32> = (0..2 * 100_003).map(|i| ((i * 7919) % 101) as f32).collect();
+        let rec = MemoryRecording::new("s", data, 2, 1000.0).unwrap();
+        for _ in 0..50 {
+            let p = Pyramid::in_memory(&rec, 16).unwrap();
+            std::thread::scope(|s| {
+                for (start, end) in [(0, 100_003), (0, 100_003), (30_000, 60_000)] {
+                    let (p, rec) = (&p, &rec);
+                    s.spawn(move || {
+                        assert!(p.fill(rec, start, end, 1 << 12, || false).unwrap());
+                        p.wait(start, end).unwrap();
+                        let mut out = vec![[0.0; 2]; 200];
+                        assert!(p.envelope(&[0, 1], start, end, 100, &mut out).unwrap());
+                        assert!(out.iter().flatten().all(|v| v.is_finite()), "{start}..{end}: {out:?}");
+                    });
+                }
+            });
+        }
     }
 
     fn temp_dir(name: &str) -> PathBuf {

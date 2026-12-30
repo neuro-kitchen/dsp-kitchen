@@ -33,6 +33,8 @@ pub use device::detect_crossings_on_device;
 fn invalid(msg: String) -> OpsError {
     OpsError::Core(crate::base::DspError::InvalidConfig(msg))
 }
+/// Versions of the `crossings` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Which way the signal goes past the level at an onset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -7,6 +7,8 @@
 //! - [`core`]: the [`Format`] trait, detection and opening, source listing, chunk cache.
 //!   Out-of-core window streaming is `dspk_ops::base::WindowLoader`.
 //! - [`container`]: storage containers shared by every format (binary codecs, …).
+//! - [`form`]: the form of a JSON file, read when it is older and refused when it is newer.
+//! - [`written`]: when a recording was last written, for whatever keeps something of it.
 //! - [`generic`]: domain-independent recording formats (raw binary, Zarr `/traces`).
 //!
 //! Neural-recording formats (NWB, SpikeGLX, mtscomp, Phy, probes) live in `dspk-synapse` (`dspk_synapse::io`).
@@ -14,6 +16,7 @@
 pub mod channel_map;
 pub mod container;
 pub mod core;
+pub mod form;
 pub mod generic;
 /// Live sources (recordings that grow while read): not in a browser page (threads, sockets, files).
 #[cfg(all(feature = "live-source", not(target_family = "wasm")))]
@@ -22,6 +25,7 @@ pub mod neuro;
 pub mod registry;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+pub mod written;
 
 pub use crate::io::core::{
     CachedRecording, Format, MergeInput, MergedRecording, SourceEntry, SourceKind, default_source, detect, open,

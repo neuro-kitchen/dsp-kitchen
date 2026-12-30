@@ -4,6 +4,8 @@ use cubecl::server::Handle;
 
 use super::kernels::teager_kaiser_kernel;
 use crate::core::{DspFloat, EdgeMode};
+/// Versions of the `teager_kaiser` op's numbers ([`crate::versions`]).
+pub const VERSIONS: &[crate::versions::OpVersion] = crate::versions::FIRST;
 
 /// Edge handling of the Teager-Kaiser operator (no scipy equivalent; mirrors the neighbours).
 pub const TEAGER_KAISER_DEFAULT_EDGE: EdgeMode = EdgeMode::Reflect;
