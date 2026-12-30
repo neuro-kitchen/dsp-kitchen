@@ -18,6 +18,20 @@ tool without the operation.
 | 6. App | `apps/desktop/core/src/screens/pipeline/catalog.rs` | A catalog entry, with presets |
 | 7. Docs | `docs/` | Regenerate the references; add it to [Operations](/dsp-kitchen/operations/) |
 
+## Changing its numbers
+
+The reference tests (`packages/dspk/lib/dspk-pipeline/tests/references/`) refuse a change of results. A
+faster variant must pass them as they are. When the new numbers are meant, the operation gets a new
+version and the old one stays:
+
+1. Add the version to the operation's `VERSIONS`, beside its code in `dspk-ops`, with one sentence: what
+   changed and why. Users read it.
+2. Give its `Node` variant the `version` field, and choose the code by version in one place
+   (`packages/dspk/lib/dspk-pipeline/src/versions.rs` says how). Keep the older code.
+3. Add a case with the new version to `tests/references/cases.rs`. The values there already stay.
+
+[What users are promised](/dsp-kitchen/reference/versions/).
+
 ## Rules
 
 - **Test against a host reference** on every runtime, with odd sizes.

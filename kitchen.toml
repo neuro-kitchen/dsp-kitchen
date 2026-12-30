@@ -52,24 +52,28 @@ parts = ["lib", "sorters", "domain", "ui", "bindings"]
 forbid = ["kitchen-", "gpui"]
 # kitchen-scene-store: dspk's signals served as a scene's series (`view::scene`; runtime, no UI)
 # kitchen-stream: live frames, their deliveries, video as data (dspk-stream's devices; runtime, no UI)
-allow = ["kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads", "kitchen-scene-store", "kitchen-stream"]
+# kitchen-client, kitchen-server: the runtime API and its server (dspk-stream: a core's views as a
+# viewer's signals, the API on a server's ports; no UI)
+allow = ["kitchen-client", "kitchen-server", "kitchen-compute", "kitchen-math", "kitchen-contract", "kitchen-dataframe", "kitchen-downloads", "kitchen-scripts", "kitchen-network", "kitchen-threads", "kitchen-scene-store", "kitchen-stream"]
 
 [places.sorters]
 forbid = ["kitchen-", "gpui"]
 allow = ["kitchen-compute"]
 
+# The core and the domains draw nothing, and no script engine comes near them: scripts
+# (kitchen-panels) are the layer people edit, packages/*/ui only
 [places.domain]
-forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
+forbid = ["gpui", "kitchen-panels", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views", "kitchen-pipeline", "kitchen-editor"]
 
 # packages/*/ui: the app core both apps are made of (UI libraries: gpui, kitchen's UI crates)
 [places.ui]
 forbid = []
 
 [places.bindings]
-forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
+forbid = ["gpui", "kitchen-panels", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
 
 [places.tools]
-forbid = ["gpui", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
+forbid = ["gpui", "kitchen-panels", "kitchen-ui", "kitchen-table", "kitchen-shell", "kitchen-views"]
 
 [rules]
 # Dependencies against the rules that exist today, each with why and the step that drops it; the

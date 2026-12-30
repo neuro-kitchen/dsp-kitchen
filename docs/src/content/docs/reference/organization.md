@@ -18,6 +18,7 @@ repository" means it is used from a clone, not published.
 | | `dspk-stream` | Network sessions for continuous signals (QUIC + TLS, WebTransport, protobuf); with `live`, a device next to a sensor | in the repository |
 | | `dspk-ops` | The base types (recordings, buffers, exact time and sample rates, windows, compute targets) and the operations: filters, resampling, spatial operators, linear algebra, statistics, peaks, device pipelines | crates.io |
 | `packages/dspk/domain/` | `dspk-session` | The session document: what the app, an agent or a headless run edits | with the app |
+| | `dspk-core` | The work on a folder with no window: its documents, its recordings and the calls plugs register, behind kitchen's runtime API; what `dspk mcp` gives an agent | with the app |
 | `packages/synapse/lib/` | `dspk-synapse` | Electrophysiology, one module per stage: detection, extraction, features, spatial, clustering, matching, templates, metrics, curation; NWB, SpikeGLX, mtscomp and sorting files; probes; HD-EMG; the sorter contract | crates.io |
 | `packages/synapse/domain/` | `dspk-electrophysiology` | The Curation views and the unit table, for the app | with the app |
 | | `dspk-sorter-cli` | What every sorter program shares: the sorter protocol, flags from each sorter's JSON Schema | with the programs |

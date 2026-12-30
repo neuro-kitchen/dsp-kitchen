@@ -11,7 +11,7 @@ sidebar:
 |---|---|
 | Display | Theme (light, dark or the system's) and dark plots in the light theme |
 | Compute | Which runtime the app uses, and memory (below) |
-| Start | Open the last recording when the app starts |
+| Start | Open the last recording when the app starts; let [agents](/dsp-kitchen/app/agents/#working-in-the-open-app) join the app (off by default); show [side panels written as scripts](/dsp-kitchen/app/side-panels/) (a preview, off by default) |
 | Servers | Add, edit, remove and test the servers the app works with |
 | Results | Where results fetched from a server go |
 | About | The version, and links |
@@ -67,6 +67,12 @@ dark_plots = false      # keep plots dark in the light theme
 
 [start]
 reopen_last = false     # open the last recording when the app starts
+
+[agents]
+join = false            # let `dspk mcp`, started for the open project, work in the running app
+
+[panels]
+scripts = false         # side panels written as scripts (a preview): the app's, and yours in panels/ beside this file
 
 [compute]
 runtime = "automatic"   # "automatic" | "wgpu" | "cuda" | "cpu"

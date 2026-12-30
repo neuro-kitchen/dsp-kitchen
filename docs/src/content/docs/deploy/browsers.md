@@ -21,6 +21,9 @@ dspk serve --data /data --pair --web apps/desktop/web/dist
 
 - `--web-bind` sets the address (default `127.0.0.1:50052`, TCP).
 - `<folder>` must hold an `index.html`.
+- With `--data` a client can open everything under it. With one recording (`dspk serve rec.bin
+  --web …`) it reaches that recording and the sortings made from it, nothing else in the project's
+  folder; `--share-folder` opens the rest of the folder too.
 - A file with a Brotli copy next to it (`<file>.br`, as the build writes) is sent compressed to
   browsers that accept it (the app's `.wasm` is ~25 MB, ~7 MB compressed); every file has an
   ETag, so a reload downloads nothing that did not change.

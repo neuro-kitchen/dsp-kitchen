@@ -13,6 +13,9 @@ dspk-ops         the base types (recordings, buffers, time, windows, compute tar
          └─ dspk-pipeline      pipelines as data: specs, plans, many inputs, provenance
                └─ dspk-stream  QUIC + TLS sessions, the server's protocol; `live`: devices
 
+dspk-core        the work on a folder with no window: documents, recordings, the plugs registered to it,
+                 behind kitchen's runtime API (`dspk mcp`)
+
 dspk-hub         verified downloads: the catalog, the cache, released programs
 
 dspk-synapse     electrophysiology on dspk, one module per stage: detection, extraction, features,
@@ -30,7 +33,7 @@ the Python package; tools: the sorter programs (dspk-sort-kilosort, -ms5, -si)
 
 | Folder | Holds |
 |---|---|
-| `packages/dspk/` | `lib/` (dspk-ops, dspk, dspk-pipeline, dspk-stream), `domain/` (dspk-session) |
+| `packages/dspk/` | `lib/` (dspk-ops, dspk, dspk-pipeline, dspk-stream), `domain/` (dspk-session, dspk-core) |
 | `packages/hub/` | `lib/` (dspk-hub) |
 | `packages/synapse/` | `lib/` (dspk-synapse, -ml), `sorters/`, `domain/` (dspk-electrophysiology, dspk-sorter-cli) |
 | `packages/python/` | The Python package `dspk`: `bindings/` (dspk-py-core, dspk-py-synapse, the wheel's crate dspk-py), `python/dspk` (the Python code), `tests/`, and the dspk-synapse and dspk-app wheels |

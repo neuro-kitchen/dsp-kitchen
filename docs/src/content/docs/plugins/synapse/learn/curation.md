@@ -51,14 +51,21 @@ has its settings under ⋯.
 
 Edits are saved as a log, `dspk-curation.json`, inside the `.sorting.zarr`, applied on read. The
 sorter's arrays are never rewritten. Each edit says when it was made (`at`, UTC), where (`via`:
-`desktop` or `page`) and by whom (`by`: the person working in the app, see
+`app`, `page` or `mcp`, an agent) and by whom (`by`: the person working in the app, see
 [People](/dsp-kitchen/app/settings/#people); a page's server names its client; a guest is
 `guest`). The file also says when it was saved and what wrote it, and keeps the edits undone and
 not replaced, so redo works after a restart.
 
+If another program wrote the log, or the sorting itself, since it was opened, **Save** changes nothing
+and says so: discard your edits and read the file again, or keep editing.
+
+In a page, a server that starts again forgets the edits nobody saved; the page makes them again. If
+the saved curation is another by then, they are kept in the page, and a bar says so: download them as
+a `dspk-curation.json`, or discard them.
+
 On a page served by [the container](/dsp-kitchen/deploy/image/#the-app-in-your-browser), the
 server computes the waveforms and features (from the signal as the view processes it) and saves
-the curation on its disk; a client paired without `--control` may look but not save. A
+the curation on its disk; a client paired without `--control` may look but not edit. A
 `curation.json` (phy's or SpikeInterface's merge proposals) is neither read nor touched.
 
 ### Coming from phy

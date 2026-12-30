@@ -153,12 +153,12 @@ jobs:
           # Numbers and views (tests/references, tests/view_three_ways.rs), and the crates' own tests
           - name: signal
             args: >-
-              -p dspk-pipeline -p dspk-session -p dspk-stream --features dspk-stream/pipeline
+              -p dspk-pipeline -p dspk-session -p dspk-core -p dspk-stream --features dspk-stream/pipeline
               --lib --test references --test view_three_ways
           # The names narrow dspk-synapse (its io tests are in the full run, its sorters' run on a
-          # GPU machine); every test of dspk-electrophysiology is under curation:: or sorting::
+          # GPU machine); every test of dspk-electrophysiology is under curation::, sorting:: or plug::
           - name: synapse
-            args: "-p dspk-synapse -p dspk-electrophysiology --lib -- curation:: metrics:: sorting::"
+            args: "-p dspk-synapse -p dspk-electrophysiology --lib -- curation:: metrics:: sorting:: plug::"
           # Views and plugin on GPUI's test platform: no window, no GPU. Two at a time: they wait
           # for background work against the clock
           - name: app
@@ -193,6 +193,13 @@ jobs:
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
       - name: Tests
         run: cargo test ${{ matrix.args }}
+      # An op with two versions exists for these tests only (feature `test-ops`); the lock of the
+      # core's API is compared without it, above
+      - name: A step keeps the version it was made with
+        if: matrix.name == 'signal'
+        run: >-
+          cargo test -p dspk-pipeline -p dspk-session -p dspk-core
+          --features dspk-pipeline/test-ops,dspk-session/test-ops,dspk-core/test-ops --lib --tests -- version
       - name: Disk left
         if: always()
         run: df -h /

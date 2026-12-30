@@ -17,8 +17,19 @@ version number.
 - **A sorting's curation is a document of kitchen's core API** (`dspk_electrophysiology::curation`,
   `Curations`): edits are checked, applied together or not at all, undone whoever made them, and
   saved only over the file that was read. Six described calls (`curation.units`, `curation.unit`,
-  `curation.views`, `curation.channel`, `curation.split`, `curation.files`) read it. The app and the
-  page do not use it yet.
+  `curation.views`, `curation.channel`, `curation.split`, `curation.files`) read it. The app and
+  the page work on it.
+- **One core** (`dspk-core`): a project's session, recordings, processing, sorting and views behind one
+  API, with no window. The app works on it, and others can join the same project.
+- **`dspk mcp`**: an agent works through that API, by itself or joined to the open app (Settings ›
+  Start: "Let agents join this app"; off by default). What it changes shows at once and can be undone.
+- **Side panels written as scripts**, reloaded when saved (`dspk-app --safe` starts without them).
+  Units and Quality come with the app as examples to copy. Desktop only.
+- **A step keeps the version it was made with.** When an operation gets a newer one the step says so,
+  and both can be compared on your recording before you take it. Files written by a newer dspk are
+  refused or opened read-only, never overwritten.
+- **A page comes back after a lost connection**, to the same documents and with its unsaved edits.
+- `dspk serve --share-folder`: people who are paired may open the whole project folder; off by default.
 - `dspk serve --view-cache-gib` (10 by default): the processed views a server keeps on disk stay
   within this size; the ones used longest ago go first, never one that is open.
 
@@ -30,12 +41,22 @@ version number.
 - Overviews and tiles kept on disk are matched by the ops' versions too, so a changed filter never
   shows old numbers.
 - A run says "unsaved" when edits already saved were undone.
+- **Ctrl+Z in Curation undid the project's last change**, not the curation's: it could close the sorting.
+- Curation's plots were empty until the first click, and the keyboard did nothing after a view closed.
+- A snapshot image could have blank columns while the overview was still being built.
+- **An output written again in its place showed the old signal**, from the copy kept open or from an
+  overview made while it was being written.
 - An edited script, or channel map file, is another step: its results are not taken for the old one's.
 - `dspk serve` stops building a recording's overview when nobody has the recording open.
 - The app asks before sorting the same part again also when the sorter reads the processed copy.
 
 ### Changed
 
+- Undo takes back the last edit whoever made it, an agent's too.
+- A session or curation file changed by another program asks what to keep instead of loading over yours.
+- Writing a copy and sorting take the graphics card for themselves; views are computed on the CPU
+  meanwhile. A write is refused while a live chain runs on the same recording.
+- Writing never replaces a `.zarr` that dspk did not make.
 - The app, `dspk serve` and `dspk sort` start sorters through one module without a window
   (`dspk_electrophysiology::sorting`), from a plain `SortRequest`.
 

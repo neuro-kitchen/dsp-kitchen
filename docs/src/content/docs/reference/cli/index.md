@@ -30,6 +30,7 @@ dspk [OPTIONS] <COMMAND>
 | [`convert`](/dsp-kitchen/reference/cli/convert/) | Convert a sorting between formats (Phy, .sorting.zarr, NWB units) |
 | [`generate`](/dsp-kitchen/reference/cli/generate/) | Write a synthetic recording (noise, line noise, drifting units) |
 | [`benchmark`](/dsp-kitchen/reference/cli/benchmark/) | Time processing on the selected runtime |
+| [`mcp`](/dsp-kitchen/reference/cli/mcp/) | Give an agent this folder's recordings and sortings as tools (MCP over stdin and stdout), with no window open |
 | [`serve`](/dsp-kitchen/reference/cli/serve/) | Serve a recording over QUIC (signal and views) |
 | [`receive`](/dsp-kitchen/reference/cli/receive/) | Receive a served recording: throughput, latency, optional save |
 | [`clients`](/dsp-kitchen/reference/cli/clients/) | Who may connect to `serve`: enroll, revoke, list clients (certificates from the server's own authority) |

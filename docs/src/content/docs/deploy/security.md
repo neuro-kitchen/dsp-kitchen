@@ -14,6 +14,7 @@ sidebar:
 | Anyone who reaches the port | Mutual TLS: only enrolled, unrevoked clients get in |
 | A read-only client running jobs | Starting and stopping jobs needs a client enrolled with `--control` |
 | Reading files outside the data root | Paths resolve under it; `..`, hidden files and links out of it are refused; identity and key files are never served |
+| Reading the project of a recording served alone | A client may name the recording and the sortings made from it, nothing else in the folder, unless `--share-folder` is given |
 | Requests that allocate without bound | Views are limited in size; client messages are length-checked first |
 | Too many requests or connections | 8 requests at once per client, `--max-clients` (32), 30 s idle timeout |
 | Spoofed source addresses | QUIC Retry before any handshake work |

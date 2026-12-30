@@ -9,7 +9,7 @@ that still exists is listed in `kitchen.toml` with the step that removes it.
 | Place | Folder | Crates | May use |
 |---|---|---|---|
 | hub | `packages/hub/lib/` | dspk-hub (verified downloads: catalog, cache, released programs) | nothing of the other packages |
-| dspk | `packages/dspk/{lib,domain}/` | dspk-ops (base types + kernels), dspk (io, view, table: features), dspk-pipeline, dspk-stream (+ the device library) · dspk-session | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
+| dspk | `packages/dspk/{lib,domain}/` | dspk-ops (base types + kernels), dspk (io, view, table: features), dspk-pipeline, dspk-stream (+ the device library) · dspk-session, dspk-core (the work on a folder with no window) | its own earlier parts; `lib/` only published crates (kitchen-compute, kitchen-contract, kitchen-table) and no GPUI |
 | synapse | `packages/synapse/{lib,sorters,domain}/` | dspk-synapse, dspk-synapse-ml · dspk-sorter-kilosort (GPL-3.0-only), -ms5 (Apache-2.0), -si · dspk-electrophysiology (Curation views), dspk-sorter-cli (the sorter programs' shared main) | hub, dspk, its own earlier parts |
 | python | `packages/python/bindings/` (crates), `python/dspk/` (Python code), `tests/`, `wheels/` | dspk-py-core, dspk-py-synapse, dspk-py (the `dspk` wheel; also the dspk-synapse and dspk-app wheels' sources) | dspk, synapse |
 | app | `packages/app/ui/{runtime,viewmodels,api,views}` | the app core both apps are made of: dspk-app-runtime → dspk-app-viewmodels → dspk-app-api → dspk-app-views (UI libraries; widgets from kitchen-ui through `api::ui::widgets`) | hub, dspk, synapse, its own earlier parts |

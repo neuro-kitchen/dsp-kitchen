@@ -24,3 +24,5 @@ dspk open [OPTIONS] <PATH>
 
 - **`--read-sec <READ_SEC>`**: default `10`  
   Seconds of every channel to read for the throughput test
+- **`--pyramid`**  
+  Also time building the whole min/max pyramid in memory (what a zoomed-out view waits for)
