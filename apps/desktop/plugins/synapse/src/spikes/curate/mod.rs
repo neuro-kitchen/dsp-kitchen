@@ -7,6 +7,9 @@
 //! candidates). Under them the bottom strip: the lead unit's channels over the shared timeline
 //! (or a raster), previous / next spike.
 //!
+//! The curation is a document of the project's core: an edit made by somebody else (a page, an agent)
+//! shows here as one's own does, and one whose unit was merged is followed into the new unit.
+//!
 //! Editing, as in Phy: label the selected units good / mua / noise (Alt+G, Alt+M, Alt+N), merge
 //! them (G), undo / redo (Ctrl+Z, Ctrl+Shift+Z), save (Ctrl+S) — a log inside the
 //! `.sorting.zarr` ([`crate::curation`]); the sorter's arrays are never rewritten.
@@ -32,13 +35,14 @@ use gpui_kit::{
 };
 use kitchen_ui::widgets::key_chip;
 
-use crate::curation::{CurationOp, LABELS, next_unit_id, similar};
+use crate::curation::{LABELS, similar};
 use crate::sorting::SortingData;
 use crate::strip::BottomStrip;
 use crate::table::{self, TableEvent, TableView};
 use crate::templates::TemplateGrid;
 use crate::{SynapseEvent, state};
 use dspk_electrophysiology::curation::charts::ChartGrid;
+use dspk_electrophysiology::curation::document::CurationEdit;
 
 pub use dspk_electrophysiology::curation::views::{FEATURE_GRID_CHANNELS, PlotSettings, SPIKES_PER_UNIT, ViewKind};
 use dspk_electrophysiology::curation::views::{Views, ViewsRequest};
@@ -50,6 +54,8 @@ mod layout;
 mod panel;
 mod render;
 mod selection;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod shared;
 mod source;
 mod split;
 #[cfg(test)]
@@ -58,6 +64,7 @@ mod tests;
 pub use keys::{CURATION_KEYS, curation_keys};
 use keys::{key_of, keys_help};
 pub use panel::CurationPanel;
+use selection::ids_of;
 
 /// Plot sizes (physical pixels; shown scaled to their panels).
 #[cfg(test)]
@@ -157,6 +164,10 @@ pub struct CurationWorkspace {
     grid: Grid,
     /// Units selected in the table (indices), the first one leads (its channel, its spikes).
     selected: Vec<usize>,
+    /// The same by unit id, as last computed: an edit elsewhere may number the units otherwise.
+    selected_ids: Vec<usize>,
+    /// Units (ids) an edit made, to select once the sorting shown has them.
+    to_select: Option<Vec<usize>>,
     /// The unit table, the sorting it shows, and the unit of each of its rows.
     table: Entity<TableView>,
     tabled: Option<*const SortingData>,
@@ -176,6 +187,9 @@ pub struct CurationWorkspace {
     pending_split: Option<(ViewKind, usize, Vec<(f32, f32)>)>,
     pub settings: PlotSettings,
     _work: Option<Task<()>>,
+    /// What the side panels select.
+    #[cfg(not(target_family = "wasm"))]
+    _shared: Option<Task<()>>,
     _subs: Vec<Subscription>,
 }
 
@@ -204,7 +218,7 @@ impl CurationWorkspace {
             AppEvent::Document(_) | AppEvent::RecordingChanged | AppEvent::PaletteChanged => {
                 // The same sorting in other colours is drawn again
                 this.tabled = None;
-                this.selected.clear();
+                this.clear_selection();
                 this.plots = Plots::default();
                 this.refresh(cx);
             }
@@ -221,15 +235,20 @@ impl CurationWorkspace {
         if let Some(st) = state(cx) {
             subs.push(cx.subscribe(&st, |this, _, e: &SynapseEvent, cx| match e {
                 SynapseEvent::SortingLoaded(_) => {
-                    this.selected.clear();
+                    this.clear_selection();
                     this.refresh(cx);
                 }
-                SynapseEvent::Curated(_) => {
-                    // Merged-away units leave the selection
-                    if let Some(s) = this.sorting(cx) {
-                        this.selected.retain(|&u| s.units.get(u).is_some_and(|u| u.merged_into.is_none()));
+                SynapseEvent::Curated(path) => {
+                    if this.sorting_path(cx).as_ref() != Some(path) {
+                        return;
                     }
-                    this.refresh(cx);
+                    this.follow_edits(cx);
+                    // A save changes the toolbar alone
+                    if this.sorting(cx).map(|s| Arc::as_ptr(&s)) == this.tabled {
+                        cx.notify();
+                    } else {
+                        this.refresh(cx);
+                    }
                 }
                 SynapseEvent::RunsChanged | SynapseEvent::ModeChanged | SynapseEvent::SortersChanged => {}
             }));
@@ -244,6 +263,8 @@ impl CurationWorkspace {
             ViewKind::Template,
             ViewKind::Similarity,
         ];
+        #[cfg(not(target_family = "wasm"))]
+        let shared = shared::follow(&dspk_app_api::panels::values(cx), cx);
         let mut this = Self {
             store,
             dock,
@@ -255,6 +276,8 @@ impl CurationWorkspace {
             visible,
             grid: Grid::Auto,
             selected: Vec::new(),
+            selected_ids: Vec::new(),
+            to_select: None,
             table,
             tabled: None,
             rows: Vec::new(),
@@ -267,6 +290,8 @@ impl CurationWorkspace {
             pending_split: None,
             settings: PlotSettings::default(),
             _work: None,
+            #[cfg(not(target_family = "wasm"))]
+            _shared: shared,
             _subs: subs,
         };
         this.apply_layout(window, cx);
@@ -274,11 +299,20 @@ impl CurationWorkspace {
         this
     }
 
+    fn clear_selection(&mut self) {
+        self.selected.clear();
+        self.selected_ids.clear();
+        self.to_select = None;
+    }
+
     /// The table of the loaded sorting (built once per sorting), its order, a default selection.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(sorting) = self.sorting(cx) else {
             self.tabled = None;
             self.rows.clear();
+            // The ids were another sorting's
+            #[cfg(not(target_family = "wasm"))]
+            self.share_selection(cx);
             self.notify_panels(cx);
             return;
         };

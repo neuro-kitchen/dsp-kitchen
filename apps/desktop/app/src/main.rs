@@ -3,6 +3,8 @@
 //! timeline. `--snapshot` uses the data
 //! layer and the trace renderer alone.
 
+mod sharing;
+
 use dspk_app_views::{app, data, di, navigation, plugin, screens, ui};
 
 use std::path::PathBuf;
@@ -67,6 +69,12 @@ struct Args {
     /// Neither read nor write the saved session (recent files, workspace)
     #[arg(long)]
     no_session: bool,
+
+    /// Start with the built-in layout and the side panels written as scripts off (also
+    /// KITCHEN_SAFE=1): when one of them makes the app hard to use
+    // Read by the frame itself (kitchen_shell::layout::safe_start)
+    #[arg(long)]
+    safe: bool,
 }
 
 /// The plugins this build has, registered before anything opens a file.
@@ -86,6 +94,9 @@ fn main() -> Result<()> {
     let mut args = Args::parse();
     args.file = args.file.take().or(args.path.take());
 
+    if args.safe {
+        tracing::info!("safe start: the built-in layout, side panels written as scripts off");
+    }
     if let Some(path) = &args.snapshot {
         return snapshot(&args, path);
     }
@@ -145,6 +156,8 @@ fn main() -> Result<()> {
         for p in plugin::plugins() {
             p.install(&store, cx);
         }
+        // After the plugins: what they add to a project's core is shared with it
+        sharing::install(&store, cx);
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions { title: Some("dsp-kitchen".into()), ..TitleBar::title_bar_options() }),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1400.), px(880.)), cx))),

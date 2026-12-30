@@ -94,16 +94,27 @@ fn display_key(video: &Path) -> String {
 impl Store {
     /// How `video` was last shown in this session (kitchen-views' `VideoDisplay`, as JSON).
     pub fn video_display(&self, video: &Path) -> Option<serde_json::Value> {
-        self.doc.videos.get(&display_key(video)).cloned()
+        let key = display_key(video);
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(display) = self.display_now(&key) {
+            return Some(display.clone());
+        }
+        self.doc.videos.get(&key).cloned()
     }
 
     /// Keeps how `video` is shown with the session.
-    pub fn set_video_display(&mut self, video: &Path, display: serde_json::Value) {
-        let key = display_key(video);
-        if self.doc.videos.get(&key) != Some(&display) {
-            self.doc.videos.insert(key, display);
-            self.save_document();
+    pub fn set_video_display(&mut self, video: &Path, display: serde_json::Value, cx: &mut Context<Self>) {
+        if self.video_display(video).as_ref() == Some(&display) {
+            return;
         }
+        let key = display_key(video);
+        #[cfg(not(target_family = "wasm"))]
+        if self.in_core() {
+            return self.display_soon(key, display, cx);
+        }
+        let _ = cx;
+        Arc::make_mut(&mut self.doc).videos.insert(key, display);
+        self.save_document();
     }
 }
 

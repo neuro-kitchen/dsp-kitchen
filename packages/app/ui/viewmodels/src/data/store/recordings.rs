@@ -14,6 +14,9 @@ impl Store {
             Some(recording) => recording,
             None => path,
         };
+        // Its whole path, as the session keeps it: a core reads relative ones from its own folder
+        #[cfg(not(target_family = "wasm"))]
+        let path = if path.exists() { std::path::absolute(&path).unwrap_or(path) } else { path };
         if self.recording.as_ref().is_some_and(|r| r.path.as_ref() == Some(&path)) {
             return;
         }
@@ -38,7 +41,7 @@ impl Store {
                         store.session.push_recent(&path);
                         let source = sources.default_entry().id.clone();
                         store.install(Recording::new(sources, Some(path.clone())), cx);
-                        // The session of the recording's folder (`<folder>/session.json`): opening a
+                        // The session of the recording's folder (`.dspk/session.json`): opening a
                         // recording opens its project, so another folder's views and pipelines stay
                         // in their own file; its view once the file is read
                         let follow: super::document::Loaded = {
@@ -55,9 +58,8 @@ impl Store {
                         #[cfg(target_family = "wasm")]
                         let session: Option<PathBuf> = None;
                         match session {
-                            Some(doc) if store.doc_path.as_ref() != Some(&doc) => {
-                                store.switch_document(doc, Some(follow), cx)
-                            }
+                            #[cfg(not(target_family = "wasm"))]
+                            Some(file) => store.open_session(&path, file, follow, cx),
                             _ => follow(store, cx),
                         }
                     }

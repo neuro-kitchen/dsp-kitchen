@@ -1,0 +1,8 @@
+{
+  "id": "quality",
+  "title": "Quality",
+  "icon": "gauge",
+  "hint": "A summary per label, and the units that need a look",
+  "sides": ["right", "left", "bottom"],
+  "calls": ["docs", "sources", "subscribe", "doc.open", "curation.units"]
+}

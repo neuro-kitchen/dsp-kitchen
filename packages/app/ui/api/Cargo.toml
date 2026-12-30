@@ -27,3 +27,7 @@ dspk-session.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
 kitchen-shell.workspace = true
+
+# The values the screens share with the panels written as scripts: not in a browser
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+kitchen-panels.workspace = true

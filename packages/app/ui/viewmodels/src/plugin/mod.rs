@@ -172,6 +172,12 @@ pub trait AppPlugin: Sources + 'static {
         None
     }
 
+    /// Undo (`redo`: Redo) pressed in workspace `ws`: `true` when what is shown there has edits of
+    /// its own and took it (a sorting being curated), so the project's stay as they are.
+    fn undo(&self, _ws: Workspace, _store: &Entity<Store>, _redo: bool, _cx: &mut App) -> bool {
+        false
+    }
+
     /// Its documents in Code, view only and current (named under one folder of its own, e.g.
     /// `runs/`): (that folder, the documents). Asked again when the session changes.
     fn code_documents(
@@ -216,6 +222,14 @@ pub fn register(plugins: Vec<Arc<dyn AppPlugin>>) {
 /// The registered plugins (none when [`register`] was not called: tests, a core-only build).
 pub fn plugins() -> &'static [Arc<dyn AppPlugin>] {
     PLUGINS.get().map_or(&[], Vec::as_slice)
+}
+
+/// Undo (`redo`: Redo) of what is shown: a plugin's document, else the project's session.
+pub fn undo(store: &Entity<Store>, redo: bool, cx: &mut App) {
+    let shown = store.read(cx).workspace;
+    if !plugins().iter().any(|plugin| plugin.undo(shown, store, redo, cx)) {
+        store.update(cx, |store, cx| store.undo(redo, cx));
+    }
 }
 
 /// What a plugin does with an entry of a server's file list: the store, the entry's path under the

@@ -15,10 +15,10 @@ categories = ["science", "gui", "visualization"]
 [features]
 # Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
 default = ["wgpu", "cuda", "cpu"]
-wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk/wgpu", "dspk-session/wgpu", "dep:wgpu"]
-cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu", "dspk-session/cpu"]
-cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda", "dspk-session/cuda"]
-hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-session/hip"]
+wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk/wgpu", "dspk-session/wgpu", "dspk-core/wgpu", "dep:wgpu"]
+cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu", "dspk-session/cpu", "dspk-core/cpu"]
+cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda", "dspk-session/cuda", "dspk-core/cuda"]
+hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-session/hip", "dspk-core/hip"]
 # Real time: connect to a dspk device, follow it, direct it (`data::instrument`)
 device = ["dspk-stream/live", "dspk-pipeline/live", "dspk/live-source"]
 # Recordings made up in memory and spike detection, for the tests of the crates above
@@ -27,6 +27,8 @@ test-support = ["dep:dspk-synapse"]
 [dependencies]
 kitchen-threads.workspace = true
 kitchen-network.workspace = true
+# The runtime API: a page's calls to its server's core, the desktop's own core (`data::core`)
+kitchen-client.workspace = true
 # The project folder (`.dspk/cache/` for processed views)
 kitchen-services.workspace = true
 web-time.workspace = true
@@ -53,8 +55,8 @@ futures-channel = "0.3"
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dspk = { workspace = true, features = ["zarr"] }
 tokio.workspace = true
-# A recording converted to NWB Zarr (the convert offer, plan 68)
-neuro-io = { workspace = true, features = ["raw", "spikeglx", "nwb", "zarr"] }
+# The work on a folder, with no window (`data::core`)
+dspk-core.workspace = true
 
 # A browser tab (`platform::web`): web workers when the build has threads; the page's address
 # and storage (its server's name, the token kept between visits)

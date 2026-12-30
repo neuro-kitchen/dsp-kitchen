@@ -40,3 +40,4 @@ tracing-subscriber.workspace = true
 image.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
+kitchen-services.workspace = true

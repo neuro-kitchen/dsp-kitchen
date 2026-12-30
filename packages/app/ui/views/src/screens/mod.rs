@@ -10,3 +10,4 @@ pub mod pipeline;
 pub mod server_picker;
 pub mod session_info;
 pub mod settings;
+pub mod versions;

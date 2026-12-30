@@ -38,7 +38,12 @@ impl ExploreVm {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let sub = cx.subscribe(&store, |vm, _, event, cx| match event {
             AppEvent::RecordingChanged => vm.reset(cx),
-            AppEvent::Document(dspk_session::command::Changed::Views) => vm.follow_active_view(cx),
+            AppEvent::Document(dspk_session::command::Changed::Views) => {
+                for view in vm.views.clone() {
+                    view.update(cx, |view, cx| view.bind_to_session(cx));
+                }
+                vm.follow_active_view(cx)
+            }
             AppEvent::RecordingLoaded(path) => {
                 let (now, later): (Vec<_>, Vec<_>) =
                     std::mem::take(&mut vm.pending).into_iter().partition(|(p, _)| p == path);

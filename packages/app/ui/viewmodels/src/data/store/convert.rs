@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::Context;
+use dspk_session::command::SessionCommand;
 #[cfg(not(target_family = "wasm"))]
-use kitchen_shell::project::ProjectFile;
+use dspk_session::results::{converted_of, made_by_dspk};
+use gpui_kit::Context;
 
 use super::{AppEvent, Store};
 
@@ -31,30 +32,6 @@ impl ConvertOffer {
 /// A recording's name as the session keeps it (its file name: the project is its folder).
 fn key(recording: &Path) -> String {
     recording.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
-/// The NWB Zarr copy the project lists as made from `recording`, when it is still there.
-#[cfg(not(target_family = "wasm"))]
-fn converted_of(recording: &Path) -> Option<PathBuf> {
-    let layout = crate::data::jobs::project_of(recording);
-    let project = ProjectFile::read(&layout)?;
-    let rec = ProjectFile::relative(&layout, recording);
-    project
-        .results
-        .iter()
-        .filter(|r| r.kind == "recording" && r.from.contains(&rec))
-        .map(|r| ProjectFile::resolve(&layout, &r.path))
-        .rfind(|p| p.exists())
-}
-
-/// Whether `recording` is an NWB Zarr dspk made (listed in its project as a `recording` made by
-/// dspk): dspk writes its epochs into it. Never one the user brought.
-#[cfg(not(target_family = "wasm"))]
-fn made_by_dspk(recording: &Path) -> bool {
-    let layout = crate::data::jobs::project_of(recording);
-    let Some(project) = ProjectFile::read(&layout) else { return false };
-    let rec = ProjectFile::relative(&layout, recording);
-    project.results.iter().any(|r| r.kind == "recording" && r.path == rec && r.made_by.starts_with("dspk"))
 }
 
 impl Store {
@@ -107,10 +84,7 @@ impl Store {
     pub fn keep_original(&mut self, cx: &mut Context<Self>) {
         if let Some(offer) = self.convert_offer.take() {
             let name = key(offer.recording());
-            if !self.doc.keep_original.contains(&name) {
-                self.doc.keep_original.push(name);
-                self.save_document();
-            }
+            let _ = self.execute(SessionCommand::KeepOriginal { name, keep: true }, cx);
             cx.emit(AppEvent::ConvertOffer);
         }
     }
@@ -153,25 +127,33 @@ impl Store {
                 return;
             }
             let name = crate::data::jobs::file_name(&to);
-            let started = self.start_job(
-                format!("Converting to {name}"),
-                {
-                    let (recording, to) = (recording.clone(), to.clone());
-                    move |send| crate::data::convert::to_nwb_zarr(recording, to, send)
-                },
-                {
-                    let recording = recording.clone();
-                    move |store: &mut Store, out: PathBuf, cx: &mut Context<Store>| {
+            let label = format!("Converting to {name}");
+            let in_core = self.runs_in_core(&recording);
+            let done = {
+                let (recording, out) = (recording.clone(), to.clone());
+                move |store: &mut Store, _: PathBuf, cx: &mut Context<Store>| {
+                    // The core lists it in the original's project itself
+                    if !in_core {
                         crate::data::jobs::record_result(&recording, &out, "recording");
-                        if out.parent() != recording.parent() {
-                            crate::data::jobs::record_result_in(&out, &recording, &out, "recording");
-                        }
-                        store.set_status(format!("Converted: {name} (the original is unchanged)"), cx);
-                        store.open(out, cx);
                     }
-                },
-                cx,
-            );
+                    if out.parent() != recording.parent() {
+                        crate::data::jobs::record_result_in(&out, &recording, &out, "recording");
+                    }
+                    store.set_status(format!("Converted: {name} (the original is unchanged)"), cx);
+                    store.open(out, cx);
+                }
+            };
+            let started = if in_core {
+                let start = super::RunStart {
+                    method: "recording.convert",
+                    body: serde_json::json!({ "recording": recording, "to": to }),
+                    doing: label.clone(),
+                    made: "/path",
+                };
+                self.start_run_on([], label, start, done, cx)
+            } else {
+                self.start_job(label, move |send| crate::data::convert::to_nwb_zarr(recording, to, send), done, cx)
+            };
             if started {
                 self.convert_offer = None;
             }

@@ -67,6 +67,8 @@ dspk = { workspace = true, features = ["zarr"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+# Another client of the open project's core
+kitchen-client.workspace = true
 # In-memory recordings for the tests
 dspk-app-runtime = { workspace = true, features = ["test-support"] }
 # Headless UI tests (`#[gpui_kit::test]`, `gpui_kit::test::TestWindowExt`)

@@ -98,7 +98,7 @@ impl VideoPanel {
                         p._display = Some(cx.subscribe(&view, move |_, _, e: &VideoViewEvent, cx| {
                             let VideoViewEvent::DisplayChanged(d) = e;
                             if let Ok(v) = serde_json::to_value(d) {
-                                store.update(cx, |s, _| s.set_video_display(&path, v));
+                                store.update(cx, |s, cx| s.set_video_display(&path, v, cx));
                             }
                         }));
                         p.view = Some(view);

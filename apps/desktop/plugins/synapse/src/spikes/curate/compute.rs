@@ -21,8 +21,16 @@ impl CurationWorkspace {
 
     /// Every plot of the selected units, on a background thread (a newer selection replaces it).
     pub(super) fn compute(&mut self, cx: &mut Context<Self>) {
+        // A pick on a view drawn before the last edit may name a unit that is gone
+        if let Some(sorting) = self.sorting(cx) {
+            self.selected.retain(|&u| u < sorting.units.len());
+        }
         self.select_rows(cx);
         let sorting = self.sorting(cx);
+        // By id, for the selection to stay on its units whatever is edited, and by whom
+        self.selected_ids = sorting.as_deref().map(|s| ids_of(s, &self.selected)).unwrap_or_default();
+        #[cfg(not(target_family = "wasm"))]
+        self.share_selection(cx);
         let (palette, selected) = (self.store.read(cx).palette(), self.selected.clone());
         self.templates.update(cx, |g, cx| g.set(sorting.clone(), selected, palette, cx));
         let Some(sorting) = sorting else { return };
@@ -87,57 +95,21 @@ impl CurationWorkspace {
             async move { dspk_electrophysiology::curation::views::from_spikes(&sorting, &request, stale) }
         });
         // Slow: waveforms and features from the signal's windows (read once per signal); for a
-        // sorting on the page's server, computed there on its recording (with this page's edits,
-        // so units are numbered alike) rather than its windows sent here
+        // sorting on the page's server, computed there on its recording rather than its windows
+        // sent here
         let reads_signal =
             dspk_electrophysiology::curation::views::SIGNAL_VIEWS.iter().any(|k| request.wanted.contains(k));
-        let served = self.sorting_path(cx).filter(|p| state(cx).is_some_and(|st| st.read(cx).served.contains(p)));
-        let slow: Task<Views> = match (served, rec_signal) {
-            (Some(path), _) => {
-                let ops = state(cx)
-                    .and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone()))
-                    .unwrap_or_default();
-                let processing: Vec<String> = if self.use_raw_signal {
-                    Vec::new()
-                } else {
-                    self.store
-                        .read(cx)
-                        .active_view()
-                        .map(|v| {
-                            v.ops
-                                .iter()
-                                .filter(|o| o.enabled)
-                                .filter_map(|o| serde_json::to_string(&o.node).ok())
-                                .collect()
-                        })
-                        .unwrap_or_default()
-                };
-                let call = dspk_electrophysiology::curation::service::ViewsCall {
-                    path: path.to_string_lossy().into_owned(),
-                    ops,
-                    request,
-                    processing,
-                };
-                let body = serde_json::to_vec(&call).unwrap_or_default();
-                cx.spawn(async move |_, _| {
-                    if !reads_signal || stale() {
-                        return Views::default();
-                    }
-                    match dspk_app_api::platform::remote::plugin_call(
-                        dspk_electrophysiology::curation::service::PLUGIN,
-                        "views",
-                        body,
-                    )
-                    .await
-                    {
-                        Ok(reply) => serde_json::from_slice(&reply).unwrap_or_default(),
-                        Err(e) => {
-                            tracing::warn!("curation views on the server: {e:#}");
-                            Views::default()
-                        }
-                    }
+        let on_server = self.on_server(cx);
+        let slow: Task<Views> = match (on_server, rec_signal) {
+            (Some(server), _) => cx.spawn(async move |_, _| {
+                if !reads_signal || stale() {
+                    return Views::default();
+                }
+                server.views(&sorting, request).await.unwrap_or_else(|e| {
+                    tracing::warn!("curation views on the server: {e}");
+                    Views::default()
                 })
-            }
+            }),
             (None, Some((signal, _, _, _))) => cx.background_spawn(async move {
                 if stale() || !reads_signal {
                     return Views::default();

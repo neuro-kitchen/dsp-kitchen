@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use dspk_stream::{RemoteSignal, Session};
+use kitchen_client::{Answer, Caller, Events, Reply, Request, RuntimeError, Watched};
 use kitchen_network::auth::ClientIdentity;
 use kitchen_network::tls::{ServerTrust, client_config_with};
 
@@ -220,6 +221,22 @@ pub fn write_on_server(
 /// A page's call to its server's plugin; the desktop computes itself.
 pub async fn plugin_call(_plugin: &str, _method: &str, _body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
     anyhow::bail!("the desktop app computes itself")
+}
+
+/// Whether the page's server answers the core's calls; the desktop has a core of its own
+/// ([`crate::data::core`]).
+pub fn has_core() -> bool {
+    false
+}
+
+/// A page's call to its server's core; see [`has_core`].
+pub async fn core_call(_caller: Caller, _request: Request) -> Reply<Answer> {
+    Err(RuntimeError::Unsupported("the desktop app has a core of its own".into()))
+}
+
+/// A page's subscription at its server's core; see [`has_core`].
+pub async fn core_subscribe(_caller: Caller, _watch: Watched) -> Reply<Events> {
+    Err(RuntimeError::Unsupported("the desktop app has a core of its own".into()))
 }
 
 /// See [`runs_alone`]: the desktop opens folders by their path.

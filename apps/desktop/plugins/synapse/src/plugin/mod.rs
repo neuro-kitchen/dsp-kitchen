@@ -11,7 +11,7 @@ use dspk_session::session::ViewDoc;
 use gpui_kit::{AnyElement, AnyView, App, AppContext as _, Entity, Window};
 
 use crate::sorting::Snippets;
-use crate::spikes::SpikesWorkspace;
+use crate::spikes::{Mode, SpikesWorkspace, mode};
 use crate::state::SynapseState;
 use crate::{ID, aligned, opener};
 
@@ -51,6 +51,9 @@ impl AppPlugin for SynapsePlugin {
         let unsaved = state.downgrade();
         kitchen_shell::closing::register(cx, move |cx| crate::state::unsaved_curations(&unsaved, cx));
         crate::state::install(state, cx);
+        // The units selected are the same in Curate and in the side panels
+        #[cfg(not(target_family = "wasm"))]
+        crate::spikes::curate::shared::define(cx);
         // Curation's keys join keybindings.toml (its defaults are written with the app's)
         let _ = crate::spikes::curate::curation_keys();
         // The device and its PCA kernels get ready while the user opens a recording, so the
@@ -65,6 +68,17 @@ impl AppPlugin for SynapsePlugin {
             let _ = snippets.pca2();
         })
         .detach();
+    }
+
+    /// In Curate, the curation's own edits, also when there is none left to take back.
+    fn undo(&self, ws: Workspace, store: &Entity<Store>, redo: bool, cx: &mut App) -> bool {
+        if ws != Workspace::Sorting || mode::shown(store, cx) != Mode::Curate {
+            return false;
+        }
+        let Some(state) = crate::state(cx) else { return false };
+        let Some(path) = state.read(cx).active_sorting_path(cx) else { return false };
+        state.update(cx, |s, cx| s.undo(&path, redo, cx));
+        true
     }
 
     /// The active view's sorting over `source`: every spike near the window, on its unit's

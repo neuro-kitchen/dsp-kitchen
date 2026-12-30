@@ -282,6 +282,7 @@ impl ProcessingPanel {
                             .id(SharedString::from(format!("op-name-{}", op.id)))
                             .on_click(pick),
                     )
+                    .children(crate::screens::versions::mark(&op.id, cx))
                     .child(mv(-1, IconName::ArrowUp, "Earlier"))
                     .child(mv(1, IconName::ArrowDown, "Later"))
                     .child({

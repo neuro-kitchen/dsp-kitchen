@@ -27,6 +27,8 @@ use crate::screens::explore::{ExploreEvent, ExploreVm, TraceVm};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{HEADER_HEIGHT, PaneResize, PaneSide, follow_pane_drag, pane, pane_edge};
 
+#[cfg(not(target_family = "wasm"))]
+use super::components::conflict_bar::conflict_bar;
 use super::components::convert_banner::{convert_banner, convert_dialog};
 use super::components::inspector::InspectorPanel;
 use super::components::panels::{ChannelsPanel, DockToggle, TimelinePanel};
@@ -490,6 +492,10 @@ impl Render for ExploreView {
                     .child({
                         let empty = self.vm.read(cx).views.is_empty();
                         let dialog = self.add_dialog.then(|| self.add_dialog(cx));
+                        #[cfg(not(target_family = "wasm"))]
+                        let refused = conflict_bar(&self.store, cx);
+                        #[cfg(target_family = "wasm")]
+                        let refused = None::<gpui_kit::Div>;
                         pane()
                             .relative()
                             .flex()
@@ -498,12 +504,14 @@ impl Render for ExploreView {
                             .min_w_0()
                             .h_full()
                             .child(self.toolbar(cx))
+                            .children(refused)
                             .children(convert_banner(&self.store, cx))
                             .child(div().flex_1().min_h_0().map(|d| {
                                 if empty { d.child(self.empty_state(cx)) } else { d.child(self.dock.clone()) }
                             }))
                             .children(dialog)
                             .children(convert_dialog(&self.store, cx))
+                            .children(crate::screens::versions::dialog(cx))
                     })
                     .when_some(right_panel, |d, p| {
                         d.child(pane().relative().w(px(right_w)).flex_none().h_full().child(p).child(pane_edge(

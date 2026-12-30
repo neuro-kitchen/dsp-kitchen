@@ -4,35 +4,46 @@
 use super::*;
 
 impl CurationWorkspace {
+    /// Makes `edit` in the sorting's curation, then `made` with the ids of the units it made.
+    pub(super) fn edit(
+        &mut self,
+        edit: CurationEdit,
+        made: impl FnOnce(&mut Self, Vec<usize>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(path), Some(st)) = (self.sorting_path(cx), state(cx)) else { return };
+        let me = cx.weak_entity();
+        // Later in the cycle: this workspace reads the state, which is being changed then
+        let made = move |_: &mut crate::SynapseState, ids: Vec<usize>, cx: &mut Context<crate::SynapseState>| {
+            cx.defer(move |cx| {
+                let _ = me.update(cx, |w, cx| made(w, ids, cx));
+            });
+        };
+        st.update(cx, |s, cx| s.curate(&path, edit, made, cx));
+    }
+
     /// Labels the selected units.
     pub(super) fn label_selected(&mut self, label: &str, cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting)) = (self.sorting_path(cx), self.sorting(cx)) else { return };
-        let units: Vec<usize> = self.selected.iter().map(|&u| sorting.units[u].info.unit_id).collect();
-        if units.is_empty() {
-            return;
+        let Some(sorting) = self.sorting(cx) else { return };
+        let units = ids_of(&sorting, &self.selected);
+        if !units.is_empty() {
+            self.edit(CurationEdit::Label { units, label: label.to_string() }, |_, _, _| {}, cx);
         }
-        let Some(st) = state(cx) else { return };
-        st.update(cx, |s, cx| s.curate(&path, CurationOp::Label { units, label: label.to_string() }, cx));
     }
 
     /// Merges the selected units into a new one, which is selected.
     pub(super) fn merge_selected(&mut self, cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting)) = (self.sorting_path(cx), self.sorting(cx)) else { return };
-        if self.selected.len() < 2 {
-            return;
+        let Some(sorting) = self.sorting(cx) else { return };
+        let units = ids_of(&sorting, &self.selected);
+        if units.len() >= 2 {
+            self.edit(CurationEdit::Merge { units }, |w, made, cx| w.select_made(made, cx), cx);
         }
-        let units: Vec<usize> = self.selected.iter().map(|&u| sorting.units[u].info.unit_id).collect();
-        let into = next_unit_id(&sorting);
-        let new_index = sorting.units.len();
-        let Some(st) = state(cx) else { return };
-        st.update(cx, |s, cx| s.curate(&path, CurationOp::Merge { units, into }, cx));
-        self.selected = vec![new_index];
-        self.compute(cx);
     }
 
     pub(super) fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
         let (Some(path), Some(st)) = (self.sorting_path(cx), state(cx)) else { return };
-        st.update(cx, |s, cx| if redo { s.redo(&path, cx) } else { s.undo(&path, cx) });
+        self.to_select = None;
+        st.update(cx, |s, cx| s.undo(&path, redo, cx));
     }
 
     pub(super) fn save(&mut self, cx: &mut Context<Self>) {

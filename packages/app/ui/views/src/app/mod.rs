@@ -35,6 +35,8 @@ use crate::ui::widgets::EmptyState;
 pub const SYNTHETIC: (usize, f64, f64) = commands::SYNTHETIC;
 
 mod code;
+#[cfg(not(target_family = "wasm"))]
+mod script_panels;
 mod sheets;
 #[cfg(test)]
 mod tests;
@@ -53,6 +55,9 @@ pub struct DspApp {
     pub explore: Entity<ExploreView>,
     pipeline: Entity<KitchenPipeline>,
     floating: Entity<crate::screens::floating::FloatingLayer>,
+    /// The side panels written as scripts, while Settings has them on.
+    #[cfg(not(target_family = "wasm"))]
+    _script_panels: Entity<script_panels::ScriptPanels>,
     _subs: Vec<Subscription>,
 }
 
@@ -292,13 +297,30 @@ impl DspApp {
         spec.status_items = Some(Rc::new(move |_, _| readings.clone().into_any_element()));
         // Who works: a person's name (or a guest) on what is done and saved
         spec.people = true;
+        #[cfg(not(target_family = "wasm"))]
+        {
+            spec.layout = script_panels::layout_files(&store, cx);
+        }
         let shell = cx.new(|cx| Shell::new(spec, window, cx));
         let _ = shell_cell.set(shell.downgrade());
+        #[cfg(not(target_family = "wasm"))]
+        let script_panels = cx.new(|cx| script_panels::ScriptPanels::new(&store, &shell, cx));
 
         bind_keys(&store, &registry, cx);
+        crate::screens::versions::install(&store, cx);
 
         let subs = Self::subscriptions(&store, &shell, window, cx);
-        let this = Self { store, shell, registry, explore, pipeline, floating, _subs: subs };
+        let this = Self {
+            store,
+            shell,
+            registry,
+            explore,
+            pipeline,
+            floating,
+            #[cfg(not(target_family = "wasm"))]
+            _script_panels: script_panels,
+            _subs: subs,
+        };
         this.sync_shell(cx);
         this
     }

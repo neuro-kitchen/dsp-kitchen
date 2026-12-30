@@ -8,12 +8,13 @@ impl Store {
     // Session document (one code path for the UI and an agent)
     // ------------------------------------------------------------------------
 
-    /// Loads the session document at `path` (an unreadable one is reported and replaced by an
-    /// empty one when first saved) and follows the file: edits made outside the app (an agent)
+    /// Loads the session document at `path`, one that is no project's or whose folder no core can
+    /// work in (a project's: [`Self::open_session`]). An unreadable one is reported and replaced by
+    /// an empty one when first saved. The file is followed: edits made outside the app (an agent)
     /// are applied as they land. The file is read off the UI thread, first when attached, then
     /// every [`DOCUMENT_POLL`] while it changes; only its text crosses to the UI thread.
     pub fn attach_document(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.attach_document_then(path, None, cx);
+        self.switch_document(path, None, cx);
     }
 
     /// The session document of the project `recording` is in (the folder,
@@ -58,15 +59,25 @@ impl Store {
 
     /// Makes `path` the session document (the one before stays as written; undo starts again),
     /// then runs `then` once it is read.
-    pub fn switch_document(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {
-        self.save_document();
-        self.history.clear();
-        self.future.clear();
+    pub(super) fn switch_document(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {
+        self.leave_document(cx);
         self.attach_document_then(path, then, cx);
     }
 
+    /// Lets the document go: it stays as written, a project's once its core has the last edits.
+    pub(super) fn leave_document(&mut self, cx: &mut Context<Self>) {
+        self.save_document();
+        self.history.clear();
+        self.future.clear();
+        self._doc_watch = None;
+        #[cfg(not(target_family = "wasm"))]
+        self.leave_project(cx);
+        #[cfg(target_family = "wasm")]
+        let _ = cx;
+    }
+
     /// The session document to keep, and what to do once it is read.
-    pub fn attach_document_then(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {
+    pub(super) fn attach_document_then(&mut self, path: PathBuf, then: Option<Loaded>, cx: &mut Context<Self>) {
         self.doc_path = Some(path.clone());
         self._doc_watch = Some(cx.spawn(async move |this, cx| {
             let first = read_in_background(&path, cx).await;
@@ -74,7 +85,7 @@ impl Store {
                 match first {
                     Ok(text) => match SessionDoc::from_json(&text) {
                         Ok(doc) => {
-                            s.doc = doc;
+                            s.doc = Arc::new(doc);
                             s.doc_text = text;
                         }
                         Err(e) => tracing::warn!("{}: {e}", path.display()),
@@ -102,8 +113,8 @@ impl Store {
         }
         self.doc_text = text;
         match SessionDoc::from_json(&self.doc_text) {
-            Ok(doc) if doc != self.doc => {
-                let before = std::mem::replace(&mut self.doc, doc);
+            Ok(doc) if doc != *self.doc => {
+                let before = std::mem::replace(&mut self.doc, Arc::new(doc));
                 for change in diff(&before, &self.doc) {
                     self.changed(&change, cx);
                     cx.emit(AppEvent::Document(change));
@@ -115,13 +126,35 @@ impl Store {
         }
     }
 
-    /// Runs a command on the session document, saves it and emits what changed.
+    /// Runs a command on the session document, saves it and emits what changed. A project's is
+    /// changed at once here, then in its core; one the core refuses goes back, and the status says
+    /// why.
     pub fn execute(&mut self, cmd: SessionCommand, cx: &mut Context<Self>) -> Result<Changed, CommandError> {
+        #[cfg(not(target_family = "wasm"))]
+        if self.projects.is_opening() {
+            let why = CommandError::Invalid("The session is still being read: do it again in a moment".into());
+            self.set_status(why.to_string(), cx);
+            return Err(why);
+        }
+        #[cfg(not(target_family = "wasm"))]
+        let sent = self.in_core().then(|| cmd.clone());
         let before = self.doc.clone();
-        let result = apply(&mut self.doc, cmd);
+        let result = apply(Arc::make_mut(&mut self.doc), cmd);
         match &result {
             Ok(_) => {
-                if before != self.doc {
+                #[cfg(not(target_family = "wasm"))]
+                let ours = match sent {
+                    Some(cmd) => {
+                        if before != self.doc {
+                            self.send_edit(&before, cmd, cx);
+                        }
+                        false
+                    }
+                    None => true,
+                };
+                #[cfg(target_family = "wasm")]
+                let ours = true;
+                if ours && before != self.doc {
                     self.history.push(before.clone());
                     if self.history.len() > UNDO_DEPTH {
                         self.history.remove(0);
@@ -151,7 +184,11 @@ impl Store {
                     let _ = self.execute(SessionCommand::SelectView { view: id }, cx);
                 }
             }
-            Err(e) => self.set_status(e.to_string(), cx),
+            Err(e) => {
+                let why = e.to_string();
+                self.doc = before.clone();
+                self.set_status(why, cx);
+            }
         }
         if result.is_ok() && before.epochs != self.doc.epochs {
             self.write_epochs(&before, cx);
@@ -181,6 +218,10 @@ impl Store {
 
     /// Back to the document before the last change (`redo`: forward again).
     pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
+        #[cfg(not(target_family = "wasm"))]
+        if self.in_core() {
+            return self.undo_in_core(redo, cx);
+        }
         let next = if redo { self.future.pop() } else { self.history.pop() };
         let Some(doc) = next else {
             self.set_status(if redo { "Nothing to redo" } else { "Nothing to undo" }, cx);
@@ -203,8 +244,12 @@ impl Store {
         self.set_status(if redo { "Redone" } else { "Undone" }, cx);
     }
 
-    /// Writes the epochs file of every recording whose epochs changed.
+    /// Writes the epochs file of every recording whose epochs changed (a core writes its own).
     pub(super) fn write_epochs(&mut self, before: &SessionDoc, cx: &mut Context<Self>) {
+        #[cfg(not(target_family = "wasm"))]
+        if self.in_core() {
+            return;
+        }
         let of = |d: &SessionDoc, r: &Path| d.epochs.iter().filter(|e| e.recording == r).cloned().collect::<Vec<_>>();
         let mut paths: Vec<PathBuf> =
             before.epochs.iter().chain(&self.doc.epochs).map(|e| e.recording.clone()).collect();
@@ -289,6 +334,11 @@ impl Store {
     /// file holds itself), the event tables of its derived store and those the session lists. Only
     /// what was read crosses to the UI thread, where the session takes what it lacks.
     pub(super) fn load_extras(&mut self, path: &Path, cx: &mut Context<Self>) {
+        // A core takes them into the session itself: left to read is what is drawn
+        #[cfg(not(target_family = "wasm"))]
+        if self.in_core() {
+            return self.read_event_tables(cx);
+        }
         let start = self.sources().map_or(0.0, |s| s.get(&s.default_entry().id.clone()).start_time_sec);
         let known: Vec<PathBuf> = self
             .doc
@@ -318,32 +368,49 @@ impl Store {
         }
         self.load_event_sets(path, extras.tables, cx);
         // The tables of the sets just added
-        let missing: Vec<PathBuf> = self
-            .doc
-            .event_sets
-            .iter()
-            .map(|s| s.table.clone())
-            .filter(|t| !self.event_tables.contains_key(t))
-            .collect();
-        if !missing.is_empty() {
-            let read = cx.background_spawn(async move {
-                missing
-                    .into_iter()
-                    .filter_map(|t| crate::data::events::read(&t).ok().map(|e| (t, e)))
-                    .collect::<Vec<_>>()
-            });
-            cx.spawn(async move |this, cx| {
-                let read = read.await;
-                let _ = this.update(cx, |s, cx| {
-                    for (table, events) in read {
-                        s.event_tables.insert(table, EventTable::new(events));
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
+        self.read_event_tables(cx);
         cx.notify();
+    }
+
+    /// Reads the tables of the session's event sets that were not read yet.
+    pub(super) fn read_event_tables(&mut self, cx: &mut Context<Self>) {
+        let tables = self.doc.event_sets.iter().map(|s| s.table.clone());
+        let missing = tables.filter(|t| !self.event_tables.contains_key(t)).collect();
+        self.read_tables(missing, |_, _| {}, cx);
+    }
+
+    /// Reads event `tables` (again) off the UI thread, then does `then`.
+    pub(super) fn read_tables(
+        &mut self,
+        tables: Vec<PathBuf>,
+        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if tables.is_empty() {
+            return then(self, cx);
+        }
+        let read = cx.background_spawn(async move {
+            let read = |table: PathBuf| match crate::data::events::read(&table) {
+                Ok(events) => Some((table, events)),
+                Err(e) => {
+                    tracing::warn!("{}: {e}", table.display());
+                    None
+                }
+            };
+            tables.into_iter().filter_map(read).collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |s, cx| {
+                for (table, events) in read {
+                    s.event_tables.insert(table, EventTable::new(events));
+                }
+                then(s, cx);
+                cx.emit(AppEvent::Document(Changed::Timeline));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The event sets in `path`'s derived store (`tables`, read off the UI thread) that the
@@ -379,30 +446,7 @@ impl Store {
                 Vec::new()
             }
         };
-        let same = |a: &dspk_session::epoch::EpochDoc, b: &dspk_session::epoch::EpochDoc| {
-            a.recording == b.recording
-                && (a.start_sec - b.start_sec).abs() < 1e-9
-                && (a.end_sec - b.end_sec).abs() < 1e-9
-        };
-        let mut new: Vec<dspk_session::epoch::EpochDoc> = Vec::new();
-        for mut e in found {
-            if self.doc.epochs.iter().chain(&new).any(|d| same(d, &e)) {
-                continue;
-            }
-            if self.doc.epochs.iter().chain(&new).any(|d| d.id == e.id) {
-                e.id.clear();
-            }
-            new.push(e);
-        }
-        // Ids for the ones without, unique among the new ones too
-        let mut next = 1;
-        for e in new.iter_mut().filter(|e| e.id.is_empty()) {
-            while self.doc.epochs.iter().any(|d| d.id == format!("e{next}")) {
-                next += 1;
-            }
-            e.id = format!("e{next}");
-            next += 1;
-        }
+        let new = dspk_session::epoch::lacking(&self.doc.epochs, found);
         if !new.is_empty() {
             let _ = self.execute(SessionCommand::SetEpochs { epochs: new }, cx);
         }
@@ -430,6 +474,11 @@ impl Store {
     /// Writes the session document off the UI thread, once it stops changing
     /// ([`crate::data::writer`]).
     pub(super) fn save_document(&mut self) {
+        // A core writes its own
+        #[cfg(not(target_family = "wasm"))]
+        if self.in_core() || self.projects.is_opening() {
+            return;
+        }
         let Some(path) = &self.doc_path else { return };
         let text = self.doc.to_json();
         if text == self.doc_text {
@@ -444,7 +493,7 @@ impl Store {
     /// Deletes the open recording's caches of chains no view uses any more, off the UI thread, when
     /// the chains kept changed since the last time.
     #[cfg(not(target_family = "wasm"))]
-    fn prune_chains(&mut self) {
+    pub(super) fn prune_chains(&mut self) {
         let Some(rec) = self.recording.as_ref().and_then(|r| r.path.clone()) else { return };
         let keep: Vec<String> =
             self.doc.views.iter().map(|v| v.drv_id.clone().unwrap_or_else(|| v.id.clone())).collect();
@@ -454,7 +503,7 @@ impl Store {
         }
         self.pruned = Some(now.clone());
         let _ = std::thread::Builder::new().name("dspk-prune".into()).spawn(move || {
-            let freed = dspk::view::prune_drv(&now.0, &now.1);
+            let freed = dspk_pipeline::view::DrvCache::prune_session(&now.0, &now.1);
             if freed > 0 {
                 tracing::info!("freed {} MB of caches of removed chains", freed >> 20);
             }

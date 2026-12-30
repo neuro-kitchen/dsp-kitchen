@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use dspk_app_api::data::store::Store;
-use gpui_kit::{App, Entity, PathPromptOptions, Window};
+use gpui_kit::{App, Context, Entity, PathPromptOptions, Window};
 
 use super::link;
 use crate::state;
@@ -91,11 +91,17 @@ fn pick_into_page(store: &Entity<Store>, view: String, cx: &mut App) {
         let path = PathBuf::from(&name);
         match loaded {
             Ok(data) => {
-                let _ = state.update(cx, |st, cx| st.loaded(path.clone(), data, Ok(Default::default()), cx));
-                let _ = store.update(cx, |s, cx| {
-                    link(s, &view, path, cx);
-                    curate_here(s, cx);
-                });
+                let ours = path.clone();
+                // Linked once it is open: a view would look for a linked sorting on a disk
+                let shown = move |_: &mut crate::SynapseState, cx: &mut Context<crate::SynapseState>| {
+                    cx.defer(move |cx| {
+                        store.update(cx, |s, cx| {
+                            link(s, &view, path, cx);
+                            curate_here(s, cx);
+                        });
+                    });
+                };
+                let _ = state.update(cx, |st, cx| st.hand(ours, data, shown, cx));
             }
             Err(e) => {
                 let _ = store.update(cx, |s, cx| s.set_status(format!("{name}: {e:#}"), cx));
@@ -141,11 +147,12 @@ pub fn open_sorting_for_curation(store: &Entity<Store>, window: &mut Window, cx:
             let path = PathBuf::from(&name);
             match loaded {
                 Ok(data) => {
-                    let _ = state.update(cx, |st, cx| {
-                        st.standalone_sorting = Some(path.clone());
-                        st.loaded(path, data, Ok(Default::default()), cx);
-                    });
-                    let _ = store.update(cx, |s, cx| curate_here(s, cx));
+                    let ours = path.clone();
+                    let shown = move |st: &mut crate::SynapseState, cx: &mut Context<crate::SynapseState>| {
+                        st.standalone_sorting = Some(path);
+                        cx.defer(move |cx| store.update(cx, |s, cx| curate_here(s, cx)));
+                    };
+                    let _ = state.update(cx, |st, cx| st.hand(ours, data, shown, cx));
                 }
                 Err(e) => {
                     let _ = store.update(cx, |s, cx| s.set_status(format!("{name}: {e:#}"), cx));

@@ -2,7 +2,60 @@
 
 use super::*;
 
+/// The ids of the units at `selected`.
+pub(super) fn ids_of(sorting: &SortingData, selected: &[usize]) -> Vec<usize> {
+    selected.iter().filter_map(|&u| sorting.units.get(u)).map(|u| u.info.unit_id).collect()
+}
+
+/// The units `ids` of `sorting`, by index: a unit merged since is the one it went into, and one that
+/// is gone is left out.
+pub(super) fn units_now(sorting: &SortingData, ids: &[usize]) -> Vec<usize> {
+    let mut now = Vec::new();
+    for id in ids {
+        let Some(mut unit) = i32::try_from(*id).ok().and_then(|id| sorting.by_id.get(&id).copied()) else { continue };
+        while let Some(into) = sorting.units[unit].merged_into.filter(|&into| into != unit) {
+            unit = into;
+        }
+        if sorting.units[unit].merged_into.is_none() && !now.contains(&unit) {
+            now.push(unit);
+        }
+    }
+    now
+}
+
 impl CurationWorkspace {
+    /// Selects the units `ids` an edit made, once the sorting shown has them.
+    pub(super) fn select_made(&mut self, ids: Vec<usize>, cx: &mut Context<Self>) {
+        self.to_select = Some(ids);
+        self.follow_edits(cx);
+        if self.to_select.is_none() {
+            self.compute(cx);
+        }
+    }
+
+    /// Keeps the selection on its units after an edit, whoever made it.
+    pub(super) fn follow_edits(&mut self, cx: &mut Context<Self>) {
+        let Some(sorting) = self.sorting(cx) else { return };
+        let lead = self.selected_ids.first().copied();
+        // Also merged units have a row: those an unmerge gives back are there once they are their own
+        let has = |ids: &Vec<usize>| {
+            ids.iter().all(|&id| {
+                sorting.by_id.get(&(id as i32)).is_some_and(|&unit| sorting.units[unit].merged_into.is_none())
+            })
+        };
+        let ids = match self.to_select.take_if(|ids| has(ids)) {
+            Some(made) => made,
+            None => self.selected_ids.clone(),
+        };
+        self.selected = units_now(&sorting, &ids);
+        self.selected_ids = ids_of(&sorting, &self.selected);
+        // A lasso is of the unit it was drawn for
+        match (&mut self.pending_split, self.selected.first()) {
+            (Some((_, unit, _)), Some(&now)) if self.selected_ids.first().copied() == lead => *unit = now,
+            (pending, _) => *pending = None,
+        }
+    }
+
     /// Rows selected in the table: units already selected keep their place (the first leads).
     pub(super) fn rows_picked(&mut self, rows: &[usize], cx: &mut Context<Self>) {
         let units: Vec<usize> = rows.iter().filter_map(|&r| self.rows.get(r).copied()).collect();

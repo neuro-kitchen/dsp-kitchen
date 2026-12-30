@@ -530,6 +530,20 @@ impl TraceVm {
         });
     }
 
+    /// As [`Self::bind`], for a view made while the session was still being read. Not from an update
+    /// of the store.
+    pub(crate) fn bind_to_session(&mut self, cx: &mut Context<Self>) {
+        if self.home != Workspace::Explore || !self.view.doc_view.is_empty() || self.view.recording.is_some() {
+            return;
+        }
+        let source = self.view.source.clone();
+        let Some(id) = self.store.update(cx, |s, cx| s.view_for_source(&source, cx)) else { return };
+        self.view.doc_view = id;
+        self.shown = None;
+        cx.emit(TraceEvent::Changed);
+        self.request_render(cx);
+    }
+
     /// The session view this view draws: its own (Explore), else the active one when it reads this
     /// view's source (the strips).
     pub fn shown_view<'a>(&self, store: &'a Store) -> Option<&'a dspk_session::session::ViewDoc> {

@@ -61,6 +61,20 @@ impl Store {
         cx.notify();
     }
 
+    /// Whether agents may join the running app, saved.
+    pub fn set_agents_join(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.session.agents_join = on;
+        self.save_session();
+        cx.notify();
+    }
+
+    /// Whether the side panels written as scripts show, saved.
+    pub fn set_script_panels(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.session.script_panels = on;
+        self.save_session();
+        cx.notify();
+    }
+
     /// Forgets `path` from the recent lists (`None`: all of them), saved. The files stay.
     pub fn forget_recent(&mut self, path: Option<&std::path::Path>, cx: &mut Context<Self>) {
         match path {

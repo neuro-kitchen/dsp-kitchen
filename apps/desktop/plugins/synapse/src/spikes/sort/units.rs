@@ -117,23 +117,11 @@ impl SortingWorkspace {
         units
     }
 
-    /// The `channel` call for a sorting on the page's server; `None` when it is not served.
-    pub(super) fn served_call(&self, request: &ChannelRequest, cx: &App) -> Option<Vec<u8>> {
-        let view = self.store.read(cx).active_view()?;
+    /// How the sorting's recording is read on the page's server; `None`: here.
+    fn on_server(&self, cx: &App) -> Option<crate::state::OnServer> {
         let st = state(cx)?.read(cx);
-        let path = st.active_sorting_path(cx).filter(|p| st.served.contains(p))?;
-        let call = ChannelCall {
-            path: path.to_string_lossy().into_owned(),
-            ops: st.curations.get(&path).map(|l| l.ops.clone()).unwrap_or_default(),
-            request: request.clone(),
-            processing: view
-                .ops
-                .iter()
-                .filter(|o| o.enabled)
-                .filter_map(|o| serde_json::to_string(&o.node).ok())
-                .collect(),
-        };
-        serde_json::to_vec(&call).ok()
+        let path = st.active_sorting_path(cx)?;
+        st.on_server_reads(&path, self.store.read(cx).active_view(), None, false)
     }
 
     /// Cards and clusters of the channel's units, on a background thread.
@@ -164,13 +152,12 @@ impl SortingWorkspace {
         }
         self.computing = true;
         let request = ChannelRequest { units, channel: view_channel, spikes_per_unit: SPIKES_PER_UNIT };
-        // The signal's numbers: from the server for a sorting it serves (with this page's edits, so
-        // units are numbered alike) rather than its windows sent here; else read here
-        let found: Task<Result<ChannelUnits, String>> = match self.served_call(&request, cx) {
-            Some(body) => cx.spawn(async move |_, _| {
-                let reply = remote_page::plugin_call(service::PLUGIN, "channel", body).await;
-                let reply = reply.map_err(|e| format!("{e:#}"))?;
-                serde_json::from_slice(&reply).map_err(|e| e.to_string())
+        // The signal's numbers: from the server for a sorting it has, rather than its windows sent
+        // here; else read here
+        let found: Task<Result<ChannelUnits, String>> = match self.on_server(cx) {
+            Some(server) => cx.spawn({
+                let sorting = sorting.clone();
+                async move |_, _| server.channel(&sorting, request).await
             }),
             None => cx.background_spawn({
                 let sorting = sorting.clone();

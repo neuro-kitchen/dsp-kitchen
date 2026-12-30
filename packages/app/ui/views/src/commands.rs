@@ -250,6 +250,10 @@ pub fn register(registry: &Registry, c: &Ctx) {
         let store = s.clone();
         move |_: &mut Window, cx: &mut App| store.update(cx, f)
     };
+    let undo = |redo: bool| {
+        let store = s.clone();
+        move |_: &mut Window, cx: &mut App| crate::plugin::undo(&store, redo, cx)
+    };
     let (o1, o2, o3, o4, o5) = (s.clone(), s.clone(), s.clone(), s.clone(), s.clone());
     #[cfg(not(target_family = "wasm"))]
     let o6 = s.clone();
@@ -323,11 +327,11 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .hint("Close the recording shown")
         .enabled(needs_recording(s)),
         // Edit
-        CommandSpec::new("edit.undo", "Undo", IconName::Undo2, st(|s, cx| s.undo(false, cx)))
+        CommandSpec::new("edit.undo", "Undo", IconName::Undo2, undo(false))
             .group("Edit")
-            .hint("Undo the last change of the session")
+            .hint("Undo the last change of what is shown: the project, or the sorting being curated")
             .key("secondary-z"),
-        CommandSpec::new("edit.redo", "Redo", IconName::Redo2, st(|s, cx| s.undo(true, cx)))
+        CommandSpec::new("edit.redo", "Redo", IconName::Redo2, undo(true))
             .group("Edit")
             .hint("Redo what was undone")
             .key("secondary-shift-z"),

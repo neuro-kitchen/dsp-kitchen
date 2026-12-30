@@ -26,17 +26,8 @@ impl CurationWorkspace {
         let status = if self.computing { "Computing…".to_string() } else { self.plots.note.clone() };
         // Curation: labels, merge, undo / redo, save
         let path = self.sorting_path(cx);
-        let (can_undo, can_redo, dirty, edits) = path
-            .as_ref()
-            .and_then(|p| {
-                state(cx).and_then(|st| {
-                    st.read(cx)
-                        .curations
-                        .get(p)
-                        .map(|c| (!c.ops.is_empty(), !c.undone.is_empty(), c.dirty(), c.ops.len()))
-                })
-            })
-            .unwrap_or_default();
+        let now = path.as_ref().and_then(|p| state(cx)?.read(cx).curation(p)).unwrap_or_default();
+        let crate::state::CurationNow { edits, unsaved: dirty, can_undo, can_redo } = now;
         let n = self.selected.len();
         let lead_label: Option<String> = self
             .selected

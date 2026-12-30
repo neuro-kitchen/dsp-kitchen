@@ -26,12 +26,18 @@ use dspk_session::timeline::TimelineState;
 mod convert;
 pub use convert::ConvertOffer;
 mod document;
+#[cfg(not(target_family = "wasm"))]
+mod project_session;
 mod recordings;
 mod running;
+#[cfg(not(target_family = "wasm"))]
+mod runs;
 mod settings;
 mod timeline;
 mod videos;
 mod views;
+#[cfg(not(target_family = "wasm"))]
+pub use runs::RunStart;
 pub use videos::VIDEO_KIND;
 #[cfg(not(target_family = "wasm"))]
 pub use videos::videos_of;
@@ -291,13 +297,18 @@ pub struct Store {
     /// The overview that finished last: its source, how long it took, and when (said for a few
     /// seconds: "Overview ready · built in 3 min 04 s").
     pyramid_ready: Option<(String, f64, Instant)>,
-    /// The session document: views, their op chains, display and linked sortings.
-    pub doc: SessionDoc,
+    /// The session document: views, their op chains, display and linked sortings. A project's is
+    /// what its core holds, with the edits still on their way made on it (`project_session`).
+    pub doc: Arc<SessionDoc>,
     doc_path: Option<PathBuf>,
+    /// The sessions open in a project's core, and its runs.
+    #[cfg(not(target_family = "wasm"))]
+    projects: project_session::Projects,
     /// The recording whose unused chain caches were last cleared, and the chains kept then.
     #[cfg(not(target_family = "wasm"))]
     pruned: Option<(PathBuf, Vec<String>)>,
-    /// The text last written to or read from `doc_path` (an edit from outside differs from it).
+    /// The text last written to or read from `doc_path` (an edit from outside differs from it), of a
+    /// session no core has.
     doc_text: String,
     /// Watches `doc_path` for edits made outside the app.
     _doc_watch: Option<Task<()>>,
@@ -339,9 +350,9 @@ pub struct Store {
     pub node_status: HashMap<String, NodeRun>,
     /// Floating windows, front last.
     pub floating: Vec<Floating>,
-    /// Earlier documents (undo) and undone ones (redo).
-    history: Vec<SessionDoc>,
-    future: Vec<SessionDoc>,
+    /// Earlier documents (undo) and undone ones (redo), of a session no core has.
+    history: Vec<Arc<SessionDoc>>,
+    future: Vec<Arc<SessionDoc>>,
     /// The active view and channel subset last applied to the selection.
     applied_view: Option<(String, Option<Vec<usize>>)>,
     /// Event tables read so far, by path (read on first use; dropped when the set is set again).
@@ -377,8 +388,10 @@ impl Store {
             pyramids: HashMap::new(),
             pyramid_clock: HashMap::new(),
             pyramid_ready: None,
-            doc: SessionDoc::default(),
+            doc: Default::default(),
             doc_path: None,
+            #[cfg(not(target_family = "wasm"))]
+            projects: Default::default(),
             #[cfg(not(target_family = "wasm"))]
             pruned: None,
             doc_text: String::new(),
@@ -432,8 +445,11 @@ fn diff(before: &SessionDoc, after: &SessionDoc) -> Vec<Changed> {
     if before.graph != after.graph || before.recipes != after.recipes {
         out.push(Changed::Graph);
     }
-    if before.epochs != after.epochs || before.placements != after.placements {
+    if before.epochs != after.epochs || before.placements != after.placements || before.event_sets != after.event_sets {
         out.push(Changed::Timeline);
+    }
+    if before.keep_original != after.keep_original || before.videos != after.videos {
+        out.push(Changed::Files);
     }
     out
 }
@@ -506,10 +522,7 @@ impl RecordingExtras {
         if let Ok(found) = &mut epochs {
             found.extend(crate::plugin::plugins().iter().flat_map(|p| p.recording_epochs(path, start)));
         }
-        let mut tables: Vec<PathBuf> = std::fs::read_dir(crate::data::derived::events_dir(path))
-            .map(|dir| dir.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.join("zarr.json").exists()).collect())
-            .unwrap_or_default();
-        tables.sort();
+        let tables = crate::data::events::tables(path);
         let events = known
             .into_iter()
             .chain(tables.iter().cloned())

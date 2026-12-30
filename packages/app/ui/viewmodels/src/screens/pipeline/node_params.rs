@@ -59,7 +59,8 @@ pub fn param_rows(node: &Node) -> Vec<ParamRow> {
     let Ok(Value::Object(map)) = serde_json::to_value(node) else { return Vec::new() };
     let mut rows = Vec::new();
     for (field, v) in map {
-        if field == "op" {
+        // The version is taken by comparing the two, not by typing a number
+        if field == "op" || field == "version" {
             continue;
         }
         let row = |index: Option<usize>, label: String, value: ParamValue| ParamRow {

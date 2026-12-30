@@ -51,6 +51,11 @@ impl Store {
         if let Some(v) = self.doc.views.iter().find(|v| shows(v)) {
             return Some(v.id.clone());
         }
+        // Whoever asks does so again when the session is there (`Changed::Views`)
+        #[cfg(not(target_family = "wasm"))]
+        if self.projects.is_opening() {
+            return None;
+        }
         let recording = RecordingRef {
             path: path.clone(),
             source: Some(source.to_string()),
@@ -126,6 +131,65 @@ impl Store {
         })
     }
 
+    /// `DSPK_VIEWS=core`: the preview of `v` is the core's own signal, made in the background (a
+    /// whitening is fitted) while the view draws the recording as stored. False: not a file here.
+    #[cfg(not(target_family = "wasm"))]
+    fn preview_from_core(&mut self, v: &ViewDoc, source: &str, cx: &mut Context<Self>) -> bool {
+        let Some(path) = self.recording.as_ref().and_then(|r| r.path.clone()).filter(|p| p.is_file() || p.is_dir())
+        else {
+            return false;
+        };
+        let nodes = |v: &ViewDoc| -> Vec<serde_json::Value> {
+            v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_value(&o.node).ok()).collect()
+        };
+        let rows = |v: &ViewDoc| -> Vec<u32> { v.recording.channels.iter().flatten().map(|&c| c as u32).collect() };
+        let steps = kitchen_client::Processing { rows: rows(v), nodes: nodes(v) };
+        let (id, name, source) = (v.id.clone(), v.name.clone(), source.to_string());
+        let task = cx.background_spawn({
+            let (steps, source) = (steps.clone(), source.clone());
+            async move {
+                let core = crate::data::core::of(&crate::data::core::folder_of(&path))?;
+                core.views().signal(&path, &source, Some(&steps))
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let made = task.await;
+            let _ = this.update(cx, |s, cx| {
+                // Another preview was asked for meanwhile
+                let same = |v: &ViewDoc| rows(v) == steps.rows && nodes(v) == steps.nodes;
+                if !s.doc.view(&id).is_some_and(|v| same(v) && s.on_open_recording(v, &source)) {
+                    return;
+                }
+                match made {
+                    Ok(signal) => {
+                        let (tx, mut rx) = crate::data::channel::unbounded::<Progress>();
+                        signal.watch(Arc::new(move |progress| {
+                            let _ = tx.try_send(progress);
+                        }));
+                        s.remote_previews.insert(id, signal);
+                        cx.spawn(async move |this, cx| {
+                            while rx.recv().await.is_ok() {
+                                // One redraw for what came meanwhile
+                                while rx.try_recv().is_some() {}
+                                let told = |_: &mut Self, cx: &mut Context<Self>| {
+                                    cx.emit(AppEvent::PyramidProgress(source.clone()))
+                                };
+                                if this.update(cx, told).is_err() {
+                                    break;
+                                }
+                            }
+                        })
+                        .detach();
+                        cx.emit(AppEvent::WindowMoved);
+                    }
+                    Err(e) => s.set_status(format!("{name}: {e}"), cx),
+                }
+            });
+        })
+        .detach();
+        true
+    }
+
     /// Rebuilds the preview of view `id` from its enabled ops (none: no preview).
     pub(super) fn rebuild_preview(&mut self, id: &str, cx: &mut Context<Self>) {
         self.previews.remove(id);
@@ -163,6 +227,10 @@ impl Store {
                     cx,
                 ),
             }
+            return;
+        }
+        #[cfg(not(target_family = "wasm"))]
+        if dspk_stream::ViewsBy::from_env() == dspk_stream::ViewsBy::Core && self.preview_from_core(&v, &source, cx) {
             return;
         }
         // Flat single-workspace derived signal backed by `.dspk/cache/<rec>/drv/<drv_id>_drv_<source>.minmax`
@@ -301,7 +369,7 @@ impl Store {
                 cx.emit(AppEvent::WindowMoved);
             }
             Changed::Display(_) | Changed::Plugin(..) => cx.emit(AppEvent::WindowMoved),
-            Changed::Graph | Changed::Timeline => {}
+            Changed::Graph | Changed::Timeline | Changed::Files => {}
         }
     }
 

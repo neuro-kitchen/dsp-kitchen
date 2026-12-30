@@ -138,6 +138,17 @@ impl SourceSet {
             self.opened.lock().unwrap()[i] = Some(ds.clone());
             return Ok(ds);
         }
+        // `DSPK_VIEWS=core`: the signal the project's core has, which clients of the app see too
+        #[cfg(not(target_family = "wasm"))]
+        if dspk_stream::ViewsBy::from_env() == dspk_stream::ViewsBy::Core {
+            let core = crate::data::core::of(&crate::data::core::folder_of(path))?;
+            let source = core.recordings().stored(path, &entry.id)?;
+            let signal = core.views().signal(path, &entry.id, None)?;
+            let layout = crate::sources::layout(path, &entry.id);
+            let ds = Arc::new(Dataset::new(signal, layout).with_source(source));
+            self.opened.lock().unwrap()[i] = Some(ds.clone());
+            return Ok(ds);
+        }
         let rec = crate::sources::open_source(path, &entry.id)
             .with_context(|| format!("Failed to open source {}", entry.name))?;
         let source: Arc<dyn dspk_ops::base::RecordingSource> = Arc::from(CachedRecording::wrap(rec, CHUNK_CACHE_BYTES));

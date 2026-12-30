@@ -3,3 +3,5 @@
 pub mod analytics;
 pub mod explore;
 pub mod pipeline;
+#[cfg(not(target_family = "wasm"))]
+pub mod versions;

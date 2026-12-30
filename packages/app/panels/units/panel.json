@@ -1,0 +1,8 @@
+{
+  "id": "units",
+  "title": "Units",
+  "icon": "list-checks",
+  "hint": "Every unit of the open sorting: sort, filter, label and merge",
+  "sides": ["right", "left", "bottom"],
+  "calls": ["docs", "sources", "subscribe", "doc.open", "doc.apply", "doc.undo", "doc.save", "curation.units"]
+}

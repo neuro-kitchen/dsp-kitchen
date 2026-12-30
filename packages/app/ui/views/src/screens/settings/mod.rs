@@ -427,18 +427,29 @@ impl SettingsScreen {
         ]
     }
 
-    /// What opens at the start, and the recent lists.
+    /// What opens at the start, the recent lists, and who may join.
     fn start(&self, cx: &Context<Self>) -> Vec<AnyElement> {
         let store = self.store.clone();
-        let (reopen_last, recent) = {
+        let (reopen_last, agents_join, script_panels, recent) = {
             let s = &store.read(cx).session;
-            (s.reopen_last, s.recent.len() + s.recent_sortings.len())
+            (s.reopen_last, s.agents_join, s.script_panels, s.recent.len() + s.recent_sortings.len())
         };
         let s4 = store.clone();
         let reopen = Checkbox::new("settings-reopen-last").checked(reopen_last).on_click(move |on: &bool, _, cx| {
             let on = *on;
             s4.update(cx, |s, cx| s.set_reopen_last(on, cx));
         });
+        let s6 = store.clone();
+        let join = Checkbox::new("settings-agents-join").checked(agents_join).on_click(move |on: &bool, _, cx| {
+            let on = *on;
+            s6.update(cx, |s, cx| s.set_agents_join(on, cx));
+        });
+        let s7 = store.clone();
+        let scripts =
+            Checkbox::new("settings-script-panels").checked(script_panels).on_click(move |on: &bool, _, cx| {
+                let on = *on;
+                s7.update(cx, |s, cx| s.set_script_panels(on, cx));
+            });
         let s5 = store.clone();
         let clear = Button::new("settings-clear-recent")
             .outline()
@@ -447,7 +458,7 @@ impl SettingsScreen {
             .disabled(recent == 0)
             .on_click(move |_, _, cx| s5.update(cx, |s, cx| s.forget_recent(None, cx)));
 
-        vec![
+        let mut settings = vec![
             Self::setting(
                 "Open the last recording",
                 "Start on the recording open when the app closed, instead of the start screen.",
@@ -462,7 +473,25 @@ impl SettingsScreen {
                 clear,
                 cx,
             ),
-        ]
+        ];
+        // A page is its server's: agents join that
+        if crate::platform::LOCAL_FILES {
+            settings.push(Self::setting(
+                "Let agents join this app",
+                "`dspk mcp`, started on this computer for the open project's folder, works in the documents open here: what an agent edits shows as it is made, and Undo takes it back.",
+                "Off",
+                join,
+                cx,
+            ));
+            settings.push(Self::setting(
+                "Side panels written as scripts (preview)",
+                "Shows them under View, Side panels: the app's, and yours in the panels folder beside settings.toml. A panel is a program that works in your open project: take one only from somebody you trust.",
+                "Off",
+                scripts,
+                cx,
+            ));
+        }
+        settings
     }
 
     /// One row per server, then the form.

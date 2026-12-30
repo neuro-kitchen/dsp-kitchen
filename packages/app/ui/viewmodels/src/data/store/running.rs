@@ -144,6 +144,9 @@ impl Store {
                     cx.emit(AppEvent::JobChanged);
                 });
                 if alive.is_err() || finished {
+                    // A run somebody else started meanwhile is shown next
+                    #[cfg(not(target_family = "wasm"))]
+                    let _ = this.update(cx, |s, cx| s.show_next_run(cx));
                     break;
                 }
             }
@@ -206,6 +209,14 @@ impl Store {
         writing
     }
 
+    /// How the core writes `outputs` of `recording`; `None`: it cannot, and the app does.
+    #[cfg(not(target_family = "wasm"))]
+    fn write_start(&self, recording: &Path, outputs: &[&str], doing: String) -> Option<super::RunStart> {
+        let doc = self.session_id().filter(|_| self.runs_in_core(recording))?;
+        let body = serde_json::json!({ "doc": doc, "outputs": outputs, "replace": true });
+        Some(super::RunStart { method: super::runs::WRITE, body, doing, made: "/written/0/path" })
+    }
+
     /// Writes the first of `batches`, then the rest.
     fn write_batches(&mut self, mut batches: WriteBatches, cx: &mut Context<Self>) {
         let Some(mut batch) = batches.pop_front() else { return };
@@ -218,6 +229,22 @@ impl Store {
             batch.iter().map(|v| (v.recording.path.clone(), jobs::processed_path(&v.recording.path, &v.id))).collect();
         let outputs = listed.iter().map(|(_, output)| output.clone()).collect();
         let nodes: std::collections::BTreeSet<String> = batch.iter().flat_map(|v| self.chain_nodes(&v.id)).collect();
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let ids: Vec<&str> = batch.iter().map(|v| v.id.as_str()).collect();
+            let doing = format!("Writing {} outputs in one read", ids.len());
+            if let Some(start) = self.write_start(&batch[0].recording.path, &ids, doing) {
+                let done = {
+                    let names = names.clone();
+                    move |s: &mut Self, _: PathBuf, cx: &mut Context<Self>| {
+                        s.set_status(format!("Written: {names} (one read)"), cx);
+                        s.write_batches(batches, cx);
+                    }
+                };
+                self.start_run_on(nodes, format!("Write {names}"), start, done, cx);
+                return;
+            }
+        }
         self.start_job_on(
             nodes,
             format!("Write {names}"),
@@ -255,6 +282,15 @@ impl Store {
         let output = jobs::processed_path(&v.recording.path, &v.id);
         let recording = v.recording.path.clone();
         let nodes = self.chain_nodes(&v.id);
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(start) = self.write_start(&recording, &[&v.id], format!("Writing {}", jobs::file_name(&output))) {
+            let done = move |s: &mut Self, _: PathBuf, cx: &mut Context<Self>| {
+                s.set_status(format!("Written: {}", dspk_session::paths::short_path(&output)), cx);
+                s.write_batches(rest, cx);
+            };
+            self.start_run_on(nodes, format!("Write {}", v.name), start, done, cx);
+            return;
+        }
         self.start_job_on(
             nodes,
             format!("Write {}", v.name),
@@ -274,6 +310,22 @@ impl Store {
     /// writes the batches of `rest`.
     fn write_events(&mut self, v: ViewDoc, rest: WriteBatches, cx: &mut Context<Self>) {
         let recording = v.recording.path.clone();
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(start) = self.write_start(&recording, &[&v.id], "Finding events".into()) {
+            // The core adds the set to the session; its table is read again for the traces
+            let table = crate::data::derived::events_group(&recording, &v.id);
+            let done = move |s: &mut Self, _: PathBuf, cx: &mut Context<Self>| {
+                let read = table.clone();
+                let said = move |s: &mut Self, cx: &mut Context<Self>| {
+                    let n = s.event_tables.get(&table).map_or(0, |t| t.events.len());
+                    s.set_status(format!("{n} events: {}", dspk_session::paths::short_path(&table)), cx);
+                };
+                s.read_tables(vec![read], said, cx);
+                s.write_batches(rest, cx);
+            };
+            self.start_run_on(self.chain_nodes(&v.id), format!("Events {}", v.name), start, done, cx);
+            return;
+        }
         if let Err(e) = crate::data::derived::ensure(&recording, &["/events"]) {
             self.set_status(format!("Events of {}: {e}", dspk_session::paths::short_path(&recording)), cx);
             return;

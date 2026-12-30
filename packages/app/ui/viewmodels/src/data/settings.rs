@@ -26,6 +26,10 @@ pub struct Settings {
     pub accent: Option<kitchen_ui::Rgb>,
     pub dark_plots: bool,
     pub reopen_last: bool,
+    /// Whether `dspk mcp`, started for the open project, works in this app's documents.
+    pub agents_join: bool,
+    /// Whether the side panels written as scripts show.
+    pub script_panels: bool,
     /// `None`: automatic (the first runtime compiled in).
     pub runtime: Option<String>,
     /// `None`: [`Session::default_results_dir`].
@@ -84,6 +88,12 @@ dark_plots = false      # keep plots dark in the light theme
 [start]
 reopen_last = false     # open the last recording when the app starts
 
+[agents]
+join = false            # let `dspk mcp`, started for the open project, work in the running app
+
+[panels]
+scripts = false         # side panels written as scripts (a preview): the app's, and yours in panels/ beside this file
+
 [compute]
 runtime = "automatic"   # "automatic" | "wgpu" | "cuda" | "cpu"; takes effect at the next start
 memory = "automatic"    # RAM the app may keep to be fast, as "8GiB" or "512MiB"; "automatic" is a quarter of the RAM
@@ -96,6 +106,8 @@ results_dir = ""        # where results fetched from servers go; "" is ~/dspk/re
 const KNOWN: &[(&str, &[&str])] = &[
     ("appearance", &["theme", "accent", "dark_plots"]),
     ("start", &["reopen_last"]),
+    ("agents", &["join"]),
+    ("panels", &["scripts"]),
     ("compute", &["runtime", "memory"]),
     ("remote", &["results_dir"]),
 ];
@@ -107,6 +119,8 @@ impl Settings {
             accent: s.accent,
             dark_plots: s.dark_plots,
             reopen_last: s.reopen_last,
+            agents_join: s.agents_join,
+            script_panels: s.script_panels,
             runtime: s.runtime.clone().filter(|r| !r.is_empty()),
             results_dir: s.results_dir.clone(),
             memory: s.memory,
@@ -118,6 +132,8 @@ impl Settings {
         s.accent = self.accent;
         s.dark_plots = self.dark_plots;
         s.reopen_last = self.reopen_last;
+        s.agents_join = self.agents_join;
+        s.script_panels = self.script_panels;
         s.runtime = self.runtime.clone();
         s.results_dir = self.results_dir.clone();
         s.memory = self.memory;
@@ -177,6 +193,8 @@ impl Settings {
         }
         out.dark_plots = flag("appearance", "dark_plots", &mut notices);
         out.reopen_last = flag("start", "reopen_last", &mut notices);
+        out.agents_join = flag("agents", "join", &mut notices);
+        out.script_panels = flag("panels", "scripts", &mut notices);
         match text_of("compute", "runtime", &mut notices).as_deref() {
             None | Some("automatic") | Some("") => {}
             Some(name) => out.runtime = Some(name.to_string()),
@@ -219,6 +237,8 @@ impl Settings {
         );
         set(&mut doc, "appearance", "dark_plots", self.dark_plots.into());
         set(&mut doc, "start", "reopen_last", self.reopen_last.into());
+        set(&mut doc, "agents", "join", self.agents_join.into());
+        set(&mut doc, "panels", "scripts", self.script_panels.into());
         set(&mut doc, "compute", "runtime", self.runtime.clone().unwrap_or_else(|| "automatic".into()).into());
         let memory = match self.memory {
             None => "automatic".to_string(),
@@ -470,6 +490,8 @@ mod tests {
             accent: Some(kitchen_ui::Rgb(0x2b7f86)),
             dark_plots: true,
             reopen_last: true,
+            agents_join: true,
+            script_panels: true,
             runtime: Some("cuda".into()),
             results_dir: Some("/data/results".into()),
             memory: Some(8 << 30),

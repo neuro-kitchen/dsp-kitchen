@@ -3,14 +3,14 @@
 
 use super::*;
 
+/// What the status bar adds to a split drawn on the features.
+const BY_FEATURES: &str = " (every spike of the unit, by its features)";
+
 impl CurationWorkspace {
     /// Splits the lead unit: its spikes inside `polygon` (time s, amplitude: the amplitude
     /// plot's data coordinates) become a new unit, which joins the selection.
     pub(super) fn split_lasso(&mut self, polygon: &[(f32, f32)], cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting), Some(&lead)) = (self.sorting_path(cx), self.sorting(cx), self.selected.first())
-        else {
-            return;
-        };
+        let (Some(sorting), Some(&lead)) = (self.sorting(cx), self.selected.first()) else { return };
         if polygon.len() < 3 {
             return;
         }
@@ -24,26 +24,37 @@ impl CurationWorkspace {
             return;
         }
         let spikes = dspk_synapse::curation::split::spikes_in_polygon(&sorting, lead, polygon);
+        self.split_off(&sorting, lead, spikes, "", cx);
+    }
+
+    /// Splits `spikes` off the unit at `lead` of `sorting`; both are selected then. `how`: what the
+    /// status bar adds.
+    fn split_off(
+        &mut self,
+        sorting: &SortingData,
+        lead: usize,
+        spikes: Vec<u64>,
+        how: &'static str,
+        cx: &mut Context<Self>,
+    ) {
         let n = spikes.len();
         if n == 0 || n == sorting.by_unit[lead].len() {
-            self.store.update(cx, |s, cx| {
-                s.set_status(
-                    if n == 0 {
-                        "The lasso holds none of the unit's spikes"
-                    } else {
-                        "The lasso holds every spike of the unit: nothing to split"
-                    },
-                    cx,
-                )
-            });
+            let why = if n == 0 {
+                "The lasso holds none of the unit's spikes"
+            } else {
+                "The lasso holds every spike of the unit: nothing to split"
+            };
+            self.store.update(cx, |s, cx| s.set_status(why, cx));
             return;
         }
-        let (unit, into, new_index) = (sorting.units[lead].info.unit_id, next_unit_id(&sorting), sorting.units.len());
-        let Some(st) = state(cx) else { return };
-        st.update(cx, |s, cx| s.curate(&path, CurationOp::Split { unit, spikes, into }, cx));
-        self.store.update(cx, |s, cx| s.set_status(format!("Unit {unit}: {n} spikes split off as unit {into}"), cx));
-        self.selected = vec![lead, new_index];
-        self.compute(cx);
+        let unit = sorting.units[lead].info.unit_id;
+        let made = move |w: &mut Self, made: Vec<usize>, cx: &mut Context<Self>| {
+            let Some(&into) = made.first() else { return };
+            let said = format!("Unit {unit}: {n} spikes split off as unit {into}{how}");
+            w.store.update(cx, |s, cx| s.set_status(said, cx));
+            w.select_made(vec![unit, into], cx);
+        };
+        self.edit(CurationEdit::Split { unit, spikes }, made, cx);
     }
 
     /// Selects the unit of the unit scatter nearest to (`x`, `y`) in its units, within a twentieth
@@ -64,8 +75,8 @@ impl CurationWorkspace {
     /// a few dozen reads of the signal), then the split is a curation edit as the amplitude
     /// lasso's.
     pub(super) fn split_features(&mut self, polygon: &[(f32, f32)], cx: &mut Context<Self>) {
-        let (Some(path), Some(sorting), Some(&lead), Some(features)) =
-            (self.sorting_path(cx), self.sorting(cx), self.selected.first(), self.plots.features.clone())
+        let (Some(sorting), Some(&lead), Some(features)) =
+            (self.sorting(cx), self.selected.first(), self.plots.features.clone())
         else {
             return;
         };
@@ -100,17 +111,7 @@ impl CurationWorkspace {
                         return;
                     }
                 };
-                let n = spikes.len();
-                if n == 0 || n == sorting.by_unit[lead].len() {
-                    w.store.update(cx, |s, cx| s.set_status(if n == 0 { "The lasso holds none of the unit's spikes" } else { "The lasso holds every spike of the unit: nothing to split" }, cx));
-                    return;
-                }
-                let (unit, into, new_index) = (sorting.units[lead].info.unit_id, next_unit_id(&sorting), sorting.units.len());
-                let Some(st) = state(cx) else { return };
-                st.update(cx, |s, cx| s.curate(&path, CurationOp::Split { unit, spikes, into }, cx));
-                w.store.update(cx, |s, cx| s.set_status(format!("Unit {unit}: {n} spikes split off as unit {into} (every spike of the unit, by its features)"), cx));
-                w.selected = vec![lead, new_index];
-                w.compute(cx);
+                w.split_off(&sorting, lead, spikes, BY_FEATURES, cx);
             });
         }));
     }
@@ -124,13 +125,13 @@ impl CurationWorkspace {
         cx.notify();
     }
 
-    /// Splits a sorting the page's server serves there: the server finds the lead unit's spikes
-    /// inside `polygon` (a features lasso reads every spike of the unit from its recording, as its
-    /// views did), and the split is a curation edit here, as a local one.
+    /// Splits a sorting the page's server has: the server finds the lead unit's spikes inside
+    /// `polygon` (a features lasso reads every spike of the unit from its recording, as its views
+    /// did), and the split is a curation edit as a local one.
     pub(super) fn split_served(
         &mut self,
-        path: std::path::PathBuf,
-        polygon: &[(f32, f32)],
+        server: crate::state::OnServer,
+        polygon: Vec<(f32, f32)>,
         features: Option<dspk_electrophysiology::curation::views::FeatureBasis>,
         cx: &mut Context<Self>,
     ) {
@@ -138,66 +139,13 @@ impl CurationWorkspace {
         if polygon.len() < 3 {
             return;
         }
-        let ops = state(cx).and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone())).unwrap_or_default();
-        let processing: Vec<String> = self
-            .store
-            .read(cx)
-            .active_view()
-            .map(|v| v.ops.iter().filter(|o| o.enabled).filter_map(|o| serde_json::to_string(&o.node).ok()).collect())
-            .unwrap_or_default();
-        let by_features = features.is_some();
-        let call = dspk_electrophysiology::curation::service::SplitCall {
-            path: path.to_string_lossy().into_owned(),
-            ops,
-            unit: lead,
-            polygon: polygon.to_vec(),
-            features,
-            processing,
-        };
-        let body = serde_json::to_vec(&call).unwrap_or_default();
+        let how = if features.is_some() { BY_FEATURES } else { "" };
         self.store.update(cx, |s, cx| s.set_status("Splitting on the server: reading the unit's spikes…", cx));
         self._work = Some(cx.spawn(async move |this, cx| {
-            let reply = dspk_app_api::platform::remote::plugin_call(
-                dspk_electrophysiology::curation::service::PLUGIN,
-                "split",
-                body,
-            )
-            .await;
-            let _ = this.update(cx, |w, cx| {
-                let spikes: Vec<u64> = match reply
-                    .map_err(|e| format!("{e:#}"))
-                    .and_then(|r| serde_json::from_slice(&r).map_err(|e| e.to_string()))
-                {
-                    Ok(s) => s,
-                    Err(e) => {
-                        w.store.update(cx, |s, cx| s.set_status(format!("Not split: {e}"), cx));
-                        return;
-                    }
-                };
-                let n = spikes.len();
-                if n == 0 || n == sorting.by_unit[lead].len() {
-                    w.store.update(cx, |s, cx| {
-                        s.set_status(
-                            if n == 0 {
-                                "The lasso holds none of the unit's spikes"
-                            } else {
-                                "The lasso holds every spike of the unit: nothing to split"
-                            },
-                            cx,
-                        )
-                    });
-                    return;
-                }
-                let (unit, into, new_index) =
-                    (sorting.units[lead].info.unit_id, next_unit_id(&sorting), sorting.units.len());
-                let Some(st) = state(cx) else { return };
-                st.update(cx, |s, cx| s.curate(&path, CurationOp::Split { unit, spikes, into }, cx));
-                let how = if by_features { " (every spike of the unit, by its features)" } else { "" };
-                w.store.update(cx, |s, cx| {
-                    s.set_status(format!("Unit {unit}: {n} spikes split off as unit {into}{how}"), cx)
-                });
-                w.selected = vec![lead, new_index];
-                w.compute(cx);
+            let found = server.split(&sorting, lead, polygon, features).await;
+            let _ = this.update(cx, |w, cx| match found {
+                Ok(spikes) => w.split_off(&sorting, lead, spikes, how, cx),
+                Err(e) => w.store.update(cx, |s, cx| s.set_status(format!("Not split: {e}"), cx)),
             });
         }));
     }
@@ -205,15 +153,15 @@ impl CurationWorkspace {
     /// Splits off the lead unit's spikes inside the lasso drawn (see [`Self::hold_lasso`]).
     pub(super) fn split_pending(&mut self, cx: &mut Context<Self>) {
         let Some((kind, lead, polygon)) = self.pending_split.take() else { return };
-        let served = self.sorting_path(cx).filter(|p| state(cx).is_some_and(|st| st.read(cx).served.contains(p)));
+        let on_server = self.on_server(cx);
         if self.selected.first() != Some(&lead) {
             self.store.update(cx, |s, cx| s.set_status("The lasso was drawn for another unit: draw it again", cx));
-        } else if let Some(path) = served {
+        } else if let Some(server) = on_server {
             let features = if kind == ViewKind::Features { self.plots.features.clone() } else { None };
             if kind == ViewKind::Features && features.is_none() {
                 self.store.update(cx, |s, cx| s.set_status("Not split: the features are still being computed", cx));
             } else {
-                self.split_served(path, &polygon, features, cx);
+                self.split_served(server, polygon, features, cx);
             }
         } else if kind == ViewKind::Features {
             self.split_features(&polygon, cx);
@@ -232,22 +180,16 @@ impl CurationWorkspace {
         };
         let unit = sorting.units[lead].info.unit_id;
         let Some(st) = state(cx) else { return };
-        let ops = st.read(cx).curations.get(&path).map(|l| l.ops.clone()).unwrap_or_default();
-        let Some(parts) = dspk_synapse::curation::merged_parts(&ops, unit) else { return };
-        st.update(cx, |s, cx| s.curate(&path, CurationOp::Unmerge { unit }, cx));
-        // The units it gives back keep their rows: select them
-        self.selected =
-            parts.iter().filter_map(|id| sorting.units.iter().position(|u| u.info.unit_id == *id)).collect();
-        self.store.update(cx, |s, cx| {
-            s.set_status(
-                format!(
-                    "Unit {unit} taken apart: units {} are back",
-                    parts.iter().map(usize::to_string).collect::<Vec<_>>().join(", ")
-                ),
-                cx,
-            )
-        });
-        self.compute(cx);
+        if dspk_synapse::curation::merged_parts(st.read(cx).edits(&path), unit).is_none() {
+            return;
+        }
+        // The units it gives back keep their rows: they are selected
+        let made = move |w: &mut Self, parts: Vec<usize>, cx: &mut Context<Self>| {
+            let back = parts.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+            w.store.update(cx, |s, cx| s.set_status(format!("Unit {unit} taken apart: units {back} are back"), cx));
+            w.select_made(parts, cx);
+        };
+        self.edit(CurationEdit::Unmerge { unit }, made, cx);
     }
 
     /// Whether the lead unit is a merge that can be taken apart.
@@ -256,7 +198,8 @@ impl CurationWorkspace {
         else {
             return false;
         };
-        let ops = state(cx).and_then(|st| st.read(cx).curations.get(&path).map(|l| l.ops.clone())).unwrap_or_default();
-        dspk_synapse::curation::merged_parts(&ops, sorting.units[lead].info.unit_id).is_some()
+        let Some(st) = state(cx) else { return false };
+        let edits = st.read(cx).edits(&path);
+        dspk_synapse::curation::merged_parts(edits, sorting.units[lead].info.unit_id).is_some()
     }
 }

@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+#[cfg(not(target_family = "wasm"))]
+use dspk_app_api::data::store::RunStart;
 use dspk_electrophysiology::sorting::record::RunRecord;
 use dspk_electrophysiology::sorting::{Parameter, SortInput, SortRequest, names};
 use dspk_session::session::ViewDoc;
@@ -91,6 +93,7 @@ impl SortingWorkspace {
             let _ = s.execute(SessionCommand::SetPluginData { view: id.clone(), plugin: ID.into(), data }, cx);
         };
 
+        let label = format!("{sorter} on {} ({part})", view.name);
         // A recording on a server (dspk://): sorted there, the sorting fetched here
         if let Some((server, remote_path)) = remote::parse_uri(&view.recording.path) {
             if request.input != SortInput::Raw {
@@ -111,13 +114,13 @@ impl SortingWorkspace {
                 recording: remote_path,
                 output: request.output.to_string_lossy().into_owned(),
                 params: request.parameters.into_iter().map(|p| (p.flag, p.value)).collect(),
-                source: String::new(),
+                source: request.source.unwrap_or_default(),
                 probe: request.probe.unwrap_or_default(),
                 start_sec: start.unwrap_or(0.0),
                 duration_sec: duration.unwrap_or(0.0),
             };
             let results = self.store.read(cx).session.results_dir();
-            let label = format!("{sorter} on {} ({part}) on {}", view.name, profile.name);
+            let label = format!("{label} on {}", profile.name);
             let node = view.id.clone();
             self.store.update(cx, |s, cx| {
                 s.start_job_on(
@@ -143,20 +146,40 @@ impl SortingWorkspace {
                 cx,
             );
         }
+        // The project's core sorts it, links the sorting to the view and lists it, as for an agent
+        #[cfg(not(target_family = "wasm"))]
+        if self.store.read(cx).runs_in_core(&view.recording.path) {
+            let given = match self.parameters_by_name(cx) {
+                Ok(given) => given,
+                Err(e) => return status(self, e, cx),
+            };
+            let (node, probe) = (view.id.clone(), request.probe);
+            self.store.update(cx, |s, cx| {
+                let body = serde_json::json!({
+                    "sorter": sorter, "doc": s.session_id(), "view": node, "parameters": given, "probe": probe,
+                    "start_sec": start, "duration_sec": duration, "again": true,
+                });
+                let method = dspk_electrophysiology::sorting::calls::START;
+                let start = RunStart { method, body, doing: "Sorting".into(), made: "/sorting" };
+                s.start_run_on([node], label, start, |_, _, _| {}, cx)
+            });
+            return;
+        }
         // results/ is made the first time
         if let Some(dir) = request.output.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         let node = view.id.clone();
         self.store.update(cx, |s, cx| {
-            s.start_job_on(
-                [node],
-                format!("{sorter} on {} ({part})", view.name),
-                move |send| crate::sort::sort(request, move |m| send(m)),
-                done,
-                cx,
-            )
+            s.start_job_on([node], label, move |send| crate::sort::sort(request, move |m| send(m)), done, cx)
         });
+    }
+
+    /// The parameters away from their defaults, by name.
+    #[cfg(not(target_family = "wasm"))]
+    fn parameters_by_name(&self, cx: &App) -> Result<std::collections::BTreeMap<String, String>, String> {
+        let given = self.inputs.iter().map(|p| p.checked(cx).map(|v| Some((p.param.name.clone(), v?))));
+        Ok(given.collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect())
     }
 
     /// What the controls ask for: `sorter` on `view`, as plain data, started at `started` (Unix

@@ -3,6 +3,7 @@
 
 use super::*;
 
+mod conflict;
 mod rail;
 mod source;
 mod toolbar;
@@ -63,6 +64,8 @@ impl Render for CurationWorkspace {
             .gap(px(PANE_GAP))
             .bg(dspk_app_api::ui::theme::color::chrome())
             .child(div().flex_none().rounded(px(RADIUS_LG)).overflow_hidden().bg(bg).child(toolbar))
+            .children(self.conflict_bar(cx))
+            .children(self.kept_bar(cx))
             .child(
                 h_flex().flex_1().min_h_0().gap(px(PANE_GAP)).child(rail).child(
                     div()

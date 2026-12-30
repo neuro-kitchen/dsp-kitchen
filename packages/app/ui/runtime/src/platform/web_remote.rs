@@ -11,7 +11,9 @@ use std::sync::{Arc, OnceLock};
 use dspk_stream::web_client::{self, Hello, WebLink};
 use dspk_stream::worker_client::{self, WorkerLink};
 use dspk_stream::{Link, RemoteSignal};
-use kitchen_network::pair::{WS_PATH, WebWelcome};
+use kitchen_client::{Answer, Caller, Events, Reply, Request, RuntimeError, Watched};
+use kitchen_network::pair::{ServeInfo, WS_PATH, WebWelcome};
+use kitchen_web::returning::{ReconnectOptions, ReturningLink};
 
 use crate::data::jobs::{Cancel, JobMessage};
 use crate::data::remote::{DEFAULT_SERVER_NAME, ServerProfile, parse_uri, remember, wire};
@@ -32,6 +34,45 @@ enum PageLink {
 }
 
 static LINK: OnceLock<PageLink> = OnceLock::new();
+
+thread_local! {
+    /// The page's link to its server's core (documents, an app's calls), beside the signal's; it
+    /// connects again by itself. Made and used on the page's main thread. `None`: this server has
+    /// no core (a synthetic recording, a folder it may not write).
+    static CORE: std::cell::RefCell<Option<Arc<ReturningLink>>> = const { std::cell::RefCell::new(None) };
+}
+
+fn core() -> Reply<Arc<ReturningLink>> {
+    let link = CORE.with(|c| c.borrow().clone());
+    link.ok_or_else(|| RuntimeError::Unsupported("this page's server has no documents".into()))
+}
+
+/// Whether the page's server answers the core's calls.
+pub fn has_core() -> bool {
+    core().is_ok()
+}
+
+/// A call to the server's core. One that reads waits while the connection is lost; one that changes
+/// something is sent once at most.
+pub async fn core_call(caller: Caller, request: Request) -> Reply<Answer> {
+    core()?.call_async(&caller, request).await
+}
+
+/// A subscription at the server's core, which goes on after a lost connection.
+pub async fn core_subscribe(caller: Caller, watch: Watched) -> Reply<Events> {
+    core()?.subscribe_async(&caller, watch).await
+}
+
+/// Connects to the server's core, with the token the page was let in with.
+async fn connect_core(info: Option<&ServeInfo>) {
+    let (Some(info), Some(token)) = (info, kitchen_web::sign_in::kept_token()) else { return };
+    let path = kitchen_network::service().runtime_path();
+    let hello = kitchen_web::page::Hello::Token(token);
+    match ReturningLink::connect(info, hello, true, &path, ReconnectOptions::default()).await {
+        Ok(link) => CORE.with(|c| *c.borrow_mut() = Some(link)),
+        Err(e) => tracing::info!("the server has no documents: {e}"),
+    }
+}
 
 fn link() -> anyhow::Result<Arc<dyn Link>> {
     match LINK.get() {
@@ -458,7 +499,7 @@ pub async fn connect_page() -> anyhow::Result<Option<WebWelcome>> {
                 if let Some(token) = token {
                     kitchen_web::sign_in::keep_token(&token);
                 }
-                return Ok(Some(keep(link)));
+                return Ok(Some(keep(link, serve_info.as_ref()).await));
             }
             Err(e) => why = Some(format!("the link's code did not work ({e})")),
         }
@@ -466,7 +507,7 @@ pub async fn connect_page() -> anyhow::Result<Option<WebWelcome>> {
     let kept = storage().and_then(|s| s.get_item(TOKEN_KEY).ok().flatten()).filter(|t| !t.is_empty());
     if let Some(token) = kept {
         match web_client::connect_best(&url, serve_info.as_ref(), Hello::Token(token)).await {
-            Ok((link, _)) => return Ok(Some(keep(link))),
+            Ok((link, _)) => return Ok(Some(keep(link, serve_info.as_ref()).await)),
             Err(_) => {
                 if let Some(s) = storage() {
                     let _ = s.remove_item(TOKEN_KEY);
@@ -492,15 +533,16 @@ pub async fn connect_page() -> anyhow::Result<Option<WebWelcome>> {
                 if let Some(token) = token {
                     kitchen_web::sign_in::keep_token(&token);
                 }
-                return Ok(Some(keep(link)));
+                return Ok(Some(keep(link, serve_info.as_ref()).await));
             }
             Err(e) => why = Some(e.to_string()),
         }
     }
 }
 
-fn keep(link: Arc<WebLink>) -> WebWelcome {
+async fn keep(link: Arc<WebLink>, info: Option<&ServeInfo>) -> WebWelcome {
     let welcome = link.welcome().clone();
+    connect_core(info).await;
     let _ = LINK.set(PageLink::Server(link));
     welcome
 }

@@ -154,6 +154,12 @@ pub struct Session {
     /// Open the last recording when the app starts (default off: the start screen).
     #[serde(skip)]
     pub reopen_last: bool,
+    /// Agents may join the running app (default off): `settings.toml` `[agents] join`.
+    #[serde(skip)]
+    pub agents_join: bool,
+    /// Side panels written as scripts show (default off): `settings.toml` `[panels] scripts`.
+    #[serde(skip)]
+    pub script_panels: bool,
     /// RAM the app may keep, in bytes (`None`: automatic); `settings.toml` `[compute] memory`.
     #[serde(skip)]
     pub memory: Option<u64>,
@@ -210,6 +216,17 @@ impl Session {
     /// The keys the user edits: `keybindings.toml` ([`crate::data::settings`]).
     pub fn keybindings_path() -> Option<PathBuf> {
         Some(Self::config_dir()?.join(app_folder()).join("keybindings.toml"))
+    }
+
+    /// Where the side panels are, beside `settings.toml`: `layout.json`, written by the frame. A project
+    /// may have its own.
+    pub fn layout_path() -> Option<PathBuf> {
+        Some(Self::config_dir()?.join(app_folder()).join("layout.json"))
+    }
+
+    /// The user's own side panels, a folder each: `<config>/<app>/panels/`.
+    pub fn panels_dir() -> Option<PathBuf> {
+        Some(Self::config_dir()?.join(app_folder()).join("panels"))
     }
 
     /// The session document of the open work (views, op chains, linked sortings), next to the

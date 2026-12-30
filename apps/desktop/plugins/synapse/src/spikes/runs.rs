@@ -21,7 +21,7 @@ use gpui_kit::{
 };
 
 use super::run_name::{RunName, RunNameShown as _};
-use crate::curation::Curation;
+use crate::state::CurationNow;
 use crate::{ID, plugin_data, runs_of, sorting_of, state};
 
 /// How far a run's curation is.
@@ -117,14 +117,14 @@ pub fn listed(view: Option<&ViewDoc>, standalone: Option<&PathBuf>) -> Vec<PathB
 pub fn runs(store: &Entity<Store>, cx: &App) -> Vec<Run> {
     let Some(st) = state(cx) else { return Vec::new() };
     let st = st.read(cx);
-    runs_from(store.read(cx).active_view(), st.standalone_sorting.as_ref(), st.run_files(), &st.curations)
+    runs_from(store.read(cx).active_view(), st.standalone_sorting.as_ref(), st.run_files(), |path| st.curation(path))
 }
 
 fn runs_from(
     view: Option<&ViewDoc>,
     standalone: Option<&PathBuf>,
     disk: &RunFiles,
-    logs: &HashMap<PathBuf, Curation>,
+    open: impl Fn(&Path) -> Option<CurationNow>,
 ) -> Vec<Run> {
     let mut paths = listed(view, None);
     if view.is_some_and(|v| Some(&v.recording.path) == disk.recording.as_ref()) {
@@ -139,7 +139,7 @@ fn runs_from(
         .map(|path| {
             let name = name_of(&path, &stem);
             let file = disk.files.get(&path).cloned();
-            let curated = curated(logs.get(&path), file.as_ref());
+            let curated = curated(open(&path), file.as_ref());
             Run { label: RunName::parse(&name), name, curated, file, path }
         })
         .collect();
@@ -190,11 +190,11 @@ fn name_of(path: &Path, stem: &str) -> String {
     n.strip_prefix(&format!("{stem}.")).unwrap_or(n).to_string()
 }
 
-/// From the loaded curation log when there is one, else from the file saved beside it.
-fn curated(log: Option<&Curation>, file: Option<&RunFile>) -> Curated {
-    match log {
-        Some(l) if l.dirty() => Curated::Unsaved,
-        Some(l) if l.ops.is_empty() => Curated::No,
+/// From the curation when it is open, else from the file saved beside the sorting.
+fn curated(open: Option<CurationNow>, file: Option<&RunFile>) -> Curated {
+    match open {
+        Some(now) if now.unsaved => Curated::Unsaved,
+        Some(now) if now.edits == 0 => Curated::No,
         Some(_) => Curated::Saved,
         None if file.is_some_and(|f| f.curated) => Curated::Saved,
         None => Curated::No,
@@ -457,13 +457,15 @@ mod tests {
     }
 
     #[test]
-    fn curation_comes_from_the_log_then_from_the_file() {
+    fn curation_comes_from_the_open_one_then_from_the_file() {
         let file = RunFile { curated: true, ..Default::default() };
         assert_eq!(curated(None, None), Curated::No);
         assert_eq!(curated(None, Some(&file)), Curated::Saved);
-        assert_eq!(curated(Some(&Curation::default()), Some(&file)), Curated::No, "the loaded log says no edits");
-        let undone = Curation { saved: 1, ..Curation::default() };
-        assert_eq!(curated(Some(&undone), Some(&file)), Curated::Unsaved, "a saved edit undone");
+        let none = CurationNow::default();
+        assert_eq!(curated(Some(none), Some(&file)), Curated::No, "the open one has no edits");
+        let undone = CurationNow { unsaved: true, ..none };
+        assert_eq!(curated(Some(undone), Some(&file)), Curated::Unsaved, "a saved edit undone");
+        assert_eq!(curated(Some(CurationNow { edits: 2, ..none }), None), Curated::Saved);
     }
 
     /// The list follows the disk after a job ends and after a look for runs, and tells the app

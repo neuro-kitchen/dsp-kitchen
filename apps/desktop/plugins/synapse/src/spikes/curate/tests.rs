@@ -124,4 +124,93 @@ mod layout_tests {
             assert!(after.contains(k), "{k:?} was not closed by the user: it stays");
         }
     }
+
+    /// The selection stays on its units through edits: the user's, and somebody else's.
+    #[gpui_kit::test]
+    fn the_selection_follows_the_edits(cx: &mut TestAppContext) {
+        use crate::state::tests::{Sorted, opened, until};
+        use serde_json::json;
+
+        let sorted = Sorted::new("selection");
+        let path = sorted.sorting.clone();
+        let (store, st) = opened(cx, &path);
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+                cx.new(|cx| CurationWorkspace::new(store, window, cx))
+            })
+        });
+        cx.run_until_parked();
+        let (_, ws) = kitchen_ui::window::ready(opening).expect("open test window");
+        let ids = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            cx.update(|cx| ids_of(&ws.read(cx).sorting(cx).unwrap(), &ws.read(cx).selected))
+        };
+        let edits = |cx: &mut TestAppContext, n: usize| {
+            until(cx, &st, |s| s.curation(&path).is_some_and(|now| now.edits == n));
+        };
+        assert_eq!(ids(cx), [0], "the unit with most spikes");
+
+        cx.update(|cx| {
+            ws.update(cx, |w, cx| {
+                w.pick_unit(1, true, cx);
+                w.merge_selected(cx);
+            })
+        });
+        edits(cx, 1);
+        assert_eq!(ids(cx), [3], "the merged unit");
+
+        cx.update(|cx| ws.update(cx, |w, cx| w.unmerge_lead(cx)));
+        edits(cx, 2);
+        assert_eq!(ids(cx), [0, 1], "the units it was made of");
+
+        // An agent merges the lead with a unit not selected: the selection is in the new unit
+        sorted.agent(json!({"op": "merge", "units": [0, 2]}));
+        edits(cx, 3);
+        let selected = ids(cx);
+        assert_eq!(selected.len(), 2);
+        assert!(selected[0] > 3 && selected[1] == 1, "{selected:?}");
+
+        // Undone, the merged unit is gone, and the other stays selected
+        cx.update(|cx| ws.update(cx, |w, cx| w.undo(false, cx)));
+        edits(cx, 2);
+        assert_eq!(ids(cx), [1]);
+    }
+    /// The units selected in a side panel are selected here, and the other way round.
+    #[gpui_kit::test]
+    fn a_side_panel_and_the_screen_select_the_same_units(cx: &mut TestAppContext) {
+        use crate::state::tests::{Sorted, opened, until};
+        use dspk_app_api::panels::values;
+        use serde_json::json;
+
+        let sorted = Sorted::new("shared");
+        let path = sorted.sorting.clone();
+        cx.update(super::super::shared::define);
+        let (store, st) = opened(cx, &path);
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+                cx.new(|cx| CurationWorkspace::new(store, window, cx))
+            })
+        });
+        cx.run_until_parked();
+        let (_, ws) = kitchen_ui::window::ready(opening).expect("open test window");
+        let values = cx.update(values);
+        let both = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            (cx.update(|cx| ws.read(cx).selected_ids.clone()), values.get("units").unwrap())
+        };
+        assert_eq!(both(cx), (vec![0], json!([0])), "the screen's first selection");
+
+        values.set("units", json!([2, 1]), "panel:units").unwrap();
+        assert_eq!(both(cx), (vec![2, 1], json!([2, 1])));
+        cx.update(|cx| ws.update(cx, |w, cx| w.pick_unit(1, false, cx)));
+        assert_eq!(both(cx), (vec![1], json!([1])));
+        values.set("units", json!([]), "panel:units").unwrap();
+        assert_eq!(both(cx), (vec![], json!([])));
+
+        // A panel merges and selects the new unit at once, before the screen has it
+        let made = sorted.agent(json!({"op": "merge", "units": [0, 1]}));
+        values.set("units", json!([made[0]["unit"]]), "panel:units").unwrap();
+        until(cx, &st, |s| s.curation(&path).is_some_and(|now| now.edits == 1));
+        assert_eq!(both(cx), (vec![3], json!([3])));
+    }
 }

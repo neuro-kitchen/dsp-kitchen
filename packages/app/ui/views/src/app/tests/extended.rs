@@ -804,7 +804,28 @@ fn opening_a_recording_makes_its_dspk_folder(cx: &mut TestAppContext) {
     wait_long(cx, window, |cx| cx.update(|cx| store.read(cx).recording.is_some()));
     let doc = cx.update(|cx| store.read(cx).document_file().map(std::path::Path::to_path_buf));
     assert_eq!(doc, Some(dir.join(".dspk/session.json")), "the project's session");
-    crate::data::writer::flush();
+    // The session is saved once it stays unchanged for a while
     let dspk = dir.join(".dspk");
-    wait_long(cx, window, |_| dspk.join("session.json").exists() && dspk.join("cache").join("rec.twosource").exists());
+    wait_long(cx, window, |cx| {
+        cx.executor().advance_clock(crate::data::writer::QUIET);
+        dspk.join("session.json").exists() && dspk.join("cache").join("rec.twosource").exists()
+    });
+}
+
+/// Settings turns the side panels written as scripts on and off while the app runs: their entries
+/// come with them and go, and off leaves the frame as it was.
+#[gpui_kit::test]
+fn script_panels_come_and_go_with_the_setting(cx: &mut TestAppContext) {
+    let (window, store, app) = open(cx);
+    let has = |cx: &mut TestAppContext| {
+        cx.update(|cx| app.read(cx).registry.all().iter().any(|c| c.id.as_ref() == "panel.units"))
+    };
+    assert!(!has(cx), "off until asked");
+    let set = |cx: &mut TestAppContext, on: bool| {
+        cx.update(|cx| store.update(cx, |s, cx| s.set_script_panels(on, cx)));
+    };
+    set(cx, true);
+    wait_until(cx, window, has);
+    set(cx, false);
+    wait_until(cx, window, |cx| !has(cx));
 }

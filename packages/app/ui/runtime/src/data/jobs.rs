@@ -3,11 +3,15 @@
 //! theirs the same way (electrophysiology: sorting through the separate sorter programs).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use dspk_pipeline::{OutputFormat, PipelineSpec};
 
+use dspk_session::results::{branched, run_part};
+pub use dspk_session::results::{branches_together, gives_events, processed_path, project_of};
+#[cfg(not(target_family = "wasm"))]
+pub use dspk_session::results::{record_result, record_result_in};
 use dspk_session::session::{RecordingRef, ViewDoc};
 
 /// A message from a running job.
@@ -32,11 +36,32 @@ pub enum JobMessage {
 #[derive(Clone, Default)]
 pub struct Cancel {
     flag: Arc<AtomicBool>,
+    then: Arc<Mutex<Option<Stop>>>,
 }
+
+/// What stops work that does not look at the flag.
+type Stop = Box<dyn FnOnce() + Send>;
 
 impl Cancel {
     pub fn cancel(&self) {
         self.flag.store(true, Ordering::Relaxed);
+        let stop = self.stop().take();
+        if let Some(stop) = stop {
+            stop();
+        }
+    }
+
+    /// Runs `stop` once cancelled (now, when it is already): for work that is told to stop rather
+    /// than looks at the flag (a core's run). It takes no time.
+    pub fn then(&self, stop: impl FnOnce() + Send + 'static) {
+        *self.stop() = Some(Box::new(stop));
+        if self.cancelled() {
+            self.cancel();
+        }
+    }
+
+    fn stop(&self) -> MutexGuard<'_, Option<Stop>> {
+        self.then.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn cancelled(&self) -> bool {
@@ -82,8 +107,7 @@ fn run_spec(
     std::thread::spawn(move || {
         let base = output.parent().map(Path::to_path_buf).unwrap_or_default();
         let open = |p: &Path, source: Option<&str>| crate::sources::open(p, source);
-        let spec = read_range(spec, &rec);
-        let result = dspk_pipeline::run_with(&spec, &base, open, |p| {
+        let result = run_part(spec, &rec, &base, open, |p| {
             let f = p.windows_done as f32 / p.windows.max(1) as f32;
             send(JobMessage::Progress(format!("{doing} · {:.0} %", f * 100.0), Some(f)));
             !c.cancelled()
@@ -103,45 +127,8 @@ pub fn write_events(view: &ViewDoc, output: PathBuf, send: impl Fn(JobMessage) +
     run_spec(spec, view.recording.clone(), output, "Finding events".into(), "Events failed", send)
 }
 
-/// `spec` reading only the part of the recording `rec` names (its `start_sec` / `end_sec`, in
-/// samples of the recording's rate); unchanged when it names none or the file does not open.
-fn read_range(mut spec: PipelineSpec, rec: &RecordingRef) -> PipelineSpec {
-    if rec.start_sec.is_none() && rec.end_sec.is_none() {
-        return spec;
-    }
-    let Ok(src) = crate::sources::open(&rec.path, rec.source.as_deref()) else { return spec };
-    let (hz, n) = (src.info().sample_rate.rate_hz(), src.info().samples);
-    let at = |s: f64| ((s.max(0.0) * hz).round() as u64).min(n);
-    for node in spec.nodes.values_mut() {
-        if let dspk_pipeline::Node::Read { start, stop, .. } = node {
-            *start = rec.start_sec.map(at);
-            *stop = rec.end_sec.map(at);
-        }
-    }
-    spec
-}
-
-/// Whether `view`'s chain gives events (its last enabled op is `crossings`).
-pub fn gives_events(view: &ViewDoc) -> bool {
-    view.ops.iter().rev().find(|o| o.enabled).is_some_and(|o| matches!(o.node, dspk_pipeline::Node::Crossings { .. }))
-}
-
-/// Whether [`write_branches`] can write `a` and `b` in one read: the same part of the same
-/// recording, and no op a branched spec refuses (a resample, a script, events) or that changes
-/// what is read (a channel map). A page's server writes one output at a time.
-pub fn branches_together(a: &ViewDoc, b: &ViewDoc) -> bool {
-    use dspk_pipeline::Node;
-    let alone = |v: &ViewDoc| {
-        v.ops.iter().filter(|o| o.enabled).any(|o| {
-            matches!(o.node, Node::Resample { .. } | Node::Script { .. } | Node::Crossings { .. } | Node::Remap { .. })
-        })
-    };
-    !cfg!(target_family = "wasm") && a.recording == b.recording && !alone(a) && !alone(b)
-}
-
-/// Writes several chains of one recording in one read of it (a branched spec: chains that start
-/// with the same ops share those nodes in the spec); `outputs[i]` is chain `i`'s file. The chains
-/// go together ([`branches_together`]).
+/// Writes several chains of one recording in one read of it ([`branched`]); `outputs[i]` is chain
+/// `i`'s file. The chains go together ([`branches_together`]).
 pub fn write_branches(
     chains: Vec<ViewDoc>,
     outputs: Vec<PathBuf>,
@@ -151,99 +138,8 @@ pub fn write_branches(
         send(JobMessage::Failed("nothing to write".into()));
         return Cancel::default();
     };
-    let mut nodes = std::collections::BTreeMap::new();
-    let mut edges = Vec::new();
-    nodes.insert(
-        "read".to_string(),
-        dspk_pipeline::Node::Read {
-            path: Some(first.recording.path.clone()),
-            inputs: None,
-            source: first.recording.source.clone(),
-            channels: first.recording.channels.clone(),
-            start: None,
-            stop: None,
-        },
-    );
-    // Shared first ops become shared nodes (keyed by the ops so far)
-    let mut ids: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    for (i, (v, out)) in chains.iter().zip(&outputs).enumerate() {
-        let (mut last, mut key) = ("read".to_string(), String::new());
-        for op in v.ops.iter().filter(|o| o.enabled) {
-            key.push_str(&serde_json::to_string(&op.node).unwrap_or_default());
-            key.push('|');
-            let id = match ids.get(&key) {
-                Some(id) => id.clone(),
-                None => {
-                    let id = format!("n{}", ids.len() + 1);
-                    nodes.insert(id.clone(), op.node.clone());
-                    edges.push((last.clone(), id.clone()));
-                    ids.insert(key.clone(), id.clone());
-                    id
-                }
-            };
-            last = id;
-        }
-        let w = format!("write{}", i + 1);
-        nodes.insert(
-            w.clone(),
-            dspk_pipeline::Node::Write {
-                path: out.clone(),
-                format: OutputFormat::Zarr,
-                compression: None,
-                chunk_samples: None,
-                parallel: None,
-            },
-        );
-        edges.push((last, w));
-    }
-    let spec = PipelineSpec {
-        dspk_pipeline: dspk_pipeline::SPEC_VERSION,
-        name: Some(format!("{} branches", chains.len())),
-        nodes,
-        edges,
-        execution: Default::default(),
-    };
     let doing = format!("Writing {} outputs in one read", outputs.len());
-    run_spec(spec, first.recording.clone(), outputs[0].clone(), doing, "Write failed", send)
-}
-
-/// dspk's project `data` belongs to (kitchen's rule: a result of a result stays in its project).
-pub fn project_of(data: &Path) -> kitchen_services::project::ProjectLayout {
-    kitchen_services::project::ProjectLayout::of_data(data, "dspk")
-}
-
-/// `rec.bin` → `results/rec.<view id>.processed.zarr` in its project: a Write is the user's
-/// output (listed in `project.dspk.json`, [`record_result`]), not a cache.
-pub fn processed_path(recording: &Path, view: &str) -> PathBuf {
-    let stem = recording.file_stem().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned());
-    project_of(recording).result(&format!("{stem}.{view}.processed.zarr"))
-}
-
-/// `result` (a `kind`: `sorting`, `processed`, `derived`, `recording`), made from `recording`,
-/// listed in the project file beside the recording (`project.dspk.json`), so opening the project
-/// finds it. A project the app cannot write is only not listed (logged).
-#[cfg(not(target_family = "wasm"))]
-pub fn record_result(recording: &Path, result: &Path, kind: &str) {
-    record_result_in(recording, recording, result, kind);
-}
-
-/// [`record_result`] in the project of `project` (a result kept in another folder is listed in
-/// that folder's project too, so it opens there with what it came from).
-#[cfg(not(target_family = "wasm"))]
-pub fn record_result_in(project: &Path, recording: &Path, result: &Path, kind: &str) {
-    use kitchen_services::project::{ProjectFile, ResultFile, unix_now};
-    let made_by = concat!("dspk ", env!("CARGO_PKG_VERSION"));
-    let layout = project_of(project);
-    let entry = ResultFile {
-        path: result.to_path_buf(),
-        kind: kind.to_string(),
-        from: vec![recording.to_path_buf()],
-        made_by: made_by.to_string(),
-        created_unix: unix_now(),
-    };
-    if let Err(e) = ProjectFile::record_result(&layout, entry, made_by) {
-        tracing::warn!("{}: {e}", layout.project_file().display());
-    }
+    run_spec(branched(&chains, &outputs), first.recording.clone(), outputs[0].clone(), doing, "Write failed", send)
 }
 
 pub fn file_name(p: &Path) -> String {
@@ -252,17 +148,26 @@ pub fn file_name(p: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use super::*;
 
     #[test]
-    fn test_paths() {
-        assert_eq!(processed_path(Path::new("/d/rec.bin"), "v2"), PathBuf::from("/d/results/rec.v2.processed.zarr"));
-        // A result of a result stays in the same project (never results/results/)
-        assert_eq!(
-            processed_path(Path::new("/d/results/rec.v2.processed.zarr"), "v3"),
-            PathBuf::from("/d/results/rec.v2.processed.v3.processed.zarr")
-        );
-        assert_eq!(project_of(Path::new("/d/results/x.zarr")).project_file(), Path::new("/d/project.dspk.json"));
-        assert_eq!(project_of(Path::new("/d/rec.bin")).project_file(), Path::new("/d/project.dspk.json"));
+    fn work_that_is_told_to_stop_is_told_once_also_when_cancelled_before() {
+        let told = Arc::new(AtomicUsize::new(0));
+        let tell = |cancel: &Cancel| {
+            let told = told.clone();
+            cancel.then(move || {
+                told.fetch_add(1, Ordering::Relaxed);
+            });
+        };
+        let cancel = Cancel::default();
+        tell(&cancel);
+        assert_eq!(told.load(Ordering::Relaxed), 0);
+        cancel.clone().cancel();
+        cancel.cancel();
+        assert_eq!(told.load(Ordering::Relaxed), 1);
+        tell(&cancel);
+        assert_eq!((told.load(Ordering::Relaxed), cancel.cancelled()), (2, true));
     }
 }

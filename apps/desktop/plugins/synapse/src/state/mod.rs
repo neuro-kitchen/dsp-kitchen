@@ -1,41 +1,60 @@
-//! The plugin's state, one per app: the sortings loaded (as the sorter wrote them) and their
-//! curation (the log and the curated result the views show), the units followed, the Sort
-//! choices, and the Spike sorting workspace's mode.
+//! The plugin's state, one per app: the sortings open and how their curation is (the curation itself
+//! is a document of the project's core), the units followed, the Sort choices, and the Spike sorting
+//! workspace's mode.
 //!
 //! - [`runs`]: the open recording's runs on disk, read off the UI thread
 //! - [`load`]: reading a sorting (from disk, a page's files, or the page's server)
-//! - [`curation`]: the edit log: curate, undo, redo, save
+//! - [`desk`]: the runtime a curation is a document of
+//! - [`curation`]: the calls that change it: curate, undo, redo, save, discard
+//! - [`following`]: what is heard of its changes, and what is drawn then
+//! - [`replay`]: the unsaved edits of a document that went, made again or kept aside
+//! - [`on_server`]: what a page asks its server to read of a recording
 //! - [`visibility`]: the units a mode follows, marked on the traces
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dspk_app_api::data::store::{AppEvent, Store};
+use dspk_electrophysiology::curation::alone::Alone;
+use dspk_electrophysiology::curation::open::Curations;
 use gpui_kit::{App, Context, Entity, EventEmitter, Global, Subscription, Task};
 
-use crate::curation::Curation;
 use crate::sorting::SortingData;
 use crate::sorting_of;
 use crate::spikes::Mode;
 use crate::spikes::runs::RunFiles;
 
 mod curation;
+mod desk;
+mod following;
 mod load;
+mod on_server;
+mod replay;
 mod runs;
 mod sorters;
+#[cfg(all(test, not(target_family = "wasm")))]
+pub(crate) mod tests;
 mod visibility;
 
+pub use curation::CurationNow;
 pub(crate) use curation::unsaved_curations;
+pub use on_server::OnServer;
 
-/// The plugin's state: loaded sortings (as the sorter wrote them) and their curation (the log
-/// and the curated result the views show), the Sort choices.
+use following::OpenSorting;
+
+/// The plugin's state: the open sortings and their curation, the Sort choices.
 pub struct SynapseState {
     pub store: Entity<Store>,
-    pub sortings: HashMap<PathBuf, Arc<SortingData>>,
-    pub curations: HashMap<PathBuf, Curation>,
-    curated: HashMap<PathBuf, Arc<SortingData>>,
+    /// The sortings open here, each with where its curation is.
+    open: HashMap<PathBuf, OpenSorting>,
+    /// The curations as they are now: what is drawn comes from there.
+    curations: Curations,
+    /// The runtime of sortings no core can have.
+    alone: Arc<Alone>,
     loading: HashSet<PathBuf>,
+    /// The logs whose edits could not be made again, by sorting, the oldest first.
+    kept: HashMap<PathBuf, Vec<replay::Kept>>,
     /// Units a mode is focused on (Sort, Curate): its strip marks only those.
     pub focus: HashMap<Mode, Vec<usize>>,
     /// The Spike sorting workspace's mode, and the one last used per recording.
@@ -52,9 +71,6 @@ pub struct SynapseState {
     pub checks: std::collections::HashMap<&'static str, Option<Result<bool, String>>>,
     /// Index into [`dspk_electrophysiology::sorting::request::PROBES`].
     pub probe: usize,
-    /// Sortings on the server a page is served by (paths under its data root): the server
-    /// computes their signal views and saves their curation.
-    pub served: HashSet<PathBuf>,
     /// The runs on disk as last read, what was looked for then, and the read under way.
     run_files: RunFiles,
     runs_asked: runs::Asked,
@@ -73,7 +89,7 @@ pub enum SynapseEvent {
     RunsChanged,
     /// The Spike sorting workspace's mode changed.
     ModeChanged,
-    /// The curation of a sorting changed (labels, merges, undo).
+    /// The curation of a sorting changed (labels, merges, undo, a save), whoever changed it.
     Curated(PathBuf),
 }
 
@@ -100,18 +116,21 @@ impl SynapseState {
             }
             if matches!(e, AppEvent::RecordingChanged) {
                 this.recording_changed(cx);
+                this.close_unused(cx);
             }
             if matches!(e, AppEvent::Document(_) | AppEvent::RecordingChanged) {
                 this.show_waiting_sorting(cx);
             }
             this.follow_runs(e, cx);
         });
+        let curations = desk::curations();
         let mut this = Self {
             store,
-            sortings: HashMap::new(),
-            curations: HashMap::new(),
-            curated: HashMap::new(),
+            open: HashMap::new(),
+            alone: Arc::new(Alone::new(&curations)),
+            curations,
             loading: HashSet::new(),
+            kept: HashMap::new(),
             focus: HashMap::new(),
             mode: Mode::Sort,
             modes: HashMap::new(),
@@ -120,7 +139,6 @@ impl SynapseState {
             opening_with: None,
             checks: Default::default(),
             probe: 0,
-            served: HashSet::new(),
             run_files: RunFiles::default(),
             runs_asked: Default::default(),
             _runs: None,
@@ -167,9 +185,9 @@ impl SynapseState {
         cx.notify();
     }
 
-    /// A loaded sorting as curated.
-    pub fn sorting(&self, path: &PathBuf) -> Option<Arc<SortingData>> {
-        self.curated.get(path).or_else(|| self.sortings.get(path)).cloned()
+    /// An open sorting as curated.
+    pub fn sorting(&self, path: &Path) -> Option<Arc<SortingData>> {
+        self.open.get(path).map(|open| open.shown.clone())
     }
 
     /// Loads the active view's sorting in the background when it is not loaded yet.

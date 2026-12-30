@@ -25,6 +25,13 @@ impl CurationWorkspace {
         state(cx)?.read(cx).active_sorting_path(cx)
     }
 
+    /// How the signal is read on the page's server; `None`: here.
+    pub(super) fn on_server(&self, cx: &App) -> Option<crate::state::OnServer> {
+        let path = self.sorting_path(cx)?;
+        let view = self.store.read(cx).active_view();
+        state(cx)?.read(cx).on_server_reads(&path, view, self.source_override.clone(), self.use_raw_signal)
+    }
+
     pub(super) fn set_source(&mut self, source: Option<String>, use_raw: bool, cx: &mut Context<Self>) {
         self.source_override = source.clone();
         self.use_raw_signal = use_raw;
