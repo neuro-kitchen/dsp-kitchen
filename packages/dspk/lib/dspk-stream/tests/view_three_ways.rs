@@ -1,7 +1,9 @@
 //! One view, whoever draws it: the desktop app next to the file (`LocalSignal` and the chain's
 //! `ProcessedSignal`), a computer over QUIC (`RemoteSignal`), and a page: what its request is
 //! answered with (`engine::answer_view`, called directly by the engine in a browser) and the same
-//! request over the WebSocket of `dspk serve --web`. All of them are equal, bit for bit.
+//! request over the WebSocket of `dspk serve --web`. Then through the core: its signals in its own
+//! process (`Views::signal`), its runtime API there and over QUIC (`CoreSignal`). All of them are
+//! equal, bit for bit.
 //!
 //! The recording holds whole numbers and the chain's results are multiples of 1/8, so no order of
 //! sums (autotuned kernels, another device) can change a bit. Columns fall on the pyramid's
@@ -29,6 +31,15 @@ use kitchen_network::tls::{ServerIdentity, ServerTrust, client_config, server_co
 use prost::Message as _;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
+
+#[path = "views/benchmark.rs"]
+mod benchmark;
+#[path = "views/core_ways.rs"]
+mod core_ways;
+#[path = "views/served.rs"]
+mod served;
+
+use served::Served;
 
 const NAME: &str = "localhost";
 const CHANNELS: usize = 5;
@@ -126,6 +137,37 @@ fn local(source: Arc<dyn RecordingSource>, dir: PathBuf) -> (Arc<dyn SignalBacke
     (raw, processed)
 }
 
+/// The core's signals of the recording in `dir`, stored and processed, by each way to it.
+struct CoreWays {
+    ways: Vec<(&'static str, [Arc<dyn SignalBackend>; 2])>,
+    _served: Served,
+}
+
+fn through_the_core(source: &dyn RecordingSource, dir: PathBuf) -> CoreWays {
+    let path = dir.join("rec.bin");
+    served::write(source, &path);
+    let served = Served::new(&dir, Vec::new());
+    let ops = OPS.map(String::from);
+    let steps = kitchen_client::Processing {
+        rows: GROUP.iter().map(|&c| c as u32).collect(),
+        nodes: ops.iter().map(|op| serde_json::from_str(op).unwrap()).collect(),
+    };
+    let own = |steps| served.core.views().signal(&path, "", steps).unwrap();
+    let own = [own(None), own(Some(&steps))];
+    // As the app does with what it draws: the overview is built from here on
+    own.iter().for_each(|signal| signal.focus(0));
+    let both = |stored: dspk_stream::CoreSignal| -> [Arc<dyn SignalBackend>; 2] {
+        let processed = stored.processed(&GROUP, &ops).unwrap();
+        [Arc::new(stored), Arc::new(processed)]
+    };
+    let ways = vec![
+        ("the core's own signal", own),
+        ("the core's runtime", both(served.in_process("rec.bin"))),
+        ("the core over QUIC", both(served.over_quic("rec.bin"))),
+    ];
+    CoreWays { ways, _served: served }
+}
+
 /// What a server has open: its own pyramid and chains.
 fn served(source: Arc<dyn RecordingSource>, dir: PathBuf) -> Arc<OpenRecording> {
     let pyramid = Pyramid::in_memory(source.as_ref(), MEMORY_BASE).unwrap();
@@ -214,7 +256,7 @@ impl Page {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_view_is_the_same_locally_over_quic_and_for_a_page() {
+async fn a_view_is_the_same_locally_over_quic_for_a_page_and_through_the_core() {
     dspk_stream::init();
     let dir = std::env::temp_dir().join(format!("dspk-stream-three-ways-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -233,6 +275,10 @@ async fn a_view_is_the_same_locally_over_quic_and_for_a_page() {
         let (source, dir) = (source.clone(), dir.clone());
         tokio::task::spawn_blocking(move || local(source, dir)).await.unwrap()
     };
+    let core = {
+        let (source, dir) = (source.clone(), dir.join("core"));
+        Arc::new(tokio::task::spawn_blocking(move || through_the_core(source.as_ref(), dir)).await.unwrap())
+    };
 
     for (name, view) in views() {
         let mut stored = None;
@@ -244,9 +290,9 @@ async fn a_view_is_the_same_locally_over_quic_and_for_a_page() {
                 warm_view(&engine, &asked).await.unwrap();
             }
             // Views block on the device or on the network: off the runtime's threads
-            let (want, over_quic, direct) = {
+            let (want, over_quic, direct, by_core) = {
                 let signal = if with_ops { processed.clone() } else { raw.clone() };
-                let (engine, remote) = (engine.clone(), remote.clone());
+                let (engine, remote, core) = (engine.clone(), remote.clone(), core.clone());
                 let (view, asked, what) = (view.clone(), asked.clone(), what.clone());
                 tokio::task::spawn_blocking(move || {
                     let direct = complete(&what, || {
@@ -254,13 +300,20 @@ async fn a_view_is_the_same_locally_over_quic_and_for_a_page() {
                             .unwrap_or_else(|e| panic!("{what}: {e}"))
                     });
                     let over_quic = view_of(&remote[usize::from(with_ops)], &view, &what);
-                    (view_of(signal.as_ref(), &view, &what), over_quic, direct)
+                    let through = |signals: &[Arc<dyn SignalBackend>; 2]| {
+                        view_of(signals[usize::from(with_ops)].as_ref(), &view, &what)
+                    };
+                    let by_core: Vec<_> = core.ways.iter().map(|(way, signals)| (*way, through(signals))).collect();
+                    (view_of(signal.as_ref(), &view, &what), over_quic, direct, by_core)
                 })
                 .await
                 .unwrap()
             };
             assert_same(&over_quic, &want, &format!("{what}, over QUIC"));
             assert_same(&direct, &want, &format!("{what}, answered by the engine"));
+            for (way, seen) in &by_core {
+                assert_same(seen, &want, &format!("{what}, {way}"));
+            }
             assert_same(&page.complete_view(&asked, &what).await, &want, &format!("{what}, for a page"));
 
             // The stored view against the recording itself; the processed one is not the stored one
@@ -276,5 +329,7 @@ async fn a_view_is_the_same_locally_over_quic_and_for_a_page() {
             stored = Some(want);
         }
     }
+    // Its connections end where a thread may wait
+    tokio::task::spawn_blocking(move || drop(core)).await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }

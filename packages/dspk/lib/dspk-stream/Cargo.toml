@@ -21,6 +21,9 @@ pipeline = ["dep:dspk-pipeline"]
 
 [dependencies]
 kitchen-threads.workspace = true
+# The runtime API: a core's recordings as a viewer's signals (`core_signal`), its other calls on the
+# server's ports (`with_runtime`, `shared`)
+kitchen-client.workspace = true
 # Host envelopes only: a server answers views from its recording and pyramid
 dspk = { workspace = true, features = ["view"] }
 dspk-ops.workspace = true
@@ -45,6 +48,8 @@ rustls.workspace = true
 rustls-pki-types = { workspace = true, features = ["std"] }
 getrandom.workspace = true
 hyper = { version = "1.13.1", features = ["http1", "server"] }
+# The runtime API on the same ports (documents, an app's calls): `with_runtime`, and `shared`
+kitchen-server.workspace = true
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 http-body-util = "0.1.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
@@ -69,6 +74,8 @@ prost-build.workspace = true
 protox.workspace = true
 
 [dev-dependencies]
+# The core whose recordings are drawn through its API, beside the other ways (`view_three_ways`)
+dspk-core.workspace = true
 # A page's WebSocket to a device in the device tests
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }

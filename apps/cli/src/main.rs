@@ -58,6 +58,9 @@ enum Command {
     /// Run a device (live source, causal chain, taps, recording) or direct one as a client
     #[cfg(feature = "device")]
     Device(commands::device::DeviceArgs),
+    /// Give an agent this folder's recordings and sortings as tools (MCP over stdin and stdout), with
+    /// no window open
+    Mcp(commands::mcp::McpArgs),
     /// Serve a recording over QUIC (signal and views)
     Serve(commands::net::serve::ServeArgs),
     /// Receive a served recording: throughput, latency, optional save
@@ -97,7 +100,14 @@ async fn main() {
     // `doctor` reports each runtime that cannot open a device itself: the runtimes' own warnings
     // about it would only repeat that
     let quiet = if matches!(cli.command, Command::Doctor) { tracing::Level::ERROR } else { DEFAULT_LOG_LEVEL };
-    tracing_subscriber::fmt().with_max_level(if cli.verbose { tracing::Level::DEBUG } else { quiet }).init();
+    let level = if cli.verbose { tracing::Level::DEBUG } else { quiet };
+    let logs = tracing_subscriber::fmt().with_max_level(level);
+    // `mcp`: stdout is the protocol's
+    if matches!(cli.command, Command::Mcp(_)) {
+        logs.with_writer(std::io::stderr).init();
+    } else {
+        logs.init();
+    }
     let mut status = 0;
     if let Err(e) = dispatch(&cli).await {
         anstream::eprintln!("{} {e}", style::paint(style::ERROR, "error:"));
@@ -127,6 +137,7 @@ async fn dispatch(cli: &Cli) -> anyhow::Result<()> {
         Command::Benchmark(args) => commands::benchmark::run(cli.target()?, args),
         #[cfg(feature = "device")]
         Command::Device(args) => commands::device::run(args).await,
+        Command::Mcp(args) => commands::mcp::run(args).await,
         Command::Serve(args) => commands::net::serve::run(args).await,
         Command::Receive(args) => commands::net::receive::run(args).await,
         Command::Clients(args) => commands::net::clients::run(args),

@@ -9,6 +9,8 @@
 //! Local recording I/O lives in `dspk-io`; envelopes and pyramids in `dspk-view` (a server answers
 //! views with them).
 
+/// A core's recordings, wherever the core is, as a viewer's signals.
+pub mod core_signal;
 /// A device next to a sensor: live sources, a causal chain, taps, recording, one director and many
 /// viewers (the program is apps/live's `dspk-device`).
 #[cfg(all(feature = "live", not(target_family = "wasm")))]
@@ -21,6 +23,9 @@ pub mod live;
 pub mod plugin;
 pub mod protocol;
 pub mod remote;
+/// An open app's runtime for the programs of the same computer that work on the same folder.
+#[cfg(not(target_family = "wasm"))]
+pub mod shared;
 #[cfg(not(target_family = "wasm"))]
 pub mod transport;
 /// A browser page's connection to its server (a WebSocket), as a [`Link`].
@@ -42,6 +47,7 @@ pub fn init() {
     debug_assert!(ours, "another project's service was set before dspk's");
 }
 
+pub use core_signal::{CoreSignal, CoreSource, ViewsBy};
 pub use error::{StreamError, StreamResult};
 pub use plugin::{PluginContext, ServerPlugin};
 pub use remote::{Link, RemoteSignal, RemoteSource, Target, plugin_call, sources_over};

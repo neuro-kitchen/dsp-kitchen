@@ -11,6 +11,7 @@ pub mod generate;
 #[cfg(feature = "hub")]
 pub mod hub;
 pub mod inspect;
+pub mod mcp;
 pub mod net;
 pub mod open;
 pub mod probe;

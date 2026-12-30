@@ -15,10 +15,10 @@ path = "src/main.rs"
 # Our builds compile wgpu, cuda and cpu in; hip compiles but is untested (no AMD GPU)
 default = ["wgpu", "cuda", "cpu", "hub"]
 # CubeCL runtimes (chosen at run time with --runtime among those compiled in)
-wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk/wgpu", "dspk-synapse/wgpu"]
-cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu", "dspk/cpu", "dspk-synapse/cpu"]
-cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk/cuda", "dspk-synapse/cuda"]
-hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk/hip", "dspk-synapse/hip"]
+wgpu = ["dspk-ops/wgpu", "dspk-pipeline/wgpu", "dspk-core/wgpu", "dspk/wgpu", "dspk-synapse/wgpu"]
+cpu = ["dspk-ops/cpu", "dspk-pipeline/cpu", "dspk-core/cpu", "dspk/cpu", "dspk-synapse/cpu"]
+cuda = ["dspk-ops/cuda", "dspk-pipeline/cuda", "dspk-core/cuda", "dspk/cuda", "dspk-synapse/cuda"]
+hip = ["dspk-ops/hip", "dspk-pipeline/hip", "dspk-core/hip", "dspk/hip", "dspk-synapse/hip"]
 # `hub` command: the artifact catalog, verified downloads (network access)
 hub = []
 # `device`: run a dspk device, or direct one (real time; dspk-device). Opt in:
@@ -40,6 +40,11 @@ dspk-stream = { workspace = true, features = ["pipeline"] }
 # `device network`: what the machine's network offers, the socket options the kernel allows
 kitchen-stream = { workspace = true, features = ["socket"], optional = true }
 dspk-session.workspace = true
+# `mcp`: the core with no window, and its runtime served to an agent
+dspk-core.workspace = true
+kitchen-client.workspace = true
+kitchen-mcp.workspace = true
+kitchen-services.workspace = true
 dspk-synapse = { workspace = true, features = ["hub"] }
 dspk-electrophysiology.workspace = true
 # The sorter programs' table and what the command line shares with them

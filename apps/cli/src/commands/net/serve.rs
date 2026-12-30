@@ -17,6 +17,7 @@ use dspk_stream::files::DataRoot;
 use dspk_stream::{
     Device, OpenRecording, Pacing, RecordingOpener, ServeOptions, Server, StreamError, StreamResult, serve_session,
 };
+use kitchen_client::Reach;
 use kitchen_network::auth::Authority;
 use kitchen_network::tls::ServerIdentity;
 use kitchen_network::tls::server_config_with_pairing;
@@ -111,6 +112,12 @@ pub struct ServeArgs {
     /// the certificate. Anyone who reaches the port sees the pairing code and the page's token
     #[arg(long, requires = "web", env = "DSPK_SERVE_WEB_PLAIN_HTTP")]
     web_plain_http: bool,
+    /// Let clients of --web name every file of the recording's project folder that is not hidden:
+    /// its other recordings, every sorting, its tables. Without it they reach the recording served
+    /// and the sortings made from it, also those made later, and nothing else in the folder. (With
+    /// --data they reach the whole data root)
+    #[arg(long, requires = "web")]
+    share_folder: bool,
     /// Clients connected at once; more are refused until one leaves
     #[arg(long, default_value_t = dspk_stream::DEFAULT_MAX_CONNECTIONS)]
     max_clients: usize,
@@ -258,6 +265,35 @@ fn self_signed_names(args: &ServeArgs) -> Vec<String> {
         }
     }
     names
+}
+
+/// The core the pages and agents of this server work with: over the data root, else the project of
+/// the recording served. None for a synthetic recording, or a folder this server may not write (a
+/// core keeps its store in `.dspk/`): a page then curates by itself and saves through the plugin.
+/// Clients may name all of a data root; of a recording's project, the recording and what was made
+/// from it, unless `share_folder`.
+pub fn core_of(data: Option<&Path>, recording: Option<&Path>, share_folder: bool) -> Option<dspk_core::Core> {
+    let folder = match (data, recording) {
+        (Some(data), _) => data.to_path_buf(),
+        // Absolute first: the project of a bare file name would be nowhere
+        (None, Some(recording)) => {
+            dspk_electrophysiology::sorting::names::project(&recording.canonicalize().ok()?).root
+        }
+        (None, None) => return None,
+    };
+    let only = recording.filter(|_| data.is_none() && !share_folder);
+    let opened = super::super::mcp::core(&folder).and_then(|core| {
+        // Never the folder for want of a limit
+        only.map(|recording| core.share_only(&recording.canonicalize()?).map_err(anyhow::Error::msg)).transpose()?;
+        Ok(core)
+    });
+    match opened {
+        Ok(core) => Some(core),
+        Err(e) => {
+            println!("Documents: none ({e:#}); pages curate on their own and save here");
+            None
+        }
+    }
 }
 
 /// Ctrl+C (SIGINT), or SIGTERM on Unix: what `podman stop`, systemd and Kubernetes send.
@@ -550,6 +586,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         None => None,
     };
     let pipeline_root = files.as_ref().map(|(root, _)| root.clone());
+    let data_folder = pipeline_root.as_ref().map(|root| root.path().to_path_buf());
     let device = Arc::new(Device {
         name: args.names.first().cloned().unwrap_or_else(|| LOCALHOST.to_string()),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -568,6 +605,7 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         ],
     });
     println!("Listening on {} (Ctrl+C to stop)", server.local_addr()?);
+    let mut core = None;
     if let Some(folder) = &args.web {
         anyhow::ensure!(
             folder.join("index.html").is_file(),
@@ -604,6 +642,30 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
             tls,
         )
         .await?;
+        // The documents and calls of the folder, on the pages' port (UDP and TCP)
+        core = core_of(data_folder.as_deref(), args.recording.as_deref(), args.share_folder);
+        let web = match &core {
+            Some(core) => {
+                let folder = core.folder().display();
+                if data_folder.is_some() || args.share_folder {
+                    println!(
+                        "Documents: clients open the curations under {folder} together, and may read its files (editing needs control)"
+                    );
+                } else {
+                    println!(
+                        "Documents: clients open the curations of this recording's sortings together (editing needs control); nothing else in {folder} is shared (--share-folder)"
+                    );
+                }
+                web.with_runtime(kitchen_server::Beside::new(
+                    &device.name,
+                    self_signed_names(args),
+                    authority.clone(),
+                    core.local().clone(),
+                    None,
+                ))
+            }
+            None => web,
+        };
         let scheme = if web.is_tls() { "https" } else { "http" };
         println!("Web app: {scheme}://{} (browsers: a pairing code, then a token; {note})", web.local_addr()?);
         // Where the page is, for `dspk clients pair` to print a whole link (never a code)
@@ -653,6 +715,9 @@ pub async fn run(args: &ServeArgs) -> anyhow::Result<()> {
         } => {}
     }
     server.close();
+    for doc in core.iter().flat_map(|c| c.documents().docs(Reach::Everything)).filter(|d| d.unsaved) {
+        println!("{}: edits that were not saved are lost", doc.path);
+    }
     Ok(())
 }
 

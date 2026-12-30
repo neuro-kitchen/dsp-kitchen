@@ -83,6 +83,9 @@ pub(super) async fn webtransport_session(
     state: Arc<State>,
 ) -> StreamResult<()> {
     let request = incoming.await.map_err(web_error)?;
+    if let Some(runtime) = state.runtime.clone().filter(|r| r.is_session(request.path())) {
+        return runtime.session(request).await.map_err(web_error);
+    }
     if request.path() != kitchen_network::service().webtransport_path() {
         request.not_found().await;
         return Ok(());

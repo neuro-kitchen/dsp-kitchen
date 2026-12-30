@@ -12,6 +12,8 @@
 //!   token instead of a certificate. A token is a client in the authority's registry like any
 //!   other (its SHA-256 where a certificate's fingerprint is), so listing and revoking are the
 //!   same. The server answers with [`WebWelcome`] (text), then takes requests.
+//! - **The runtime API.** With [`WebServer::with_runtime`], the documents and calls of an app's core
+//!   on the same port: WebTransport sessions at their own path, and Connect over HTTP.
 //! - **Files.** Everything else is served from the web folder (`index.html`, the `.wasm` and
 //!   `.js` of the app), read only, without following paths out of it.
 
@@ -20,7 +22,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::Full;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -118,6 +121,8 @@ pub(super) struct State {
     /// A device whose live protocol pages reach at [`LIVE_WS_PATH`] (`dspk-device`).
     #[cfg(feature = "live")]
     pub(super) live: Option<Arc<dyn crate::live::Device>>,
+    /// The runtime API, answered beside the signal's.
+    pub(super) runtime: Option<kitchen_server::Beside>,
 }
 
 impl WebServer {
@@ -195,8 +200,16 @@ impl WebServer {
                 serve_info,
                 #[cfg(feature = "live")]
                 live: None,
+                runtime: None,
             }),
         })
+    }
+
+    /// Clients also reach a runtime (an app's documents and calls) at this address, with the same
+    /// pairing and tokens ([`kitchen_server::Beside`]).
+    pub fn with_runtime(mut self, runtime: kitchen_server::Beside) -> Self {
+        Arc::get_mut(&mut self.state).expect("the server is not running yet").runtime = Some(runtime);
+        self
     }
 
     /// Pages also reach `device`'s live protocol, at [`LIVE_WS_PATH`] (same pairing and tokens).
@@ -289,7 +302,17 @@ pub(super) fn reply(status: StatusCode, content_type: &str, body: impl Into<Byte
         .expect("a response")
 }
 
-async fn handle(mut request: Request<Incoming>, state: Arc<State>) -> Result<Reply, std::convert::Infallible> {
+/// Any body a request is answered with: a file, or the runtime's events as they happen.
+type AnyBody = UnsyncBoxBody<Bytes, std::convert::Infallible>;
+
+async fn handle(request: Request<Incoming>, state: Arc<State>) -> Result<Response<AnyBody>, std::convert::Infallible> {
+    if let Some(runtime) = state.runtime.clone().filter(|r| r.is_call(request.uri().path())) {
+        return Ok(runtime.http(request, None).await.map(|body| body.boxed_unsync()));
+    }
+    Ok(page(request, state).await?.map(|body| body.boxed_unsync()))
+}
+
+async fn page(mut request: Request<Incoming>, state: Arc<State>) -> Result<Reply, std::convert::Infallible> {
     if request.uri().path() == WS_PATH {
         let origin = request.headers().get("origin").and_then(|v| v.to_str().ok());
         let host = request.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or_default();
